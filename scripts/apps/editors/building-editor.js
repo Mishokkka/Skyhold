@@ -9,7 +9,8 @@ import { COMMAND_ERROR } from "../../data/command-result.js";
 import { SkyholdData, requestConstructionOperation, requestWorkforceOperation } from "../../data/store.js";
 import { buildResidentAllocationAddCommand, buildResidentAllocationRemovalCommand } from "../../data/workforce-socket.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, findReadableHoldingEntry } from "../../data/access-guard.js";
+import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds } from "../../data/access-guard.js";
+import { allocationSourceId } from "../../data/labor-primitives.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { SaveStatus, syncSaveStatus } from "../common/save-status.js";
 import { escapeHtml, fieldValue } from "../../core/helpers.js";
@@ -637,8 +638,10 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
     }
     building.buildingWorkerAssignments = assignments;
     building.assignedCount = new Set(assignments.map((row) => row.personId)).size;
-    const reservedQd = buildingReservedQd(holding, buildingId);
-    building.laborPlannedQd = buildingReservedQd(holding, buildingId, { canRead: canReadResident });
+    const isGM = game.user?.isGM === true;
+    const hidden = hiddenBuildingIds(holding, isGM);
+    const reservedQd = buildingReservedQd(holding, buildingId, { canRead: canReadResident });
+    building.laborPlannedQd = reservedQd;
 
     const candidates = [];
     for (const person of holding?.people?.list ?? []) {
@@ -649,6 +652,7 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
       let usedNormal = 0;
       let usedOvertime = 0;
       for (const allocation of person?.workAllocations ?? []) {
+        if (hidden.has(allocationSourceId(allocation))) continue;
         usedNormal += Math.max(0, Math.floor(Number(allocation?.normalQd ?? allocation?.qd ?? 0) || 0));
         usedOvertime += Math.max(0, Math.floor(Number(allocation?.overtimeQd ?? 0) || 0));
       }
@@ -910,23 +914,24 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
     if (!isGM) {
       if (this._pendingWorkforceBusy || this._matchingPendingWorkforceCommand(current.holding, current.building)) {
         ui.notifications?.warn?.("Есть неподтверждённое назначение. Сначала повторите тот же запрос или сбросьте ожидание после сверки.");
+        this.requestRender();
         return;
       }
-      try {
-        await requestWorkforceOperation(buildResidentAllocationRemovalCommand({
-          operationId: makeId("workforce-remove", 20),
-          holdingId: current.holding.id,
-          expectedRevision: data.meta.revision,
-          personId,
-          buildingId: current.building.id,
-          functionId: expectedFunctionId
-        }));
-      } catch (error) {
-        globalThis.ui?.notifications?.warn?.(error.message || "Не удалось снять назначение.");
-        return;
-      }
+      const command = buildResidentAllocationRemovalCommand({
+        operationId: makeId("workforce-remove", 20),
+        holdingId: current.holding.id,
+        expectedRevision: data.meta.revision,
+        personId,
+        buildingId: current.building.id,
+        functionId: expectedFunctionId
+      });
+      const ok = await this._executePlayerWorkforceCommand(command, {
+        key: `remove::${current.holding.id}::${current.building.id}::${personId}::${expectedFunctionId}`,
+        summary: `Снятие назначения: ${currentPerson.name || "Житель"}`,
+        fallbackError: "Не удалось снять назначение."
+      });
       this.requestRender();
-      requestSkyholdAppRender();
+      if (ok) requestSkyholdAppRender();
       return;
     }
     let staleLockMessage = "";

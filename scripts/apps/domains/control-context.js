@@ -4,6 +4,7 @@ import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { buildingAcceptsWorkers, buildingLaborCapacityQd, buildingWorkReservations } from "../../data/labor-model.js";
 import { buildWorkAllocationTargets, residentWorkUnavailable, workFunctionMatches } from "../../data/work-allocations.js";
 import { canReadResident } from "../../data/access-guard.js";
+import { allocationSourceId } from "../../data/labor-primitives.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { isResidentPresent } from "../../data/resident-presence.js";
 import { buildingServiceBlockReasons } from "../../engines/economy/building-service.js";
@@ -13,6 +14,29 @@ const CHAIN_IDS = ["sheriff-post", "guard-house", "guard-precinct", "court"];
 const DEVELOPMENT_LABELS = { food: "Пища", technology: "Технологии", culture: "Культура", war: "Война" };
 const whole = (value) => Math.max(0, Math.floor(Number(value) || 0));
 const visible = (row, user) => user?.isGM || row?.visibility !== "gm";
+
+export function publicControlHolding(holding, user = globalThis.game?.user) {
+  if (!holding || typeof holding !== "object" || user?.isGM === true) return holding;
+  const hiddenBuildings = new Set((holding.buildings?.list ?? [])
+    .filter((building) => building?.visibility === "gm")
+    .map((building) => String(building?.id ?? ""))
+    .filter(Boolean));
+  const buildings = (holding.buildings?.list ?? []).filter((building) => visible(building, user));
+  const people = (holding.people?.list ?? [])
+    .filter((person) => canReadResident(person, user))
+    .map((person) => {
+      if (!hiddenBuildings.size || !Array.isArray(person?.workAllocations)) return person;
+      const visibleAllocations = person.workAllocations.filter((row) => !hiddenBuildings.has(allocationSourceId(row)));
+      return visibleAllocations.length === person.workAllocations.length
+        ? person
+        : { ...person, workAllocations: visibleAllocations };
+    });
+  return {
+    ...holding,
+    buildings: holding.buildings ? { ...holding.buildings, list: buildings } : holding.buildings,
+    people: holding.people ? { ...holding.people, list: people } : holding.people
+  };
+}
 
 export function hasControlEffect(building = {}) {
   return ["generalFlat", "generalPerWorker", "unrestOnlyFlat", "unrestOnlyPerWorker"]
@@ -55,10 +79,11 @@ export function controlResidentAvailable(holding, person, manager, { sheriff = f
 export function prepareControlContext(holding, catalog = [], summary = {}, manager, { user = globalThis.game?.user } = {}) {
   const permission = holdingPermissionContext(holding, { user });
   const canAssign = permission.canEditBuildings && typeof manager?._assignPersonToBuilding === "function";
-  const people = holding?.people?.list ?? [];
-  const buildings = holding?.buildings?.list ?? [];
-  const targets = buildWorkAllocationTargets(holding);
-  const reservedQd = buildingWorkReservations(holding, { canRead: (person) => canReadResident(person, user) });
+  const scopedHolding = publicControlHolding(holding, user);
+  const people = scopedHolding?.people?.list ?? [];
+  const buildings = scopedHolding?.buildings?.list ?? [];
+  const targets = buildWorkAllocationTargets(scopedHolding);
+  const reservedQd = buildingWorkReservations(scopedHolding, { canRead: (person) => canReadResident(person, user) });
   const sourcesById = new Map((summary.sources ?? []).map((source) => [String(source.id), source]));
   const totals = manager?._developmentSummary?.(holding)?.totals ?? {};
   const templates = new Map(catalog.map((template) => [String(template.id), template]));
@@ -66,15 +91,15 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
     const template = templates.get(String(id));
     return template && !visible(template, user) ? "Скрытая предпосылка" : template?.name || id;
   };
-  const assignedIds = manager?._assignedWorkerSet?.(holding) ?? new Set();
-  const freePeople = people.filter((person) => visible(person, user) && controlResidentAvailable(holding, person, manager, { assignedIds }));
+  const assignedIds = manager?._assignedWorkerSet?.(scopedHolding) ?? new Set();
+  const freePeople = people.filter((person) => visible(person, user) && controlResidentAvailable(scopedHolding, person, manager, { assignedIds }));
   const sheriffPeople = people.filter((person) => isSheriffAppointment(person) && !person.dead && visible(person, user));
   const sheriffSource = (summary.sources ?? []).find((source) => source.sourceKind === "appointment");
   const selectedSheriffId = sheriffSource?.id?.replace(/^sheriff:/, "") ?? String(sheriffPeople[0]?.id ?? "");
   const sheriffOptions = people.filter((person) => visible(person, user)
-    && (sheriffPeople.includes(person) || controlResidentAvailable(holding, person, manager, { sheriff: true, assignedIds })))
+    && (sheriffPeople.includes(person) || controlResidentAvailable(scopedHolding, person, manager, { sheriff: true, assignedIds })))
     .map((person) => ({ id: person.id, name: person.name || "Житель", selected: String(person.id) === selectedSheriffId,
-      disabled: String(person.id) !== selectedSheriffId && !controlResidentAvailable(holding, person, manager, { sheriff: true, assignedIds }) }));
+      disabled: String(person.id) !== selectedSheriffId && !controlResidentAvailable(scopedHolding, person, manager, { sheriff: true, assignedIds }) }));
 
   const jobs = buildings.filter((building) => hasControlEffect(building) && visible(building, user) && buildingAcceptsWorkers(building))
     .map((building) => {
@@ -126,7 +151,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
     const owned = buildings.filter((building) => String(building.templateId || building.id) === String(template.id) && visible(building, user));
     const instances = owned.map((building) => {
       const state = buildingOperationalState(building);
-      const status = buildingServiceBlockReasons(holding, building, controlServiceFunctionId(building));
+      const status = buildingServiceBlockReasons(scopedHolding, building, controlServiceFunctionId(building));
       const source = sourcesById.get(String(building.id));
       return { id: building.id, name: building.name || template.name, stateLabel: state.label, active: Boolean(source),
         actualEffects: source ? `Общий ${source.general} · беспорядки +${source.unrestOnly} · охват ${source.capacity}${source.ceiling === null ? "" : ` · предел ${source.ceiling}`}` : "Сейчас Контроль не даёт",

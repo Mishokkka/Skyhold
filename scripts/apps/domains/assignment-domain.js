@@ -45,15 +45,15 @@ _findPerson(holding, personId) {
   return (holding?.people?.list ?? []).find((person) => String(person.id) === String(personId));
 },
 
-_clearPersonFromAssignments(holding, personId) {
-  return clearPersonFromAssignments(holding, personId);
+_clearPersonFromAssignments(holding, personId, options = {}) {
+  return clearPersonFromAssignments(holding, personId, options);
 },
 
-_setPersonFree(holding, personId) {
+_setPersonFree(holding, personId, options = {}) {
   const person = this._findPerson(holding, personId);
   if (!person) return;
   person.workAssignment = "";
-  clearResidentAllBuildingLabor(holding, person);
+  clearResidentAllBuildingLabor(holding, person, options);
   person.role = this._isChildResident?.(person) ? "Ребенок" : "Свободен";
 },
 
@@ -147,7 +147,9 @@ _assignPersonToBuilding(holding, personId, buildingId, options = {}) {
 
   const check = mutateResidentBuildingLabor(holding, { personId, buildingId, functionId: target.functionId,
     action: replace ? "set" : "add", normalQd: qd, replaceOccupation: replace, replaceAllocations: replace,
-    isGM: options.isGM, allowAdmissionOverride: Boolean(admission.overridden || options.allowAdmissionOverride) });
+    isGM: options.isGM, preserveAdmissionOverrides: options.preserveAdmissionOverrides,
+    allowAdmissionOverride: options.isGM !== false && options.preserveAdmissionOverrides !== true
+      && Boolean(admission.overridden || options.allowAdmissionOverride) });
   if (!check.ok && options.out) options.out.reason = check.message;
   return check.ok;
 },
@@ -156,14 +158,14 @@ _removePersonFromBuilding(holding, buildingId, personId, { functionId = "" } = {
   return mutateResidentBuildingLabor(holding, { personId, buildingId, functionId, action: "remove" }).ok;
 },
 
-_assignPersonToCrew(holding, personId, crewId = null) {
+_assignPersonToCrew(holding, personId, crewId = null, options = {}) {
   const person = this._findPerson(holding, personId);
   if (!person || residentLaborUnavailableReason(holding, person) || (this._canResidentWork && !this._canResidentWork(person, holding))) return false;
   if (!Array.isArray(holding.constructionCrews)) holding.constructionCrews = [];
   if (!holding.constructionCrews.length) holding.constructionCrews.push({ id: makeId("crew"), name: "Стройбригада", memberIds: [], leaderId: "", suitableWorkerTypes: "Строитель, Силач, Умелец" });
   const crew = crewId ? holding.constructionCrews.find((item) => String(item.id) === String(crewId)) : holding.constructionCrews[0];
   if (!crew) return false;
-  this._clearPersonFromAssignments(holding, personId);
+  this._clearPersonFromAssignments(holding, personId, options);
   if (!Array.isArray(crew.memberIds)) crew.memberIds = [];
   if (!crew.memberIds.some((id) => String(id) === String(personId))) crew.memberIds.push(String(personId));
   person.workAssignment = `construction:${crew.id}`;
@@ -186,7 +188,7 @@ _setHousingSlot(holding, buildingId, slot, personId) {
   return true;
 },
 
-_setCrewSlot(holding, crewId, slot, personId) {
+_setCrewSlot(holding, crewId, slot, personId, options = {}) {
   const crew = (holding?.constructionCrews ?? []).find((item) => String(item.id) === String(crewId));
   if (!crew) return false;
   if (!Array.isArray(crew.memberIds)) crew.memberIds = [];
@@ -196,14 +198,14 @@ _setCrewSlot(holding, crewId, slot, personId) {
     const person = this._findPerson(holding, personId);
     if (!person || residentLaborUnavailableReason(holding, person) || (this._canResidentWork && !this._canResidentWork(person, holding))) return false;
   }
-  if (oldId && oldId !== String(personId)) this._setPersonFree(holding, oldId);
+  if (oldId && oldId !== String(personId)) this._setPersonFree(holding, oldId, options);
   crew.memberIds[slot] = "";
   if (!personId) {
     while (crew.memberIds.length && !crew.memberIds[crew.memberIds.length - 1]) crew.memberIds.pop();
     return true;
   }
   const person = this._findPerson(holding, personId);
-  this._clearPersonFromAssignments(holding, personId);
+  this._clearPersonFromAssignments(holding, personId, options);
   crew.memberIds[slot] = String(personId);
   if (person) {
     person.workAssignment = `construction:${crew.id}`;
@@ -213,20 +215,20 @@ _setCrewSlot(holding, crewId, slot, personId) {
   return true;
 },
 
-_setCrewLeader(holding, crewId, personId) {
+_setCrewLeader(holding, crewId, personId, options = {}) {
   const crew = (holding?.constructionCrews ?? []).find((item) => String(item.id) === String(crewId));
   if (!crew) return false;
   const nextId = String(personId ?? "");
   const oldId = String(crew.leaderId ?? "");
   if (!nextId) {
     crew.leaderId = "";
-    if (oldId) this._setPersonFree(holding, oldId);
+    if (oldId) this._setPersonFree(holding, oldId, options);
     return true;
   }
   const person = this._findPerson(holding, nextId);
   if (!person || !(this._canResidentWork?.(person, holding) ?? true) || !constructionLeaderQualification(person).eligible) return false;
-  if (oldId && oldId !== nextId) this._setPersonFree(holding, oldId);
-  this._clearPersonFromAssignments(holding, nextId);
+  if (oldId && oldId !== nextId) this._setPersonFree(holding, oldId, options);
+  this._clearPersonFromAssignments(holding, nextId, options);
   if (!Array.isArray(crew.memberIds)) crew.memberIds = [];
   crew.memberIds = crew.memberIds.filter((id) => String(id) !== nextId);
   crew.leaderId = nextId;

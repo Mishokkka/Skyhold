@@ -3,6 +3,7 @@ import { MODULE_ID } from "../../../data/constants.js";
 import { buildWorkAllocationTargets } from "../../../data/work-allocations.js";
 import { applyBuildingDemolition, buildingLaborWithdrawalLines, canReadBuildingLaborWithdrawal, planBuildingDemolition } from "../../../data/building-demolition.js";
 import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
+import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { requestConstructionOperation, requestWorkforceOperation, SkyholdData } from "../../../data/store.js";
 import { buildBuildingLaborWithdrawalCommand } from "../../../data/workforce-socket.js";
 import { makeId } from "../../../data/utils.js";
@@ -296,16 +297,26 @@ async _executeBuildingContextAction(buildingId = "", action = "", holdingId = th
   const lines = buildingLaborWithdrawalLines(holding, preview).map(escapeHtml).join("<br>");
   if (!await this._confirmAction("Освободить работников", `Снять назначения в здании «${escapeHtml(name)}»?${lines ? `<br><br>${lines}` : ""}`)) return;
   if (!game.user?.isGM) {
-    let result;
-    try {
-      result = await requestWorkforceOperation(buildBuildingLaborWithdrawalCommand({
+    this._pendingBuildingClearCommands ??= new Map();
+    const key = `${holding.id}::${buildingId}`;
+    const existing = this._pendingBuildingClearCommands.get(key);
+    const command = existing?.token === preview.token
+      ? existing.command
+      : buildBuildingLaborWithdrawalCommand({
         operationId: makeId("workforce-clear", 20),
         holdingId: holding.id,
         expectedRevision: data.meta.revision,
         buildingId,
         token: preview.token
-      }));
+      });
+    this._pendingBuildingClearCommands.set(key, { token: preview.token, command });
+    let result;
+    try {
+      result = await requestWorkforceOperation(command);
+      this._pendingBuildingClearCommands.delete(key);
     } catch (error) {
+      const keepPending = [COMMAND_ERROR.OUTCOME_UNKNOWN, COMMAND_ERROR.TIMEOUT].includes(error?.code);
+      if (!keepPending) this._pendingBuildingClearCommands.delete(key);
       return ui.notifications.warn(error.message);
     }
     this.requestRender();

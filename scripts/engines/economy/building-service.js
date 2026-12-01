@@ -197,7 +197,14 @@ export function buildingConfirmedSocialStatus(holding = {}, building = {}, funct
   const functionId = text(functionIdArg) || buildingServiceFunctionId(building);
   const base = buildingServiceBlockReasons(holding, building, functionId);
   if (!hasActiveServiceContract(building)) return { ...base, periodKey: text(building?.serviceState?.periodKey) };
-  const reasons = base.reasons.filter((reason) => !["workers-missing", "qd-missing", "result-missing", "composition-missing"].includes(reason.code));
+  const reasons = base.reasons.filter((reason) => ![
+    "workers-missing",
+    "qd-missing",
+    "result-missing",
+    "composition-missing",
+    "worker-unavailable",
+    "work-target-unpaid"
+  ].includes(reason.code));
   const state = building?.serviceState ?? {};
   const completedIndex = completedTendayIndex(holding);
   const traceIndex = traceLastTendayIndex(state?.periodKey);

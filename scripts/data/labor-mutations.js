@@ -109,7 +109,8 @@ function pruneDroppedLocks(beforeHolding, draft, personId, options = {}) {
   return { ok: true, dropped };
 }
 
-function cleanAdmissionOverrides(holding, person, requested, preservedSources) {
+function cleanAdmissionOverrides(holding, person, requested, preservedSources, { preserveAdmissionOverrides = false } = {}) {
+  if (preserveAdmissionOverrides === true) return;
   const personId = text(person.id);
   const active = new Set(rowsFor(person).filter((row) => allocationTotalQd(row) > 0).map(allocationSourceId));
   for (const building of holding.buildings?.list ?? []) {
@@ -123,12 +124,13 @@ function cleanAdmissionOverrides(holding, person, requested, preservedSources) {
   }
 }
 
-function releaseOccupation(holding, person) {
-  clearPersonFromAssignments(holding, text(person.id));
+function releaseOccupation(holding, person, { preserveAdmissionOverrides = false } = {}) {
+  clearPersonFromAssignments(holding, text(person.id), { preserveAdmissionOverrides });
   person.workAssignment = "";
 }
 
 function prepare(holding, person, nextAllocations, options, replaced) {
+  const preserveAdmissionOverrides = options.preserveAdmissionOverrides === true || options.isGM === false;
   const occupation = reservedOccupation(holding, person);
   const hadOverrides = (holding.buildings?.list ?? []).filter((building) =>
     (building.workerAdmissionOverrideIds ?? []).some((id) => text(id) === text(person.id))).map((building) => text(building.id));
@@ -139,12 +141,12 @@ function prepare(holding, person, nextAllocations, options, replaced) {
   const replacing = active && occupation && occupation.kind !== "ship" && options.replaceOccupation === true
     && !residentLaborUnavailableReason(holding, person);
   if (replacing) {
-    releaseOccupation(holding, person);
+    releaseOccupation(holding, person, { preserveAdmissionOverrides });
     replaced.push(text(person.id));
   }
   person.workAllocations = options.keepEmptyRows ? rows : rows.filter((row) => preserve(row) || allocationTotalQd(row) > 0);
   const requested = options.admissionOverrideBuildingIds ?? (replacing ? hadOverrides : null);
-  cleanAdmissionOverrides(holding, person, requested ? new Set(requested.map(text)) : null, preservedSources);
+  cleanAdmissionOverrides(holding, person, requested ? new Set(requested.map(text)) : null, preservedSources, { preserveAdmissionOverrides });
   if (!occupation || replacing) syncResidentLaborRole(person, { isChild: asChild(person, options), clearServiceRole: Boolean(replacing) });
 }
 
@@ -163,7 +165,12 @@ export function mutateResidentBuildingLabor(holding, {
   const matches = (row) => allocationSourceId(row) === source && (!fn || allocationFunctionId(row) === fn);
   const replaced = [];
   const removedRows = [];
-  const prepareOptions = { isChild: options.isChild, preserveAllocationSourceIds: options.preserveAllocationSourceIds };
+  const prepareOptions = {
+    isChild: options.isChild,
+    isGM: options.isGM,
+    preserveAdmissionOverrides: options.preserveAdmissionOverrides,
+    preserveAllocationSourceIds: options.preserveAllocationSourceIds
+  };
   if (removing) {
     removedRows.push(...rows.filter(matches));
     if (source && fn) removedRows.push({ sourceId: source, functionId: fn });
@@ -181,7 +188,7 @@ export function mutateResidentBuildingLabor(holding, {
     if (![next.normalQd, next.overtimeQd].every(Number.isSafeInteger)) return fail("Превышен допустимый размер QD.");
     const nextRows = existing ? retained.map((row) => row === existing ? next : row) : [...retained, next];
     prepare(draft, person, nextRows, { ...prepareOptions, replaceOccupation }, replaced);
-    if (allowAdmissionOverride === true && allocationTotalQd(next) > 0) {
+    if (allowAdmissionOverride === true && options.isGM !== false && options.preserveAdmissionOverrides !== true && allocationTotalQd(next) > 0) {
       const building = (draft.buildings?.list ?? []).find((row) => text(row.id) === source);
       if (building && !(building.workerAdmissionOverrideIds ?? []).some((value) => text(value) === id)) {
         building.workerAdmissionOverrideIds = [...(building.workerAdmissionOverrideIds ?? []), id];
@@ -206,7 +213,14 @@ export function applyResidentEditorAllocations(holding, personId, options = {}) 
   const nextIds = new Set(nextAllocations.map((row) => text(row?.id)).filter(Boolean));
   const removedRows = rowsFor(person).filter((row) => row?.id && !nextIds.has(text(row.id)));
   const replaced = [];
-  prepare(draft, person, nextAllocations, { admissionOverrideBuildingIds, replaceOccupation, isChild, keepEmptyRows: true }, replaced);
+  prepare(draft, person, nextAllocations, {
+    admissionOverrideBuildingIds,
+    replaceOccupation,
+    isChild,
+    isGM: options.isGM,
+    preserveAdmissionOverrides: options.preserveAdmissionOverrides,
+    keepEmptyRows: true
+  }, replaced);
   const pruned = pruneDroppedLocks(holding, draft, person.id, { ...options, removedRows });
   if (!pruned.ok) return pruned;
   const lockError = lockedAllocationChangeError(holding, draft, draft.workforcePlan, { isGM: options.isGM !== false });
@@ -234,12 +248,12 @@ export function applyWorkforcePlanAllocations(holding, { updates, ...options } =
   return finish(holding, draft, options, replaced, { checkedPersonIds: [...seen] });
 }
 
-export function clearResidentBuildingLabor(holding, person, buildingId, { isChild } = {}) {
-  if (text(buildingId)) clearResidentLaborAllocations(holding, person, { buildingId, isChild });
+export function clearResidentBuildingLabor(holding, person, buildingId, { isChild, preserveAdmissionOverrides = false } = {}) {
+  if (text(buildingId)) clearResidentLaborAllocations(holding, person, { buildingId, isChild, preserveAdmissionOverrides });
 }
 
-export function clearResidentAllBuildingLabor(holding, person, { isChild } = {}) {
-  clearResidentLaborAllocations(holding, person, { isChild });
+export function clearResidentAllBuildingLabor(holding, person, { isChild, preserveAdmissionOverrides = false } = {}) {
+  clearResidentLaborAllocations(holding, person, { isChild, preserveAdmissionOverrides });
 }
 
 const compareRows = (left, right) => {

@@ -1,4 +1,5 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
+import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { SkyholdData, requestShipOperation, requestWorkforceOperation } from "../../../data/store.js";
 import { buildResidentAllocationRemovalCommand } from "../../../data/workforce-socket.js";
 import { findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../../data/access-guard.js";
@@ -268,17 +269,25 @@ async _onWorkAssignmentChange(event) {
       if (game.user?.isGM && hasUnconfirmedLocks(innerDropped, confirmedLockKeys)) {
         return SkyholdData.skipTransaction({ stale: true });
       }
+      const isGM = game.user?.isGM === true;
+      const preserveAdmissionOverrides = !isGM;
       if (targetBuilding) {
         const out = {};
-        const ok = this._assignPersonToBuilding(holding, person.id, value, { ...decision, replace: true, isGM: game.user?.isGM === true, out });
+        const ok = this._assignPersonToBuilding(holding, person.id, value, {
+          ...decision,
+          replace: true,
+          isGM,
+          preserveAdmissionOverrides,
+          out
+        });
         return ok ? { warnNoSlot: false } : SkyholdData.skipTransaction({ warnNoSlot: true, message: out.reason });
       }
       if (value && residentLaborUnavailableReason(holding, person)) return SkyholdData.skipTransaction({ warnNoSlot: true });
-      this._clearPersonFromAssignments(holding, person.id);
-      pruneInactiveResidentLocks(holding, person.id);
+      this._clearPersonFromAssignments(holding, person.id, { preserveAdmissionOverrides });
+      if (isGM) pruneInactiveResidentLocks(holding, person.id);
       if (!value) {
         person.workAssignment = "";
-        this._setPersonFree?.(holding, person.id);
+        this._setPersonFree?.(holding, person.id, { preserveAdmissionOverrides });
       } else if (value === "soldier") {
         person.workAssignment = "soldier";
         person.role = "Солдат";
@@ -287,7 +296,9 @@ async _onWorkAssignmentChange(event) {
         person.role = String(person.role ?? "") || "Другое";
       } else if (value === "construction" || value.startsWith("construction:")) {
         const crewId = value === "construction" ? this._constructionCrews(holding)[0]?.id : value.split(":")[1];
-        if (!this._assignPersonToCrew(holding, person.id, crewId)) return SkyholdData.skipTransaction({ warnNoSlot: true });
+        if (!this._assignPersonToCrew(holding, person.id, crewId, { preserveAdmissionOverrides })) {
+          return SkyholdData.skipTransaction({ warnNoSlot: true });
+        }
       } else return SkyholdData.skipTransaction({ warnNoSlot: true });
       return { warnNoSlot: false };
     }, { reason: "resident:work-assignment", scope: "holdings" });
@@ -586,14 +597,25 @@ async _onRemoveWorkAllocation(event) {
       }
       const rowQd = Math.max(0, Number(removedRow.normalQd ?? 0) || 0) + Math.max(0, Number(removedRow.overtimeQd ?? 0) || 0);
       if (!isGM && removedRow.sourceId && removedRow.functionId && (rowQd > 0 || dropped.length > 0)) {
-        await requestWorkforceOperation(buildResidentAllocationRemovalCommand({
+        this._pendingResidentRemovalCommands ??= new Map();
+        const pendingKey = `${current.holding.id}::${address.personId}::${removedRow.sourceId}::${removedRow.functionId}`;
+        const command = this._pendingResidentRemovalCommands.get(pendingKey) ?? buildResidentAllocationRemovalCommand({
           operationId: makeId("workforce-remove", 20),
           holdingId: current.holding.id,
           expectedRevision: currentData.meta.revision,
           personId: address.personId,
           buildingId: removedRow.sourceId,
           functionId: removedRow.functionId
-        }));
+        });
+        this._pendingResidentRemovalCommands.set(pendingKey, command);
+        try {
+          await requestWorkforceOperation(command);
+          this._pendingResidentRemovalCommands.delete(pendingKey);
+        } catch (error) {
+          const keepPending = [COMMAND_ERROR.OUTCOME_UNKNOWN, COMMAND_ERROR.TIMEOUT].includes(error?.code);
+          if (!keepPending) this._pendingResidentRemovalCommands.delete(pendingKey);
+          throw error;
+        }
         this.requestRender();
         return true;
       }
@@ -1168,17 +1190,25 @@ async _savePersonEditorDraft(event) {
           if (game.user?.isGM && hasUnconfirmedLocks(innerDropped, confirmedWorkLockKeys)) {
             return SkyholdData.skipTransaction({ stale: true, message: "Список закреплений изменился. Обновите карточку и повторите смену работы." });
           }
+          const isWorkAssignmentGM = game.user?.isGM === true;
+          const preserveAdmissionOverrides = !isWorkAssignmentGM;
           if (approvedBuilding) {
             const out = {};
-            const ok = this._assignPersonToBuilding?.(holding, person.id, value, { ...workDecision, replace: true, isGM: game.user?.isGM === true, out });
+            const ok = this._assignPersonToBuilding?.(holding, person.id, value, {
+              ...workDecision,
+              replace: true,
+              isGM: isWorkAssignmentGM,
+              preserveAdmissionOverrides,
+              out
+            });
             if (!ok) return SkyholdData.skipTransaction({ warnNoSlot: true, message: out.reason });
           } else {
             if (value && residentLaborUnavailableReason(holding, person)) return SkyholdData.skipTransaction({ warnNoSlot: true });
-            this._clearPersonFromAssignments?.(holding, person.id);
-            pruneInactiveResidentLocks(holding, person.id);
+            this._clearPersonFromAssignments?.(holding, person.id, { preserveAdmissionOverrides });
+            if (isWorkAssignmentGM) pruneInactiveResidentLocks(holding, person.id);
             if (!value) {
               person.workAssignment = "";
-              this._setPersonFree?.(holding, person.id);
+              this._setPersonFree?.(holding, person.id, { preserveAdmissionOverrides });
             } else if (value === "soldier") {
               person.workAssignment = "soldier";
               person.role = /^\s*(солдат|сержант)\b/i.test(String(person.role ?? "")) ? person.role : "Солдат";
@@ -1187,7 +1217,7 @@ async _savePersonEditorDraft(event) {
               person.role = String(person.role ?? "") || "Другое";
             } else if (value === "construction" || value.startsWith("construction:")) {
               const crewId = value === "construction" ? this._constructionCrews?.(holding)?.[0]?.id : value.split(":")[1];
-              if (!this._assignPersonToCrew?.(holding, person.id, crewId)) warnNoSlot = true;
+              if (!this._assignPersonToCrew?.(holding, person.id, crewId, { preserveAdmissionOverrides })) warnNoSlot = true;
             } else warnNoSlot = true;
           }
         }

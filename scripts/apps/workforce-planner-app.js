@@ -279,6 +279,10 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         const { openTendayApp } = await import("./lazy-apps.js"); await openTendayApp({ holdingId: this.holdingId });
       } else if (action === "cancel-preview") this.preview = null;
       else if (action === "retry") await this._save(true);
+      else if (action === "clear-pending") {
+        this.pending = null;
+        this.message = "Ожидание подтверждения сброшено. Проверьте актуальный план перед новым сохранением.";
+      }
       else {
         if (!this.permissions.canEditBuildings || this.pending) return;
         if (action === "production-goal" && task?.hasProductionGoal) this._change((draft) => {

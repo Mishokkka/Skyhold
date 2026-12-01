@@ -6,6 +6,7 @@ import {
 import { copperDenominations, formatCopperCurrency } from "../../../core/currency.js";
 import { calculatePlannedWorkerWage, financeObligationOutstandingCopper } from "../../../engines/economy/finance-obligations.js";
 import { financePeriodIdentity, prepareFinancePeriod } from "../../../engines/economy/finance-period.js";
+import { allocationSourceId } from "../../../data/labor-primitives.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 
 function publicTreasuryHolding(holding) {
@@ -19,7 +20,15 @@ function publicTreasuryHolding(holding) {
     .map((person) => String(person?.id ?? ""))
     .filter(Boolean));
   const buildings = (holding.buildings?.list ?? []).filter((building) => building?.visibility !== "gm");
-  const people = (holding.people?.list ?? []).filter((person) => person?.visibility !== "gm");
+  const people = (holding.people?.list ?? [])
+    .filter((person) => person?.visibility !== "gm")
+    .map((person) => {
+      if (!hiddenBuildings.size || !Array.isArray(person?.workAllocations)) return person;
+      const visibleAllocations = person.workAllocations.filter((row) => !hiddenBuildings.has(allocationSourceId(row)));
+      return visibleAllocations.length === person.workAllocations.length
+        ? person
+        : { ...person, workAllocations: visibleAllocations };
+    });
   const obligations = Array.isArray(holding.finance?.obligations)
     ? holding.finance.obligations.filter((row) => {
       const recipientKind = String(row?.recipientKind ?? "");

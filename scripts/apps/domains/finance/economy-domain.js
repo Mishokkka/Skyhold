@@ -1251,7 +1251,7 @@ _productionCycleDependencies({ holding: sourceHolding = null, lineOutputForCycle
     lineFinanceAllowed: (building, line) => this._financeFunctionAllowed(
       financeContext,
       building,
-      this._financeLineFunctionId(line)
+      this._financeLineFunctionId(line, (building?.productionLines ?? []).indexOf(line))
     ),
     lineSeasonAllowed: (line, snapshot) => this._lineSeasonAllowed ? this._lineSeasonAllowed(line, snapshot) : true,
     periodDueOnStep: (period, step, cycles) => this._periodDueOnStep(period, step, cycles),

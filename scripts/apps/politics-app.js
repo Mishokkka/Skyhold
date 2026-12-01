@@ -19,7 +19,7 @@ import { bindFloatingTooltips, hideFloatingTooltip, showFloatingTooltip } from "
 import { politicsPermissionContext } from "../data/politics-permissions.js";
 import { politicsDecisionView } from "./domains/politics-decision-view.js";
 import { politicsDecisionContext } from "./politics-decision-context.js";
-import { prepareControlContext } from "./domains/control-context.js";
+import { prepareControlContext, publicControlHolding } from "./domains/control-context.js";
 import { executeControlWorkOperation } from "./control-work-executor.js";
 import { confirmBuildingWorkerAdmission } from "./common/building-worker-admission.js";
 import { createSafeIcon } from "../core/helpers.js";
@@ -175,8 +175,9 @@ export class SkyholdPoliticsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
     const showPoliticsPanels = ((availability.available || hasIntel) && permission.canView) || canManagePolitics;
     const activeTab = showPoliticsPanels ? this.activeTab : "control";
     const rawMorale = manager?._calculateMorale?.(holding) ?? 0;
-    const control = manager?._controlSummary?.(holding, rawMorale)
-      ?? settlementControlSummary(holding, { rawMorale });
+    const controlHolding = publicControlHolding(holding, viewUser);
+    const control = manager?._controlSummary?.(controlHolding, rawMorale)
+      ?? settlementControlSummary(controlHolding, { rawMorale });
     const sources = control.sources.filter((source) => {
       if (viewUser?.isGM) return true;
       const owner = source.sourceKind === "building" ? holding.buildings?.list?.find((row) => String(row.id) === String(source.id))
@@ -444,7 +445,7 @@ export class SkyholdPoliticsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
         ? await requestWorkforceOperation(buildResidentAllocationRemovalCommand({
           operationId: operation.operationId,
           holdingId: this.holdingId,
-          expectedRevision: context.revision,
+          expectedRevision: operation.expectedRevision,
           personId: residentId,
           buildingId,
           functionId: targetRemoveFn

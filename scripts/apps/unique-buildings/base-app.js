@@ -1,7 +1,8 @@
 import { COMMAND_ERROR } from "../../data/command-result.js";
 import { SkyholdData, requestWorkforceOperation } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, findReadableHoldingEntry } from "../../data/access-guard.js";
+import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds } from "../../data/access-guard.js";
+import { allocationSourceId } from "../../data/labor-primitives.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { droppedLocksForAllocationChange, mutateResidentBuildingLabor } from "../../data/labor-mutations.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
@@ -295,23 +296,24 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     if (!isGM) {
       if (this._pendingWorkforceBusy || this._matchingPendingWorkforceCommand(current.holding, current.building)) {
         ui.notifications?.warn?.("Есть неподтверждённое назначение. Сначала повторите тот же запрос или сбросьте ожидание после сверки.");
+        this.requestRender();
         return;
       }
-      try {
-        await requestWorkforceOperation(buildResidentAllocationRemovalCommand({
-          operationId: makeId("workforce-remove", 20),
-          holdingId: current.holding.id,
-          expectedRevision: data.meta.revision,
-          personId,
-          buildingId: current.building.id,
-          functionId: ""
-        }));
-      } catch (error) {
-        ui.notifications?.warn?.(error?.message || "Не удалось снять назначение.");
-        return;
-      }
+      const command = buildResidentAllocationRemovalCommand({
+        operationId: makeId("workforce-remove", 20),
+        holdingId: current.holding.id,
+        expectedRevision: data.meta.revision,
+        personId,
+        buildingId: current.building.id,
+        functionId: ""
+      });
+      const ok = await this._executePlayerWorkforceCommand(command, {
+        key: `remove::${current.holding.id}::${current.building.id}::${personId}`,
+        summary: `Снятие назначения: ${currentPerson.name || "Житель"}`,
+        fallbackError: "Не удалось снять назначение."
+      });
       this.requestRender();
-      requestSkyholdAppRender();
+      if (ok) requestSkyholdAppRender();
       return;
     }
     let failureMessage = "";
@@ -478,10 +480,14 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const decision = await confirmBuildingWorkerAdmission({ manager, building: current.building, person });
     if (!decision.allowed) { this.requestRender(); return; }
     if (!isGM) {
+      const hidden = hiddenBuildingIds(current.holding, false);
+      const visibleAllocations = (person.workAllocations ?? []).filter((row) => !hidden.has(allocationSourceId(row)));
       const freeNormal = Math.max(0, residentLaborCapacity(person, normalLaborQdPerTenday(current.holding)).normalQd
-        - workAllocationTotals(person.workAllocations).normalQd);
+        - workAllocationTotals(visibleAllocations).normalQd);
       const cap = buildingLaborCapacityQd(current.building);
-      const remaining = cap === null ? freeNormal : Math.max(0, cap - buildingReservedQd(current.holding, current.building.id));
+      const remaining = cap === null
+        ? freeNormal
+        : Math.max(0, cap - buildingReservedQd(current.holding, current.building.id, { canRead: canReadResident }));
       const normalQd = Math.min(freeNormal, remaining);
       if (normalQd <= 0) {
         ui.notifications?.warn?.("Нет свободных QD или вместимости здания.");

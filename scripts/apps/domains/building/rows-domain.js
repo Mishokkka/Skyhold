@@ -356,6 +356,7 @@ _prepareBuildingRow(holding, row, index, canEdit, storageRoomsArg = null, option
   const selectedCrew = constructionCrews.find((crew) => String(crew.id) === selectedCrewId);
   const crewIds = new Set([...(selectedCrew?.memberIds ?? []), selectedCrew?.leaderId].filter(Boolean));
   const crewPeople = (holding.people?.list ?? []).filter((person) => crewIds.has(person.id)
+    && (isGM || person?.visibility !== "gm")
     && isResidentInPopulation(person, holding) && !person.dead && !(Number(person.injuredDays) > 0));
   const normalQd = normalLaborQdPerTenday(holding);
   const crewQd = crewPeople.reduce((sum, person) => sum + residentLaborCapacity(person, normalQd).normalQd, 0);
@@ -439,7 +440,13 @@ _prepareBuildingRow(holding, row, index, canEdit, storageRoomsArg = null, option
       return [`${label}\u0000${tooltip}`, { label, tooltip }];
     })).values());
   const wonderworkingRequired = (row?.workerProfile?.composition ?? []).some((item) => String(item?.group ?? "").toUpperCase() === "ЧУДОТВОРЕЦ");
-  const wonderworkingActive = wonderworkingRequired && buildingWonderworkingActive(holding, row);
+  const wonderworkingHolding = isGM ? holding : {
+    ...holding,
+    people: holding?.people
+      ? { ...holding.people, list: (holding.people.list ?? []).filter((person) => person?.visibility !== "gm") }
+      : holding?.people
+  };
+  const wonderworkingActive = wonderworkingRequired && buildingWonderworkingActive(wonderworkingHolding, row);
   const rawEffectText = String(row.effect ?? "").trim();
   const effectText = wonderworkingRequired
     ? `${wonderworkingActive ? "Чудотворство активно" : "Чудотворство неактивно: нужен назначенный Чудотворец"}. ${rawEffectText}`.trim()

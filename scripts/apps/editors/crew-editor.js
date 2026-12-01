@@ -157,7 +157,7 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
   }
 
   _crewRenderContext(holding, manager) {
-    const livingPeople = (holding?.people?.list ?? []).filter((person) => !person?.dead);
+    const livingPeople = (holding?.people?.list ?? []).filter((person) => !person?.dead && canReadResident(person));
     const eligiblePeople = livingPeople.filter((person) => !(manager._isResidentInjured?.(person)) && (manager._canResidentWork?.(person, holding) ?? true));
     const crewIndexById = new Map((holding?.constructionCrews ?? []).map((crew, index) => [String(crew?.id ?? ""), index]));
     return {
@@ -302,8 +302,37 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     const path = field.dataset.field;
     if (!path) return;
     const value = fieldValue(field);
-    const manager = path.endsWith(".leaderId") ? getActiveSkyholdManager({ warn: true }) : null;
-    if (path.endsWith(".leaderId") && !manager) return;
+    const isLeader = path.endsWith(".leaderId");
+    const manager = isLeader ? getActiveSkyholdManager({ warn: true }) : null;
+    if (isLeader && !manager) return;
+    const isGM = game.user?.isGM === true;
+    const targetId = isLeader ? String(value ?? "").trim() : "";
+    let confirmedLockKeys = new Set();
+    let deniedMessage = "";
+    if (isLeader && targetId) {
+      const previewHolding = findReadableHoldingEntry(SkyholdData.get(), this.holdingId, { fallback: false }).holding;
+      if (previewHolding) {
+        if (!isGM && privateCrewAssignments(previewHolding, new Set([targetId]))) {
+          ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
+          this.requestRender();
+          return;
+        }
+        const dropped = droppedLocksForAllocationChange(previewHolding, targetId, []);
+        if (dropped.length) {
+          if (!isGM) {
+            ui.notifications?.warn?.(crewLockDenial(dropped));
+            this.requestRender();
+            return;
+          }
+          if (!await manager._confirmAction("Снять закреплённое назначение",
+            "Назначение руководителем снимет закреплённые назначения жителя в общем плане работ. Продолжить?")) {
+            this.requestRender();
+            return;
+          }
+          confirmedLockKeys = new Set(dropped.map(lockKeyOf));
+        }
+      }
+    }
     const updated = await SkyholdData.transaction((data) => {
       const scopedPath = this._resolveHoldingScopedPath(data, path);
       if (!scopedPath) return SkyholdData.skipTransaction(false);
@@ -312,12 +341,27 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
         const holding = data.holdings[Number(leaderMatch[1])];
         const crew = holding?.constructionCrews?.[Number(leaderMatch[2])];
         if (!holding || !crew) return SkyholdData.skipTransaction(false);
-        return manager._setCrewLeader(holding, crew.id, value);
+        if (targetId) {
+          if (!isGM && privateCrewAssignments(holding, new Set([targetId]))) {
+            deniedMessage = "Назначение недоступно. Обновите окно или обратитесь к ГМу.";
+            return SkyholdData.skipTransaction(false);
+          }
+          const innerDropped = droppedLocksForAllocationChange(holding, targetId, []);
+          if (innerDropped.some((row) => !confirmedLockKeys.has(lockKeyOf(row)))) {
+            deniedMessage = isGM ? "Закрепления изменились. Обновите окно и повторите назначение." : crewLockDenial(innerDropped);
+            return SkyholdData.skipTransaction(false);
+          }
+        }
+        return manager._setCrewLeader(holding, crew.id, value, { preserveAdmissionOverrides: !isGM }) || SkyholdData.skipTransaction(false);
       }
       foundry.utils.setProperty(data, scopedPath, value);
       return true;
     }, { reason: "crew-editor:field-change", scope: "holdings" });
-    if (!updated) return;
+    if (deniedMessage) ui.notifications?.warn?.(deniedMessage);
+    if (!updated) {
+      if (isLeader) this.requestRender();
+      return;
+    }
     this.requestRender();
   }
 
@@ -330,11 +374,53 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     const value = String(event.currentTarget?.value ?? "");
     const manager = getActiveSkyholdManager({ warn: true });
     if (!manager) return;
+    const isGM = game.user?.isGM === true;
+    const targetId = value.trim();
+    let confirmedLockKeys = new Set();
+    let deniedMessage = "";
+    if (targetId) {
+      const previewHolding = findReadableHoldingEntry(SkyholdData.get(), this.holdingId, { fallback: false }).holding;
+      if (previewHolding) {
+        if (!isGM && privateCrewAssignments(previewHolding, new Set([targetId]))) {
+          ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
+          this.requestRender();
+          return;
+        }
+        const dropped = droppedLocksForAllocationChange(previewHolding, targetId, []);
+        if (dropped.length) {
+          if (!isGM) {
+            ui.notifications?.warn?.(crewLockDenial(dropped));
+            this.requestRender();
+            return;
+          }
+          if (!await manager._confirmAction("Снять закреплённое назначение",
+            "Назначение в стройбригаду снимет закреплённые назначения жителя в общем плане работ. Продолжить?")) {
+            this.requestRender();
+            return;
+          }
+          confirmedLockKeys = new Set(dropped.map(lockKeyOf));
+        }
+      }
+    }
     const updated = await SkyholdData.updateHolding(this.holdingId, (holding) => {
-      manager._setCrewSlot(holding, crewId, slot, value);
-      return true;
+      if (targetId) {
+        if (!isGM && privateCrewAssignments(holding, new Set([targetId]))) {
+          deniedMessage = "Назначение недоступно. Обновите окно или обратитесь к ГМу.";
+          return SkyholdData.skipTransaction(false);
+        }
+        const innerDropped = droppedLocksForAllocationChange(holding, targetId, []);
+        if (innerDropped.some((row) => !confirmedLockKeys.has(lockKeyOf(row)))) {
+          deniedMessage = isGM ? "Закрепления изменились. Обновите окно и повторите назначение." : crewLockDenial(innerDropped);
+          return SkyholdData.skipTransaction(false);
+        }
+      }
+      return manager._setCrewSlot(holding, crewId, slot, value, { preserveAdmissionOverrides: !isGM }) || SkyholdData.skipTransaction(false);
     }, { fallback: false, reason: "crew-editor:set-slot" });
-    if (!updated) return;
+    if (deniedMessage) ui.notifications?.warn?.(deniedMessage);
+    if (!updated) {
+      this.requestRender();
+      return;
+    }
     this.requestRender();
   }
 
@@ -427,14 +513,20 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
         crew.leaderId = "";
         crew.distributedIds = [];
         crew.distributedLeaderId = "";
-        const hidden = hiddenBuildingIds(holding, game.user?.isGM === true);
+        const isGM = game.user?.isGM === true;
+        const hidden = hiddenBuildingIds(holding, isGM);
         for (const id of ids) {
           let placed = false;
           for (const building of holding.buildings?.list ?? []) {
             if (hidden.has(String(building.id)) || manager._buildingStatus(building).value !== "built") continue;
-            if (manager._assignPersonToBuilding?.(holding, id, building.id, { replace: true, allowFirstTarget: true })) { placed = true; break; }
+            if (manager._assignPersonToBuilding?.(holding, id, building.id, {
+              replace: true,
+              allowFirstTarget: true,
+              isGM,
+              preserveAdmissionOverrides: !isGM
+            })) { placed = true; break; }
           }
-          if (!placed) manager._setPersonFree(holding, id);
+          if (!placed) manager._setPersonFree(holding, id, { preserveAdmissionOverrides: !isGM });
         }
         const currentCrew = holding.constructionCrews?.find((item) => String(item.id) === crewId);
         if (!currentCrew) return SkyholdData.skipTransaction(false);
@@ -504,19 +596,19 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
         crew.memberIds = [];
         for (const id of ids) {
           const currentCrew = getCrew();
-          if (!currentCrew || !manager._setCrewSlot(holding, crewId, currentCrew.memberIds.length, id)) {
+          if (!currentCrew || !manager._setCrewSlot(holding, crewId, currentCrew.memberIds.length, id, { preserveAdmissionOverrides: !isGM })) {
             deniedMessage = "Не удалось вернуть участника в бригаду. Обновите окно или обратитесь к ГМу.";
             return SkyholdData.skipTransaction(false);
           }
         }
-        if (leaderId && !manager._setCrewLeader(holding, crewId, leaderId)) {
+        if (leaderId && !manager._setCrewLeader(holding, crewId, leaderId, { preserveAdmissionOverrides: !isGM })) {
           deniedMessage = "Не удалось вернуть руководителя в бригаду. Обновите окно или обратитесь к ГМу.";
           return SkyholdData.skipTransaction(false);
         }
         const currentCrew = getCrew();
         if (!currentCrew) return SkyholdData.skipTransaction(false);
         const locks = holding.workforcePlan?.locks;
-        if (Array.isArray(locks)) {
+        if (innerDropped.length && Array.isArray(locks)) {
           const droppedKeys = new Set(innerDropped.map(lockKeyOf));
           holding.workforcePlan.locks = locks.filter((row) => !droppedKeys.has(lockKeyOf(row)));
         }

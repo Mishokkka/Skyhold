@@ -298,7 +298,7 @@ _isCommanderCandidate(person = {}) {
 },
 
 _defenseRenderContext(holding) {
-  const livingPeople = (holding?.people?.list ?? []).filter((person) => !person?.dead);
+  const livingPeople = (holding?.people?.list ?? []).filter((person) => !person?.dead && canReadResident(person));
   const activePeople = livingPeople.filter((person) => isAvailableDefenseResident(person, holding));
   return {
     livingPeople,
