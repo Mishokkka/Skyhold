@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION, DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
+import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 import { normalizeCatalogPartition } from "../data/normalizers.js";
 import { buildingServiceBlockReasons } from "../engines/economy/building-service.js";
 import { settlementControlSummary } from "../engines/settlement/control.js";
 
 export function checkBuildingCatalogTechnical() {
   const before = structuredClone(DEFAULT_BUILDING_TEMPLATES);
-  const rows = BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION;
+  const rows = DEFAULT_BUILDING_TEMPLATES;
   assert.ok(DEFAULT_BUILDING_TEMPLATES.every((row) => row.maintenance === undefined));
   assert.ok(rows.every((row) => row.templateVersion === TEMPLATE_CATALOG_VERSION));
   assert.equal(rows.filter((row) => row.prerequisiteModes).length, 14);
@@ -24,12 +24,12 @@ export function checkBuildingCatalogTechnical() {
   assert.deepEqual(house.materialCosts.map((row) => [row.resourceId, row.qty]), [["wood", 180], ["stone", 120], ["cloth", 20], ["parchment", 10]]);
   assert.equal(house.wageDailyCopper * 10 + (house.baseUpkeepMonthlyCopper + house.operatingUpkeepMonthlyCopper) / 3, 198);
   Object.assign(house, { constructionStatus: "built", lifecycle: "active", condition: "intact" });
-  const person = { id: "clerk", workAllocationMode: "explicit", workAllocations: [{ sourceId: house.id, functionId: "culture", normalQd: 20 }] };
+  const person = { id: "clerk", workAllocations: [{ id: "clerk-shift", sourceId: house.id, functionId: "culture", normalQd: 18 }] };
   const holding = { buildings: { list: [house] }, people: { list: [person] } };
   assert.equal(buildingServiceBlockReasons(holding, house).active, true);
   assert.equal(settlementControlSummary(holding).generalControl, 1);
   assert.equal(settlementControlSummary(holding).institutionalCeiling, null);
-  person.workAllocations[0].normalQd = 19;
+  person.workAllocations[0].normalQd = 17;
   assert.equal(buildingServiceBlockReasons(holding, house).active, false);
   assert.equal(settlementControlSummary(holding).generalControl, 0);
   assert.deepEqual(DEFAULT_BUILDING_TEMPLATES, before, "Candidate generation and normalization cannot update the active catalog");

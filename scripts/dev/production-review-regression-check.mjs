@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 // These existing-world recipe and service regressions keep their pre-transition labor contracts.
 // Hybrid staff/QD behavior is exercised separately by the hybrid-labor suite.
-import { BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION as DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
@@ -26,16 +26,15 @@ const report = () => ({ periodQd: 40, periodLabel: "проверка", produced:
 function fixture(id, lineId) {
   const building = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id));
   assert.ok(building, id);
-  Object.assign(building, { templateId: id, id: "building", constructionStatus: "built", buildProgress: building.buildTarget, assignedWorkerIds: [] });
+  Object.assign(building, { templateId: id, id: "building", constructionStatus: "built", buildProgress: building.buildTarget });
   building.productionSelection = { ...building.productionSelection, gmConfirmed: true };
   for (const line of building.productionLines) line.active = line.id === lineId;
   const backgrounds = (building.workerProfile?.composition ?? []).flatMap((row) => Array.from({ length: row.count }, () => workerBackgroundGroupMembers(row.group)[0]));
   const people = Array.from({ length: Math.max(building.workersMin, backgrounds.length, 1) }, (_, index) => ({
     id: `worker-${index}`, name: `Работник ${index}`, age: 30, attributes: { strength: 5, agility: 5, wits: 5, empathy: 5 },
-    background: backgrounds[index] ?? "", traits: ["Храбрец"], workAllocationMode: "explicit",
-    workAllocations: [{ id: `work-${index}`, sourceId: "building", functionId: `production:${lineId}`, normalQd: 20, overtimeQd: 0 }]
+    background: backgrounds[index] ?? "", traits: ["Храбрец"],
+    workAllocations: [{ id: `work-${index}`, sourceId: "building", functionId: `production:${lineId}`, normalQd: 18, overtimeQd: 0 }]
   }));
-  building.assignedWorkerIds = people.map((person) => person.id);
   const line = building.productionLines.find((row) => row.id === lineId);
   const holding = mergeHoldingDefaults({ id: "production-review", people: { list: people }, buildings: { list: [building] },
     storage: { moneyCopper: 10_000_000, resources: parseResourceCosts(line.expenses).map((cost) => ({
@@ -49,9 +48,10 @@ async function run(app, holding, { livestock = false } = {}) {
   const result = report();
   const financeContext = app._prepareFinanceForQd(holding, 40, result, { operationId: "production-review", createdAt: "2026-10-11" });
   const workerContext = app._economyWorkerContext(holding, { financeContext });
+  const budgets = new Map();
   const method = livestock ? "_runProductionAndLivestockForQd" : "_runProductionCycleForQd";
-  await app[method](holding, 40, result, { workerContext, financeContext });
-  return { report: result, financeContext, workerContext };
+  await app[method](holding, 40, result, { workerContext, financeContext, budgets });
+  return { report: result, financeContext, workerContext, budgets };
 }
 
 export async function checkProductionReview() {
@@ -137,7 +137,7 @@ export async function checkProductionReview() {
     assert.equal(specialists.length, 2);
     for (const person of specialists) person.workAllocations[0].normalQd = 1;
     const fullShift = structuredClone(shortShift);
-    for (const person of fullShift.people.list.filter((person) => person.background)) person.workAllocations[0].normalQd = 20;
+    for (const person of fullShift.people.list.filter((person) => person.background)) person.workAllocations[0].normalQd = 18;
     await run(app, shortShift);
     SkyholdData.view = () => ({ ...DEFAULT_SKYHOLD_DATA, holdings: [fullShift] });
     await run(app, fullShift);
@@ -165,22 +165,24 @@ export async function checkProductionReview() {
     assert.ok(normalizedChain.storage.resources.filter((row) => row.resourceId === "milk").every((row) => row.batches.every((batch) => batch.ageQd < 8)));
 
     const inn = fixture("inn", "line-grain-porridge");
-    const innResult = await run(app, inn);
-    app._recordBuildingServiceActivity(inn, innResult.report, innResult.financeContext);
+    const innKitchenResult = await run(app, inn);
+    app._recordBuildingServiceActivity(inn, innKitchenResult.report, innKitchenResult.financeContext, innKitchenResult.budgets);
     inn.gm.calendaria.lastQd = 40;
-    assert.equal(app._buildingMoraleSummary(inn).total, 15, "Kitchen work supplies inn morale without separate culture QD");
-    inn.buildings.list[0].productionLines.forEach((line) => { line.active = false; });
-    assert.equal(app._buildingMoraleSummary(inn).total, 0, "Disabled kitchen cannot retain its previous social activity");
-    inn.buildings.list[0].productionLines.find((line) => line.id === "line-grain-porridge").active = true;
-    const activity = inn.buildings.list[0].serviceState;
-    const savedActivity = structuredClone(activity);
-    activity.workedQdByFunction = { production: 20, "production:line-grain-porridge": 20 };
-    delete activity.workedQdByWorkerAndFunction;
-    assert.equal(app._buildingMoraleSummary(inn).total, 0, "Aggregate production and its line aliases must not double 20 QD into 40");
-    inn.buildings.list[0].serviceState = savedActivity;
-    inn.buildings.list[0].assignedWorkerIds = [];
-    for (const person of inn.people.list) person.workAllocations = [];
-    assert.equal(app._buildingMoraleSummary(inn).total, 0, "Closed inn does not retain morale");
+    assert.equal(app._buildingMoraleSummary(inn).total, 0, "Kitchen work alone cannot run the inn's hall without culture QD");
+    const innHall = fixture("inn", "line-grain-porridge");
+    innHall.people.list.push({ ...structuredClone(innHall.people.list[0]), id: "worker-1", name: "Работник 2" });
+    for (const [index, person] of innHall.people.list.entries()) {
+      person.workAllocations = [{ id: `hall-${index}`, sourceId: innHall.buildings.list[0].id, functionId: "culture", normalQd: 18, overtimeQd: 0 }];
+    }
+    const innHallResult = await run(app, innHall);
+    app._recordBuildingServiceActivity(innHall, innHallResult.report, innHallResult.financeContext, innHallResult.budgets);
+    innHall.gm.calendaria.lastQd = 40;
+    assert.equal(app._buildingMoraleSummary(innHall).total, 15, "Confirmed culture QD supplies inn hall morale");
+    innHall.buildings.list[0].lifecycle = "disabled";
+    assert.equal(app._buildingMoraleSummary(innHall).total, 0, "Disabled inn cannot retain its previous social activity");
+    innHall.buildings.list[0].lifecycle = "active";
+    for (const person of innHall.people.list) person.workAllocations = [];
+    assert.equal(app._buildingMoraleSummary(innHall).total, 0, "Unstaffed inn does not retain morale");
 
     assert.equal(resourceDef("food-vegetables").foodType, resourceDef("canned-vegetables").foodType);
     const override = { ...resourceDef("grain"), notes: "My campaign note" };
@@ -228,7 +230,7 @@ export async function checkProductionReview() {
     Object.assign(oldSheep, { id: "old-sheep", templateId: "sheepfold", constructionStatus: "built", buildProgress: oldSheep.buildTarget });
     oldSheep.livestock.profile.capacity = 12;
     oldSheep.livestock.state = { ...oldSheep.livestock.state, adults: 6, breedingMales: 1 };
-    const migrationInput = { meta: { templateCatalogVersion: 19 }, catalog: { buildings: structuredClone(DEFAULT_BUILDING_TEMPLATES) }, holdings: [
+    const migrationInput = { meta: { templateCatalogVersion: 20 }, catalog: { buildings: structuredClone(DEFAULT_BUILDING_TEMPLATES) }, holdings: [
       { id: "migration", people: { list: [] }, buildings: { list: [oldPharmacy, oldSheep] }, gm: {} }
     ] };
     const snapshot = structuredClone(migrationInput);

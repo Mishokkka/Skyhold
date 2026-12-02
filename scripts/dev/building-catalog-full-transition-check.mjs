@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION, DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
+import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 import { normalizeSkyholdData, SKYHOLD_SCHEMA_VERSION } from "../data/normalizers.js";
 import { clone } from "../data/utils.js";
 import { applyBuildingCatalogMigration, planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 export function checkBuildingCatalogFullTransition() {
-  const savedTemplates = BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION.filter(row => row.id !== "meeting-house");
+  const savedTemplates = DEFAULT_BUILDING_TEMPLATES.filter(row => row.id !== "meeting-house");
   const source = normalizeSkyholdData({
     meta: { schemaVersion: SKYHOLD_SCHEMA_VERSION, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, sharedMarkets: { enabled: true, version: 1, clockTenday: 0, demand: {}, stock: {} }, revision: 4 },
     catalog: { buildings: clone(savedTemplates) },

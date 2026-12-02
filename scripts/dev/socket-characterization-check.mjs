@@ -132,15 +132,14 @@ export async function checkSocketCharacterization() {
       "a legacy resident assignment without the exact building slot must not bypass workersMax"
     );
 
-    const exactWorkerAssignment = clone(guardCurrent);
-    exactWorkerAssignment.holdings[0].people.list[0].workAssignment = "socket-project";
-    exactWorkerAssignment.holdings[0].people.list[0].role = "Socket Project";
-    exactWorkerAssignment.holdings[0].buildings.list[0].assignedWorkerIds = ["resident"];
-    const exactWorkerValidation = validatePlayerPatch(guardCurrent, buildPlayerPatch(guardCurrent, exactWorkerAssignment), "player-1");
+    const legacySlotPatch = clone(guardCurrent);
+    legacySlotPatch.holdings[0].people.list[0].workAssignment = "socket-project";
+    legacySlotPatch.holdings[0].people.list[0].role = "Socket Project";
+    legacySlotPatch.holdings[0].buildings.list[0].assignedWorkerIds = ["resident"];
     assert.equal(
-      exactWorkerValidation.ok,
-      true,
-      `an exact bidirectional worker assignment within workersMax must preserve the player planner workflow: ${exactWorkerValidation.error ?? "unknown"}`
+      validatePlayerPatch(guardCurrent, buildPlayerPatch(guardCurrent, legacySlotPatch), "player-1").ok,
+      false,
+      "retired assignedWorkerIds slot patches must be rejected in Labor v2"
     );
 
     const hardAdmissionCurrent = clone(guardCurrent);
@@ -154,25 +153,6 @@ export async function checkSocketCharacterization() {
         clauses: [[{ attribute: "strength", minimum: 4 }]]
       }
     };
-    const forgedHardAssignment = clone(hardAdmissionCurrent);
-    forgedHardAssignment.holdings[0].people.list[0].workAssignment = "socket-project";
-    forgedHardAssignment.holdings[0].people.list[0].role = "Socket Project";
-    forgedHardAssignment.holdings[0].buildings.list[0].assignedWorkerIds = ["resident"];
-    assert.equal(
-      validatePlayerPatch(hardAdmissionCurrent, buildPlayerPatch(hardAdmissionCurrent, forgedHardAssignment), "player-1").ok,
-      false,
-      "the authority guard must reject a player-forged hard-admission assignment even when the bidirectional slots match"
-    );
-    hardAdmissionCurrent.holdings[0].buildings.list[0].workerAdmissionOverrideIds = ["resident"];
-    const grandfatheredHardAssignment = clone(hardAdmissionCurrent);
-    grandfatheredHardAssignment.holdings[0].people.list[0].workAssignment = "socket-project";
-    grandfatheredHardAssignment.holdings[0].people.list[0].role = "Socket Project";
-    grandfatheredHardAssignment.holdings[0].buildings.list[0].assignedWorkerIds = ["resident"];
-    assert.equal(
-      validatePlayerPatch(hardAdmissionCurrent, buildPlayerPatch(hardAdmissionCurrent, grandfatheredHardAssignment), "player-1").ok,
-      true,
-      "an unchanged GM-created admission override must keep a legacy assignment usable through the player planner"
-    );
 
     const explicitHardCurrent = clone(hardAdmissionCurrent);
     explicitHardCurrent.holdings[0].buildings.list[0].workerAdmissionOverrideIds = [];
@@ -180,10 +160,12 @@ export async function checkSocketCharacterization() {
       lifecycle: "active",
       constructionStatus: "built",
       status: "Построено",
-      functions: { production: true }
+      labor: { version: 2, capacityQd: 36 },
+      wageDailyCopper: 12,
+      functions: { production: true },
+      productionLines: [{ id: "line", active: true, source: "workers" }]
     });
     const forgedExplicitAdmission = clone(explicitHardCurrent);
-    forgedExplicitAdmission.holdings[0].people.list[0].workAllocationMode = "explicit";
     forgedExplicitAdmission.holdings[0].people.list[0].workAssignment = "";
     forgedExplicitAdmission.holdings[0].people.list[0].workAllocations = [{
       schemaVersion: 1,
@@ -196,7 +178,7 @@ export async function checkSocketCharacterization() {
     assert.equal(
       validatePlayerPatch(explicitHardCurrent, buildPlayerPatch(explicitHardCurrent, forgedExplicitAdmission), "player-1").ok,
       false,
-      "an explicit-QD plan must not let a player bypass a hard building admission rule"
+      "a workAllocations plan must not let a player bypass a hard building admission rule"
     );
     const explicitOverrideCurrent = clone(explicitHardCurrent);
     explicitOverrideCurrent.holdings[0].buildings.list[0].workerAdmissionOverrideIds = ["resident"];
@@ -205,7 +187,7 @@ export async function checkSocketCharacterization() {
     assert.equal(
       validatePlayerPatch(explicitOverrideCurrent, buildPlayerPatch(explicitOverrideCurrent, grandfatheredExplicitAdmission), "player-1").ok,
       true,
-      "an existing GM admission override must keep an explicit-QD plan usable without granting the player override rights"
+      "an existing GM admission override must keep a workAllocations plan usable without granting the player override rights"
     );
 
     const hiddenWorkCurrent = clone(forgedExplicitAdmission);
@@ -225,14 +207,12 @@ export async function checkSocketCharacterization() {
     assert.equal(hiddenError.ok, false);
     assert.doesNotMatch(hiddenError.error, /Тайная мастерская|СИЛ/);
 
-    const legacyHiddenWork = clone(forgedHardAssignment);
-    const [secretWorkshop] = legacyHiddenWork.holdings[0].buildings.list;
-    Object.assign(secretWorkshop, { name: "Тайная мастерская", visibility: "gm" });
-    legacyHiddenWork.holdings[0].buildings.list.push({ id: "visible", name: "Открытая постройка", assignedWorkerIds: [] });
+    const legacyHiddenWork = clone(hiddenWorkCurrent);
+    legacyHiddenWork.holdings[0].buildings.list.push({ id: "visible", name: "Открытая постройка" });
     const renamePublicBuilding = clone(legacyHiddenWork);
     renamePublicBuilding.holdings[0].buildings.list[1].name = "Новое название";
     assert.equal(validatePlayerPatch(legacyHiddenWork, buildPlayerPatch(legacyHiddenWork, renamePublicBuilding), "player-1").ok, true,
-      "an existing failed admission in a legacy slot must not prevent renaming a different building");
+      "an existing failed admission on a hidden building must not prevent renaming a different building");
 
     const exactCrewAssignment = clone(guardCurrent);
     exactCrewAssignment.holdings[0].people.list[0].workAssignment = "construction:crew-a";
@@ -246,13 +226,12 @@ export async function checkSocketCharacterization() {
     );
 
     const explicitInLegacySlot = clone(guardCurrent);
-    explicitInLegacySlot.holdings[0].people.list[0].workAllocationMode = "explicit";
     explicitInLegacySlot.holdings[0].people.list[0].workAllocations = [];
     explicitInLegacySlot.holdings[0].buildings.list[0].assignedWorkerIds = ["resident"];
     assert.equal(
       validatePlayerPatch(guardCurrent, buildPlayerPatch(guardCurrent, explicitInLegacySlot), "player-1").ok,
       false,
-      "an explicit-QD resident must not also occupy a legacy building slot"
+      "a resident patch must not write retired assignedWorkerIds"
     );
 
     const emitted = [];

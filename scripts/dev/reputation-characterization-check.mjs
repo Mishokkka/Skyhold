@@ -119,30 +119,34 @@ export function checkReputationCharacterization() {
   assert.deepEqual(fractionalSummary.buildings.map((row) => row.value), [-4, 4]);
 
   const staffedBuilding = building("bathhouse", "bathhouse", 5, {
-    workersMin: 1,
+    workersMin: 0,
     workersMax: 2,
-    activation: { minWorkers: 1 },
-    functions: { culture: true },
-    assignedWorkerIds: ["attendant"]
+    labor: { version: 2, capacityQd: 36 },
+    wageDailyCopper: 12,
+    activation: { minWorkers: 0, minOperationalQd: 18 },
+    functions: { culture: true }
   });
   const staffedHolding = {
-    people: { list: [{ id: "attendant", dead: false, injuredDays: 0 }] },
+    people: { list: [{ id: "attendant", dead: false, injuredDays: 0,
+      workAllocations: [{ sourceId: "bathhouse", functionId: "culture", normalQd: 18, overtimeQd: 0 }] }] },
     buildings: { list: [staffedBuilding] },
     finance: {}
   };
   assert.equal(buildingServiceEffectFactor(staffedHolding, staffedBuilding), 1, "A fully staffed active service runs at full effect");
   assert.equal(scaleIntegerBuildingEffect(5, 0.5), 3, "partial positive effects use symmetric whole-number rounding");
-  staffedBuilding.assignedWorkerIds = [];
-  assert.equal(buildingServiceEffectFactor(staffedHolding, staffedBuilding), 0, "an active institution without its minimum staff must give no settlement effect");
+  staffedHolding.people.list[0].workAllocations = [];
+  assert.equal(buildingServiceEffectFactor(staffedHolding, staffedBuilding), 0, "an active institution without its minimum operational QD must give no settlement effect");
+  assert.equal(buildingConfirmedSocialStatus(staffedHolding, staffedBuilding).active, false, "An active service without confirmed tenday work never grants social effects");
   const passiveMonument = building("spire", "spire", 5, {
     workersMin: 0,
     workersMax: 0,
+    labor: { version: 2, capacityQd: 0 },
     workerProfile: { workersMin: 0, workersMax: 0, composition: [] },
     functions: { culture: true },
     serviceState: { functionId: "culture", active: false }
   });
-  assert.equal(buildingServiceEffectFactor(staffedHolding, passiveMonument), 1, "The generic readiness helper preserves passive structural behavior");
-  assert.equal(buildingConfirmedSocialStatus(staffedHolding, passiveMonument).active, false, "Positive reputation never inherits passive structural readiness");
+  assert.equal(buildingServiceEffectFactor(staffedHolding, passiveMonument), 1, "Passive infrastructure stays active when operational");
+  assert.equal(buildingConfirmedSocialStatus(staffedHolding, passiveMonument).active, true, "Passive monuments without an active service contract do not require tenday work traces");
 
   return { repeated: repeatedSummary.rawTotal, legacy: legacySummary.rawTotal, negative: negativeSummary.rawTotal };
 }

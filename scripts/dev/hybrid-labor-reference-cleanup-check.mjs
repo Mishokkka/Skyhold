@@ -10,13 +10,13 @@ const copy = (value) => structuredClone(value);
 function fixture() {
   return { id: "source", visibility: "public", gm: { playersCanEditBuildings: true },
     people: { list: ["worker", "other", "hidden"].map((id) => ({ id, name: id, age: 30, ageGroup: "Вз",
-      visibility: id === "hidden" ? "gm" : "public", workAssignment: "", workAllocationMode: "explicit",
+      visibility: id === "hidden" ? "gm" : "public", workAssignment: "mill",
       workAllocations: [{ schemaVersion: 1, id: `work-${id}`, sourceId: "mill", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }] })) },
     buildings: { list: [{ id: "mill", name: "Mill", templateId: "lumbermill", lifecycle: "built", status: "built",
-      constructionStatus: "built", condition: "normal", workersMax: 1, workersMin: 0, assignedWorkerIds: [], wageDailyCopper: 12,
-      labor: { version: 1, mode: "qd", capacityQd: null }, functions: { production: true },
+      constructionStatus: "built", condition: "normal", workersMax: 1, workersMin: 0, wageDailyCopper: 12,
+      labor: { version: 2, capacityQd: null }, functions: { production: true },
       productionLines: [{ id: "logs", source: "workers", active: true, workQd: 1, outputQty: 1, resourceId: "wood" }] }] },
-    workforcePlan: { version: 2, goals: [{ sourceId: "mill", functionId: "production:logs", normalQd: 5 }],
+    workforcePlan: { version: 2,
       productionGoals: [{ sourceId: "mill", functionId: "production:logs", preparedUnits: 3 }],
       locks: ["worker", "other", "hidden"].map((personId) => ({ personId, sourceId: "mill", functionId: "production:logs" })) } };
 }
@@ -24,7 +24,6 @@ function fixture() {
 function assertRemainingPlan(holding, original) {
   assert.deepEqual(holding.workforcePlan.locks, original.workforcePlan.locks.filter((row) => row.personId !== "worker"),
     "remove only the departed resident's locks, including when another resident is hidden");
-  assert.deepEqual(holding.workforcePlan.goals, original.workforcePlan.goals, "labor goals belong to the building");
   assert.deepEqual(holding.workforcePlan.productionGoals, original.workforcePlan.productionGoals, "preparation goals survive resident removal");
 }
 
@@ -53,7 +52,8 @@ export async function checkHybridLaborReferenceCleanup() {
   assert.equal(target.workforcePlan, undefined, "source locks must not follow a resident to another settlement");
   const jobChange = fixture();
   clearPersonFromAssignments(jobChange, "worker");
-  assert.deepEqual(jobChange.workforcePlan, original.workforcePlan, "ordinary assignment clearing is not resident removal");
+  assert.deepEqual(jobChange.people.list.find(({ id }) => id === "worker").workAllocations, []);
+  assertRemainingPlan(jobChange, original);
 
   const damaged = fixture();
   damaged.people.list = damaged.people.list.filter((person) => person.id !== "worker");

@@ -178,8 +178,13 @@ for (const row of rows) {
   const materials = (row.materialCosts ?? []).map((cost) => `${safe(cost.name || cost.resourceId)} ${cost.qty}`).join(", ") || "нет";
   text += `- **Стройка:** ${row.buildTarget ?? 0} эт., сл. ${row.buildDifficulty ?? 0}; материалы: ${materials}.\n`;
 
-  const laborCap = row.labor?.capacityQd != null ? `, лимит ${row.labor.capacityQd} QD` : "";
-  text += `- **Штат и расходы:** ${row.workersMin ?? 0}–${row.workersMax ?? 0} (${row.labor?.mode ?? "legacy"}${laborCap}), ставка ${row.wageDailyCopper ?? 0}; содерж. ${row.baseUpkeepMonthlyCopper ?? 0}/${row.operatingUpkeepMonthlyCopper ?? 0}.\n`;
+  const cap = row.labor?.capacityQd;
+  const laborText = cap === 0
+    ? "пассивное (0 QD)"
+    : cap == null
+      ? `без общего лимита QD${row.workersMax ? ` (ориентир до ${row.workersMax} раб.)` : ""}`
+      : `до ${cap} QD${row.workersMax ? ` (ориентир до ${row.workersMax} раб.)` : ""}`;
+  text += `- **Труд и расходы:** ${laborText}, ставка ${row.wageDailyCopper ?? 0}; содерж. ${row.baseUpkeepMonthlyCopper ?? 0}/${row.operatingUpkeepMonthlyCopper ?? 0}.\n`;
 
   const fnList = Object.entries(FUNCTIONS).filter(([key]) => row.functions?.[key]).map(([, label]) => label).join(", ") || "нет";
   const social = [row.reputation ?? 0, row.moraleDelta ?? 0, row.workerMoraleDelta ?? 0];
@@ -188,7 +193,11 @@ for (const row of rows) {
   text += `- **Функции:** ${fnList}${socialStr}${exclusiveStr}.\n`;
 
   if ((row.activation?.minWorkers ?? 0) > 0 || (row.activation?.minOperationalQd ?? 0) > 0 || row.activation?.requiresMeaningfulResult) {
-    text += `- **Активация:** от ${row.activation?.minWorkers ?? 0} раб., ${row.activation?.minOperationalQd ?? 0} QD${row.activation?.requiresMeaningfulResult ? ", нужен результат" : ""}.\n`;
+    const parts = [];
+    if ((row.activation?.minOperationalQd ?? 0) > 0) parts.push(`от ${row.activation.minOperationalQd} QD`);
+    if ((row.activation?.minWorkers ?? 0) > 0) parts.push(`от ${row.activation.minWorkers} раб.`);
+    if (row.activation?.requiresMeaningfulResult) parts.push("нужен результат");
+    text += `- **Активация:** ${parts.join(", ")}.\n`;
   }
 
   const dependency = (id) => {

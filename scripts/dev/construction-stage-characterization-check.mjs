@@ -422,10 +422,10 @@ export async function checkConstructionStageCharacterization() {
       { id: "worker", role: "Строитель", workAssignment: "construction:crew", salary: 12 },
       { id: "worker-2", role: "Строитель", workAssignment: "construction:crew", salary: 12 },
       { id: "foreman", role: "Руководитель: Бригада", workAssignment: "construction-leader:crew", salary: 18, attributes: { strength: 3, agility: 3, wits: 4, empathy: 4 }, traitsText: "Лидер" },
-      { id: "project-worker", role: "Плотник", workAssignment: "project", salary: 7 }
+      { id: "project-worker", role: "Плотник", workAssignment: "project",
+        workAllocations: [{ id: "project-shift", sourceId: "project", functionId: "culture", normalQd: 6, overtimeQd: 0 }] }
     ] };
     const building = project({
-      assignedWorkerIds: ["project-worker"],
       materialCosts: [{ resourceId: "wood", name: "Древесина", qty: 10 }]
     });
     draft.buildings.list.push(building);
@@ -460,7 +460,8 @@ export async function checkConstructionStageCharacterization() {
     assert.equal(quantity(draft, "wood"), 9, "the staged project refund must be added exactly once");
     assert.equal(draft.buildings.list.some((row) => row.id === building.id), false, "a cancelled construction project must leave the active building list");
     assert.equal(draft.people.list[3].workAssignment, "", "workers assigned to the removed project must be released");
-    assert.equal(draft.people.list[3].salary, 0, "released project workers must not retain the old assignment salary");
+    assert.deepEqual(draft.people.list[3].workAllocations, [], "released project workers must not retain project work allocations");
+    assert.equal(draft.people.list[3].role, "Свободен", "released project workers return to free role");
     assert.deepEqual(draft.constructionCrews[0], crewAttemptBeforeCancel, "cancelling a project must free its binding without resetting the crew's tenday marker or membership");
     assert.equal(draft.log.length, 1);
     assert.equal(draft.log[0].type, "construction-cancellation");

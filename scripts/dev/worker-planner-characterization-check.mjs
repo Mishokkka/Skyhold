@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isBuiltAssignableBuilding, isCivilianWorkerCandidate, workerAssignmentScore } from "../engines/workers/assignment-planner.js";
-import { BuildingEventDomain } from "../apps/domains/events/building-events.js";
-import { clearPersonFromAssignments } from "../data/resident-assignments.js";
+import { applyWorkforceDraft, createWorkforceDraft, proposeWorkforceAssignments } from "../apps/domains/workforce-planner.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
+import { buildWorkforceCommand, workforceCommandProblem } from "../data/workforce-socket.js";
+import { executeWorkforcePlan } from "../apps/workforce-plan-executor.js";
+import { buildingWorkerIds } from "../data/work-allocations.js";
 import { appendHoldingOperation } from "../data/operations.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
 
@@ -22,8 +25,9 @@ function holdingFixture() {
     },
     buildings: {
       list: [
-        { id: "workshop", name: "Мастерская", status: "built", workersMax: 2, assignedWorkerIds: ["", ""] },
-        { id: "ruin", name: "Руины", status: "planned", workersMax: 5, assignedWorkerIds: [] }
+        { id: "workshop", name: "Мастерская", status: "built", constructionStatus: "built", workersMax: 2,
+          wageDailyCopper: 12, labor: { version: 2, capacityQd: 36 }, functions: { culture: true } },
+        { id: "ruin", name: "Руины", status: "planned", constructionStatus: "planned", workersMax: 5 }
       ]
     },
     constructionCrews: [],
@@ -52,13 +56,13 @@ function dependencies() {
 }
 
 function manualAssignmentDraft(holding) {
-  const deps = dependencies();
-  const adapter = { ...BuildingEventDomain, _workerPlannerDependencies: () => deps, _safeNumber: deps.safeNumber,
-    _clearPersonFromAssignments: clearPersonFromAssignments };
-  return adapter._fillBuildingWorkers(holding, "workshop");
+  const service = getSkyholdWorkflowService();
+  const initial = createWorkforceDraft(holding);
+  const proposal = proposeWorkforceAssignments(holding, initial, service, { taskKeys: ["workshop::culture"], qd: "all" });
+  return { initial, ...proposal };
 }
 
-export function checkWorkerPlannerCharacterization() {
+export async function checkWorkerPlannerCharacterization() {
   const original = holdingFixture();
   const deps = dependencies(), workshop = original.buildings.list[0], alice = original.people.list[0], soldier = original.people.list[2];
   assert.equal(isBuiltAssignableBuilding(workshop, deps), true);
@@ -77,12 +81,13 @@ export function checkWorkerPlannerCharacterization() {
   assert.equal(workerAssignmentScore(original, workshop, { ...alice, aptitude: -2 }, deps), 0, "negative suitability cannot become a candidate score");
   const previewHolding = clone(original);
   const preview = manualAssignmentDraft(previewHolding);
-  const assignedIds = previewHolding.buildings.list[0].assignedWorkerIds;
-  assert.equal(preview.assigned, 2, "the live context-menu assignment must fill available slots");
-  assert.deepEqual(assignedIds, ["alice", "boris"], "the live context menu must rank deterministic candidates by score");
-  assert.equal(original.buildings.list[0].assignedWorkerIds[0], "", "preview on a clone must not mutate live holding data");
-  assert.equal(new Set(assignedIds).size, preview.assigned, "the live context menu must not assign one resident twice");
-  assert.deepEqual(previewHolding.buildings.list[1].assignedWorkerIds, [], "manual assignment must leave non-operational buildings untouched");
+  assert.equal(preview.changes.length, 2, "the scoped assignment must fill two normal QD budgets");
+  assert.deepEqual(preview.changes.map(({ personId, after }) => [personId, after]), [["alice", 18], ["boris", 18]]);
+  assert.deepEqual(previewHolding, original, "preview must not mutate the input holding");
+  applyWorkforceDraft(previewHolding, preview.draft);
+  const assignedIds = buildingWorkerIds(previewHolding, "workshop");
+  assert.equal(new Set(assignedIds).size, preview.changes.length, "the proposal must not assign one resident twice");
+  assert.deepEqual(buildingWorkerIds(previewHolding, "ruin"), [], "manual assignment leaves non-operational buildings untouched");
   assert.equal(previewHolding.gm.defense.commanderId, "soldier", "manual assignment must retain defense leadership");
 
   const operationId = "worker-plan-1";
@@ -91,8 +96,8 @@ export function checkWorkerPlannerCharacterization() {
     type: "worker-assignment",
     createdAt: "2026-07-12T12:00:00.000Z",
     title: "План работников",
-    summary: preview.message,
-    assigned: preview.assigned,
+    summary: "36 QD",
+    assigned: preview.changes.length,
     cleared: 0
   });
   const secondLog = appendHoldingOperation(previewHolding, { operationId, type: "worker-assignment" });
@@ -100,20 +105,47 @@ export function checkWorkerPlannerCharacterization() {
   assert.equal(previewHolding.log.length, 1, "repeated operation id must not append a second audit row");
 
   const current = { meta: { revision: 4 }, holdings: [original], catalog: { buildings: [] } };
+  const command = buildWorkforceCommand({ operationId: "worker-plan-player", holdingId: original.id,
+    expectedRevision: current.meta.revision, holding: original, draft: preview.draft, initial: preview.initial, isGM: false });
+  assert.equal(workforceCommandProblem(command), "");
+  assert.deepEqual(command.allocationsByPersonId, { alice: [["workshop", "culture", 18, 0]], boris: [["workshop", "culture", 18, 0]] });
+  const saved = clone(current);
+  const store = {
+    skipTransaction: (result) => ({ skipped: true, result }),
+    async updateHolding(id, mutate, options) {
+      assert.equal(id, original.id);
+      assert.equal(options.localAuthority, true);
+      const result = mutate(saved.holdings[0], saved);
+      if (result.skipped) return result.result;
+      saved.meta.revision += 1;
+      return result;
+    }
+  };
+  const previousGame = globalThis.game;
+  try {
+    globalThis.game = { users: new Map([["player", { id: "player", isGM: false }]]) };
+    const receipt = await executeWorkforcePlan(command, { senderId: "player", store });
+    assert.equal(receipt.ok, true);
+    assert.deepEqual(buildingWorkerIds(saved.holdings[0], "workshop"), ["alice", "boris"]);
+    assert.deepEqual(await executeWorkforcePlan(command, { senderId: "player", store }), receipt);
+    assert.equal(saved.meta.revision, 5);
+    assert.equal(saved.holdings[0].operations.length, 1);
+  } finally {
+    globalThis.game = previousGame;
+  }
   const proposed = clone(current);
-  const applied = manualAssignmentDraft(proposed.holdings[0]);
+  proposed.holdings[0].buildings.list[0].name = "Переименованная мастерская";
   appendHoldingOperation(proposed.holdings[0], {
-    operationId: "worker-plan-player",
+    operationId: "worker-audit",
     type: "worker-assignment",
     createdAt: "2026-07-12T12:05:00.000Z",
     title: "План работников",
-    summary: applied.message,
-    assigned: applied.assigned,
+    summary: "36 QD",
+    assigned: preview.changes.length,
     cleared: 0
   });
   const patch = buildPlayerPatch(current, proposed);
-  assert.equal(patch.action, "buildings", "planner patch must remain in the building permission domain");
-  assert.equal(validatePlayerPatch(current, patch).ok, true, "authority guard must accept an append-only planner audit with permitted building assignments");
+  assert.equal(validatePlayerPatch(current, patch).ok, true, "the generic authority guard still accepts an append-only audit row");
 
   const tampered = clone(proposed);
   tampered.holdings[0].log[0].summary = "переписано";
@@ -122,6 +154,6 @@ export function checkWorkerPlannerCharacterization() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  checkWorkerPlannerCharacterization();
-  console.log("FBL Skyhold worker assignment: live eligibility/scoring, context-menu draft, audit and authority guard passed.");
+  await checkWorkerPlannerCharacterization();
+  console.log("FBL Skyhold worker assignment: eligibility/scoring, scoped QD draft, socket command and audit guard passed.");
 }

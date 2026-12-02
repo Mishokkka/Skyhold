@@ -89,6 +89,10 @@ export function validateWorkAllocationPlan(rows = [], {
     ? targets
     : (Array.isArray(targets) ? new Map(targets.map((target) => [target.key, target])) : null);
   const issues = [];
+  if (source.length > MAX_WORK_ALLOCATIONS_PER_PERSON) {
+    issues.push({ code: "allocation-count", actual: source.length, limit: MAX_WORK_ALLOCATIONS_PER_PERSON,
+      message: `У одного работника допускается не более ${MAX_WORK_ALLOCATIONS_PER_PERSON} строк труда.` });
+  }
   const normalized = source.map((row, index) => normalizeWorkAllocation(row, index));
   const seenTargets = new Set();
   for (const row of normalized) {
@@ -297,8 +301,21 @@ function v2LaborState(holding, { strictWageCheck, baseNormalQd, workingDays, all
   const plans = new Map(), workers = new Map();
   for (const person of holding.people?.list ?? []) {
     const activeQd = residentActiveQd(person);
-    if (!activeQd) continue;
     const personId = text(person.id), personName = text(person.name) || "Житель";
+    const rowCount = Array.isArray(person.workAllocations) ? person.workAllocations.length : 0;
+    if (!activeQd) {
+      if (rowCount > MAX_WORK_ALLOCATIONS_PER_PERSON) {
+        issues.push({
+          code: "allocation-count",
+          actual: rowCount,
+          limit: MAX_WORK_ALLOCATIONS_PER_PERSON,
+          message: `У одного работника допускается не более ${MAX_WORK_ALLOCATIONS_PER_PERSON} строк труда.`,
+          personId,
+          personName
+        });
+      }
+      continue;
+    }
     const add = (issue) => issues.push({ ...issue, personId, personName });
     const unavailable = residentLaborUnavailableReason(holding, person);
     const occupation = reservedOccupation(holding, person);

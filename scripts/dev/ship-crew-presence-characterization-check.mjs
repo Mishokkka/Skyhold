@@ -23,8 +23,7 @@ function fixture() {
           status: "resident",
           role: "Мастерская",
           workAssignment: "workshop",
-          workAllocationMode: "legacy",
-          workAllocations: []
+          workAllocations: [{ id: "a-w", sourceId: "workshop", functionId: "production:main", normalQd: 18, overtimeQd: 0 }]
         },
         {
           id: "boris",
@@ -33,18 +32,23 @@ function fixture() {
           status: "resident",
           role: "Плотник",
           workAssignment: "workshop",
-          workAllocationMode: "explicit",
-          workAllocations: [{ sourceId: "workshop", functionId: "production", normalQd: 20, overtimeQd: 0 }]
+          workAllocations: [{ id: "b-w", sourceId: "workshop", functionId: "production:main", normalQd: 18, overtimeQd: 0 }]
         },
-        { id: "clara", name: "Клара", role: "Свободен", workAssignment: "", workAllocationMode: "legacy", workAllocations: [] }
+        { id: "clara", name: "Клара", role: "Свободен", workAssignment: "", workAllocations: [] }
       ]
     },
     buildings: {
       list: [{
         id: "workshop",
         name: "Мастерская",
+        constructionStatus: "built",
+        lifecycle: "active",
+        condition: "intact",
+        labor: { version: 2, capacityQd: 54 },
+        wageDailyCopper: 12,
+        functions: { production: true },
+        productionLines: [{ id: "main", active: true, source: "workers" }],
         workersMax: 3,
-        assignedWorkerIds: ["alice", "", ""],
         workerAdmissionOverrideIds: ["alice", "clara"]
       }]
     },
@@ -123,14 +127,15 @@ export function checkShipCrewPresenceCharacterization() {
   assert.equal(alice.shipAssignment.shipId, "magnifique");
   assert.equal(alice.shipAssignment.sinceQd, 40);
   assert.equal(alice.shipAssignment.previousSettlementPlan.workAssignment, "workshop");
-  assert.deepEqual(alice.shipAssignment.previousSettlementPlan.buildings[0].workerSlots, [0]);
+  assert.deepEqual(alice.shipAssignment.previousSettlementPlan.workAllocations.map((row) => row.sourceId), ["workshop"]);
   assert.equal(alice.profession, "Механик", "embark must preserve intrinsic profession");
   assert.equal(alice.status, "resident", "embark must preserve intrinsic resident status");
   assert.equal(alice.role, "Мастерская", "embark must not overwrite descriptive resident role");
   assert.equal(alice.workAssignment, "");
+  assert.deepEqual(alice.workAllocations, []);
   assert.deepEqual(boris.workAllocations, []);
-  assert.deepEqual(holding.buildings.list[0].assignedWorkerIds, ["", "", ""]);
-  assert.deepEqual(holding.buildings.list[0].workerAdmissionOverrideIds, ["clara"]);
+  assert.deepEqual(holding.buildings.list[0].workerAdmissionOverrideIds, ["alice", "clara"],
+    "GM admission overrides survive embark so returning crew keep approved exceptions");
   assert.deepEqual(holding.constructionCrews[0].memberIds, ["clara"]);
   assert.equal(holding.constructionCrews[0].leaderId, "");
   assert.deepEqual(holding.constructionCrews[0].distributedIds, []);
@@ -157,7 +162,7 @@ export function checkShipCrewPresenceCharacterization() {
   assert.equal(isResidentPresent(alice), true);
   assert.equal(alice.shipAssignment.returnedQd, 52);
   assert.equal(alice.workAssignment, "", "return must not restore a possibly occupied job slot");
-  assert.deepEqual(holding.buildings.list[0].assignedWorkerIds, ["", "", ""]);
+  assert.deepEqual(alice.workAllocations, []);
 
   const invalidHolding = fixture();
   const beforeInvalid = clone(invalidHolding);

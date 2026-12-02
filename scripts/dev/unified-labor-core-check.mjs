@@ -5,7 +5,7 @@ import test from "node:test";
 import { canonicalSignatureV1, sha256Hex } from "../data/sha256.js";
 import { allocationNormalQd, allocationTotalQd, residentActiveQd } from "../data/labor-primitives.js";
 import { syncResidentLaborRole } from "../data/labor-role.js";
-import { DEFAULT_NORMAL_LABOR_QD, DEFAULT_NORMAL_LABOR_QD_V2, TENDAY_WORKING_DAYS_V2,
+import { DEFAULT_NORMAL_LABOR_QD, WORKING_DAYS_PER_TENDAY,
   holdingDaysOffPerTenday, holdingNormalLaborQd, daysOffConflictSummary, normalLaborQdPerTenday, residentLaborCapacity } from "../data/labor-budget.js";
 import { buildingAcceptsWorkers, buildingAvailableCapacityQd, buildingCapacityQd, buildingMinOperationalQd,
   buildingWorkReservations, normalizeBuildingLabor, productionPreparationGoal, reservedOccupation,
@@ -16,11 +16,11 @@ import { clearResidentLaborAllocations } from "../data/resident-assignments.js";
 import { mutateResidentBuildingLabor, applyResidentEditorAllocations, applyWorkforcePlanAllocations, clearResidentBuildingLabor,
   clearResidentAllBuildingLabor, trimExcessOvertimeForResidents, transferResidentBetweenHoldings } from "../data/labor-mutations.js";
 import { militaryDailyWage } from "../engines/economy/military-wages.js";
-import { MODULE_ID, SETTING_NORMAL_LABOR_QD } from "../data/constants.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
 import { TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
+import { mergePublicWorkAllocations } from "../data/workforce-plan.js";
 
-const options = { workingDays: TENDAY_WORKING_DAYS_V2, baseNormalQd: DEFAULT_NORMAL_LABOR_QD_V2, useDaysOffBudget: true };
+const options = { workingDays: WORKING_DAYS_PER_TENDAY, baseNormalQd: DEFAULT_NORMAL_LABOR_QD, useDaysOffBudget: true };
 const strict = { ...options, strictWageCheck: true };
 const production = (id = "one", extra = {}) => ({ id, overtime: true, ...extra });
 const building = (id = "mill", extra = {}) => ({ id, name: id, workersMax: 2, wageDailyCopper: 12,
@@ -93,9 +93,8 @@ test("QD primitives prefer canonical values and roles use active QD, not row cou
 });
 
 test("ten- and nine-day budgets, children, and a pure days-off conflict preview", () => {
-  assert.equal(DEFAULT_NORMAL_LABOR_QD, 20);
-  assert.equal(DEFAULT_NORMAL_LABOR_QD_V2, 18);
-  assert.equal(TENDAY_WORKING_DAYS_V2, 9);
+  assert.equal(DEFAULT_NORMAL_LABOR_QD, 18);
+  assert.equal(WORKING_DAYS_PER_TENDAY, 9);
   const workingChild = resident({ ageGroup: "Ре", age: 12 });
   const youngerChild = resident({ ageGroup: "Ре", age: 11 });
   for (const [config, normals, overtime] of [
@@ -117,7 +116,7 @@ test("ten- and nine-day budgets, children, and a pure days-off conflict preview"
   const home = holding(resident({ workAllocations: [allocation("mill", 18, 9)] }));
   home.people.list.push(resident({ id: "dead", dead: true, workAllocations: [allocation("mill", 20)] }));
   const before = structuredClone(home);
-  assert.equal(daysOffConflictSummary(home, 1).hasConflicts, false);
+  assert.equal(daysOffConflictSummary(home, 0).hasConflicts, false);
   assert.deepEqual(daysOffConflictSummary(home, 1, options), { daysOff: 1, hasConflicts: true, conflicts: [
     { personId: "resident", name: "Тихон", normalQd: 18, overtimeQd: 9, maxNormalQd: 16, maxOvertimeQd: 8, budgetMaxOvertimeQd: 8 }
   ] });
@@ -133,15 +132,16 @@ test("days-off preview reports the effective overtime cap when assigned normal Q
 
 test("days-off preview and labor eligibility agree on ship absence and shore duty", () => {
   const cases = [
-    [{ away: true, shoreDuty: true }, null, true],
-    [{ away: true, shoreDuty: true, shipId: "  " }, null, true],
-    [{ away: true, shoreDuty: true, shipId: "airship" }, null, false],
+    [{ away: true, shoreDuty: true }, null, false],
+    [{ away: true, shoreDuty: true, shipId: "  " }, null, false],
+    [{ away: true, shoreDuty: true, shipId: "airship" }, null, true],
+    [{ away: false, shoreDuty: true, shipId: "airship" }, null, false],
     [undefined, { crewResidentIds: ["resident"], activeVoyage: {} }, true],
     [undefined, { commanderResidentId: "resident", status: "away" }, true],
     [undefined, { coCommanderResidentIds: ["resident"], location: { kind: "remote" } }, true],
     [undefined, { crewResidentIds: ["resident"], status: "docked", location: { kind: "home" } }, false],
     [{ shoreDuty: true, shipId: "other" }, { crewResidentIds: ["resident"], status: "away" }, true],
-    [{ away: true, shoreDuty: true, shipId: " airship " }, { crewResidentIds: ["resident"], activeVoyage: {} }, false]
+    [{ away: true, shoreDuty: true, shipId: " airship " }, { crewResidentIds: ["resident"], activeVoyage: {} }, true]
   ];
   for (const [shipAssignment, ship, absent] of cases) {
     const person = resident({ shipAssignment, workAllocations: [allocation("mill", 18)] });
@@ -153,39 +153,29 @@ test("days-off preview and labor eligibility agree on ship absence and shore dut
   }
 });
 
-test("v72 schema, world setting, and military wage calculations remain compatible", () => {
-  assert.equal(SKYHOLD_SCHEMA_VERSION, 72);
-  assert.equal(TEMPLATE_CATALOG_VERSION, 19);
-  const previous = globalThis.game;
-  globalThis.game = { settings: { get: (module, key) => module === MODULE_ID && key === SETTING_NORMAL_LABOR_QD ? 14 : undefined } };
-  try {
-    assert.equal(normalLaborQdPerTenday(), 14);
-    assert.deepEqual(residentLaborCapacity(resident()), { normalQd: 14, overtimeQd: 7 });
-    const person = resident({ workAllocationMode: "explicit", workAllocations: [allocation("mill", 14, 7)] });
-    const legacy = building();
-    delete legacy.labor;
-    const home = holding(person, [legacy]);
-    home.gm = { labor: { daysOffPerTenday: 5 } };
-    assert.equal(validateHoldingWorkAllocations(home).ok, true);
-    person.workAllocations[0].normalQd = 15;
-    assert.ok(validateHoldingWorkAllocations(home).issues.some((issue) => issue.code === "allocation-normal-cap" && issue.limit === 14));
-  } finally {
-    if (previous === undefined) delete globalThis.game;
-    else globalThis.game = previous;
-  }
-  const soldier = resident({ workAssignment: "soldier", salary: 99, salaryModifier: 3 });
+test("v73 schema, days-off budget, and military wage calculations remain compatible", () => {
+  assert.equal(SKYHOLD_SCHEMA_VERSION, 73);
+  assert.equal(TEMPLATE_CATALOG_VERSION, 20);
+  const home = holding(resident({ workAllocations: [allocation("mill", 8, 4)] }));
+  home.gm = { labor: { daysOffPerTenday: 5 } };
+  assert.equal(normalLaborQdPerTenday(home), 8);
+  assert.deepEqual(residentLaborCapacity(resident(), normalLaborQdPerTenday(home)), { normalQd: 8, overtimeQd: 4 });
+  assert.equal(validateHoldingWorkAllocations(home).ok, true);
+  home.people.list[0].workAllocations[0].normalQd = 9;
+  assert.ok(validateHoldingWorkAllocations(home).issues.some((issue) => issue.code === "allocation-normal-cap" && issue.limit === 8));
+  const soldier = resident({ workAssignment: "soldier", salary: 99 });
   const army = holding(soldier);
   army.gm = { defense: { squads: [{ type: "cavalry", sergeantId: soldier.id }] } };
-  assert.equal(militaryDailyWage(army, soldier), 27);
-  assert.equal(militaryDailyWage(army, { ...soldier, wageDailyOverrideCopper: 70 }), 27);
+  assert.equal(militaryDailyWage(army, soldier), 24);
+  assert.equal(militaryDailyWage(army, { ...soldier, wageDailyOverrideCopper: 70 }), 70);
   const wageOptions = { useWageOverride: true };
   assert.equal(militaryDailyWage(army, { ...soldier, wageDailyOverrideCopper: 70 }, wageOptions), 70);
   for (const override of [0, -1, 1.5, "70", Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.equal(militaryDailyWage(army, { ...soldier, wageDailyOverrideCopper: override }, wageOptions), 27);
+    assert.equal(militaryDailyWage(army, { ...soldier, wageDailyOverrideCopper: override }, wageOptions), 24);
   }
-  assert.equal(militaryDailyWage(army, { ...soldier, militarySalaryModifier: -2 }), 25);
+  assert.equal(militaryDailyWage(army, { ...soldier, militarySalaryModifier: -2 }), 22);
   assert.equal(militaryDailyWage(army, { ...soldier, militarySalaryModifier: 4, wageDailyOverrideCopper: 32 }, wageOptions), 32);
-  assert.equal(militaryDailyWage(army, { ...soldier, workAssignment: "defenseCommander", militarySalaryModifier: 4 }), 33);
+  assert.equal(militaryDailyWage(army, { ...soldier, workAssignment: "defenseCommander", militarySalaryModifier: 4 }), 30);
   assert.equal(soldier.salary, 99);
 });
 
@@ -193,7 +183,7 @@ test("building capacity has explicit zero/unlimited forms; preparation goals res
   const workshop = building("mill", { workersMax: 2, activation: { minOperationalQd: 37 } });
   assert.equal(buildingMinOperationalQd(workshop), 37);
   assert.deepEqual(normalizeBuildingLabor({}, workshop, options), { version: 2, capacityQd: 37 });
-  assert.deepEqual(normalizeBuildingLabor(undefined, workshop), { version: 2, capacityQd: 40 });
+  assert.deepEqual(normalizeBuildingLabor(undefined, workshop), { version: 2, capacityQd: 37 });
   assert.equal(buildingCapacityQd(workshop), 36);
   assert.equal(buildingAvailableCapacityQd(workshop, 35), 1);
   assert.equal(buildingAvailableCapacityQd(workshop, 50), 0);
@@ -228,9 +218,10 @@ test("v2 building targets advertise QD mode rather than legacy worker counts", (
   const targets = buildWorkAllocationTargets(holding(resident(), buildings), { v2: true });
   assert.deepEqual([...new Set(targets.map((target) => target.kind))].sort(),
     ["agriculture", "culture", "defense", "housing", "income", "livestock", "medical", "production", "storage"]);
-  for (const { key, laborMode, workersMax } of targets) {
-    assert.equal(laborMode, "qd", key);
-    assert.equal(workersMax, 0, key);
+  for (const { key, laborMode, workersMax, available } of targets) {
+    assert.equal(laborMode, undefined, key);
+    assert.equal(workersMax, undefined, key);
+    assert.equal(typeof available, "boolean", key);
   }
 });
 
@@ -311,6 +302,8 @@ test("ship commander, co-commander, and crew reserve labor except on their shore
     personIn(home).shipAssignment = { shipId: "different", shoreDuty: true };
     assert.equal(reservedOccupation(home, personIn(home)).kind, "ship");
     personIn(home).shipAssignment = { shipId: "airship", away: true, shoreDuty: true };
+    assert.equal(reservedOccupation(home, personIn(home)).kind, "ship");
+    personIn(home).shipAssignment = { shipId: "airship", away: false, shoreDuty: true };
     assert.equal(reservedOccupation(home, personIn(home)), null);
     assert.equal(add(home, { replaceOccupation: true }).ok, true);
     assert.deepEqual(home.special.ships.list[0], { ...ship, id: "airship", status: "docked" });
@@ -355,11 +348,9 @@ test("defense and sheriff replacement release only the explicitly replaced occup
   assert.equal(personIn(sheriff).role, "План QD");
 });
 
-test("an empty staff appointment requires explicit replacement before assigning labor", () => {
+test("retired staffAppointment no longer blocks labor allocations", () => {
   const home = holding(resident({ staffAppointment: {} }));
-  rejected(home, () => add(home), "reserved-occupation");
-  assert.equal(add(home, { replaceOccupation: true }).ok, true);
-  assert.equal(Object.hasOwn(personIn(home), "staffAppointment"), false);
+  assert.equal(add(home).ok, true);
   assert.equal(personIn(home).role, "План QD");
 });
 
@@ -410,7 +401,7 @@ test("medical overtime and collection work honor their target rules", () => {
   assert.equal(remainingCollectionQd({ collectQd: 4, collectProgressQd: 6 }), 0);
   const collection = production("one", { source: "passive", requiresCollection: true, collectQd: 4, collectProgressQd: 4, pendingQty: 3 });
   const workshop = holding(resident(), [building("mill", { productionLines: [collection] })]);
-  rejected(workshop, () => add(workshop), "allocation-unknown");
+  assert.equal(add(workshop).ok, true, "collection lines remain assignable across tendays even when current batch collection is complete");
   collection.collectProgressQd = 3;
   assert.equal(add(workshop).ok, true);
 });
@@ -637,4 +628,34 @@ test("cross-holding transfer cleans labor, locks, and source links or changes ne
   assert.equal(source.special.ships.list[0].commanderResidentId, "");
   assert.deepEqual(personIn(destination).workAllocations, []);
   assert.equal(personIn(destination).role, "Свободен");
+});
+
+test("mergePublicWorkAllocations preserves hidden row positions and prevents player tampering with hidden sources", () => {
+  const hidden = new Set(["secret"]);
+  const secretRow = {
+    ...allocation("secret", 6, 2, "production:secret", "sec"),
+    volunteer: true
+  };
+  const secretSnapshot = structuredClone(secretRow);
+  const previous = [
+    allocation("pub-a", 4, 0, "production:one", "a"),
+    secretRow,
+    allocation("pub-b", 4, 0, "production:one", "b")
+  ];
+  const playerNext = [
+    allocation("pub-a", 8, 0, "production:one", "a"),
+    { ...allocation("secret", 0, 9, "production:tampered", "forged"), volunteer: false },
+    allocation("pub-c", 2, 0, "production:one", "c")
+  ];
+  const merged = mergePublicWorkAllocations(previous, playerNext, hidden);
+  assert.deepEqual(merged.map((row) => [row.sourceId, row.normalQd]), [
+    ["pub-a", 8],
+    ["secret", 6],
+    ["pub-c", 2]
+  ], "hidden rows remain in place, removed public rows drop, and new public rows append");
+  assert.deepEqual(
+    merged[1],
+    secretSnapshot,
+    "hidden row must remain completely unchanged (id, functionId, normalQd, overtimeQd, volunteer)"
+  );
 });

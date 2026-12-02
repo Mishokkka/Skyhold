@@ -6,7 +6,7 @@ import { productionLineEconomics } from "../engines/economy/production-economics
 import { planBuildingCatalogMigration, applyBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 export function checkProductionCapacityCatalog() {
-  assert.equal(TEMPLATE_CATALOG_VERSION, 19);
+  assert.equal(TEMPLATE_CATALOG_VERSION, 20);
   const expected = [
     ["cheesery", "aged-cheese", 80, 30, 240, 8, 30, [["milk", 2], ["fuel-solid", 1 / 8]], 1.375],
     ["brewery", "alcohol-brewed-cheap-weak", 32, 12, 160, 8, 10, [["grain", 3], ["hops", 1], ["fuel-solid", 1 / 8]], 3.375],
@@ -43,7 +43,7 @@ export function checkProductionCapacityCatalog() {
   assert.equal(plan.canApply, true);
   assert.deepEqual(data, before, "v19 preview never changes a world draft");
   const applied = applyBuildingCatalogMigration({ currentData: data, plan });
-  assert.equal(applied.data.meta.templateCatalogVersion, 19);
+  assert.equal(applied.data.meta.templateCatalogVersion, TEMPLATE_CATALOG_VERSION);
   assert.equal(planBuildingCatalogMigration({ ...args, currentData: applied.data }).hasChanges, false);
   Object.assign(working, { workInputsReserved: true, workReservedOutputQty: working.outputQty, workProgressUnits: 100,
     workReservedInputs: { version: 1, entries: [] } });

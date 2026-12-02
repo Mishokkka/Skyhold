@@ -5,7 +5,7 @@ import path from "node:path";
 import { buildingDevelopmentRoute as preparationRoute } from "./building-development-reachability-check.mjs";
 // These fixed economic scenarios characterize worlds before the explicit labor transition.
 // Hybrid staffing and actual tenday execution are covered by the hybrid-labor suite.
-import { BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION as DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { allResourceDefs, parseResourceCosts } from "../core/resources.js";
 import { addResourceBatches, beginResourceBatchPeriod, finishResourceBatchPeriod, takeResourceBatches } from "../core/resource-batches.js";
 import { planAgriculturePlot } from "../engines/economy/agriculture.js";
@@ -257,7 +257,8 @@ export function preparationProductionTradePlan({ distanceKm, imported, buildingI
 function industrialPlan(distanceKm, utilization, imported) {
   const building = byId.get("steelworks");
   const line = building.productionLines.find((entry) => entry.resourceId === "steel");
-  return { ...preparationProductionTradePlan({ distanceKm, imported, buildingId: building.id, lineId: line.id, qd: building.workersMin * 20 * utilization }), utilization };
+  const baseQd = building.labor?.capacityQd || 1080;
+  return { ...preparationProductionTradePlan({ distanceKm, imported, buildingId: building.id, lineId: line.id, qd: Math.floor(baseQd * utilization) }), utilization };
 }
 
 export function checkPreparationYear() {

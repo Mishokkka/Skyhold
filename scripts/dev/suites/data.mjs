@@ -31,7 +31,7 @@ export async function runDataSuite() {
   checkApprovedBuildingDevelopment();
   checkCalendariaCharacterization();
   checkRandomEventsCharacterization();
-  checkWorkerPlannerCharacterization();
+  await checkWorkerPlannerCharacterization();
   checkEventAutomationCharacterization();
   await checkEventScheduleCapacity();
   checkContentPackCharacterization();

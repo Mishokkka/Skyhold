@@ -4,7 +4,7 @@ import path from "node:path";
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
 import { nutritionBalance } from "../engines/economy/nutrition.js";
 import { sellerQualification } from "../engines/workers/seller-qualification.js";
-import { minimumStaffStatus } from "../engines/workers/minimum-staff.js";
+import { buildingServiceBlockReasons } from "../engines/economy/building-service.js";
 import { militaryDailyWage } from "../engines/economy/military-wages.js";
 import { calculatePlannedWorkerWage, financeBuildingFunctionBlockState } from "../engines/economy/finance-obligations.js";
 import { prepareFinancePeriod } from "../engines/economy/finance-period.js";
@@ -37,9 +37,13 @@ export function checkApprovedEconomy() {
   assert.equal(nutritionBalance({ effectiveUnits: 5, eaten: 100, foodGroups: { grain: 60, protein: 20, fruit: 20 } }).diversityBonus, 0);
   assert.equal(sellerQualification({ attributes: { wits: 3, empathy: 3 } }).efficiency, 1);
   assert.ok(sellerQualification({ attributes: { wits: 5, empathy: 5 }, traits: ["Бережливый", "Грамотный"] }).efficiency >= 2);
-  assert.equal(minimumStaffStatus({ workersMin: 2 }, [{ id: "one" }, { id: "one" }]).met, false);
-  assert.equal(minimumStaffStatus({ workersMin: 2 }, [{ id: "one" }, { id: "two", dead: true }]).met, false);
-  assert.equal(minimumStaffStatus({ workersMin: 2 }, [{ id: "one" }, { id: "two" }]).met, true);
+  const service = { id: "hall", constructionStatus: "built", functions: { culture: true }, wageDailyCopper: 12,
+    labor: { version: 2, capacityQd: 36 }, activation: { minOperationalQd: 24 } };
+  const worker = (id, dead = false) => ({ id, dead, workAllocations: [{ id, sourceId: "hall", functionId: "culture", normalQd: 12 }] });
+  const active = (...list) => buildingServiceBlockReasons({ buildings: { list: [service] }, people: { list } }, service).active;
+  assert.equal(active(worker("one")), false, "one resident cannot supply 24 QD of normal labor");
+  assert.equal(active(worker("one"), worker("two", true)), false, "dead residents cannot supply activation QD");
+  assert.equal(active(worker("one"), worker("two")), true, "two live allocations can supply 24 physical QD");
 
   const assignment = normalizeWorkAllocation({ id: "a", sourceId: "workshop", functionId: "production:a", normalQd: 10, volunteer: true, volunteerReason: "Спасение" });
   assert.equal(assignment.volunteer, true);
@@ -119,7 +123,7 @@ export function checkApprovedEconomy() {
   const project = { ...template, id: "project", templateId: template.id, templateVersion: 19, constructionStatus: "building", lifecycle: "building", buildTarget: 8, buildProgress: 2,
     materialCosts: [{ resourceId: "wood", qty: 80 }], constructionMaterials: { version: 1, mode: "staged", target: 8,
       totalCosts: [{ resourceId: "wood", qty: 80 }], spent: [{ resourceId: "wood", qty: 20 }], prepaidRemaining: [] } };
-  const data = { meta: { templateCatalogVersion: 19 }, catalog: { buildings: [template] },
+  const data = { meta: { templateCatalogVersion: 20 }, catalog: { buildings: [template] },
     holdings: [{ id: "home", buildings: { list: [project] }, people: { list: [] }, gm: {} }] };
   const capital = constructionCapitalBudget(data.holdings[0], project);
   assert.equal(capital.spent[0].qty, 20);
@@ -129,7 +133,7 @@ export function checkApprovedEconomy() {
   assert.equal(prepaid.money, 0, "already prepaid money is not budgeted twice");
   assert.equal(prepaid.treasuryAfterMaterials, 100);
   const migrated = planBuildingCatalogMigration({ currentData: data, operationId: "refresh-project", replaceCatalog: true }).targetData.holdings[0].buildings.list[0];
-  assert.equal(migrated.templateVersion, 19);
+  assert.equal(migrated.templateVersion, 20);
   assert.deepEqual(migrated.constructionMaterials.spent.map(({ resourceId, qty }) => ({ resourceId, qty })), project.constructionMaterials.spent);
   const refund = planConstructionCancellation({ holding: data.holdings[0], building: migrated, operationId: "cancel" });
   assert.ok(refund.refund.reduce((sum, row) => sum + row.qty, 0) <= 20, "catalog migration cannot refund unpaid materials");
