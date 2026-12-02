@@ -744,10 +744,10 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
     event.preventDefault();
     if (!game.user?.isGM) return;
     const field = event.currentTarget, key = field.dataset.buildingLaborField;
+    const raw = field.value.trim();
     try {
       await this._updateMutableBuilding(({ building }) => {
         if (key === "capacityQd") {
-          const raw = field.value.trim();
           const value = raw === "" ? null : Number(raw);
           if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
             throw new Error("Предел QD должен быть целым неотрицательным числом; пустое поле означает отсутствие предела.");
@@ -765,7 +765,6 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
             }
           }
         } else if (key === "minOperationalQd") {
-          const raw = field.value.trim();
           const value = raw === "" ? 0 : Number(raw);
           if (!Number.isSafeInteger(value) || value < 0) {
             throw new Error("Минимум QD для работы должен быть целым неотрицательным числом.");
@@ -1326,8 +1325,12 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
     if (!globalThis.confirm?.(`${type === "deleteProductionLine" ? "Удалить линию и отменить все её партии" : batchId ? "Отменить выбранную партию" : "Отменить все партии и остановить линию"} «${line.mode || "Производство"}»? Пригодный резерв сырья будет возвращён по чеку. Просроченные партии и испорченное сырьё списываются; затраченный труд не возвращается.${laborLines.length ? `\n\n${laborLines.join("\n")}` : ""}`)) return;
     const key = `${type}:${line.id}:${batchId}`;
     this._productionRetries ??= new Map();
-    const command = this._productionRetries.get(key) ?? { type, operationId: makeId("production", 20),
-      holdingId: this.holdingId, buildingId: target.building.id, lineId: line.id, ...(batchId ? { batchId } : {}), ...(withdrawal ? { laborToken: withdrawal.token } : {}), expectedRevision: data.meta.revision };
+    const retry = this._productionRetries.get(key);
+    const expectedRevision = data.meta.revision;
+    const laborToken = withdrawal?.token;
+    const command = retry && retry.laborToken === laborToken && retry.expectedRevision === expectedRevision
+      ? retry : { type, operationId: makeId("production", 20), holdingId: this.holdingId,
+        buildingId: target.building.id, lineId: line.id, ...(batchId ? { batchId } : {}), ...(withdrawal ? { laborToken } : {}), expectedRevision };
     this._productionRetries.set(key, command);
     this._productionOperationBusy = true;
     try {

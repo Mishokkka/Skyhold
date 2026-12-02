@@ -3,7 +3,6 @@ import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { parseShipGoldInput, shipGoldInput } from "../core/ship-gold.js";
 import { previewShipOrders, withShipOrderBudget } from "../engines/ships/order-preview.js";
-import { shipDepartingAssignments } from "../engines/ships/crew-readiness.js";
 import { shipRouteMapContext, bindRouteMapView } from "./common/route-map-view.js";
 import { buildShipWorldContext } from "../engines/ships/world-market.js";
 
@@ -119,9 +118,10 @@ export class ShipOrderPlanner {
     if (!holding) throw new Error("Владение недоступно.");
     const ship = holding.special?.ships?.list?.find((row) => row.id === this.shipId);
     const parameters = this.parameters();
-    const routeKey = JSON.stringify([data.meta?.revision, parameters.offerIds, parameters.style]);
+    const permissions = holdingPermissionContext(holding);
+    const routeKey = JSON.stringify([data.meta?.revision, parameters.offerIds, parameters.style, permissions.isGM]);
     if (!this.cache || this.cache.data !== data || this.cache.routeKey !== routeKey) {
-      const basePlan = previewShipOrders(data, holding, ship, { offerIds: parameters.offerIds, style: parameters.style, budgetCopper: null });
+      const basePlan = previewShipOrders(data, holding, ship, { offerIds: parameters.offerIds, style: parameters.style, budgetCopper: null, isGM: permissions.isGM });
       this.cache = { data, routeKey, basePlan, map: shipRouteMapContext(basePlan, data.catalog?.marketRouteMap) };
     }
     const resolvedBudgetCopper = parameters.budgetMode === "minimum"
@@ -129,11 +129,7 @@ export class ShipOrderPlanner {
       : parameters.budgetCopper;
     const resolvedParameters = { ...parameters, budgetCopper: resolvedBudgetCopper };
     const key = JSON.stringify([data.meta?.revision, resolvedParameters]);
-    const permissions = holdingPermissionContext(holding);
-    let plan = withShipOrderBudget(this.cache.basePlan, resolvedBudgetCopper);
-    if (!permissions.isGM && plan.atHome) {
-      plan = { ...plan, departingAssignments: shipDepartingAssignments(holding, ship, { catalog: data.catalog, isGM: false }) };
-    }
+    const plan = withShipOrderBudget(this.cache.basePlan, resolvedBudgetCopper);
     return { ...this.cache, key, plan,
       permissions, parameters: resolvedParameters, revision: Number(data.meta?.revision ?? 0) };
   }

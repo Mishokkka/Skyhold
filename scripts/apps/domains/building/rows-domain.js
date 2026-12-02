@@ -11,6 +11,8 @@ import { buildingConstructionPrerequisitesMet, buildingHousingComfort, buildingN
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { buildingAcceptsWorkers, buildingLaborCapacityQd, buildingReservedQd, reservedOccupation } from "../../../data/labor-model.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../../data/labor-budget.js";
+import { hiddenBuildingIds } from "../../../data/access-guard.js";
+import { allocationSourceId } from "../../../data/labor-primitives.js";
 
 function cardSettlementEffects(app, holding) {
   return {
@@ -893,6 +895,7 @@ _buildingHousingSlots(holding, building, buildingIndex, capacity = null, occupan
 
 _medicalDoctorOptions(holding, building, options = {}) {
   const isGM = Boolean(options?.isGM ?? (typeof game !== "undefined" ? game?.user?.isGM : false));
+  const hidden = hiddenBuildingIds(holding, isGM);
   const optionsList = [{ id: "", name: "— Назначить врача —", disabled: false, hint: "" }];
   const people = (holding?.people?.list ?? [])
     .filter((person) => person && !person.dead && (isGM || person.visibility !== "gm") && isResidentInPopulation(person, holding) && this._safeNumber(person?.injuredDays, 0) <= 0);
@@ -902,7 +905,8 @@ _medicalDoctorOptions(holding, building, options = {}) {
     if (this._canResidentWork && !this._canResidentWork(person, holding)) continue;
     if (reservedOccupation(holding, person)) continue;
     const cap = residentLaborCapacity(person, normalLaborQdPerTenday(holding));
-    const usedNormal = (person.workAllocations ?? []).reduce((sum, allocation) => sum + Math.max(0, Math.floor(this._safeNumber(allocation?.normalQd ?? allocation?.qd, 0))), 0);
+    const usedNormal = (person.workAllocations ?? []).filter((row) => !hidden.has(allocationSourceId(row)))
+      .reduce((sum, allocation) => sum + Math.max(0, Math.floor(this._safeNumber(allocation?.normalQd ?? allocation?.qd, 0))), 0);
     const freeNormal = Math.max(0, cap.normalQd - usedNormal);
     if (freeNormal <= 0) continue;
     const admission = this._buildingWorkerAdmission?.(building, person) ?? { eligible: true, hard: false, overridden: false, text: "—" };

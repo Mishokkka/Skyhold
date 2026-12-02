@@ -285,6 +285,7 @@ export function applyDefenderResidentCasualties(holding, state = {}, lossSteps =
       battleId,
       round,
       personId: String(person.id ?? ""),
+      visibility: person.visibility === "gm" ? "gm" : "public",
       name: person.name || "Житель",
       condition,
       label: labels[condition] ?? "Ранен",

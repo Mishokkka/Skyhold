@@ -40,9 +40,21 @@ export function normalizeWorkforcePlan(plan) {
 export const workforcePlan = (holding) => holding?.workforcePlan ?? normalizeWorkforcePlan();
 
 export function mergePublicWorkAllocations(previous, next, hidden) {
-  if (!hidden.size) return next;
-  return [...previous.filter((row) => hidden.has(allocationSourceId(row))),
-    ...next.filter((row) => !hidden.has(allocationSourceId(row)))];
+  const publicRows = next.filter((row) => !hidden.has(allocationSourceId(row)));
+  const previousKeys = new Set(previous.map(workforceKey));
+  const rowsByKey = new Map();
+  for (const row of publicRows) {
+    const key = workforceKey(row);
+    if (!rowsByKey.has(key)) rowsByKey.set(key, []);
+    rowsByKey.get(key).push(row);
+  }
+  return [...previous.flatMap((row) => {
+    if (hidden.has(allocationSourceId(row))) return [row];
+    const key = workforceKey(row);
+    const replacement = rowsByKey.get(key) ?? [];
+    rowsByKey.delete(key);
+    return replacement;
+  }), ...publicRows.filter((row) => !previousKeys.has(workforceKey(row)))];
 }
 
 export function workforceIssueMessage(holding, issue, { isGM = false } = {}) {

@@ -193,10 +193,17 @@ export function shipDepartingAssignments(holding = {}, ship = {}, { catalog, isG
 
 export function shipCrewReadiness(holding = {}, ship = {}, { catalog, isGM = true } = {}) {
   const composition = shipCrewComposition(holding, ship, { catalog });
+  const hiddenIds = new Set(isGM ? [] : (holding?.people?.list ?? [])
+    .filter((person) => person?.visibility === "gm").map((person) => text(person.id)));
+  const publicNotices = (rows, message) => {
+    const visible = rows.filter((row) => !row.residentId || !hiddenIds.has(row.residentId));
+    if (visible.length !== rows.length) visible.push({ code: "private-crew", message });
+    return visible;
+  };
   return {
     ready: composition.issues.length === 0 && composition.readyCount >= composition.requiredCount,
-    issues: composition.issues,
-    warnings: composition.warnings,
+    issues: isGM ? composition.issues : publicNotices(composition.issues, "Часть экипажа не готова к выходу в рейс. Подробности может проверить ГМ."),
+    warnings: isGM ? composition.warnings : publicNotices(composition.warnings, "Подробности о составе экипажа может проверить ГМ."),
     linkedCount: composition.linkedCount,
     readyCount: composition.readyCount,
     abstractCount: composition.abstractCount,

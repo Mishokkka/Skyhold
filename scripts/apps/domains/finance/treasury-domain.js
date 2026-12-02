@@ -4,17 +4,42 @@ import {
   resourceBasePriceCopper
 } from "../../../core/resources.js";
 import { copperDenominations, formatCopperCurrency } from "../../../core/currency.js";
-import { calculatePlannedWorkerWage, financeObligationOutstandingCopper } from "../../../engines/economy/finance-obligations.js";
+import { allocateFinanceObligations, calculatePlannedWorkerWage, financeObligationBlockers, financeObligationOutstandingCopper } from "../../../engines/economy/finance-obligations.js";
 import { financePeriodIdentity, prepareFinancePeriod } from "../../../engines/economy/finance-period.js";
+import { hiddenBuildingIds } from "../../../data/access-guard.js";
 import { allocationSourceId } from "../../../data/labor-primitives.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 
+function publicWageCopper(assignments) {
+  return Math.ceil(assignments.reduce((sum, row) => sum
+    + (row.normalQd + 2 * row.overtimeQd) * row.effectiveDailyRateCopper, 0) / 2);
+}
+
+function publicObligations(obligations, hiddenPeople, hiddenBuildings) {
+  const rows = (obligations ?? []).flatMap((row) => {
+    if (row.recipientKind === "resident" && hiddenPeople.has(row.recipientId)) return [];
+    if (row.recipientKind === "building" && hiddenBuildings.has(row.recipientId)) return [];
+    if (hiddenBuildings.has(row.sourceId)) return [];
+    if (row.kind !== "wage") return [row];
+    const assignments = row.meta?.assignments;
+    if (!Array.isArray(assignments) || !assignments.length) return [row];
+    const visible = assignments.filter((assignment) => !hiddenBuildings.has(allocationSourceId(assignment)));
+    if (visible.length === assignments.length) return [row];
+    const dueCopper = publicWageCopper(visible);
+    if (!(dueCopper > 0)) return [];
+    const paidCopper = Math.min(dueCopper, row.paidCopper ?? 0);
+    const waivedCopper = Math.min(dueCopper - paidCopper, row.waivedCopper ?? 0);
+    return [{ ...row, dueCopper, paidCopper, waivedCopper, outstandingCopper: dueCopper - paidCopper - waivedCopper }];
+  });
+  const removedIds = new Set((obligations ?? []).map((row) => row.id));
+  for (const row of rows) removedIds.delete(row.id);
+  return rows.map((row) => row.dependsOnObligationIds?.some((id) => removedIds.has(id))
+    ? { ...row, dependsOnObligationIds: row.dependsOnObligationIds.filter((id) => !removedIds.has(id)) } : row);
+}
+
 function publicTreasuryHolding(holding) {
   if (!holding || typeof holding !== "object") return holding;
-  const hiddenBuildings = new Set((holding.buildings?.list ?? [])
-    .filter((building) => building?.visibility === "gm")
-    .map((building) => String(building?.id ?? ""))
-    .filter(Boolean));
+  const hiddenBuildings = hiddenBuildingIds(holding, false);
   const hiddenPeople = new Set((holding.people?.list ?? [])
     .filter((person) => person?.visibility === "gm")
     .map((person) => String(person?.id ?? ""))
@@ -29,17 +54,7 @@ function publicTreasuryHolding(holding) {
         ? person
         : { ...person, workAllocations: visibleAllocations };
     });
-  const obligations = Array.isArray(holding.finance?.obligations)
-    ? holding.finance.obligations.filter((row) => {
-      const recipientKind = String(row?.recipientKind ?? "");
-      const recipientId = String(row?.recipientId ?? "");
-      const sourceId = String(row?.sourceId ?? "");
-      if (recipientKind === "resident" && hiddenPeople.has(recipientId)) return false;
-      if (recipientKind === "building" && hiddenBuildings.has(recipientId)) return false;
-      if (sourceId && hiddenBuildings.has(sourceId)) return false;
-      return true;
-    })
-    : holding.finance?.obligations;
+  const obligations = publicObligations(holding.finance?.obligations, hiddenPeople, hiddenBuildings);
   return {
     ...holding,
     buildings: holding.buildings ? { ...holding.buildings, list: buildings } : holding.buildings,
@@ -76,17 +91,33 @@ _prepareLegacyTreasuryTotals(holding, workerContext = null) {
   };
 },
 
-_canonicalFinanceProjection(holding) {
+_canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
   if (!holding || typeof this._financePlanInputs !== "function") return null;
   const identity = financePeriodIdentity(holding, 40);
   const inputs = this._financePlanInputs(holding, 40, identity);
-  const wageRows = inputs.workers.map((worker) => ({ worker, wage: calculatePlannedWorkerWage(worker) }));
-  const salaryTenDayCopper = wageRows.reduce((sum, row) => sum + (row.wage.ok ? row.wage.dueCopper : 0), 0);
-  const paidWorkerIds = wageRows.filter((row) => row.wage.ok && row.wage.dueCopper > 0).map((row) => row.wage.workerId);
-  const volunteerWorkerIds = wageRows.filter((row) => row.wage.ok && row.wage.volunteer).map((row) => row.wage.workerId);
+  const hiddenBuildings = hiddenBuildingIds(holding, !publicOnly);
+  const hiddenPeople = new Set(publicOnly ? (holding.people?.list ?? []).filter((person) => person?.visibility === "gm")
+    .map((person) => String(person.id)) : []);
+  const visibleAssignments = (rows = []) => rows.filter((row) => !hiddenBuildings.has(allocationSourceId(row)));
+  const scopedWorkers = publicOnly ? inputs.workers.flatMap((worker) => {
+    if (hiddenPeople.has(String(worker.id))) return [];
+    const assignments = visibleAssignments(worker.assignments);
+    return assignments.length ? [{ ...worker, assignments }] : [];
+  }) : inputs.workers;
+  const scopedWorkerIds = new Set(scopedWorkers.map((worker) => String(worker.id)));
+  const wageRows = inputs.workers.filter((worker) => !publicOnly || scopedWorkerIds.has(String(worker.id))).map((worker) => {
+    const wage = calculatePlannedWorkerWage(worker);
+    const assignments = visibleAssignments(wage.assignments);
+    return { wage, dueCopper: !wage.ok ? 0 : publicOnly ? publicWageCopper(assignments) : wage.dueCopper,
+      volunteer: wage.volunteer || (publicOnly && assignments.length > 0 && assignments.every((row) => row.volunteer)) };
+  });
+  const salaryTenDayCopper = wageRows.reduce((sum, row) => sum + row.dueCopper, 0);
+  const paidWorkerIds = wageRows.filter((row) => row.dueCopper > 0).map((row) => row.wage.workerId);
+  const volunteerWorkerIds = wageRows.filter((row) => row.wage.ok && row.volunteer).map((row) => row.wage.workerId);
   const invalidWorkerIds = wageRows.filter((row) => !row.wage.ok).map((row) => row.wage.workerId).filter(Boolean);
   let upkeepMonthCopper = 0;
   for (const building of inputs.buildings) {
+    if (hiddenBuildings.has(String(building.id))) continue;
     const blocker = inputs.oldBlockers.buildings?.[building.id] ?? {};
     if (blocker.mothballed) continue;
     upkeepMonthCopper += Math.max(0, Math.floor(this._safeNumber(building.baseUpkeepMonthlyCopper, 0)));
@@ -97,9 +128,10 @@ _canonicalFinanceProjection(holding) {
     }
   }
 
+  const treasuryCopper = this._moneyCopper(holding);
   const prepared = prepareFinancePeriod({
     finance: holding?.finance,
-    treasuryCopper: this._moneyCopper(holding),
+    treasuryCopper,
     workers: inputs.workers,
     buildings: inputs.buildings,
     periods: identity.periods,
@@ -108,32 +140,48 @@ _canonicalFinanceProjection(holding) {
     operationId: `finance-projection:${String(holding?.id ?? "holding")}:${identity.periodKey}`,
     createdAt: ""
   });
+  const viewHolding = publicOnly ? publicTreasuryHolding(holding) : holding;
+  let projection = prepared;
+  let oldBlockers = inputs.oldBlockers;
+  if (publicOnly) {
+    const scope = { currentPeriodKey: identity.periodKey, currentPeriodIndex: identity.periodIndex };
+    const finance = { ...prepared.planned.finance, settlementRuns: [],
+      obligations: publicObligations(prepared.planned.finance.obligations, hiddenPeople, hiddenBuildings) };
+    const allocation = allocateFinanceObligations({ ...scope, finance, treasuryCopper, operationId: "public-finance-projection" });
+    const currentIds = new Set(prepared.currentObligations.map((row) => row.id));
+    projection = { ...allocation, currentObligations: allocation.finance.obligations.filter((row) => currentIds.has(row.id)),
+      invalidWorkerIds, blockers: financeObligationBlockers({ finance: allocation.finance }) };
+    oldBlockers = financeObligationBlockers({ ...scope, finance: viewHolding.finance, includeCurrent: false });
+  }
   const financeContext = typeof this._financeExecutionContext === "function"
-    ? this._financeExecutionContext(prepared, { oldBlockers: inputs.oldBlockers, plannedWorkers: inputs.workers, periodQd: 40 })
+    ? this._financeExecutionContext(projection, { oldBlockers, plannedWorkers: scopedWorkers, periodQd: 40 })
     : null;
   const workerContext = typeof this._economyWorkerContext === "function"
-    ? this._economyWorkerContext(holding, { financeContext })
+    ? this._economyWorkerContext(viewHolding, { financeContext })
     : null;
-  const incomeTenDayCopper = (holding?.buildings?.list ?? []).reduce((sum, building) => {
-    if (financeContext && !this._financeFunctionAllowed(financeContext, building, "income")) return sum;
-    return sum + this._buildingMoneyIncome(building, holding, workerContext);
-  }, 0);
-  const currentDueCopper = prepared.currentObligations.reduce((sum, row) => sum + Math.max(0, this._safeNumber(row?.dueCopper, 0)), 0);
-  const currentOutstandingCopper = prepared.currentObligations.reduce((sum, row) => sum + financeObligationOutstandingCopper(row), 0);
+  const moneyBuildings = (viewHolding.buildings?.list ?? []).flatMap((building) => {
+    if (financeContext && !this._financeFunctionAllowed(financeContext, building, "income")) return [];
+    const income = this._buildingMoneyIncome(building, viewHolding, workerContext);
+    return income ? [{ name: building.name || "Без названия", income }] : [];
+  });
+  const incomeTenDayCopper = moneyBuildings.reduce((sum, row) => sum + row.income, 0);
+  const currentDueCopper = projection.currentObligations.reduce((sum, row) => sum + Math.max(0, this._safeNumber(row?.dueCopper, 0)), 0);
+  const currentOutstandingCopper = projection.currentObligations.reduce((sum, row) => sum + financeObligationOutstandingCopper(row), 0);
   return {
     identity,
     salaryTenDayCopper,
     salaryMonthCopper: salaryTenDayCopper * 3,
     upkeepMonthCopper,
     incomeTenDayCopper,
+    moneyBuildings,
     paidWorkerIds,
     volunteerWorkerIds,
     invalidWorkerIds,
     currentDueCopper,
     currentOutstandingCopper,
-    projectedPaidCopper: prepared.paidCopper,
-    projectedTreasuryCopper: prepared.treasuryCopper,
-    blockedWorkerIds: [...(financeContext?.blockedWorkerIds ?? [])]
+    projectedPaidCopper: projection.paidCopper,
+    projectedTreasuryCopper: projection.treasuryCopper,
+    blockedWorkerIds: [...(financeContext?.blockedWorkerIds ?? [])].filter((id) => !publicOnly || scopedWorkerIds.has(id))
   };
 },
 
@@ -143,7 +191,7 @@ _prepareTotals(holding, _workerContext = null, options = {}) {
   const scopedHolding = publicOnly ? publicTreasuryHolding(holding) : holding;
   const people = (scopedHolding.people?.list ?? []).filter((person) => isResidentInPopulation(person, scopedHolding));
   const buildings = scopedHolding.buildings?.list ?? [];
-  const projection = this._canonicalFinanceProjection(scopedHolding) ?? {
+  const projection = this._canonicalFinanceProjection(holding, { publicOnly }) ?? {
     salaryTenDayCopper: 0,
     salaryMonthCopper: 0,
     upkeepMonthCopper: 0,
@@ -183,9 +231,9 @@ _financeSummary(holding, totalsArg = null, workerContext = null, options = {}) {
   const publicOnly = Boolean(options?.publicOnly ?? (typeof game !== "undefined" ? game?.user?.isGM !== true : false));
   const scopedHolding = publicOnly ? publicTreasuryHolding(holding) : holding;
   const scopedContext = publicOnly ? null : workerContext;
-  const totals = totalsArg ?? this._prepareTotals(scopedHolding, scopedContext, { publicOnly });
-  const moneyBuildings = (scopedHolding?.buildings?.list ?? [])
-    .map((building) => ({ building, income: this._buildingMoneyIncome(building, scopedHolding, scopedContext) }))
+  const totals = totalsArg ?? this._prepareTotals(holding, scopedContext, { publicOnly });
+  const moneyBuildings = (publicOnly ? totals.financeProjection?.moneyBuildings : null) ?? (scopedHolding?.buildings?.list ?? [])
+    .map((building) => ({ name: building.name || "Без названия", income: this._buildingMoneyIncome(building, scopedHolding, scopedContext) }))
     .filter((item) => item.income);
 
   const treasury = this._moneyContext(holding);
@@ -252,7 +300,7 @@ _financeSummary(holding, totalsArg = null, workerContext = null, options = {}) {
     tradeBuildingCount: moneyBuildings.length,
     ledgerRows,
     hasLedgerRows: ledgerRows.length > 0,
-    moneyBuildings: moneyBuildings.map(({ building, income }) => ({ name: building.name || "Без названия", income })),
+    moneyBuildings,
     controls: this._financeControlsContext?.(scopedHolding) ?? { canManage: false, rows: [], count: 0, hasRows: false },
     productionPreview: []
   };

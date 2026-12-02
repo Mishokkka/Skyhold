@@ -3,7 +3,7 @@ import { requestWorkforceOperation, SkyholdData } from "../data/store.js";
 import { findReadableHoldingEntry, hiddenBuildingIds } from "../data/access-guard.js";
 import { allocationSourceId } from "../data/labor-primitives.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
-import { isWorkforcePlanRowVisible, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
+import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
 import { makeId } from "../data/utils.js";
 import { buildingAppearance } from "../core/building-appearance.js";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
@@ -20,7 +20,7 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const copy = (value) => structuredClone(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const textMatch = (text, query) => String(text).toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru"));
-const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "save", "retry", "refresh", "resident-card", "tenday"];
+const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "save", "retry", "refresh", "clear-pending", "resident-card", "tenday"];
 
 export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
   static instances = new Map();
@@ -399,7 +399,6 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       const draftPublic = publicMap(this.draft.allocations[id]);
       const freshRows = fresh.allocations[id] ?? [];
       const freshPublic = publicMap(freshRows);
-      const hiddenRows = freshRows.filter((row) => hidden.has(allocationSourceId(row)));
       const mergedPublic = new Map(freshPublic);
       let conflicts = 0;
       for (const key of new Set([...initialPublic.keys(), ...draftPublic.keys()])) {
@@ -411,7 +410,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         if (draftRow) mergedPublic.set(key, freshRow ? { ...copy(freshRow), normalQd: draftRow.normalQd, overtimeQd: draftRow.overtimeQd } : copy(draftRow));
         else mergedPublic.delete(key);
       }
-      const nextRows = [...copy(hiddenRows), ...mergedPublic.values()];
+      const nextRows = copy(mergePublicWorkAllocations(freshRows, [...mergedPublic.values()], hidden));
       draft.allocations[id] = nextRows;
       const mergedPublicRows = [...mergedPublic.values()];
       const freshPublicRows = [...freshPublic.values()];

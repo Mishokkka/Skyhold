@@ -46,6 +46,7 @@ import { calculateBattle } from "./mass-combat/calculator.js";
 import { battleTerminalState } from "./mass-combat/terminal.js";
 import { applyPendingBattleRound, createPendingBattleRound, pendingBattleRoundContext } from "./mass-combat/round-resolution.js";
 import { archiveBattle, battleArchiveContext } from "./mass-combat/archive.js";
+import { publicBattleLog, publicRoundTexts } from "./mass-combat/public-view.js";
 import { prepareDefenderMilitarySupplyPlan } from "./mass-combat/supplies.js";
 
 function chanceText(value) {
@@ -165,15 +166,17 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
     const context = await super._prepareContext(options);
     const { holding } = HoldingService.getReadableHoldingEntry(this.holdingId, { fallback: false });
     const manager = getSkyholdManager();
-    const state = holding?.gm?.massCombat ?? {};
-    const pendingRound = pendingBattleRoundContext(state.pendingRound);
+    const savedState = holding?.gm?.massCombat ?? {};
     const permissions = holdingPermissionContext(holding);
     const publicOnly = !permissions.isGM;
+    const state = publicOnly ? { ...savedState, pendingRound: null, archive: [], casualtyLog: [], buildingDamageLog: [],
+      log: publicBattleLog(holding, savedState) } : savedState;
+    const pendingRound = pendingBattleRoundContext(state.pendingRound);
     const viewHolding = publicOnly ? publicBattleHolding(holding) : holding;
     const calculationDependencies = battleCalculationDependencies(manager, { publicOnly });
     const canResolveBattle = permissions.canResolveBattle;
-    const canEdit = canResolveBattle && !pendingRound;
-    const canEditDefender = permissions.canEditBattleSetup && !pendingRound;
+    const canEdit = canResolveBattle && !savedState.pendingRound;
+    const canEditDefender = permissions.canEditBattleSetup && !savedState.pendingRound;
     const defense = manager?._defenseSummary?.(viewHolding, null, null, { publicOnly }) ?? { total: asNumber(viewHolding?.overview?.defense, 0), tooltip: "" };
     const calc = calculateBattle(viewHolding, state, { defenseTotal: defense.total, ...calculationDependencies });
     calc.mortalityHelp = buildMortalityHelp(viewHolding, { state, calculationDependencies });
@@ -184,7 +187,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
       canEdit,
       canEditDefender,
       permissions,
-      holding,
+      holding: publicOnly && viewHolding ? { ...viewHolding, gm: { ...viewHolding.gm, massCombat: state } } : holding,
       hasHolding: Boolean(holding),
       state,
       scaleOptions: selectOptions(SCALES, state.scale),
@@ -206,7 +209,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
       calc,
       terminal,
       pendingRound,
-      battleArchive: battleArchiveContext(state.archive),
+      battleArchive: battleArchiveContext(savedState.archive, { holding, publicOnly }),
       canRollRound: canEdit && !terminal.finished && !pendingRound,
       canApplyPendingRound: canResolveBattle && Boolean(pendingRound),
       canFinalizeBattle: canResolveBattle && terminal.finished && state.phase !== "archived",
@@ -745,6 +748,12 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
       const calculationDependencies = battleCalculationDependencies(manager);
       const defenseTotal = manager?._defenseSummary?.(holding)?.total ?? asNumber(holding?.overview?.defense, 0);
       const calc = calculateBattle(holding, state, { defenseTotal, ...calculationDependencies });
+      const publicOnly = holding.visibility !== "gm";
+      const chatHolding = publicOnly ? publicBattleHolding(holding) : holding;
+      const publicDependencies = publicOnly ? battleCalculationDependencies(manager, { publicOnly }) : null;
+      const publicDefenseTotal = publicOnly
+        ? manager?._defenseSummary?.(chatHolding, null, null, { publicOnly })?.total ?? asNumber(chatHolding?.overview?.defense, 0) : defenseTotal;
+      const chatCalc = publicOnly ? calculateBattle(chatHolding, state, { defenseTotal: publicDefenseTotal, ...publicDependencies }) : calc;
       const resolved = applyPendingBattleRound({
         holding,
         state,
@@ -768,6 +777,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
         damageResult,
         terminal
       } = resolved;
+      const publicTexts = publicRoundTexts(holding, casualtyResult.records, damageResult.records);
       state.pendingRound = null;
       state.phase = terminal.finished ? "terminal" : "active";
       state.outcome = terminal.outcome;
@@ -804,6 +814,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
         casualtyText: casualtyResult.text || "",
         militarySupplyText: militarySupplyResult.text || "",
         damageText: damageResult.text || "",
+        ...publicTexts,
       };
       state.log.push(logRow);
       state.log = state.log.slice(-20);
@@ -812,7 +823,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
         ok: true,
         holding,
         state,
-        calc,
+        chatCalc,
         round,
         defenderRolls,
         attackerRolls,
@@ -822,6 +833,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
         casualtyText: casualtyResult.text || "",
         militarySupplyText: militarySupplyResult.text || "",
         damageText: damageResult.text || "",
+        ...publicTexts,
         consequences,
         terminal
       };
@@ -839,9 +851,10 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
       return;
     }
     try {
+      const publicOnly = result.holding.visibility !== "gm";
       await createHoldingChatMessage(result.holding, {
         speaker: foundryChatSpeaker({ alias: result.holding.name || "Владение" }),
-        content: roundChatContent(result.holding, result.state, result.calc, {
+        content: roundChatContent(publicOnly ? publicBattleHolding(result.holding) : result.holding, result.state, result.chatCalc, {
           round: result.round,
           defenderRolls: result.defenderRolls,
           attackerRolls: result.attackerRolls,
@@ -850,9 +863,11 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
           margin: result.margin,
           casualtyText: result.casualtyText,
           damageText: result.damageText,
+          publicCasualtyText: result.publicCasualtyText,
+          publicDamageText: result.publicDamageText,
           terminal: result.terminal,
           ...result.consequences
-        })
+        }, { publicOnly })
       });
     } catch (error) {
       console.error("FBL Skyhold | Applied battle round chat failed", error);
@@ -892,7 +907,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
     }
     const state = holding.gm?.massCombat ?? {};
     const manager = getSkyholdManager();
-    const publicOnly = game.user?.isGM !== true;
+    const publicOnly = holding?.visibility !== "gm" || game.user?.isGM !== true;
     const viewHolding = publicOnly ? publicBattleHolding(holding) : holding;
     const calculationDependencies = battleCalculationDependencies(manager, { publicOnly });
     const defenseTotal = manager?._defenseSummary?.(viewHolding, null, null, { publicOnly })?.total ?? asNumber(viewHolding?.overview?.defense, 0);

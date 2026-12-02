@@ -180,6 +180,18 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       holdingsHash: persistedPartitionHashes.holdings,
       catalogHash: persistedPartitionHashes.catalog
     });
+    if (emptyPartitions && commitInspection.reason === "missing") {
+      const legacy = getLegacy();
+      const legacyRevision = Math.max(0, toNumber(legacy?.meta?.revision, 0));
+      if (isSupportedLegacySnapshot(legacy) && legacyRevision >= splitRevision) {
+        warnCommitProblem(commitInspection, splitRevision, legacyRevision, "legacy-fallback");
+        return { data: legacy };
+      }
+      if (splitRevision > 0) {
+        warnCommitProblem(commitInspection, splitRevision, legacyRevision, "unrecoverable-split");
+        throw new Error("FBL Skyhold | Данные разделённого хранилища повреждены и не имеют совместимого резерва.");
+      }
+    }
     const recovery = commitInspection.ok ? null : recoverStorageCommit(split, {
       inspection: commitInspection,
       holdingsHash: persistedPartitionHashes.holdings,

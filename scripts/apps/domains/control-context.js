@@ -126,14 +126,16 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       }
       const workerIds = workers.map((worker) => worker.id);
       const candidates = freePeople.filter((person) => {
-        if (availableFunctions.length === 1 && workerIds.includes(String(person.id))) return false;
         const admission = manager?._buildingWorkerAdmission?.(building, person);
         return user?.isGM || !admission?.hard || admission.eligible || admission.overridden;
       }).map((person) => ({ id: person.id, name: person.name || "Житель" }));
       const capacityQd = buildingLaborCapacityQd(building);
       const buildingUsedQd = reservedQd.get(buildingId) ?? 0;
       return { id: building.id, name: building.name || "Здание", role: building.workerRole || "Сотрудник учреждения",
-        workers, hasWorkers: workers.length > 0, capacityQd, allocatedQd,
+        workers, hasWorkers: workers.length > 0, capacityQd, buildingUsedQd, allocatedQd,
+        hasCapacityLimit: capacityQd !== null,
+        capacityFull: canAssign && state.operational && availableFunctions.length > 0
+          && capacityQd !== null && buildingUsedQd >= capacityQd,
         count: new Set(workerIds).size, qd: whole(building.activation?.minOperationalQd), admission: building.workerProfile?.admission?.text || "",
         candidates, availableFunctions, multipleFunctions: availableFunctions.length > 1, firstFunctionId: availableFunctions[0]?.functionId,
         canAdd: canAssign && state.operational && availableFunctions.length > 0

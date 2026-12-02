@@ -140,7 +140,7 @@ export function clearResidentSettlementAssignments(holding, residentId, person) 
   if (text(person?.workAssignment)) cleared += 1;
   if (Array.isArray(person?.workAllocations) && person.workAllocations.length) cleared += person.workAllocations.length;
   person.workAssignment = "";
-  clearResidentLaborAllocations(holding, person);
+  clearResidentLaborAllocations(holding, person, { preserveAdmissionOverrides: true });
   if (text(person.home)) cleared += 1;
   person.home = "";
   return cleared;

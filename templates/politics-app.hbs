@@ -42,6 +42,8 @@
               {{#each control.jobs}}<article class="fbls-control-job fbls-stack">
                 <header class="fbls-card-header"><h4 class="fbls-heading-section">{{name}}</h4><span class="fbls-chip">{{count}} · {{allocatedQd}} QD</span></header>
                 <small>{{role}} · порог {{qd}} QD за десятник · {{stateLabel}}{{#if admission}}. Допуск: {{admission}}{{/if}}</small>
+                {{#if hasCapacityLimit}}<p>Резерв: {{buildingUsedQd}} / {{capacityQd}} QD</p>{{/if}}
+                {{#if capacityFull}}<p>Лимит труда здания заполнен.</p>{{/if}}
                 {{#if hasWorkers}}<ul class="fbls-control-roster">{{#each workers}}<li><span>{{name}}{{#if functionName}} · {{functionName}}{{/if}}</span>{{#if canRemove}}<form data-control-assignment="remove" data-building-id="{{../id}}"><input type="hidden" name="residentId" value="{{id}}"><input type="hidden" name="functionId" value="{{functionId}}"><button type="button" class="fbls-button fbls-button-role" data-control-save title="Освободить {{name}} от работы в учреждении"><i class="fa-solid fa-user-minus" aria-hidden="true"></i><span>Снять</span></button></form>{{/if}}</li>{{/each}}</ul>{{else}}<p>Сотрудники не назначены.</p>{{/if}}
                 {{#if canAdd}}<form data-control-assignment="add" data-building-id="{{id}}" class="fbls-control-assignment-form">
                   <label class="fbls-field">Свободный житель<select class="fbls-control" name="residentId" required aria-label="Назначить сотрудника в {{name}}"><option value="">Выберите жителя</option>{{#each candidates}}<option value="{{id}}">{{name}}</option>{{/each}}</select></label>

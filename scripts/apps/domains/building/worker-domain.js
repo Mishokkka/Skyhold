@@ -5,6 +5,7 @@ import { canReadResident } from "../../../data/access-guard.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { allocatedBuildingQd, buildingWorkerIds } from "../../../data/work-allocations.js";
 import { DEFAULT_NORMAL_LABOR_QD } from "../../../data/labor-budget.js";
+import { allocationFunctionId } from "../../../data/labor-primitives.js";
 import {
   buildingCompositionStatus,
   workerAdmission,
@@ -136,11 +137,14 @@ _buildingEffectiveWorkers(holding, building, workerContext = null, functionId = 
     const share = functionId
       ? Math.min(1.5, allocatedBuildingQd(rows, building.id, functionId) / DEFAULT_NORMAL_LABOR_QD)
       : 1;
-    productionWorkUnitsPerQd += result.workUnits * share;
+    const productionShare = functionId ? share : Math.min(1.5, allocatedBuildingQd(
+      (rows ?? []).filter((row) => allocationFunctionId(row) !== "defense"), building.id
+    ) / DEFAULT_NORMAL_LABOR_QD);
+    productionWorkUnitsPerQd += result.workUnits * productionShare;
     equivalentWorkers += share;
     if (result.suitable) suitableCount += 1;
     if (person?.visibility !== "gm") {
-      publicProductionWorkUnitsPerQd += result.workUnits * share;
+      publicProductionWorkUnitsPerQd += result.workUnits * productionShare;
       publicEquivalentWorkers += share;
       publicCount += 1;
       publicDetails.push(...result.details);
