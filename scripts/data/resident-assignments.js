@@ -3,16 +3,18 @@ import { createDefaultPoliticsState, POLITICS_STATE_VERSION } from "./politics-s
 import { allocationSourceId, allocationTotalQd } from "./labor-primitives.js";
 import { syncResidentLaborRole } from "./labor-role.js";
 
-export function clearResidentLaborAllocations(holding, person, { buildingId = "", isChild } = {}) {
+export function clearResidentLaborAllocations(holding, person, { buildingId = "", isChild, preserveAdmissionOverrides = false } = {}) {
   if (!person) return;
   const id = String(buildingId ?? "").trim();
   const rows = Array.isArray(person.workAllocations) ? person.workAllocations : [];
   person.workAllocations = id ? rows.filter((row) => allocationSourceId(row) !== id) : [];
-  const staffed = new Set(person.workAllocations.filter((row) => allocationTotalQd(row) > 0).map(allocationSourceId));
-  for (const building of holding?.buildings?.list ?? []) {
-    const source = String(building.id).trim();
-    if ((!id || source === id) && !staffed.has(source) && Array.isArray(building.workerAdmissionOverrideIds)) {
-      building.workerAdmissionOverrideIds = building.workerAdmissionOverrideIds.filter((value) => String(value) !== String(person.id));
+  if (!preserveAdmissionOverrides) {
+    const staffed = new Set(person.workAllocations.filter((row) => allocationTotalQd(row) > 0).map(allocationSourceId));
+    for (const building of holding?.buildings?.list ?? []) {
+      const source = String(building.id).trim();
+      if ((!id || source === id) && !staffed.has(source) && Array.isArray(building.workerAdmissionOverrideIds)) {
+        building.workerAdmissionOverrideIds = building.workerAdmissionOverrideIds.filter((value) => String(value) !== String(person.id));
+      }
     }
   }
   syncResidentLaborRole(person, { isChild: isChild ?? (person.ageGroup === "Ре") });
@@ -37,17 +39,20 @@ export function vacatePoliticsRepresentative(holding, residentId, reason) {
  * @param {string} personId Resident identity to clear, whether or not the resident row still exists.
  * @returns {boolean} False for an unusable holding/ID, otherwise true even when no reference existed.
  */
-export function clearPersonFromAssignments(holding, personId) {
+export function clearPersonFromAssignments(holding, personId, { preserveAdmissionOverrides = false } = {}) {
   const id = String(personId ?? "");
   if (!id || !holding || typeof holding !== "object") return false;
   const person = (holding.people?.list ?? []).find((row) => String(row.id) === id);
-  if (person) delete person.staffAppointment;
+  clearResidentLaborAllocations(holding, person, { preserveAdmissionOverrides });
+  if (!preserveAdmissionOverrides && Array.isArray(holding.workforcePlan?.locks)) {
+    holding.workforcePlan.locks = holding.workforcePlan.locks.filter((row) => String(row.personId) !== id);
+  }
   if (Array.isArray(holding.constructionCrewIds)) holding.constructionCrewIds = holding.constructionCrewIds.filter((value) => String(value) !== id);
 
-  for (const building of holding?.buildings?.list ?? []) {
-    if (!Array.isArray(building.assignedWorkerIds)) building.assignedWorkerIds = [];
-    building.assignedWorkerIds = building.assignedWorkerIds.map((value) => String(value) === id ? "" : value);
-    if (Array.isArray(building.workerAdmissionOverrideIds)) building.workerAdmissionOverrideIds = building.workerAdmissionOverrideIds.filter((value) => String(value) !== id);
+  if (!preserveAdmissionOverrides) {
+    for (const building of holding?.buildings?.list ?? []) {
+      if (Array.isArray(building.workerAdmissionOverrideIds)) building.workerAdmissionOverrideIds = building.workerAdmissionOverrideIds.filter((value) => String(value) !== id);
+    }
   }
   for (const crew of holding?.constructionCrews ?? []) {
     if (!Array.isArray(crew.memberIds)) crew.memberIds = [];

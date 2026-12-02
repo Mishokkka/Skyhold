@@ -161,7 +161,9 @@ export function normalizeMassCombatState(state = {}) {
     defenderImpact: Math.max(0, Math.floor(toNumber(row.defenderImpact, 0))),
     attackerImpact: Math.max(0, Math.floor(toNumber(row.attackerImpact, 0))),
     casualtyText: String(row.casualtyText ?? ""),
-    damageText: String(row.damageText ?? "")
+    damageText: String(row.damageText ?? ""),
+    ...(typeof row.publicCasualtyText === "string" ? { publicCasualtyText: row.publicCasualtyText } : {}),
+    ...(typeof row.publicDamageText === "string" ? { publicDamageText: row.publicDamageText } : {})
   })).slice(-20);
   return merged;
 }

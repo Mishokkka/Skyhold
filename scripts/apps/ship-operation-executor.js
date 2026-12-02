@@ -280,6 +280,13 @@ export function createShipOperationExecutor({
             }
           }
           ship.crewResidentIds = [...operation.crewResidentIds];
+          if (ship.commanderResidentId && !nextIds.has(String(ship.commanderResidentId))) {
+            ship.commanderResidentId = "";
+            ship.commanderName = "";
+          }
+          if (Array.isArray(ship.coCommanderResidentIds)) {
+            ship.coCommanderResidentIds = ship.coCommanderResidentIds.filter((id) => nextIds.has(String(id)));
+          }
           payload = { crewResidentIds: [...operation.crewResidentIds], crewCount: operation.crewResidentIds.length };
           configureWorldShipEconomy(data, holding, ship);
         } else if (operation.type === "install-magnifique-crew") {
@@ -314,7 +321,7 @@ export function createShipOperationExecutor({
         } else if (operation.type === "depart-bundle") {
           if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
           assertRenderedLocation(operation, ship);
-          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM: user.isGM === true });
           if (!readiness.ready) fail(readiness.issues.map((row) => row.message).join(" "), COMMAND_ERROR.CONFLICT);
           const period = Math.floor(Math.max(0, Number(shipClockQd)) / 40);
           const offers = operation.offerIds.map((offerId) => (ships.offers ?? []).find((row) => row?.mode === "world" && row?.id === offerId
@@ -351,7 +358,7 @@ export function createShipOperationExecutor({
         } else if (operation.type === "depart-world") {
           if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
           assertRenderedLocation(operation, ship);
-          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM: user.isGM === true });
           if (!readiness.ready) fail(readiness.issues.map((row) => row.message).join(" "), COMMAND_ERROR.CONFLICT);
           const period = Math.floor(Math.max(0, Number(shipClockQd)) / 40);
           const offer = (ships.offers ?? []).find((row) => row?.mode === "world" && row?.id === operation.offerId
@@ -379,7 +386,7 @@ export function createShipOperationExecutor({
         } else if (operation.type === "relocate-world") {
           if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
           assertRenderedLocation(operation, ship);
-          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM: user.isGM === true });
           if (!readiness.ready) fail(readiness.issues.map((row) => row.message).join(" "), COMMAND_ERROR.CONFLICT);
           const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
           configureWorldShipEconomy(data, holding, ship, { context });

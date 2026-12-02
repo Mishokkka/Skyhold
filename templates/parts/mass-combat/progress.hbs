@@ -29,6 +29,7 @@
           <div><strong>{{title}}</strong><span>{{enemyName}}{{#if objective}} · {{objective}}{{/if}}</span></div>
           <div><strong>{{outcomeLabel}}</strong><span>{{resolvedText}}</span></div>
           <small>Раундов: {{roundsPlayed}} · Потери: {{casualtyCount}} · Здания: {{damagedBuildingCount}}</small>
+          {{#each detailRows}}<small>Р{{round}}{{#if casualtyText}} · Потери: {{casualtyText}}{{/if}}{{#if damageText}} · Здания: {{damageText}}{{/if}}</small>{{/each}}
         </article>
       {{/each}}
     </div>
@@ -53,6 +54,8 @@
           <strong title="{{result}}">{{defenderSuccesses}} : {{attackerSuccesses}} / {{marginText}}</strong>
           <em>{{result}}</em>
           <small>З+{{defenderLossDelta}}, В+{{attackerLossDelta}}, урон +{{settlementDamageDelta}}, {{breachText}}, {{objectiveText}}{{#if impactText}} · {{impactText}}{{/if}}</small>
+          {{#if casualtyText}}<small>Потери: {{casualtyText}}</small>{{/if}}
+          {{#if damageText}}<small>Здания: {{damageText}}</small>{{/if}}
         </div>
       {{else}}
         <p class="fbls-empty">Раундов пока нет.</p>

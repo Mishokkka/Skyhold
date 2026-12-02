@@ -27,7 +27,7 @@ export function compactSources(calc = {}) {
     .join("");
 }
 
-export function roundChatContent(holding, state, calc, result) {
+export function roundChatContent(holding, state, calc, result, { publicOnly = false } = {}) {
   const title = state.title || `Битва за владение: ${holding.name || "владение"}`;
   const breachLine = calc.breachThreshold > 0 ? `${asInt(state.breachProgress, 0)}/${calc.breachThreshold}` : "-";
   const defenderLossTrack = lossTrack("Защитники", state.defenderLossSteps ?? state.defenderLosses, calc.defenderUnits);
@@ -35,13 +35,17 @@ export function roundChatContent(holding, state, calc, result) {
   const currentDamageTrack = damageTrack(holding, state, calc);
   const currentObjectiveTrack = objectiveTrack(state, calc.scale);
   const sources = compactSources(calc);
+  const casualtyText = publicOnly ? result.publicCasualtyText : result.casualtyText;
+  const damageText = publicOnly ? result.publicDamageText : result.damageText;
+  const dice = (rolls, successes) => publicOnly ? `<span>${asInt(successes, 0)} успехов</span>`
+    : `<span>${shortDiceLine(rolls, successes)}</span><em>${rollList(rolls)}</em>`;
   return `
     <div class="fbls-chat-card fbls-battle-chat">
       <h3>${escapeHtml(title)} · раунд ${result.round}</h3>
       <p><strong>Угроза раунда:</strong> ${escapeHtml(calc.roundThreat?.label ?? "Штурм")} · цель: ${escapeHtml(state.objective || "не задана")} · ${escapeHtml(calc.scale.label)}</p>
       <div class="fbls-battle-chat-pools">
-        <div><strong>Защитники</strong><b>${calc.defenderPool}к6</b><span>${shortDiceLine(result.defenderRolls, result.defenderSuccesses)}</span><em>${rollList(result.defenderRolls)}</em></div>
-        <div><strong>${escapeHtml(state.enemyName || "Нападающие")}</strong><b>${calc.attackerPool}к6</b><span>${shortDiceLine(result.attackerRolls, result.attackerSuccesses)}</span><em>${rollList(result.attackerRolls)}</em></div>
+        <div><strong>Защитники</strong><b>${calc.defenderPool}к6</b>${dice(result.defenderRolls, result.defenderSuccesses)}</div>
+        <div><strong>${escapeHtml(state.enemyName || "Нападающие")}</strong><b>${calc.attackerPool}к6</b>${dice(result.attackerRolls, result.attackerSuccesses)}</div>
       </div>
       ${sources ? `<p class="fbls-battle-chat-sources">${sources}</p>` : ""}
       ${compactCounters(calc)}
@@ -49,8 +53,8 @@ export function roundChatContent(holding, state, calc, result) {
       <p><strong>Итог:</strong> ${result.margin > 0 ? "+" : ""}${result.margin}. ${escapeHtml(result.result)}</p>
       <p><strong>Сдвиги:</strong> потери З +${result.defenderLossDelta}, В +${result.attackerLossDelta}; урон +${result.settlementDamageDelta}; брешь +${result.breachDelta}; часы цели ${result.objectiveDelta > 0 ? "+" : ""}${result.objectiveDelta}.</p>
       ${result.terminal?.finished ? `<p><strong>${escapeHtml(result.terminal.label)}:</strong> ${escapeHtml(result.terminal.reason)}</p>` : ""}
-      ${result.casualtyText ? `<p><strong>Потери жителей:</strong> ${escapeHtml(result.casualtyText)}</p>` : ""}
-      ${result.damageText ? `<p><strong>Повреждения:</strong> ${escapeHtml(result.damageText)}</p>` : ""}
+      ${casualtyText ? `<p><strong>Потери жителей:</strong> ${escapeHtml(casualtyText)}</p>` : ""}
+      ${damageText ? `<p><strong>Повреждения:</strong> ${escapeHtml(damageText)}</p>` : ""}
       <p class="fbls-battle-chat-foot"><strong>Треки:</strong> З ${asInt(state.defenderLossSteps ?? state.defenderLosses, 0)}/${defenderLossTrack.threshold}; В ${asInt(state.attackerLossSteps ?? state.attackerLosses, 0)}/${attackerLossTrack.threshold}; урон ${asInt(state.settlementDamage, 0)}/${currentDamageTrack.threshold}; брешь ${breachLine}; цель ${asInt(state.objectiveProgress, 0)}/${currentObjectiveTrack.threshold}.</p>
     </div>
   `;

@@ -10,7 +10,7 @@ import { worldShipTimelineQd } from "./world-voyage.js";
 const samePoint = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
 
 /** Transient, read-only plan. Uses the departure quotes; never stores navigation or rolls outcomes. */
-export function previewShipOrders(data, holding, ship, { offerIds = [], style = "normal", budgetCopper = null } = {}) {
+export function previewShipOrders(data, holding, ship, { offerIds = [], style = "normal", budgetCopper = null, isGM = true } = {}) {
   if (!ship || ship.navigationMode !== "world" || ship.activeVoyage || ship.orderBundle
     || !["home", "market"].includes(ship.location?.kind)) throw new Error("Заказы можно планировать только между рейсами в порту.");
   if (!Array.isArray(offerIds) || offerIds.length < 1 || offerIds.length > 3) throw new Error("Выберите от одного до трёх заказов.");
@@ -123,7 +123,7 @@ export function previewShipOrders(data, holding, ship, { offerIds = [], style = 
   }
   const blockers = [];
   if (ship.condition !== "ready") blockers.push("Корабль требует ремонта.");
-  const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+  const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM });
   if (!readiness.ready) blockers.push(...readiness.issues.map((issue) => issue.message));
   if (clockQd > Number(holding.gm?.calendaria?.lastQd ?? 0)) blockers.push("Дата поселения раньше времени корабля. Отправление недоступно до восстановления даты.");
   if ((holding.special?.market?.outbound?.orders ?? []).some((order) => order.ownShipId === ship.id && !["delivered", "lost", "cancelled"].includes(order.status))) {
