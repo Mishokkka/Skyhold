@@ -1,5 +1,5 @@
 import { makeId as makeGeneratedId } from "../utils/id.js";
-import { BUILTIN_RESOURCE_DEFS, RESOURCE_DEFS } from "../data/resources/builtin-resources.js";
+import { BUILTIN_RESOURCE_DEFS, normalizeWorldResourceImage, RESOURCE_DEFS } from "../data/resources/builtin-resources.js";
 import { readWorldResourceCatalogRows, worldResourceCatalogCacheKey } from "../data/resources/resource-catalog-settings.js";
 import { parseCurrencyCopper } from "./currency.js";
 import { materialGroup } from "./material-groups.js";
@@ -161,7 +161,7 @@ export function normalizeResourceCatalogRow(row = {}) {
     label,
     unit: isMoney ? "медн." : "ед.",
     icon: String(row.icon ?? "fa-solid fa-cube").trim() || "fa-solid fa-cube",
-    img: String(row.img ?? row.image ?? "").trim(),
+    img: normalizeWorldResourceImage(row.img ?? row.image ?? ""),
     category: String(row.category ?? "Пользовательское").trim() || "Пользовательское",
     aliases,
     materialGroups,
@@ -526,7 +526,7 @@ function resourceRowMetadata(row) {
   return {
     resourceId: id,
     name: id === "custom" ? name : def.label,
-    img: String(id === "custom" ? (row.img ?? "") : (def?.img ?? row.img ?? "")),
+    img: normalizeWorldResourceImage(id === "custom" ? (row.img ?? "") : (def?.img ?? row.img ?? "")),
     itemUuid: String(row.itemUuid ?? def?.itemUuid ?? ""),
     itemId: String(row.itemId ?? def?.itemId ?? ""),
     itemType: String(row.itemType ?? def?.itemType ?? ""),

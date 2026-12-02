@@ -2378,7 +2378,7 @@ export async function runRepositoryContracts() {
   }
   const builtInWood = builtinResources.BUILTIN_RESOURCE_DEFS.find((resource) => resource.id === "wood");
   assert.equal(builtInWood.itemUuid, "Compendium.world.resursy.Item.zSA7X1QooILVS69A", "assembled resources must preserve world compendium UUIDs");
-  assert.equal(builtInWood.img, "3_F00L/Icons/Items/Regular/Wood.png", "assembled resources must preserve world images");
+  assert.equal(builtInWood.img, "3_F00L/Icons/Items/Regular/Wood.webp", "assembled resources must preserve world images");
   assert.equal(resources.normalizeResourceId("Древесина"), "wood", "assembled resources must preserve aliases");
 
   const explicitCatalogRows = [

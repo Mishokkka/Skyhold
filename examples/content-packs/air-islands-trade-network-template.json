@@ -17365,7 +17365,7 @@
         "label": "Wood",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "3_F00L/Icons/Items/Regular/Wood.png",
+        "img": "3_F00L/Icons/Items/Regular/Wood.webp",
         "category": "Строительство",
         "aliases": [
           "wood",
@@ -17410,7 +17410,7 @@
         "label": "Stone",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "3_F00L/Icons/Items/TradeGoods/Stone.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Stone.webp",
         "category": "Строительство",
         "aliases": [
           "stone",
@@ -17491,7 +17491,7 @@
         "label": "Glass",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "3_F00L/Icons/Items/TradeGoods/Glass.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Glass.webp",
         "category": "Строительство",
         "aliases": [
           "glass",
@@ -17688,7 +17688,7 @@
         "label": "Iron Ore",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/IronOre.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/IronOre.webp",
         "category": "Металлы",
         "aliases": [
           "iron ore",
@@ -17730,7 +17730,7 @@
         "label": "Iron",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/Iron.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Iron.webp",
         "category": "Металлы",
         "aliases": [
           "iron",
@@ -17815,7 +17815,7 @@
         "label": "Copper",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/CopperIngot.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/CopperIngot.webp",
         "category": "Металлы",
         "aliases": [
           "copper",
@@ -18011,7 +18011,7 @@
         "label": "Silver",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/Silver.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Silver.webp",
         "category": "Металлы",
         "aliases": [
           "silver",
@@ -18053,7 +18053,7 @@
         "label": "Gold",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/Gold.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Gold.webp",
         "category": "Металлы",
         "aliases": [
           "gold",
@@ -18095,7 +18095,7 @@
         "label": "Wool",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/Wool.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Wool.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "wool",
@@ -18179,7 +18179,7 @@
         "label": "Cloth",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/ClothWool.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/ClothWool.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "cloth",
@@ -18226,7 +18226,7 @@
         "label": "Pelt",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/Pelt.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Pelt.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "pelt",
@@ -18269,7 +18269,7 @@
         "label": "Leather",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/Leather.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Leather.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "leather",
@@ -18310,7 +18310,7 @@
         "label": "Silk",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/ClothSilk.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/ClothSilk.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "silk",
@@ -18356,7 +18356,7 @@
         "label": "Tallow",
         "unit": "ед.",
         "icon": "fa-solid fa-droplet",
-        "img": "3_F00L/Icons/Items/TradeGoods/Tallow.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Tallow.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "tallow",
@@ -18440,7 +18440,7 @@
         "label": "Grain",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Regular/Grain.png",
+        "img": "3_F00L/Icons/Items/Regular/Grain.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "grain",
@@ -18491,7 +18491,7 @@
         "label": "Flour",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/TradeGoods/Flour.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Flour.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "flour",
@@ -18533,7 +18533,7 @@
         "label": "Vegetables",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Veggie.png",
+        "img": "3_F00L/Icons/Items/Kitchen/Veggie.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "vegetables",
@@ -18582,7 +18582,7 @@
         "label": "Fruits",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Fruits.png",
+        "img": "3_F00L/Icons/Items/Kitchen/Fruits.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "fruits",
@@ -18628,7 +18628,7 @@
         "label": "Meat",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Meat.png",
+        "img": "3_F00L/Icons/Items/Kitchen/Meat.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "meat",
@@ -18757,7 +18757,7 @@
         "label": "Milk",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Milk.png",
+        "img": "3_F00L/Icons/Items/Kitchen/Milk.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "milk",
@@ -18801,7 +18801,7 @@
         "label": "Honey",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Honey.png",
+        "img": "3_F00L/Icons/Items/Kitchen/Honey.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "honey",
@@ -18846,7 +18846,7 @@
         "label": "Herbs",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/TradeGoods/Herbs.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Herbs.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "herbs",
@@ -19212,7 +19212,7 @@
         "label": "Bread",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "3_F00L/Icons/Items/TradeGoods/Bread.png",
+        "img": "3_F00L/Icons/Items/TradeGoods/Bread.webp",
         "category": "Готовая пища",
         "aliases": [
           "bread",
@@ -20336,7 +20336,7 @@
         "label": "Твёрдое топливо",
         "unit": "ед.",
         "icon": "fa-solid fa-fire-flame-simple",
-        "img": "3_F00L/Icons/Items/Smith/BlackCoal.png",
+        "img": "3_F00L/Icons/Items/Smith/BlackCoal.webp",
         "category": "Промышленность",
         "aliases": [
           "solid fuel",
