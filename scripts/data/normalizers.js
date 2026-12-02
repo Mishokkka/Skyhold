@@ -325,7 +325,7 @@ export function mergeHoldingDefaults(holding) {
   merged.overview.development.culture = toNumber(merged.overview.development.culture, 0);
   merged.overview.development.war = toNumber(merged.overview.development.war, 0);
 
-  for (const building of merged.buildings.list) normalizeBuilding(building, { preserveTemplateMechanics: true, people: merged.people.list });
+  for (const building of merged.buildings.list) normalizeBuilding(building, { preserveTemplateMechanics: true, people: merged.people.list, buildings: merged.buildings.list });
   if (!Array.isArray(merged.special.list)) merged.special.list = [];
   merged.special.ships = normalizeShipsState(merged.special.ships);
   if (!isPlainObject(merged.special.market)) merged.special.market = {};

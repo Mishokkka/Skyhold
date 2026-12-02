@@ -135,7 +135,24 @@ export function checkWorkAllocationCharacterization() {
   const manyRows = Array.from({ length: 25 }, (_, index) => allocation(`row-${index}`, "workshop", `fn-${index}`, 0));
   const preserved = normalizePersonWorkAllocations({ workAllocations: manyRows });
   assert.equal(preserved.workAllocations.length, 25, "safe normalization must not erase excess user rows; validation owns the limit");
-  assert.equal(validateWorkAllocationPlan(preserved.workAllocations).issues.some((issue) => issue.code === "allocation-count"), true);
+  const overflowPlan = validateWorkAllocationPlan(preserved.workAllocations);
+  assert.equal(overflowPlan.issues.some((issue) => issue.code === "allocation-count"), true);
+  assert.equal(overflowPlan.rows.length, 25, "overflow validation must keep all saved rows visible so a GM can inspect and remove the excess row");
+  assert.equal(overflowPlan.rows[24].id, "row-24");
+  const zeroQdOverflowHolding = {
+    people: { list: [{ id: "empty-overflow", name: "Overflow", age: 30, dead: false, injuredDays: 0, workAllocations: preserved.workAllocations }] },
+    buildings: { list: [] }
+  };
+  assert.equal(
+    validateHoldingWorkAllocations(zeroQdOverflowHolding).issues.some((issue) => issue.code === "allocation-count" && issue.personId === "empty-overflow"),
+    true,
+    "holding validation must enforce the row count limit even when all 25 rows have zero QD"
+  );
+  const repairedRows = overflowPlan.rows.filter((row) => row.id !== "row-24");
+  assert.equal(repairedRows.length, 24, "removing only the excess row must preserve all 24 prior rows");
+  assert.equal(validateWorkAllocationPlan(repairedRows).ok, true);
+  zeroQdOverflowHolding.people.list[0].workAllocations = repairedRows;
+  assert.equal(validateHoldingWorkAllocations(zeroQdOverflowHolding).ok, true);
 
   const targets = new Map([
     ["workshop::production:forge", { key: "workshop::production:forge", overtimeAllowed: true }],

@@ -2638,21 +2638,64 @@ export async function runRepositoryContracts() {
   assert.equal(buildingSpecials.inferBuildingSpecialKind({ id: "fasti-shop" }), "fasti-shop", "Fasti shop must be recognized by id fallback");
   assert.equal(buildingSpecials.inferBuildingSpecialKind({ name: "\u041b\u0430\u0432\u043a\u0430 \u0440\u0435\u0434\u043a\u043e\u0441\u0442\u0435\u0439 \u0424\u0430\u0441\u0442\u0438 \u0434\u0438 \u041e\u0442\u043e" }), "fasti-shop", "Fasti shop must be recognized by Russian name fallback");
   const fastiInstanceData = clone(canonicalDefault);
-  fastiInstanceData.holdings[0].buildings.list.push({
-    id: "fasti-instance",
-    name: "Лавка редкостей Фасти ди Ото",
-    special: { kind: "fasti-shop", data: {} },
-    workersMin: 1,
-    workersMax: 3,
-    assignedWorkerIds: ["resident-a", "resident-b"]
-  });
-  fastiInstanceData.holdings[0].people.list.push({
-    id: "resident-a",
-    name: "A",
-    workAssignment: "fasti-instance",
-    workAllocations: [{ sourceType: "building", sourceId: "fasti-instance", functionId: "culture", normalQd: 18, overtimeQd: 0 }],
-    role: "Продавец"
-  });
+  fastiInstanceData.holdings[0].buildings.list.push(
+    {
+      id: "fasti-instance",
+      name: "Лавка редкостей Фасти ди Ото",
+      special: { kind: "fasti-shop", data: {} },
+      workersMin: 1,
+      workersMax: 3,
+      assignedWorkerIds: ["resident-a", "resident-b"]
+    },
+    {
+      id: "fasti-soldier-collision",
+      name: "soldier",
+      special: { kind: "fasti-shop", data: {} }
+    },
+    {
+      id: "valid-workshop",
+      name: "Мастерская",
+      constructionStatus: "built",
+      labor: { version: 2, capacityQd: 36 },
+      functions: { culture: true }
+    },
+    {
+      id: "fasti-name-collision",
+      name: "Мастерская",
+      special: { kind: "fasti-shop", data: {} }
+    }
+  );
+  fastiInstanceData.holdings[0].people.list.push(
+    {
+      id: "resident-a",
+      name: "A",
+      workAssignment: "fasti-instance",
+      workAllocations: [{ sourceType: "building", sourceId: "fasti-instance", functionId: "culture", normalQd: 18, overtimeQd: 0 }],
+      role: "Продавец"
+    },
+    {
+      id: "resident-soldier",
+      name: "Soldier",
+      workAssignment: "soldier",
+      role: "Солдат"
+    },
+    {
+      id: "resident-workshop-legacy",
+      name: "WorkshopLegacy",
+      workAssignment: "Мастерская",
+      role: "Мастер"
+    },
+    {
+      id: "resident-split",
+      name: "Split",
+      workAssignment: "fasti-instance",
+      workAllocations: [
+        { sourceType: "building", sourceId: "fasti-instance", functionId: "culture", normalQd: 9, overtimeQd: 0 },
+        { sourceType: "building", sourceId: "valid-workshop", functionId: "culture", normalQd: 9, overtimeQd: 0 }
+      ],
+      role: "Продавец"
+    }
+  );
   const normalizedFastiData = normalizers.normalizeSkyholdData(fastiInstanceData);
   const normalizedFastiInstance = normalizedFastiData.holdings[0].buildings.list.find((building) => building.id === "fasti-instance");
   assert.equal(normalizedFastiInstance.workersMin, 0, "Fasti shop instances must normalize away minimum staffing");
@@ -2662,7 +2705,17 @@ export async function runRepositoryContracts() {
   assert.deepEqual(normalizedFastiInstance.workerAdmissionOverrideIds, [], "Fasti shop instances must clear worker admission overrides");
   const releasedFastiWorker = normalizedFastiData.holdings[0].people.list.find((person) => person.id === "resident-a");
   assert.equal(releasedFastiWorker.workAssignment, "", "Fasti shop normalization must release stale resident work assignments");
+  assert.equal(releasedFastiWorker.role, "Свободен", "Fasti shop normalization must reset role when no other work remains");
   assert.deepEqual(releasedFastiWorker.workAllocations, [], "Fasti shop normalization must release stale resident workAllocations");
+  const untouchedSoldier = normalizedFastiData.holdings[0].people.list.find((person) => person.id === "resident-soldier");
+  assert.equal(untouchedSoldier.workAssignment, "soldier", "a Fasti shop named 'soldier' must never clear a reserved soldier assignment");
+  assert.equal(untouchedSoldier.role, "Солдат", "a Fasti shop named 'soldier' must preserve soldier role");
+  const untouchedWorkshopLegacy = normalizedFastiData.holdings[0].people.list.find((person) => person.id === "resident-workshop-legacy");
+  assert.equal(untouchedWorkshopLegacy.workAssignment, "Мастерская", "a Fasti shop sharing another building's name must not clear residents assigned to that building");
+  const splitFastiWorker = normalizedFastiData.holdings[0].people.list.find((person) => person.id === "resident-split");
+  assert.equal(splitFastiWorker.workAssignment, "", "split Fasti worker must release the stale Fasti workAssignment");
+  assert.deepEqual(splitFastiWorker.workAllocations.map((row) => [row.sourceId, row.normalQd]), [["valid-workshop", 9]], "split Fasti worker must keep non-Fasti allocations");
+  assert.equal(splitFastiWorker.role, "План QD", "split Fasti worker must preserve an active Labor v2 role for surviving allocations");
 
   const duplicateCatalogRowsData = clone(canonicalDefault);
   duplicateCatalogRowsData.catalog.buildings.push({

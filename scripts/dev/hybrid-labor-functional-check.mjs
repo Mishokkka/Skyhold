@@ -69,6 +69,45 @@ export async function checkHybridLaborFunctional() {
       assert.equal(f.holding.storage.moneyCopper, 9892, "18 QD at 12 MM/day cost 108 copper");
     }
 
+    for (const withMessage of [true, false]) {
+      const f = runtimeFixture();
+      f.building.agriculture = template("grain-field").agriculture;
+      Object.assign(f.building.agriculture, {
+        crops: [{ id: "grain", resourceId: "grain", outputQty: 8, sowingSeasons: ["spring"], sowingWorkQd: 1,
+          growingQd: 8, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1 }],
+        activeCropId: "grain", operations: { sow: false, harvest: true },
+        state: { phase: "ready", cropId: "grain", growingElapsedQd: 8, harvestYear: "1" }
+      });
+      f.person.workAllocations = [{ id: "ag", sourceId: f.building.id, functionId: "agriculture", normalQd: 18, overtimeQd: 0 }];
+      f.harness._agricultureCalendarContext = () => ({ year: "1", seasonId: "spring", seasonKey: "1:spring" });
+      const apply = f.harness._applyAgriculturePeriodPlan;
+      let rejections = 0;
+      let failureMessage = "";
+      let livestockSteps = 0;
+      let flushes = 0;
+      f.harness._applyAgriculturePeriodPlan = function (holding, plan) {
+        if (!plan.entries.length) return apply.call(this, holding, plan);
+        const stale = structuredClone(plan);
+        stale.entries[0].stateBeforeSignature += ":stale";
+        const result = apply.call(this, holding, stale);
+        assert.equal(result.ok, false, "The real agriculture apply must reject the stale state signature");
+        rejections += 1;
+        failureMessage = result.message;
+        return withMessage ? result : { ...result, message: "" };
+      };
+      f.harness._runLivestockForQd = () => { livestockSteps += 1; return { ok: true }; };
+      f.harness._flushScheduledAgricultureReport = () => { flushes += 1; };
+      await assert.rejects(() => run(f, `agriculture-rejection-${withMessage}`), (error) => {
+        assert.equal(error.message, withMessage ? failureMessage : "Не удалось рассчитать сельскохозяйственные работы по плану.");
+        return true;
+      }, "A rejected scheduled agriculture plan must abort the real economy calculation");
+      assert.equal(rejections, 1, "A failed agriculture step must not be silently retried on subsequent steps");
+      assert.equal(livestockSteps, 0, "A failed agriculture step must not continue into livestock");
+      assert.equal(flushes, 0, "A failed agriculture step must not flush scheduled agriculture reports");
+      assert.equal(f.building.agriculture.state.phase, "ready", "A rejected agriculture step must leave field phase uncommitted");
+      assert.equal(quantity(f.holding, "grain"), 0, "A rejected agriculture step must not commit harvest output");
+    }
+
     for (const id of ["worker-dormitory", "mansion"]) {
       const f = runtimeFixture();
       Object.assign(f.building, template(id), { id: "workshop", templateId: id, constructionStatus: "built", lifecycle: "active", condition: "intact", status: "Построено" });

@@ -8,6 +8,15 @@ import { normalizeInternalDemandTrade } from "../economy/internal-demand.js";
 import { isPlainObject, makeId, toBoolean, toNumber } from "../utils.js";
 import { normalizeBuildingWorkerProfile } from "../../engines/workers/building-qualification.js";
 import { normalizeBuildingLabor } from "../labor-model.js";
+import { residentActiveQd } from "../labor-primitives.js";
+import { syncResidentLaborRole } from "../labor-role.js";
+
+function isReservedFastiAssignment(value = "") {
+  const assigned = String(value ?? "").trim();
+  return ["soldier", "defenseCommander", "sheriff", "other"].includes(assigned)
+    || assigned.startsWith("construction")
+    || assigned.startsWith("ship:");
+}
 
 function floorNonNegativeQuantity(value, fallback = 0) {
   return Math.max(0, Math.floor(toNumber(value, fallback)));
@@ -403,14 +412,32 @@ export function normalizeBuilding(building, options = {}) {
     building.workersMax = 0;
     building.labor = { version: 2, capacityQd: 0 };
     building.workerAdmissionOverrideIds = [];
-    const shopRefs = new Set([String(building.id ?? ""), String(building.name ?? "")].filter(Boolean));
+    const shopId = String(building.id ?? "").trim();
+    const shopName = String(building.name ?? "").trim();
+    const otherBuildings = Array.isArray(options?.buildings) ? options.buildings : [];
+    const unambiguousLegacyName = Boolean(shopName)
+      && !isReservedFastiAssignment(shopName)
+      && !otherBuildings.some((other) => other !== building
+        && (String(other?.id ?? "").trim() === shopName || String(other?.name ?? "").trim() === shopName));
     for (const person of Array.isArray(options?.people) ? options.people : []) {
-      if (Array.isArray(person?.workAllocations)) {
-        person.workAllocations = person.workAllocations.filter((row) => String(row?.sourceId ?? "") !== building.id);
+      let removedAllocation = false;
+      if (shopId && Array.isArray(person?.workAllocations)) {
+        const before = person.workAllocations.length;
+        person.workAllocations = person.workAllocations.filter((row) => String(row?.sourceId ?? "").trim() !== shopId);
+        removedAllocation = person.workAllocations.length !== before;
       }
-      if (shopRefs.has(String(person?.workAssignment ?? ""))) {
+      const assigned = String(person?.workAssignment ?? "").trim();
+      const matchesId = Boolean(shopId) && assigned === shopId && !isReservedFastiAssignment(assigned);
+      const matchesName = !matchesId && unambiguousLegacyName && assigned === shopName;
+      if (matchesId || matchesName) {
         person.workAssignment = "";
-        person.role = "Свободен";
+        if (residentActiveQd(person) > 0) {
+          syncResidentLaborRole(person, { isChild: person.ageGroup === "Ре", clearServiceRole: true });
+        } else {
+          person.role = person.ageGroup === "Ре" ? "Ребенок" : "Свободен";
+        }
+      } else if (removedAllocation) {
+        syncResidentLaborRole(person, { isChild: person.ageGroup === "Ре" });
       }
     }
     const shop = building.special.data;

@@ -632,14 +632,18 @@ test("cross-holding transfer cleans labor, locks, and source links or changes ne
 
 test("mergePublicWorkAllocations preserves hidden row positions and prevents player tampering with hidden sources", () => {
   const hidden = new Set(["secret"]);
+  const secretRow = {
+    ...allocation("secret", 6, 2, "production:secret", "sec"),
+    volunteer: true
+  };
   const previous = [
     allocation("pub-a", 4, 0, "production:one", "a"),
-    allocation("secret", 6, 0, "production:one", "sec"),
+    secretRow,
     allocation("pub-b", 4, 0, "production:one", "b")
   ];
   const playerNext = [
     allocation("pub-a", 8, 0, "production:one", "a"),
-    allocation("secret", 0, 0, "production:one", "forged"),
+    { ...allocation("secret", 0, 9, "production:tampered", "forged"), volunteer: false },
     allocation("pub-c", 2, 0, "production:one", "c")
   ];
   const merged = mergePublicWorkAllocations(previous, playerNext, hidden);
@@ -647,5 +651,10 @@ test("mergePublicWorkAllocations preserves hidden row positions and prevents pla
     ["pub-a", 8],
     ["secret", 6],
     ["pub-c", 2]
-  ], "hidden rows remain in place unchanged, removed public rows drop, and new public rows append");
+  ], "hidden rows remain in place, removed public rows drop, and new public rows append");
+  assert.deepEqual(
+    merged[1],
+    secretRow,
+    "hidden row must remain completely unchanged (id, functionId, normalQd, overtimeQd, volunteer)"
+  );
 });
