@@ -403,6 +403,16 @@ export function normalizeBuilding(building, options = {}) {
     building.workersMax = 0;
     building.labor = { version: 2, capacityQd: 0 };
     building.workerAdmissionOverrideIds = [];
+    const shopRefs = new Set([String(building.id ?? ""), String(building.name ?? "")].filter(Boolean));
+    for (const person of Array.isArray(options?.people) ? options.people : []) {
+      if (Array.isArray(person?.workAllocations)) {
+        person.workAllocations = person.workAllocations.filter((row) => String(row?.sourceId ?? "") !== building.id);
+      }
+      if (shopRefs.has(String(person?.workAssignment ?? ""))) {
+        person.workAssignment = "";
+        person.role = "Свободен";
+      }
+    }
     const shop = building.special.data;
     shop.unlockCostCopper = Math.max(1, Math.floor(toNumber(shop.unlockCostCopper, 399990)));
     shop.contributedCopper = Math.max(0, Math.min(shop.unlockCostCopper, Math.floor(toNumber(shop.contributedCopper, 0))));

@@ -15,7 +15,7 @@ import {
   isCanonicalResourceId,
   resourceMigrationTarget
 } from "./market-pack-resource-ids.mjs";
-import { normalizeResourceCatalogRow, parseResourceCosts } from "../core/resources.js";
+import { allResourceDefs, normalizeResourceCatalogRow, normalizeResourceRow, parseResourceCosts } from "../core/resources.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PACK_PATHS = [
@@ -128,6 +128,11 @@ export function checkEconomyResourceCatalogCharacterization() {
   }
 
   assert.ok(ids.every((id) => isCanonicalResourceId(id)));
+  const boundIcons = allResourceDefs().map((row) => String(row.img ?? "")).filter((img) => img.startsWith("3_F00L/"));
+  assert.ok(boundIcons.length >= 24, "built-in world resource bindings must stay present");
+  assert.ok(boundIcons.every((img) => img.endsWith(".webp")), "all built-in 3_F00L resource icons must use .webp");
+  assert.equal(normalizeResourceRow({ resourceId: "wood", name: "Wood", img: "3_F00L/Icons/Items/Regular/Wood.png", qty: 1 }).img,
+    "3_F00L/Icons/Items/Regular/Wood.webp", "legacy saved .png world resource icon paths must normalize to .webp");
   return {
     resources: rows.length,
     preparedFood: prepared.length,

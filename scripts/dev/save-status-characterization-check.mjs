@@ -242,10 +242,14 @@ try {
   }
 
   {
+    const mkBuilding = (id) => ({ id, name: id, constructionStatus: "built", lifecycle: "active", condition: "intact",
+      labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 12, workerProfile: { composition: [] },
+      functions: { production: true }, productionLines: [{ id: "main", active: true, source: "workers" }] });
     const person = { id: "person", name: "Руна", notes: "Старая заметка", workAllocations: [
-      { id: "farm", normalQd: 5 }, { id: "forge", normalQd: 7 }
+      { id: "farm", sourceId: "farm", functionId: "production:main", normalQd: 5, overtimeQd: 0 },
+      { id: "forge", sourceId: "forge", functionId: "production:main", normalQd: 7, overtimeQd: 0 }
     ] };
-    const live = { holdings: [{ id: "holding", people: { list: [person] } }] };
+    const live = { holdings: [{ id: "holding", buildings: { list: [mkBuilding("farm"), mkBuilding("forge")] }, people: { list: [person] } }] };
     const name = { ...field, value: person.name };
     const notes = { dataset: { field: "holdings.0.people.list.0.notes" }, value: person.notes };
     const allocation = { dataset: { field: "holdings.0.people.list.0.workAllocations.0.normalQd", type: "number" }, value: "5" };
@@ -260,12 +264,13 @@ try {
     allocation.value = "6";
     const save = () => ResidentEventDomain._savePersonEditorDraft.call(manager, { currentTarget: profile });
     assert.equal(await save(), true);
-    assert.deepEqual([person.name, person.notes], ["Руна Каменщик", "Заметка второго ГМа"], "a different field edit retains the already saved note");
-    assert.deepEqual(person.workAllocations.map(({ id, normalQd }) => [id, normalQd]), [["forge", 7], ["farm", 6]],
+    const savedPerson = live.holdings[0].people.list[0];
+    assert.deepEqual([savedPerson.name, savedPerson.notes], ["Руна Каменщик", "Заметка второго ГМа"], "a different field edit retains the already saved note");
+    assert.deepEqual(savedPerson.workAllocations.map(({ id, normalQd }) => [id, normalQd]), [["forge", 7], ["farm", 6]],
       "the visible allocation remains bound to its ID after reordering");
     notes.value = "Моя правка старой заметки";
     assert.equal(await save(), false, "an edit based on a stale value of the same field is refused");
-    assert.equal(person.notes, "Заметка второго ГМа");
+    assert.equal(live.holdings[0].people.list[0].notes, "Заметка второго ГМа");
     assert.equal(notes.value, "Моя правка старой заметки", "refusal retains the draft for recovery");
   }
 
@@ -358,7 +363,9 @@ try {
   {
     let live = { holdings: ["a", "b"].map(id => ({
       id, people: { list: [{ id: "resident", name: id, workAssignment: `current-${id}` }] },
-      buildings: { list: [{ id: "job", assignedWorkerIds: [], workersMax: 1, name: "Кузня" }] }
+      buildings: { list: [{ id: "job", name: "Кузня", constructionStatus: "built", lifecycle: "active", condition: "intact",
+        labor: { version: 2, capacityQd: 18 }, wageDailyCopper: 12, workerProfile: { composition: [] },
+        functions: { production: true }, productionLines: [{ id: "main", active: true, source: "workers" }] }] }
     })) };
     const approval = deferred();
     const skipped = Symbol("skipped");
@@ -382,10 +389,13 @@ try {
     live.holdings.reverse();
     approval.resolve({ allowed: true });
     await assigning;
-    assert.deepEqual(live.holdings.map(item => item.people.list[0].workAssignment), ["current-b", "job"]);
+    assert.equal(live.holdings[0].people.list[0].workAssignment, "current-b");
+    assert.deepEqual(live.holdings[0].people.list[0].workAllocations ?? [], []);
+    assert.deepEqual(live.holdings[1].people.list[0].workAllocations.map(row => row.sourceId), ["job"]);
     changeWork.currentTarget.value = "vanished-job";
     await worker._onWorkAssignmentChange(changeWork);
-    assert.equal(live.holdings[1].people.list[0].workAssignment, "job", "a failed transfer preserves the resident's existing assignment");
+    assert.deepEqual(live.holdings[1].people.list[0].workAllocations.map(row => row.sourceId), ["job"],
+      "a failed transfer preserves the resident's existing assignment");
 
     const profile = { ...editor, dataset: { holdingId: "a", residentId: "resident" } };
     const proposedName = field.value;
@@ -396,7 +406,7 @@ try {
     assert.equal(await save, true);
     assert.equal(live.holdings[0].people.list[0].name, "b");
     assert.equal(live.holdings[1].people.list[0].name, field.value);
-    assert.equal(live.holdings[1].people.list[0].workAssignment, "job");
+    assert.deepEqual(live.holdings[1].people.list[0].workAllocations.map(row => row.sourceId), ["job"]);
     SkyholdData.skipTransaction = methods.skipTransaction;
   }
 

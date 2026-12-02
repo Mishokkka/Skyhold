@@ -8,8 +8,34 @@ import { stableDataHash } from "../data/storage-commit.js";
 import { addCalendariaQd, timestampForCalendariaDate } from "../integrations/calendaria-bridge.js";
 import { combineTendayReports } from "../engines/tenday/sequential.js";
 import { createEconomyHarness, makeHolding } from "./economy-characterization-check.mjs";
-import { hybridRuntimeFixture } from "./hybrid-labor-runtime-check.mjs";
 import { BANK_PRESETS } from "../data/banks.js";
+
+function laborRuntimeFixture({ count = 1, capacityQd = 36 } = {}) {
+  const holding = makeHolding();
+  holding.id = "time-runtime";
+  holding.storage.moneyCopper = 10000;
+  holding.people.list = Array.from({ length: count }, (_, index) => ({
+    id: `worker-${index}`, name: `Worker ${index}`, age: 30,
+    workAssignment: "",
+    workAllocations: capacityQd > 0
+      ? [{ id: `w-${index}`, sourceId: "workshop", functionId: "production:main", normalQd: 18, overtimeQd: 0 }]
+      : []
+  }));
+  const line = (id, resourceId, wageDailyCopper) => ({
+    id, source: "workers", resourceId, outputQty: 1, workQd: 1, wageDailyCopper, active: true
+  });
+  holding.buildings.list = [{
+    id: "workshop", name: "Workshop", constructionStatus: "built", lifecycle: "active", condition: "intact",
+    labor: { version: 2, capacityQd }, wageDailyCopper: 12,
+    workersMin: 0, workersMax: count,
+    functions: { production: true },
+    productionLines: [line("main", "wood", 12), line("reserve", "stone", 12)]
+  }];
+  holding.workforcePlan = { version: 2, locks: [], productionGoals: [] };
+  const harness = createEconomyHarness();
+  harness._runFoodConsumptionForQd = () => {};
+  return { holding, harness, building: holding.buildings.list[0], person: holding.people.list[0] };
+}
 import { issueBankLoan } from "../engines/economy/banking.js";
 import { openBankDeposit } from "../engines/economy/bank-deposits.js";
 import { createShipRecord } from "../data/ships.js";
@@ -96,14 +122,13 @@ function checkCalendarGate() {
 
 async function checkBatches() {
   delete globalThis.CALENDARIA;
-  for (const mode of ["staff", "qd", "passive"]) {
-    const { holding, harness } = hybridRuntimeFixture({ goal: null });
-    holding.buildings.list[0].labor.mode = mode;
+  for (const [label, capacityQd] of [["qd", 36], ["passive", 0]]) {
+    const { holding, harness } = laborRuntimeFixture({ capacityQd });
     const data = dataFor(holding);
     const before = stableDataHash(data);
     const app = owner(harness);
     const batch = await prepare(app, data, 120, "batch");
-    assert.equal(batch.ok, true, mode);
+    assert.equal(batch.ok, true, label);
     assert.equal(stableDataHash(data), before, "preparation must not mutate source data");
     let singleData = data;
     for (let index = 0; index < 3; index++) {
@@ -165,7 +190,7 @@ async function checkPhysicalTime() {
   delete globalThis.CALENDARIA;
   const outcomes = [];
   for (const efficiency of [0.5, 1, 2, 4]) {
-    const { holding, harness } = hybridRuntimeFixture({ goal: null });
+    const { holding, harness } = laborRuntimeFixture();
     harness._personBuildingEfficiency = () => efficiency;
     const data = dataFor(holding);
     data.catalog.banks = [structuredClone(BANK_PRESETS[0])];
@@ -194,13 +219,13 @@ async function checkPhysicalTime() {
   for (const result of outcomes.slice(1)) assert.deepEqual(result, outcomes[0],
     "efficiency changes output, never bank time, voyage time or the price of the same physical work");
 
-  const injured = hybridRuntimeFixture({ goal: null });
+  const injured = laborRuntimeFixture();
   injured.person.injuredDays = 5;
   injured.person.status = "Ранен";
   const healed = await prepare(owner(injured.harness), dataFor(injured.holding), 80);
   assert.equal(healed.preparedHolding.people.list[0].injuredDays, 0);
   assert.equal(healed.recovery.recovered, 1);
-  assert.equal(healed.preparedHolding.storage.resources.find((row) => row.resourceId === "wood")?.qty, 20,
+  assert.equal(healed.preparedHolding.storage.resources.find((row) => row.resourceId === "wood")?.qty, 18,
     "a worker recovered at the first boundary participates in the second period");
 
   const aging = makeHolding();

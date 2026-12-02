@@ -89,7 +89,11 @@ export function validateWorkAllocationPlan(rows = [], {
     ? targets
     : (Array.isArray(targets) ? new Map(targets.map((target) => [target.key, target])) : null);
   const issues = [];
-  const normalized = source.map((row, index) => normalizeWorkAllocation(row, index));
+  if (source.length > MAX_WORK_ALLOCATIONS_PER_PERSON) {
+    issues.push({ code: "allocation-count", actual: source.length, limit: MAX_WORK_ALLOCATIONS_PER_PERSON,
+      message: `У одного работника допускается не более ${MAX_WORK_ALLOCATIONS_PER_PERSON} строк труда.` });
+  }
+  const normalized = source.slice(0, MAX_WORK_ALLOCATIONS_PER_PERSON).map((row, index) => normalizeWorkAllocation(row, index));
   const seenTargets = new Set();
   for (const row of normalized) {
     const key = workAllocationTargetKey(row.sourceId, row.functionId);

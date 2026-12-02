@@ -313,7 +313,7 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     let confirmedLockKeys = new Set();
     let deniedMessage = "";
     if (isLeader && targetId) {
-      const previewHolding = findReadableHoldingEntry(SkyholdData.get(), this.holdingId, { fallback: false }).holding;
+      const previewHolding = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false }).holding;
       if (previewHolding) {
         if (!isGM && privateCrewAssignments(previewHolding, new Set([targetId]))) {
           ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
@@ -382,7 +382,7 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     let confirmedLockKeys = new Set();
     let deniedMessage = "";
     if (targetId) {
-      const previewHolding = findReadableHoldingEntry(SkyholdData.get(), this.holdingId, { fallback: false }).holding;
+      const previewHolding = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false }).holding;
       if (previewHolding) {
         if (!isGM && privateCrewAssignments(previewHolding, new Set([targetId]))) {
           ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
@@ -563,7 +563,7 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     this._crewMoveBusy = true;
     try {
       const isGM = game.user?.isGM === true;
-      const { holding: previewHolding } = findReadableHoldingEntry(SkyholdData.get(), this.holdingId, { fallback: false });
+      const { holding: previewHolding } = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false });
       const previewCrew = previewHolding?.constructionCrews?.find((item) => String(item.id) === crewId);
       if (previewCrew?.distributed !== true) return;
       const previewIds = crewReturnIds(previewCrew);

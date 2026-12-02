@@ -104,7 +104,8 @@ export async function executeControlWorkOperation(raw = {}, {
           buildingId: building.id,
           functionId: target,
           action: "remove",
-          isGM
+          isGM,
+          confirmedUnlock: isGM
         });
         if (!check.ok) {
           return fail(check.orphanedOvertime

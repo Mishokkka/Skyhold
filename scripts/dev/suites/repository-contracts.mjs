@@ -103,7 +103,7 @@ function checkDataModuleBoundaries(jsFiles) {
 function checkNormalizerBoundaries() {
   const facade = readFileSync(path.join(root, "scripts/data/normalizers.js"), "utf8");
   const owners = new Map([
-    ["building", ["normalizeWorkerTypeSet", "normalizeBuilding", "normalizeUniqueBuildingWorkers"]],
+    ["building", ["normalizeWorkerTypeSet", "normalizeBuilding"]],
     ["combat", ["normalizeDefenseSquad", "normalizeMassCombatState"]],
     ["storage", ["normalizeStorageItemRow", "normalizeStorageLogRow"]],
     ["events", ["normalizeEventHistory"]],
@@ -193,7 +193,7 @@ function checkEconomyEngineBoundaries() {
     // Keep this boundary exact rather than allowing arbitrary runtime/UI imports.
     const expectedImports = {
       "production cycle": [
-        "../../data/utils.js", "../politics/runtime-effects.js", "../workers/minimum-staff.js",
+        "../../data/utils.js", "../politics/runtime-effects.js",
         "./production-batch-life.js", "./production-capacity.js", "./production-goals.js", "./production-timing.js"
       ],
       "construction": ["../politics/runtime-effects.js"],
@@ -205,8 +205,8 @@ function checkEconomyEngineBoundaries() {
   }
   for (const helper of [
     "scripts/engines/politics/runtime-effects.js", "scripts/data/resident-presence.js",
-    "scripts/engines/workers/minimum-staff.js", "scripts/engines/economy/production-timing.js",
-    "scripts/engines/economy/production-goals.js", "scripts/engines/workers/staff-runtime.js",
+    "scripts/data/labor-primitives.js", "scripts/engines/economy/production-timing.js",
+    "scripts/engines/economy/production-goals.js",
     "scripts/engines/economy/nutrition.js", "scripts/core/production-expenses.js"
   ]) {
     const source = readFileSync(path.join(root, helper), "utf8");
@@ -583,7 +583,7 @@ function checkMassCombatCalculationBoundaries() {
   assert.match(casualties, /from "\.\.\/\.\.\/data\/resident-assignments\.js"/, "battle casualties must use the data-owned assignment cleanup operation");
   assert.match(sources, /buildingEffectiveWorkers = null/, "battle sources must expose explicit worker-efficiency injection");
   assert.match(sources, /calculateMorale = null/, "battle sources must expose explicit morale injection");
-  assert.match(assignmentDomain, /return clearPersonFromAssignments\(holding, personId\)/, "AssignmentDomain must delegate canonical cleanup to its data owner");
+  assert.match(assignmentDomain, /return clearPersonFromAssignments\(holding, personId, options\)/, "AssignmentDomain must delegate canonical cleanup and forward its options to the data owner");
 }
 
 function checkWorkerPlannerBoundaries() {
@@ -595,7 +595,7 @@ function checkWorkerPlannerBoundaries() {
   for (const helper of ["isBuiltAssignableBuilding", "isCivilianWorkerCandidate", "workerAssignmentScore"]) {
     assert.match(engine, new RegExp(`export function ${helper}\\b`), `worker assignment must retain its live ${helper} helper`);
   }
-  assert.match(adapter, /from "\.\.\/\.\.\/\.\.\/engines\/workers\/assignment-planner\.js"/, "building event adapter must consume the worker planner");
+  assert.match(adapter, /import \{ buildBuildingLaborWithdrawalCommand \} from "\.\.\/\.\.\/\.\.\/data\/workforce-socket\.js"/, "building events must delegate withdrawal command construction to the workforce transport owner");
   assert.match(planner, /action === "accept-preview" && this\.preview/, "workforce proposals must require explicit acceptance into the draft");
   assert.match(planner, /async _save\(retry\)[\s\S]{0,200}this\.preview\) throw new Error/, "workforce saving must reject an unaccepted preview");
   assert.match(plannerTemplate, /data-action="workforce-accept-preview"/, "workforce UI must expose proposal acceptance");
@@ -1591,7 +1591,6 @@ export async function runRepositoryContracts() {
   const financeStorageDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/storage-domain.js")));
   const financeInternalDemandDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/internal-demand-domain.js")));
   const financeLivestockDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/livestock-domain.js")));
-  const financeStaffDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/staff-domain.js")));
   const financeEconomyDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/economy-domain.js")));
   const holdingDomainModule = await import(pathToFileURL(path.join(root, "scripts/apps/domains/holding-domain.js")));
   const buildingDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building-domain.js")));
@@ -1742,17 +1741,17 @@ export async function runRepositoryContracts() {
   }, residentDomain.ResidentDomain);
   const residentHolding = {
     people: { list: [
-      { id: "resident-full", name: "Занятый", age: 30, workAssignment: "building-full", role: "Рабочий", attributes: {} },
+      { id: "resident-full", name: "Занятый", age: 30, workAssignment: "building-full", workAllocations: [{ sourceType: "building", sourceId: "building-full", functionId: "culture", normalQd: 18, overtimeQd: 0 }], role: "Рабочий", attributes: {} },
       { id: "resident-custom", name: "Особый", age: 30, workAssignment: "other", role: "Стеклодув", attributes: {} },
       { id: "resident-injured", name: "Раненый", age: 30, injuredDays: 2, workAssignment: "building-open", role: "Рабочий", attributes: {} },
-      { id: "resident-drift", name: "Рассинхрон", age: 30, workAssignment: "building-drift-full", role: "Рабочий", attributes: {} }
+      { id: "resident-drift", name: "Рассинхрон", age: 30, workAssignment: "building-drift-full", workAllocations: [{ sourceType: "building", sourceId: "building-drift-full", functionId: "culture", normalQd: 18, overtimeQd: 0 }], role: "Рабочий", attributes: {} }
     ] },
     buildings: { list: [
-      { id: "building-open", name: "Свободная мастерская", status: "built", workersMax: 2, assignedWorkerIds: [], functions: {} },
-      { id: "building-full", name: "Заполненная мастерская", status: "built", workersMax: 1, assignedWorkerIds: ["resident-full"], functions: {} },
-      { id: "building-zero", name: "Без рабочих мест", status: "built", workersMax: 0, assignedWorkerIds: [], functions: {} },
-      { id: "building-planned", name: "Только проект", constructionStatus: "planned", workersMax: 5, assignedWorkerIds: [], functions: {} },
-      { id: "building-drift-full", name: "Занято по жителю", status: "built", workersMax: 1, assignedWorkerIds: [], functions: {} }
+      { id: "building-open", name: "Свободная мастерская", constructionStatus: "built", labor: { version: 2, capacityQd: 36 }, functions: { culture: true } },
+      { id: "building-full", name: "Заполненная мастерская", constructionStatus: "built", labor: { version: 2, capacityQd: 18 }, functions: { culture: true } },
+      { id: "building-zero", name: "Без рабочих мест", constructionStatus: "built", labor: { version: 2, capacityQd: 0 }, functions: { culture: true } },
+      { id: "building-planned", name: "Только проект", constructionStatus: "planned", labor: { version: 2, capacityQd: 90 }, functions: { culture: true } },
+      { id: "building-drift-full", name: "Занято по жителю", constructionStatus: "built", labor: { version: 2, capacityQd: 18 }, functions: { culture: true } }
     ] },
     construction: { crews: [] }
   };
@@ -1785,7 +1784,7 @@ export async function runRepositoryContracts() {
   }
 
   const compactResidentRows = residentSubject._preparePersonRows(residentHolding, true, "living", true, { workOptionsContext: residentWorkContext });
-  const residentEditorOnlyKeys = ["homeOptions", "workOptions", "workAllocationModeOptions", "workAllocations", "cultureOptions", "beliefOptions", "backgroundOptions", "traitOptions"];
+  const residentEditorOnlyKeys = ["homeOptions", "workOptions", "workAllocationExplicit", "workAllocations", "cultureOptions", "beliefOptions", "backgroundOptions", "traitOptions"];
   for (const key of residentEditorOnlyKeys) {
     assert.equal(compactResidentRows.filter((row) => Object.hasOwn(row, key)).length, 0, `compact resident rows must not materialize editor-only ${key}`);
   }
@@ -1970,7 +1969,6 @@ export async function runRepositoryContracts() {
     financeControlsDomain.FinanceControlsDomain,
     financeLivestockDomain.FinanceLivestockDomain,
     financeInternalDemandDomain.FinanceInternalDemandDomain,
-    financeStaffDomain.FinanceStaffDomain,
     financeEconomyDomain.FinanceEconomyDomain
   ];
   assert.equal(
@@ -2340,13 +2338,13 @@ export async function runRepositoryContracts() {
     if (hadGame) globalThis.game = previousGame;
     else delete globalThis.game;
   }
-  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_DATA)?.default, canonicalDefault, "legacy combined setting must register the canonical default root");
-  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_META)?.default, canonicalDefault.meta, "meta setting must register canonical defaults");
-  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_HOLDINGS)?.default, canonicalDefault.holdings, "holdings setting must register canonical defaults");
-  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_CATALOG)?.default, canonicalDefault.catalog, "catalog setting must register canonical defaults");
+  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_DATA)?.default, {}, "legacy combined setting must register an empty recovery default");
+  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_META)?.default, {}, "meta setting must register an empty default");
+  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_HOLDINGS)?.default, [], "holdings setting must register an empty list default");
+  assertJsonEqual(registeredSettings.get(dataConstants.SETTING_CATALOG)?.default, {}, "catalog setting must register an empty default");
   assert.equal(registeredSettings.get(dataConstants.SETTING_ROUTE_GRAPH_VIEW)?.scope, "client", "route graph viewport must remain client-local");
-  assert.notEqual(registeredSettings.get(dataConstants.SETTING_DATA)?.default, canonicalDefault, "registered combined defaults must be cloned");
-  assert.notEqual(registeredSettings.get(dataConstants.SETTING_HOLDINGS)?.default, canonicalDefault.holdings, "registered holdings defaults must be cloned");
+  assert.notEqual(registeredSettings.get(dataConstants.SETTING_DATA)?.default, canonicalDefault, "registered combined defaults must not alias canonical defaults");
+  assert.notEqual(registeredSettings.get(dataConstants.SETTING_HOLDINGS)?.default, canonicalDefault.holdings, "registered holdings defaults must not alias canonical defaults");
 
   assert.equal(resources.BUILTIN_RESOURCE_DEFS, builtinResources.BUILTIN_RESOURCE_DEFS, "resource facade must preserve the built-in catalog export");
   assert.equal(resources.RESOURCE_DEFS, builtinResources.RESOURCE_DEFS, "resource facade must preserve the legacy RESOURCE_DEFS export");
@@ -2506,7 +2504,8 @@ export async function runRepositoryContracts() {
   assert.equal(readiness.foodNeeded, 20, "tenday readiness must reserve ten daily food units per living resident");
   assert.equal(readiness.alerts.some((alert) => alert.key === "food"), true, "tenday readiness must expose food shortages");
   assert.equal(readiness.alerts.some((alert) => alert.key === "projects"), true, "tenday readiness must expose projects without crews");
-  assert.equal(readiness.alerts.some((alert) => alert.key === "workers"), true, "tenday readiness must expose understaffed operational buildings");
+  assert.equal(readiness.alerts.some((alert) => alert.key === "damage"), true, "tenday readiness must expose damaged operational buildings");
+  assert.equal(readiness.alerts.some((alert) => alert.key === "injured"), true, "tenday readiness must expose injured residents recovering during the tenday");
   const globalStorageRows = storageSearch.buildStorageSearchRows({
     resources: [
       { id: "resource-iron", resourceId: "iron", name: "Iron", qty: 4, roomId: "forge" },
@@ -2647,13 +2646,23 @@ export async function runRepositoryContracts() {
     workersMax: 3,
     assignedWorkerIds: ["resident-a", "resident-b"]
   });
-  fastiInstanceData.holdings[0].people.list.push({ id: "resident-a", name: "A", workAssignment: "fasti-instance", role: "Продавец" });
-  const normalizedFastiInstance = normalizers.normalizeSkyholdData(fastiInstanceData).holdings[0].buildings.list.find((building) => building.id === "fasti-instance");
+  fastiInstanceData.holdings[0].people.list.push({
+    id: "resident-a",
+    name: "A",
+    workAssignment: "fasti-instance",
+    workAllocations: [{ sourceType: "building", sourceId: "fasti-instance", functionId: "culture", normalQd: 18, overtimeQd: 0 }],
+    role: "Продавец"
+  });
+  const normalizedFastiData = normalizers.normalizeSkyholdData(fastiInstanceData);
+  const normalizedFastiInstance = normalizedFastiData.holdings[0].buildings.list.find((building) => building.id === "fasti-instance");
   assert.equal(normalizedFastiInstance.workersMin, 0, "Fasti shop instances must normalize away minimum staffing");
   assert.equal(normalizedFastiInstance.workersMax, 0, "Fasti shop instances must normalize away worker capacity");
-  assert.deepEqual(normalizedFastiInstance.assignedWorkerIds, [], "Fasti shop instances must release stale worker slots");
-  const releasedFastiWorker = normalizers.normalizeSkyholdData(fastiInstanceData).holdings[0].people.list.find((person) => person.id === "resident-a");
+  assert.equal(normalizedFastiInstance.labor?.capacityQd, 0, "Fasti shop instances must normalize labor capacityQd to zero");
+  assert.equal(normalizedFastiInstance.assignedWorkerIds, undefined, "Fasti shop instances must strip legacy assignedWorkerIds");
+  assert.deepEqual(normalizedFastiInstance.workerAdmissionOverrideIds, [], "Fasti shop instances must clear worker admission overrides");
+  const releasedFastiWorker = normalizedFastiData.holdings[0].people.list.find((person) => person.id === "resident-a");
   assert.equal(releasedFastiWorker.workAssignment, "", "Fasti shop normalization must release stale resident work assignments");
+  assert.deepEqual(releasedFastiWorker.workAllocations, [], "Fasti shop normalization must release stale resident workAllocations");
 
   const duplicateCatalogRowsData = clone(canonicalDefault);
   duplicateCatalogRowsData.catalog.buildings.push({
@@ -3295,6 +3304,7 @@ export async function runRepositoryContracts() {
         name: "Guard",
         age: 30,
         workAssignment: "tower",
+        workAllocations: [{ sourceType: "building", sourceId: "tower", functionId: "defense", normalQd: 18, overtimeQd: 0 }],
         role: "Страж",
         attributes: { strength: 4, agility: 4, wits: 3, empathy: 2 }
       }]
@@ -3304,8 +3314,8 @@ export async function runRepositoryContracts() {
         id: "tower",
         name: "Tower",
         constructionStatus: "built",
+        labor: { version: 2, capacityQd: 18 },
         functions: { defense: true },
-        assignedWorkerIds: ["guard"],
         defense: { base: 1, perStep: 1, workerStep: 1, combatTag: "shooters" }
       }]
     }
@@ -3456,8 +3466,8 @@ export async function runRepositoryContracts() {
   assert.equal(airborneAccessArmy.attackerPool, normalAccessArmy.attackerPool, "a helpful army tag must satisfy special access");
 
   const medicalHolding = {
-    people: { list: [{ id: "healer", name: "Healer", dead: false, injuredDays: 0 }] },
-    buildings: { list: [{ id: "hospital", name: "Лазарет", specialKind: "medical", constructionStatus: "built", assignedWorkerIds: ["healer"] }] }
+    people: { list: [{ id: "healer", name: "Healer", dead: false, injuredDays: 0, workAllocations: [{ sourceType: "building", sourceId: "hospital", functionId: "medical", normalQd: 18, overtimeQd: 0 }] }] },
+    buildings: { list: [{ id: "hospital", name: "Лазарет", specialKind: "medical", constructionStatus: "built", labor: { version: 2, capacityQd: 18 } }] }
   };
   const medicalManager = {
     _medicalAssignments: () => new Map([["hospital", { capacity: 2, patients: [{ id: "patient" }], efficiency: 2.5 }]])
@@ -3466,8 +3476,8 @@ export async function runRepositoryContracts() {
   assert.equal(support.capacity, 1, "mass combat must use free medical capacity rather than a hard-coded per-worker fallback");
   assert.equal(support.workerEfficiency, 2.5, "mass combat must preserve medical worker efficiency");
   const dependencyGarrison = massCombatSources.defenseGarrisonProfile({
-    people: { list: [{ id: "guard", name: "Guard", dead: false, injuredDays: 0 }] },
-    buildings: { list: [{ id: "tower", name: "Tower", constructionStatus: "built", functions: { defense: true }, defense: { workerStep: 4, maxDice: 3 }, assignedWorkerIds: ["guard"] }] }
+    people: { list: [{ id: "guard", name: "Guard", dead: false, injuredDays: 0, workAllocations: [{ sourceType: "building", sourceId: "tower", functionId: "defense", normalQd: 18, overtimeQd: 0 }] }] },
+    buildings: { list: [{ id: "tower", name: "Tower", constructionStatus: "built", labor: { version: 2, capacityQd: 18 }, functions: { defense: true }, defense: { workerStep: 4, maxDice: 3 } }] }
   }, {
     buildingEffectiveWorkers: () => ({ total: 8 })
   });
@@ -3478,18 +3488,26 @@ export async function runRepositoryContracts() {
   });
   assert.equal(dependencyMorale.morale, 2, "battle defender profile must consume explicitly supplied morale");
   const assignedCasualtyHolding = {
-    people: { list: [{ id: "assigned", name: "Assigned", dead: false, injuredDays: 0 }] },
-    buildings: { list: [{ assignedWorkerIds: ["assigned", "other"] }] },
+    people: { list: [
+      { id: "assigned", name: "Assigned", dead: false, injuredDays: 0, workAssignment: "b1", workAllocations: [{ sourceType: "building", sourceId: "b1", functionId: "defense", normalQd: 18, overtimeQd: 0 }] },
+      { id: "other", name: "Other", dead: false, injuredDays: 0, workAssignment: "b1", workAllocations: [{ sourceType: "building", sourceId: "b1", functionId: "defense", normalQd: 18, overtimeQd: 0 }] }
+    ] },
+    buildings: { list: [{ id: "b1", labor: { version: 2, capacityQd: 36 }, workerAdmissionOverrideIds: ["assigned", "other"] }] },
     constructionCrews: [{ memberIds: ["assigned", "other"], leaderId: "assigned" }],
     gm: { defense: { commanderId: "assigned", squads: [{ memberIds: ["assigned", "other"], sergeantId: "assigned" }] } }
   };
   massCombatCasualties.applyBattleConditionToPerson(assignedCasualtyHolding, assignedCasualtyHolding.people.list[0], "injured", { days: 2 });
-  assert.deepEqual(assignedCasualtyHolding.buildings.list[0].assignedWorkerIds, ["", "other"], "battle injury must clear building assignments through the data operation");
-  assert.deepEqual(assignedCasualtyHolding.constructionCrews[0].memberIds, ["other"], "battle injury must clear construction crew membership");
-  assert.equal(assignedCasualtyHolding.constructionCrews[0].leaderId, "", "battle injury must clear construction crew leadership");
-  assert.deepEqual(assignedCasualtyHolding.gm.defense.squads[0].memberIds, ["", "other"], "battle injury must clear defense squad membership");
-  assert.equal(assignedCasualtyHolding.gm.defense.squads[0].sergeantId, "", "battle injury must clear squad leadership");
-  assert.equal(assignedCasualtyHolding.gm.defense.commanderId, "", "battle injury must clear defense command");
+  assert.equal(assignedCasualtyHolding.people.list[0].injuredDays, 2, "battle injury must record recovery days");
+  assert.equal(assignedCasualtyHolding.people.list[0].workAllocations.length, 1, "temporary battle injury must preserve saved workAllocations for recovery");
+  massCombatCasualties.applyBattleConditionToPerson(assignedCasualtyHolding, assignedCasualtyHolding.people.list[0], "dead");
+  assert.deepEqual(assignedCasualtyHolding.people.list[0].workAllocations, [], "battle death must clear resident workAllocations through the data operation");
+  assert.equal(assignedCasualtyHolding.people.list[1].workAllocations.length, 1, "battle death must preserve other residents' workAllocations");
+  assert.deepEqual(assignedCasualtyHolding.buildings.list[0].workerAdmissionOverrideIds, ["other"], "battle death must clear building admission override for the fallen resident only");
+  assert.deepEqual(assignedCasualtyHolding.constructionCrews[0].memberIds, ["other"], "battle death must clear construction crew membership");
+  assert.equal(assignedCasualtyHolding.constructionCrews[0].leaderId, "", "battle death must clear construction crew leadership");
+  assert.deepEqual(assignedCasualtyHolding.gm.defense.squads[0].memberIds, ["", "other"], "battle death must clear defense squad membership");
+  assert.equal(assignedCasualtyHolding.gm.defense.squads[0].sergeantId, "", "battle death must clear squad leadership");
+  assert.equal(assignedCasualtyHolding.gm.defense.commanderId, "", "battle death must clear defense command");
   const heavyDeathRandom = () => {
     const values = [0.1, 0.6, 0.1, 0.1, 0.5];
     let index = 0;
@@ -3510,7 +3528,8 @@ export async function runRepositoryContracts() {
   assert.equal(casualtyNoMedical.people.list[0].dead, true, "an untreated heavy casualty can become a death");
   assert.equal(noMedicalResult.records[0]?.condition, "dead", "untreated death roll 3 must kill a heavy casualty");
   const casualtyWithMedical = clone(casualtyBase);
-  casualtyWithMedical.buildings.list.push({ id: "hospital", name: "Лазарет", specialKind: "medical", constructionStatus: "built", assignedWorkerIds: ["healer"] });
+  casualtyWithMedical.people.list[1].workAllocations = [{ sourceType: "building", sourceId: "hospital", functionId: "medical", normalQd: 18, overtimeQd: 0 }];
+  casualtyWithMedical.buildings.list.push({ id: "hospital", name: "Лазарет", specialKind: "medical", constructionStatus: "built", labor: { version: 2, capacityQd: 18 } });
   const casualtyWithMedicalState = { battleId: "battle-medical-check", round: 1 };
   const medicalResult = massCombatCasualties.applyDefenderResidentCasualties(casualtyWithMedical, casualtyWithMedicalState, 1, {}, { random: heavyDeathRandom() });
   assert.equal(casualtyWithMedical.people.list[0].dead, false, "a free medical bed must reduce death chance for a heavy casualty");
@@ -3549,10 +3568,10 @@ export async function runRepositoryContracts() {
       list: [
         { id: "civilian", name: "Civilian", ageGroup: "Adult", dead: false, injuredDays: 0 },
         { id: "soldier", name: "Soldier", ageGroup: "Adult", workAssignment: "soldier", role: "Soldier", attributes: { strength: 3, agility: 3 }, dead: false, injuredDays: 0 },
-        { id: "garrison", name: "Garrison Worker", ageGroup: "Adult", attributes: { strength: 1, agility: 1 }, dead: false, injuredDays: 0 }
+        { id: "garrison", name: "Garrison Worker", ageGroup: "Adult", attributes: { strength: 1, agility: 1 }, dead: false, injuredDays: 0, workAllocations: [{ sourceType: "building", sourceId: "watchtower", functionId: "defense", normalQd: 18, overtimeQd: 0 }] }
       ]
     },
-    buildings: { list: [{ id: "watchtower", name: "Watchtower", constructionStatus: "built", functions: { defense: true }, defense: { workerStep: 20, maxDice: 1 }, assignedWorkerIds: ["garrison"] }] },
+    buildings: { list: [{ id: "watchtower", name: "Watchtower", constructionStatus: "built", labor: { version: 2, capacityQd: 18 }, functions: { defense: true }, defense: { workerStep: 20, maxDice: 1 } }] },
     gm: { defense: {} }
   };
   const garrisonMilitiaCalc = massCombatCalculator.calculateBattle(garrisonMilitiaHolding, partialMilitiaState);
@@ -3576,23 +3595,34 @@ export async function runRepositoryContracts() {
   const duplicateWorkerData = clone(defaultData.DEFAULT_SKYHOLD_DATA);
   const duplicateWorkerHolding = clone(baseSchema.BASE_HOLDING);
   duplicateWorkerHolding.id = "duplicate-workers";
-  duplicateWorkerHolding.people.list = [{ id: "worker", name: "Worker", workAssignment: "workshop", role: "Worker" }];
+  duplicateWorkerHolding.people.list = [{
+    id: "worker",
+    name: "Worker",
+    workAssignment: "workshop",
+    workAllocationMode: "explicit",
+    workAllocations: [
+      { id: "alloc-1", sourceType: "building", sourceId: "farm", functionId: "culture", normalQd: 10, overtimeQd: 0 },
+      { id: "alloc-1", sourceType: "building", sourceId: "workshop", functionId: "culture", normalQd: 8, overtimeQd: 0 }
+    ],
+    role: "Worker"
+  }];
   duplicateWorkerHolding.buildings.list = [
-    { id: "farm", name: "Farm", workersMin: 0, workersMax: 1, assignedWorkerIds: ["worker"] },
-    { id: "workshop", name: "Workshop", workersMin: 0, workersMax: 1, assignedWorkerIds: ["worker"] }
+    { id: "farm", name: "Farm", labor: { version: 2, capacityQd: 18 }, assignedWorkerIds: ["worker"] },
+    { id: "workshop", name: "Workshop", labor: { version: 2, capacityQd: 18 }, assignedWorkerIds: ["worker"] }
   ];
   duplicateWorkerData.holdings = [duplicateWorkerHolding];
   const normalizedDuplicateWorkers = normalizers.normalizeSkyholdData(duplicateWorkerData);
   const normalizedWorkerBuildings = normalizedDuplicateWorkers.holdings[0].buildings.list;
   assert.deepEqual(
-    normalizedWorkerBuildings.map((building) => building.assignedWorkerIds[0]),
-    ["", "worker"],
-    "normalization must keep a resident only in the building named by their work assignment"
+    normalizedWorkerBuildings.map((building) => building.assignedWorkerIds),
+    [undefined, undefined],
+    "Labor v2 normalization must strip legacy assignedWorkerIds from buildings"
   );
-  assert.equal(
-    normalizedWorkerBuildings.flatMap((building) => building.assignedWorkerIds).filter((id) => id === "worker").length,
-    1,
-    "a resident must never occupy worker slots in several buildings simultaneously"
+  assert.equal(normalizedDuplicateWorkers.holdings[0].people.list[0].workAllocationMode, undefined, "Labor v2 normalization must strip legacy workAllocationMode");
+  assert.deepEqual(
+    normalizedDuplicateWorkers.holdings[0].people.list[0].workAllocations.map((row) => [row.id, row.sourceId, row.normalQd]),
+    [["alloc-1", "farm", 10], ["alloc-1-2", "workshop", 8]],
+    "normalization must repair duplicate workAllocation row ids while preserving multi-building allocations"
   );
 
   const canonicalMassCombatData = clone(defaultData.DEFAULT_SKYHOLD_DATA);

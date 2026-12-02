@@ -56,13 +56,13 @@ SkyholdBankApp.instances.clear(); SkyholdData.view = previousView;
 assert.equal(DEFAULT_SKYHOLD_DATA.meta.sharedMarkets.enabled, true, "Shared markets are enabled by default in new worlds");
 for (const invalidShared of [undefined, { enabled: false }]) {
   assert.throws(() => normalizeSkyholdData({
-    meta: { schemaVersion: 72, templateCatalogVersion: 19, ...(invalidShared ? { sharedMarkets: invalidShared } : {}) },
+    meta: { schemaVersion: 73, templateCatalogVersion: 20, ...(invalidShared ? { sharedMarkets: invalidShared } : {}) },
     catalog: {},
     holdings: [{ id: "village", special: {} }]
   }), { code: UNSUPPORTED_WORLD_DATA }, "Saves without enabled shared markets must be rejected explicitly");
 }
 const normalized = normalizeSkyholdData({
-  meta: { schemaVersion: 72, templateCatalogVersion: 19, sharedMarkets: { enabled: true } },
+  meta: { schemaVersion: 73, templateCatalogVersion: 20, sharedMarkets: { enabled: true } },
   catalog: {},
   holdings: [{ id: "village", special: {} }]
 });

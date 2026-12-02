@@ -1,13 +1,41 @@
 import assert from "node:assert/strict";
-import { hybridRuntimeFixture } from "./hybrid-labor-runtime-check.mjs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { createEconomyHarness, makeHolding } from "./economy-characterization-check.mjs";
 import { SkyholdData } from "../data/store.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { buildingAcceptsWorkers } from "../data/labor-model.js";
 import { buildWorkAllocationTargets } from "../data/work-allocations.js";
+import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
 import { buildingHousingComfort } from "../engines/economy/building-service.js";
-import { BuildingEventDomain } from "../apps/domains/events/building-events.js";
 
 const quantity = (holding, id) => (holding.storage.resources ?? []).filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
 const template = (id) => structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id));
+
+function runtimeFixture({ count = 1, normalQd = 18 } = {}) {
+  const holding = makeHolding();
+  holding.id = "labor-functional";
+  holding.storage.moneyCopper = 10000;
+  holding.people.list = Array.from({ length: count }, (_, index) => ({
+    id: `worker-${index}`, name: `Worker ${index}`, age: 30,
+    workAssignment: "",
+    workAllocations: [{ id: `w-${index}`, sourceId: "workshop", functionId: "production:main", normalQd, overtimeQd: 0 }]
+  }));
+  const line = (id, resourceId, wageDailyCopper) => ({
+    id, source: "workers", resourceId, outputQty: 1, workQd: 1, wageDailyCopper, active: true
+  });
+  holding.buildings.list = [{
+    id: "workshop", name: "Workshop", constructionStatus: "built", lifecycle: "active", condition: "intact", status: "Построено",
+    labor: { version: 2, capacityQd: 180 }, wageDailyCopper: 12,
+    functions: { production: true },
+    productionLines: [line("main", "wood", 12), line("reserve", "stone", 12)]
+  }];
+  holding.workforcePlan = { version: 2, locks: [], productionGoals: [] };
+  const harness = createEconomyHarness();
+  harness._runFoodConsumptionForQd = () => {};
+  return { holding, harness, building: holding.buildings.list[0], person: holding.people.list[0] };
+}
+
 async function run(fixture, operationId) {
   SkyholdData.view = () => ({ holdings: [fixture.holding], catalog: {} });
   return fixture.harness._runEconomyForQd(fixture.holding, 40, { operationId });
@@ -18,46 +46,14 @@ export async function checkHybridLaborFunctional() {
   globalThis.game = { settings: { get: () => undefined } };
   try {
     for (const row of DEFAULT_BUILDING_TEMPLATES) {
-      if (!["staff", "qd"].includes(row.labor?.mode)) continue;
-      const building = { ...structuredClone(row), constructionStatus: "built", status: "Построено" };
+      if (!buildingAcceptsWorkers(row)) continue;
+      const building = { ...structuredClone(row), constructionStatus: "built", lifecycle: "active", condition: "intact", status: "Построено" };
       assert.ok(buildWorkAllocationTargets({ buildings: { list: [building] } }).length,
-        `${row.id}: an approved labor mode must expose at least one operational task`);
-    }
-    for (const sourceKind of ["output", "ingredient"]) for (const helper of ["busy", "primary", "reserve"]) {
-      const f = hybridRuntimeFixture({ count: 2, goal: null });
-      const appointment = f.holding.people.list[1].staffAppointment;
-      if (helper === "busy") {
-        f.building.functions.culture = true;
-        appointment.primaryFunctionId = "culture";
-        appointment.reserveFunctionId = "production:main";
-      } else if (helper === "reserve") {
-        f.building.productionLines.push({ id: "paused", source: "workers", active: false });
-        appointment.primaryFunctionId = "production:paused";
-        appointment.reserveFunctionId = "production:main";
-      }
-      let source;
-      if (sourceKind === "output") {
-        source = f.building.productionLines[0];
-        Object.assign(source, { active: false, requiresCollection: true, pendingQty: 4, collectQd: 3, autoCollect: "none" });
-      } else {
-        Object.assign(f.building.productionLines[0], { resourceId: "grain", expenses: "wood 2" });
-        source = { id: "stock", source: "workers", active: false, resourceId: "wood", pendingQty: 2,
-          requiresCollection: true, collectQd: 3, autoCollect: "worker" };
-        f.holding.buildings.list.push({ id: "supplier", name: "Supplier", constructionStatus: "built",
-          functions: { production: true }, productionLines: [source] });
-      }
-      const report = await run(f, `collection-${sourceKind}-${helper}`);
-      if (helper === "busy") {
-        assert.equal(quantity(f.holding, "stone"), 20, "A busy reserve helper must not trap the primary worker in paid idle time");
-        assert.equal(f.building.serviceState.workedQdByFunction.culture, 20);
-        assert.ok(source.pendingQty > 0);
-        assert.equal(report.skipped.length, 1, "The shortfall should be explained once, without repeated missing-input messages");
-        assert.match(report.skipped[0], /не хватает 1 QD/);
-      } else assert.equal(source.pendingQty, 0, "A team actually selecting primary or reserve collection can still collect together");
+        `${row.id}: an approved staffed building must expose at least one operational task`);
     }
 
-    for (const mode of ["staff", "qd"]) {
-      const f = hybridRuntimeFixture({ goal: null });
+    {
+      const f = runtimeFixture();
       f.building.agriculture = template("grain-field").agriculture;
       Object.assign(f.building.agriculture, {
         crops: [{ id: "grain", resourceId: "grain", outputQty: 8, sowingSeasons: ["spring"], sowingWorkQd: 1,
@@ -65,59 +61,60 @@ export async function checkHybridLaborFunctional() {
         activeCropId: "grain", operations: { sow: false, harvest: true },
         state: { phase: "growing", cropId: "grain", growingElapsedQd: 7, harvestYear: "1" }
       });
-      f.building.labor.mode = mode; f.building.wageDailyCopper = 12;
-      if (mode === "staff") {
-        f.building.functions.culture = true;
-        Object.assign(f.person.staffAppointment, { primaryFunctionId: "agriculture", reserveFunctionId: "culture" });
-      } else {
-        delete f.person.staffAppointment; delete f.person.wageDailyOverrideCopper;
-        f.building.assignedWorkerIds = []; f.person.workAssignment = ""; f.person.workAllocationMode = "explicit";
-        f.person.workAllocations = [{ sourceId: f.building.id, functionId: "agriculture", normalQd: 20, overtimeQd: 0 }];
-      }
+      f.person.workAllocations = [{ id: "ag", sourceId: f.building.id, functionId: "agriculture", normalQd: 18, overtimeQd: 0 }];
       f.harness._agricultureCalendarContext = () => ({ year: "1", seasonId: "spring", seasonKey: "1:spring" });
-      await run(f, `mid-period-harvest-${mode}`);
-      assert.equal(quantity(f.holding, "grain"), 8, `${mode}: finance must retain the assigned harvest that becomes available inside the period`);
+      await run(f, "mid-period-harvest");
+      assert.equal(quantity(f.holding, "grain"), 8, "finance must retain the assigned harvest that becomes available inside the period");
       assert.equal(f.building.agriculture.state.phase, "empty");
-      assert.equal(f.holding.storage.moneyCopper, 9880, "The funded assignment keeps its existing wage contract");
+      assert.equal(f.holding.storage.moneyCopper, 9892, "18 QD at 12 MM/day cost 108 copper");
     }
 
     for (const id of ["worker-dormitory", "mansion"]) {
-      const f = hybridRuntimeFixture({ goal: null });
-      Object.assign(f.building, template(id), { id: "workshop", templateId: id, constructionStatus: "built", status: "Построено" });
+      const f = runtimeFixture();
+      Object.assign(f.building, template(id), { id: "workshop", templateId: id, constructionStatus: "built", lifecycle: "active", condition: "intact", status: "Построено" });
       assert.ok(buildWorkAllocationTargets(f.holding).some((row) => row.functionId === "housing"), `${id}: caretaker work must be assignable`);
+      const qd = id === "worker-dormitory" ? 10 : 18;
+      f.person.workAllocations = [{ id: "care", sourceId: f.building.id, functionId: "housing", normalQd: qd, overtimeQd: 0 }];
       if (id === "worker-dormitory") {
-        delete f.person.staffAppointment; delete f.person.wageDailyOverrideCopper;
-        f.building.assignedWorkerIds = []; f.person.workAssignment = ""; f.person.workAllocationMode = "explicit";
-        f.person.workAllocations = [{ sourceId: f.building.id, functionId: "housing", normalQd: 10, overtimeQd: 0 }];
         assert.equal(buildingHousingComfort(f.holding, f.building), -1, "An assignment alone cannot grant confirmed comfort");
-        await run(f, "caretaker-qd"); f.holding.gm.calendaria.lastQd = 40;
+        await run(f, "caretaker-dorm"); f.holding.gm.calendaria.lastQd = 40;
         assert.equal(f.building.serviceState.workedQdByFunction.housing, 10);
         assert.equal(buildingHousingComfort(f.holding, f.building), 0, "Ten funded caretaker QD grant the catalog's staffed comfort");
         f.person.workAllocations = [];
         assert.equal(buildingHousingComfort(f.holding, f.building), -1, "Releasing the caretaker invalidates the old service trace");
       } else {
-        f.building.assignedWorkerIds = [f.person.id];
-        Object.assign(f.person.staffAppointment, { primaryFunctionId: "housing", reserveFunctionId: "" });
-        await run(f, "caretaker-staff");
-        assert.equal(f.building.serviceState.workedQdByFunction.housing, 20);
+        await run(f, "caretaker-mansion");
+        assert.equal(f.building.serviceState.workedQdByFunction.housing, 18);
       }
     }
 
-    const clearFixture = hybridRuntimeFixture({ count: 2 });
-    clearFixture.holding.workforcePlan.locks = [{ personId: "worker-1", sourceId: "workshop", functionId: "production:main" }];
-    const cleared = BuildingEventDomain._clearBuildingWorkers.call({}, clearFixture.holding, "workshop");
-    assert.equal(cleared.cleared, 1);
-    assert.equal(clearFixture.person.staffAppointment, undefined);
-    assert.ok(clearFixture.holding.people.list[1].staffAppointment, "A context action must preserve locked staff contracts");
-    const qdPerson = { id: "qd-worker", workAllocationMode: "explicit", workAllocations: [
-      { sourceId: "workshop", functionId: "production:main", normalQd: 4, overtimeQd: 0 },
-      { sourceId: "workshop", functionId: "production:reserve", normalQd: 2, overtimeQd: 0 },
-      { sourceId: "other", functionId: "production:other", normalQd: 6, overtimeQd: 0 }
+    const qdPerson = { id: "qd-worker", age: 30, workAllocations: [
+      { id: "r1", sourceId: "workshop", functionId: "production:main", normalQd: 4, overtimeQd: 0 },
+      { id: "r2", sourceId: "workshop", functionId: "production:reserve", normalQd: 2, overtimeQd: 0 },
+      { id: "r3", sourceId: "other", functionId: "production:other", normalQd: 6, overtimeQd: 0 }
     ] };
-    const qdHolding = { buildings: { list: [{ id: "workshop", labor: { version: 1, mode: "qd", capacityQd: null }, assignedWorkerIds: [] }] },
-      people: { list: [qdPerson] }, workforcePlan: { locks: [{ personId: qdPerson.id, sourceId: "workshop", functionId: "production:reserve" }] } };
-    assert.equal(BuildingEventDomain._clearBuildingWorkers.call({}, qdHolding, "workshop").cleared, 1);
-    assert.deepEqual(qdPerson.workAllocations.map((row) => [row.sourceId, row.functionId]),
-      [["workshop", "production:reserve"], ["other", "production:other"]], "Clearing QD must preserve external assignments and the exact locked task");
+    const qdHolding = {
+      buildings: { list: [
+        { id: "workshop", name: "Workshop", constructionStatus: "built", lifecycle: "active", condition: "intact",
+          labor: { version: 2, capacityQd: 180 }, wageDailyCopper: 12, functions: { production: true },
+          productionLines: [{ id: "main", active: true, source: "workers" }, { id: "reserve", active: true, source: "workers" }] },
+        { id: "other", name: "Other", constructionStatus: "built", lifecycle: "active", condition: "intact",
+          labor: { version: 2, capacityQd: 180 }, wageDailyCopper: 12, functions: { production: true },
+          productionLines: [{ id: "other", active: true, source: "workers" }] }
+      ] },
+      people: { list: [qdPerson] },
+      workforcePlan: { version: 2, locks: [{ personId: qdPerson.id, sourceId: "workshop", functionId: "production:reserve" }], productionGoals: [] }
+    };
+    const plan = planBuildingLaborWithdrawal(qdHolding, "workshop", "production:main");
+    const applied = applyBuildingLaborWithdrawal(qdHolding, plan, { confirmed: true });
+    assert.equal(applied.ok, true);
+    assert.deepEqual(qdHolding.people.list[0].workAllocations.map((row) => [row.sourceId, row.functionId]),
+      [["workshop", "production:reserve"], ["other", "production:other"]],
+      "Withdrawing one function must preserve sibling locked tasks and external assignments");
   } finally { globalThis.game = prior.game; SkyholdData.view = prior.view; }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await checkHybridLaborFunctional();
+  console.log("Labor functional checks passed.");
 }

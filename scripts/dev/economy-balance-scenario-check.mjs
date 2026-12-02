@@ -6,7 +6,7 @@ import path from "node:path";
 import { marketOutboundRouteFromPurchasePlan } from "../apps/market/outbound-context.js";
 // This calibrated scenario prices the existing-world staffing assumptions;
 // changing labor modes is covered by the explicit hybrid transition/runtime checks.
-import { BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION as DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { APPROVED_BUILDING_TEMPLATE_ID_BY_NAME } from "../data/building-template-ids.js";
 import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
 import { livestockProfileForSpecies } from "../data/livestock.js";
@@ -40,7 +40,8 @@ const approvedEconomicTemplateIds = Object.freeze([...new Set([
 ].map((name) => APPROVED_BUILDING_TEMPLATE_ID_BY_NAME[name]))].filter(Boolean));
 
 const TENDAY_QD = 40;
-const NORMAL_WORK_QD = 20;
+const NORMAL_WORK_QD = 18;
+const WORKING_DAYS_PER_TENDAY = 9;
 const DAYS_PER_TENDAY = 10;
 const CAMPAIGN_YEAR_TENDAYS = 24;
 
@@ -118,7 +119,7 @@ function candidateOperatingUpkeepMonthly(buildingId) {
 }
 
 function candidateTendayCashCost(buildingId, workers = 1, activeFunctions = 1) {
-  const wage = candidateDailyWage(buildingId) * DAYS_PER_TENDAY * whole(workers);
+  const wage = candidateDailyWage(buildingId) * WORKING_DAYS_PER_TENDAY * whole(workers);
   const upkeepMonthly = candidateBaseUpkeepMonthly(buildingId)
     + candidateOperatingUpkeepMonthly(buildingId) * whole(activeFunctions);
   return { wage, upkeepAverage: upkeepMonthly / 3, total: wage + upkeepMonthly / 3 };
@@ -134,7 +135,7 @@ function productionLineMargin(building, line) {
   const outputValueCopper = outputQty * price(line.resourceId);
   const parsedCosts = parseResourceCosts(line.expenses);
   const inputValueCopper = parsedCosts.reduce((sum, row) => sum + row.qty * costPrice(row) * cycles, 0);
-  const laborCopper = source === "workers" ? candidateDailyWage(building.id) * DAYS_PER_TENDAY : 0;
+  const laborCopper = source === "workers" ? candidateDailyWage(building.id) * WORKING_DAYS_PER_TENDAY : 0;
   const grossMarginCopper = outputValueCopper - inputValueCopper;
   return {
     buildingId: building.id,
@@ -169,7 +170,7 @@ function candidateProductionMargins() {
     const inputQty = whole(line.inputQty) * cycles;
     const outputValueCopper = outputQty * price(line.outputResourceId);
     const inputValueCopper = inputQty * price(line.inputResourceId);
-    const wageCopper = candidateDailyWage(line.buildingId) * DAYS_PER_TENDAY;
+    const wageCopper = candidateDailyWage(line.buildingId) * WORKING_DAYS_PER_TENDAY;
     const upkeepAverageCopper = (candidateBaseUpkeepMonthly(line.buildingId) + candidateOperatingUpkeepMonthly(line.buildingId)) / 3;
     return {
       ...line,
@@ -425,7 +426,11 @@ function runtimeSeasonalAgricultureScenario() {
   const laputaFieldStorageLoad = fieldsForLaputa * fieldStorageLoad;
   const rootCellarCapacity = whole(templatesById.get("root-cellar")?.storage?.capacity);
   const barnCapacity = whole(templatesById.get("barn")?.storage?.capacity);
-  const annualProcessorCapacity = NORMAL_WORK_QD * CAMPAIGN_YEAR_TENDAYS * 6;
+  const millOutputPerQd = whole(templatesById.get("mill")?.productionLines?.find((row) => row.resourceId === "flour")?.outputQty, 6);
+  const bakeryLine = templatesById.get("bakery")?.productionLines?.find((row) => row.resourceId === "bread");
+  const annualMillCapacity = NORMAL_WORK_QD * CAMPAIGN_YEAR_TENDAYS * millOutputPerQd;
+  const annualMillWithOvertimeCapacity = (NORMAL_WORK_QD + Math.floor(NORMAL_WORK_QD / 2)) * CAMPAIGN_YEAR_TENDAYS * millOutputPerQd;
+  const annualBakeryCapacity = Math.floor(NORMAL_WORK_QD / Math.max(1, whole(bakeryLine?.workQd, 3))) * whole(bakeryLine?.outputQty, 24) * CAMPAIGN_YEAR_TENDAYS;
   return {
     id: "runtime-seasonal-agriculture",
     population,
@@ -453,9 +458,10 @@ function runtimeSeasonalAgricultureScenario() {
       storageLoad: laputaFieldStorageLoad,
       rootCellarsRequired: Math.ceil(laputaFieldStorageLoad / Math.max(1, rootCellarCapacity)),
       barnsRequired: Math.ceil(laputaFieldStorageLoad / Math.max(1, barnCapacity)),
-      oneMillWorkerAnnualCapacity: annualProcessorCapacity,
-      oneBakeryWorkerAnnualCapacity: annualProcessorCapacity,
-      processingChainCoversAnnualNeed: annualProcessorCapacity >= normalFoodNeedAnnual
+      oneMillWorkerAnnualCapacity: annualMillCapacity,
+      oneMillWorkerWithOvertimeAnnualCapacity: annualMillWithOvertimeCapacity,
+      oneBakeryWorkerAnnualCapacity: annualBakeryCapacity,
+      processingChainCoversAnnualNeed: annualMillWithOvertimeCapacity >= normalFoodNeedAnnual && annualBakeryCapacity >= normalFoodNeedAnnual
     },
     verdict: "Three seasonal Fields plus one shared Mill worker and one shared Bakery worker cover Laputa's annual normal ration; process Grain gradually because prepared food spoils faster."
   };
@@ -508,7 +514,7 @@ function candidateSettlementScenario({ id, population, fieldWorkers, millWorkers
     "market",
     "lumbermill"
   ];
-  const wage = staff.reduce((sum, buildingId) => sum + candidateDailyWage(buildingId) * DAYS_PER_TENDAY, 0);
+  const wage = staff.reduce((sum, buildingId) => sum + candidateDailyWage(buildingId) * WORKING_DAYS_PER_TENDAY, 0);
   const buildings = [...new Set(staff)];
   const upkeep = buildings.reduce((sum, buildingId) => sum + candidateTendayCashCost(buildingId, 0).upkeepAverage, 0)
     + Math.max(0, fieldWorkers - 1) * candidateTendayCashCost("grain-field", 0).upkeepAverage
@@ -701,8 +707,8 @@ function annualFoodProvisioningScenario(population = 20) {
   const bakeryWorkers = Math.ceil(bakeryQd / annualWorkerCapacityQd);
   const fieldWorkQdEach = whole(grainCrop?.sowingWorkQd) + whole(grainCrop?.harvestWorkQd);
   const fieldWorkerTendays = Math.ceil(fields * fieldWorkQdEach / NORMAL_WORK_QD);
-  const wagesCopper = fieldWorkerTendays * candidateDailyWage(field.id) * DAYS_PER_TENDAY
-    + (millWorkers * candidateDailyWage(mill.id) + bakeryWorkers * candidateDailyWage(bakery.id)) * DAYS_PER_TENDAY * CAMPAIGN_YEAR_TENDAYS;
+  const wagesCopper = fieldWorkerTendays * candidateDailyWage(field.id) * WORKING_DAYS_PER_TENDAY
+    + (millWorkers * candidateDailyWage(mill.id) + bakeryWorkers * candidateDailyWage(bakery.id)) * WORKING_DAYS_PER_TENDAY * CAMPAIGN_YEAR_TENDAYS;
   const annualMonths = CAMPAIGN_YEAR_TENDAYS / 3;
   const baseUpkeepCopper = (fields * candidateBaseUpkeepMonthly(field.id)
     + candidateBaseUpkeepMonthly(mill.id)
@@ -747,7 +753,7 @@ function normalLocalTradeScenario() {
   const cycles = Math.floor(workerQd / Math.max(1, whole(line?.workQd, 1)));
   const outputQty = cycles * whole(line?.outputQty);
   const inputValueCopper = parseResourceCosts(line?.expenses).reduce((sum, row) => sum + row.qty * costPrice(row) * cycles, 0);
-  const productionWagesCopper = workers * candidateDailyWage(building.id) * DAYS_PER_TENDAY;
+  const productionWagesCopper = workers * candidateDailyWage(building.id) * WORKING_DAYS_PER_TENDAY;
   const productionUpkeepCopper = candidateTendayCashCost(building.id, 0).upkeepAverage;
   const marketWorkers = 2;
   const marketEfficiency = 2;
@@ -759,7 +765,7 @@ function normalLocalTradeScenario() {
   });
   const soldQty = demand.sales.reduce((sum, row) => sum + whole(row.qty), 0);
   const inventoryQty = Math.max(0, outputQty - soldQty);
-  const marketWagesCopper = marketWorkers * candidateDailyWage("market") * DAYS_PER_TENDAY;
+  const marketWagesCopper = marketWorkers * candidateDailyWage("market") * WORKING_DAYS_PER_TENDAY;
   const marketUpkeepCopper = candidateTendayCashCost("market", 0).upkeepAverage;
   const tradeCostCopper = inputValueCopper + productionWagesCopper + productionUpkeepCopper + marketWagesCopper + marketUpkeepCopper;
   const inventoryValueCopper = inventoryQty * price(line.resourceId);
@@ -792,12 +798,12 @@ function normalLocalTradeScenario() {
 function matureIndustrialExportScenario() {
   const building = templatesById.get("steelworks");
   const line = building?.productionLines?.find((row) => row.resourceId === "steel");
-  const workers = whole(building?.workersMin);
+  const workers = whole(building?.workersMin) || Math.max(1, Math.floor(whole(building?.labor?.capacityQd) / NORMAL_WORK_QD));
   const workerQd = workers * NORMAL_WORK_QD;
   const cycles = Math.floor(workerQd / Math.max(1, whole(line?.workQd, 1)));
   const outputQty = cycles * whole(line?.outputQty);
   const inputValueCopper = parseResourceCosts(line?.expenses).reduce((sum, row) => sum + row.qty * costPrice(row) * cycles, 0);
-  const wagesCopper = workers * candidateDailyWage(building.id) * DAYS_PER_TENDAY;
+  const wagesCopper = workers * candidateDailyWage(building.id) * WORKING_DAYS_PER_TENDAY;
   const upkeepCopper = candidateTendayCashCost(building.id, 0).upkeepAverage;
   const shipment = outboundTrade(line.resourceId, outputQty);
   const netCopper = shipment.netAfterLogisticsCopper - inputValueCopper - wagesCopper - upkeepCopper;
@@ -824,13 +830,14 @@ function runtimeExportCycleAudit() {
   return DEFAULT_BUILDING_TEMPLATES.flatMap((building) => (building.productionLines ?? []).flatMap((line) => {
     if (line?.active === false || line?.requiresGmConfirmation === true || String(line?.source ?? "workers") !== "workers") return [];
     if (!price(line?.resourceId)) return [];
-    const workers = Math.max(1, whole(building?.workersMin));
+    const workQd = Math.max(1, whole(line?.workQd, 1));
+    const workers = Math.max(1, whole(building?.workersMin), Math.ceil(workQd / NORMAL_WORK_QD));
     const workerQd = workers * NORMAL_WORK_QD;
-    const cycles = Math.floor(workerQd / Math.max(1, whole(line?.workQd, 1)));
+    const cycles = Math.floor(workerQd / workQd);
     if (!cycles) return [];
     const outputQty = cycles * whole(line?.outputQty);
     const inputValueCopper = parseResourceCosts(line?.expenses).reduce((sum, row) => sum + row.qty * costPrice(row) * cycles, 0);
-    const wagesCopper = workers * (whole(line?.wageDailyCopper) || candidateDailyWage(building.id)) * DAYS_PER_TENDAY;
+    const wagesCopper = workers * (whole(line?.wageDailyCopper) || candidateDailyWage(building.id)) * WORKING_DAYS_PER_TENDAY;
     const upkeepCopper = (candidateBaseUpkeepMonthly(building.id)
       + (whole(line?.operatingUpkeepMonthlyCopper) || candidateOperatingUpkeepMonthly(building.id))) / 3;
     const shipment = outboundTrade(line.resourceId, outputQty);
@@ -1077,7 +1084,9 @@ export function checkEconomyBalanceScenario() {
   assert.equal(seasonal?.laputaAnnualSupply?.storageLoad, 720, "three food-scaled Grain harvests must require 720 standard storage load");
   assert.equal(seasonal?.laputaAnnualSupply?.rootCellarsRequired, 2, "the annual Grain reserve must fit in two 400-load Root Cellars");
   assert.equal(seasonal?.laputaAnnualSupply?.barnsRequired, 2, "the annual Grain reserve must fit in two 600-load Barns");
-  assert.equal(seasonal?.laputaAnnualSupply?.processingChainCoversAnnualNeed, true, "one Mill and one Bakery worker must process the annual Laputa ration in the campaign work budget");
+  assert.equal(seasonal?.laputaAnnualSupply?.oneMillWorkerAnnualCapacity, 2592, "one Mill worker at 18 normal QD/tenday processes 2592 flour/year");
+  assert.equal(seasonal?.laputaAnnualSupply?.oneBakeryWorkerAnnualCapacity, 3456, "one Bakery worker at 18 normal QD/tenday bakes 3456 bread/year");
+  assert.equal(seasonal?.laputaAnnualSupply?.processingChainCoversAnnualNeed, true, "one Mill worker (with seasonal overtime) and one Bakery worker must process the annual Laputa ration in the campaign work budget");
   assert.deepEqual(report.loadDistribution.foodNotAtOnePoint, [], "all raw and prepared resident food must share one quarter-load point per unit");
   assert.deepEqual(
     report.exploits.filter((row) => ["blocker", "high"].includes(row.severity)),
