@@ -3,7 +3,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createEconomyHarness, makeHolding } from "./economy-characterization-check.mjs";
 import { DEFAULT_NORMAL_LABOR_QD } from "../data/labor-budget.js";
+import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
+import { validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { productionBatchStates, productionOccupiedQty } from "../engines/economy/production-capacity.js";
 import { productionTiming, validProductionTiming } from "../engines/economy/production-timing.js";
 import { workforceProductionGoalState } from "../apps/domains/workforce-task-state.js";
@@ -129,6 +131,36 @@ export async function checkHybridProductionGoalEstimates() {
   });
 }
 
+async function checkHybridFundedProductionReload() {
+  return withRuntime(async () => {
+    const f = fixture({ normalQd: 18 });
+    f.building.productionLines.splice(1);
+    Object.assign(f.building.productionLines[0], { outputQty: 10, workQd: 30, expenses: "stone 2", repeat: false });
+    f.holding.storage.resources.push({ id: "inputs", resourceId: "stone", qty: 6, roomId: "outdoors" });
+    const holding = mergeHoldingDefaults(f.holding);
+    const lineOf = (state) => state.buildings.list[0].productionLines[0];
+    await run({ ...f, holding }, "funded-before-reload");
+    const partial = lineOf(holding);
+    assert.equal(partial.workProgressUnits, 180000);
+    assert.equal(partial.workInputsReserved, true);
+    assert.equal(quantity(holding, "wood"), 0);
+    assert.equal(quantity(holding, "stone"), 4, "First tenday deducts one recipe's inputs");
+    assert.equal(holding.storage.moneyCopper, 9892);
+
+    const reloaded = mergeHoldingDefaults(JSON.parse(JSON.stringify(holding)));
+    assert.equal(validateHoldingWorkAllocations(reloaded).ok, true);
+    assert.deepEqual(reloaded.people.list[0].workAllocations, holding.people.list[0].workAllocations);
+    assert.deepEqual(lineOf(reloaded).workReservedInputs, partial.workReservedInputs, "Reload keeps the paid inputs and timing");
+    assert.equal(lineOf(reloaded).workProgressUnits, partial.workProgressUnits);
+    reloaded.gm.calendaria.lastQd = 40;
+    await run({ ...f, holding: reloaded }, "funded-after-reload");
+    assert.equal(quantity(reloaded, "wood"), 10, "The next tenday completes the funded batch after reload");
+    assert.equal(quantity(reloaded, "stone"), 4, "Completing the batch must not charge its inputs twice");
+    assert.equal(lineOf(reloaded).workInputsReserved, false);
+    assert.equal(reloaded.storage.moneyCopper, 9784, "Each tenday charges its allocated QD once across reload");
+  });
+}
+
 export async function checkHybridProductionFormulaContext() {
   return withRuntime(async () => {
     const f = fixture({ count: 2 });
@@ -249,6 +281,7 @@ export async function checkHybridProductionMatrix() {
 export async function checkHybridProductionLines() {
   await checkHybridProductionCollection();
   await checkHybridProductionInputs();
+  await checkHybridFundedProductionReload();
   await checkHybridProductionFoodProjection();
   await checkHybridProductionGoalEstimates();
   await checkHybridProductionFormulaContext();

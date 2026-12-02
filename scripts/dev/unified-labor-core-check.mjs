@@ -636,6 +636,7 @@ test("mergePublicWorkAllocations preserves hidden row positions and prevents pla
     ...allocation("secret", 6, 2, "production:secret", "sec"),
     volunteer: true
   };
+  const secretSnapshot = structuredClone(secretRow);
   const previous = [
     allocation("pub-a", 4, 0, "production:one", "a"),
     secretRow,
@@ -654,7 +655,7 @@ test("mergePublicWorkAllocations preserves hidden row positions and prevents pla
   ], "hidden rows remain in place, removed public rows drop, and new public rows append");
   assert.deepEqual(
     merged[1],
-    secretRow,
+    secretSnapshot,
     "hidden row must remain completely unchanged (id, functionId, normalQd, overtimeQd, volunteer)"
   );
 });

@@ -414,21 +414,24 @@ export function normalizeBuilding(building, options = {}) {
     building.workerAdmissionOverrideIds = [];
     const shopId = String(building.id ?? "").trim();
     const shopName = String(building.name ?? "").trim();
-    const otherBuildings = Array.isArray(options?.buildings) ? options.buildings : [];
+    const otherBuildings = Array.isArray(options?.buildings) ? options.buildings.filter((other) => other !== building) : [];
+    const sharesId = (value) => otherBuildings.some((other) => String(other?.id ?? "").trim() === value);
+    const sharesName = (value) => otherBuildings.some((other) => String(other?.name ?? "").trim() === value);
+    const uniqueShopId = Boolean(shopId) && !sharesId(shopId);
+    const unambiguousLegacyId = uniqueShopId && !isReservedFastiAssignment(shopId) && !sharesName(shopId);
     const unambiguousLegacyName = Boolean(shopName)
       && !isReservedFastiAssignment(shopName)
-      && !otherBuildings.some((other) => other !== building
-        && (String(other?.id ?? "").trim() === shopName || String(other?.name ?? "").trim() === shopName));
+      && !sharesId(shopName) && !sharesName(shopName);
     for (const person of Array.isArray(options?.people) ? options.people : []) {
       let removedAllocation = false;
-      if (shopId && Array.isArray(person?.workAllocations)) {
+      if (uniqueShopId && Array.isArray(person?.workAllocations)) {
         const before = person.workAllocations.length;
         person.workAllocations = person.workAllocations.filter((row) => String(row?.sourceId ?? "").trim() !== shopId);
         removedAllocation = person.workAllocations.length !== before;
       }
       const assigned = String(person?.workAssignment ?? "").trim();
-      const matchesId = Boolean(shopId) && assigned === shopId && !isReservedFastiAssignment(assigned);
-      const matchesName = !matchesId && unambiguousLegacyName && assigned === shopName;
+      const matchesId = unambiguousLegacyId && assigned === shopId;
+      const matchesName = unambiguousLegacyName && assigned === shopName;
       if (matchesId || matchesName) {
         person.workAssignment = "";
         if (residentActiveQd(person) > 0) {

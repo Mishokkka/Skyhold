@@ -2717,6 +2717,23 @@ export async function runRepositoryContracts() {
   assert.deepEqual(splitFastiWorker.workAllocations.map((row) => [row.sourceId, row.normalQd]), [["valid-workshop", 9]], "split Fasti worker must keep non-Fasti allocations");
   assert.equal(splitFastiWorker.role, "План QD", "split Fasti worker must preserve an active Labor v2 role for surviving allocations");
 
+  for (const duplicateId of [false, true]) {
+    const shopId = "shop-collision";
+    const allocation = { id: "collision-row", sourceId: shopId, functionId: "culture", normalQd: 18, overtimeQd: 0 };
+    const holding = normalizers.mergeHoldingDefaults({
+      buildings: { list: [
+        { id: shopId, name: "Fasti shop", special: { kind: "fasti-shop", data: {} } },
+        { id: duplicateId ? shopId : "forge", name: duplicateId ? "Forge" : shopId, functions: { culture: true } }
+      ] },
+      people: { list: [{ id: "resident-collision", workAssignment: shopId, role: "Artisan", workAllocations: [allocation] }] }
+    });
+    const resident = holding.people.list[0];
+    assert.equal(resident.workAssignment, shopId, "A Fasti ID shared by another building's ID or name is ambiguous in legacy assignments");
+    assert.equal(resident.role, "Artisan", "Ambiguous legacy work must keep its role");
+    assert.deepEqual(resident.workAllocations.map((row) => row.id), duplicateId ? [allocation.id] : [],
+      "Canonical allocations are ambiguous only when another building shares the ID");
+  }
+
   const duplicateCatalogRowsData = clone(canonicalDefault);
   duplicateCatalogRowsData.catalog.buildings.push({
     id: "duplicate-nested-row-test",
