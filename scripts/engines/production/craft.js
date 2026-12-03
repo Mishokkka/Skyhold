@@ -28,10 +28,14 @@ function flag(value, field) {
   return value;
 }
 
+const customResourceName = (value) => String(value ?? "").trim().toLowerCase();
+
 function ingredient(row, field) {
   const resourceId = text(row?.resourceId, `${field}.resourceId`);
   const qty = whole(row?.qty, `${field}.qty`, 1);
-  return { resourceId, qty, ...(row.name ? { name: text(row.name, `${field}.name`) } : {}) };
+  const name = resourceId === "custom" ? text(row?.name, `${field}.name`)
+    : (row.name ? text(row.name, `${field}.name`) : "");
+  return { resourceId, qty, ...(name ? { name } : {}) };
 }
 
 function recipeSnapshot(recipe) {
@@ -91,6 +95,7 @@ function reserveInputs(holding, recipe, excludedLotIds, expiresIn) {
       let remaining = demand.qty;
       for (const candidate of candidates) {
         if (candidate.resourceId !== demand.resourceId || !candidate.available) continue;
+        if (demand.resourceId === "custom" && customResourceName(candidate.row.name) !== customResourceName(demand.name)) continue;
         const qty = Math.min(remaining, candidate.available);
         const { row, lot, resourceId } = candidate;
         const sourceRoomId = normalizeStorageRoomId(row.roomId ?? row.storageRoomId);

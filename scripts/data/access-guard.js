@@ -6,6 +6,7 @@ export function buildingProductionOperations(building) {
 }
 
 export const productionOperationFunctionId = (operation) => `${operation.kind}:${operation.id}`;
+const legacyProductionLineFunctionId = (line, index) => `production:${String(line?.id ?? "").trim() || `line-${index + 1}`}`;
 
 export function canReadHolding(holding, user = globalThis.game?.user) {
   if (!holding) return false;
@@ -20,6 +21,9 @@ export function canReadWorkTarget(holding, row, user) {
   const building = (holding.buildings?.list ?? []).find((entry) => String(entry.id) === allocationSourceId(row));
   if (building?.visibility === "gm") return false;
   const functionId = allocationFunctionId(row);
+  if (Array.isArray(building?.productionLines) && building.productionLines.some((line, index) => (
+    line?.visibility === "gm" && legacyProductionLineFunctionId(line, index) === functionId
+  ))) return false;
   return !buildingProductionOperations(building).some((operation) => operation?.visibility === "gm"
     && productionOperationFunctionId(operation) === functionId);
 }

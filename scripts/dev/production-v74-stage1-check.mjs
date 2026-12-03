@@ -4,7 +4,7 @@ import { executeProductionOperation } from "../apps/production-operation-executo
 import { buildWorkforceModel, createWorkforceDraft } from "../apps/domains/workforce-planner.js";
 import { TEMPLATE_CATALOG_VERSION } from "../data/building-template-version.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
-import { applyBuildingLaborWithdrawal, LABOR_WITHDRAWAL_UNAVAILABLE, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
+import { applyBuildingLaborWithdrawal, canReadBuildingLaborWithdrawal, LABOR_WITHDRAWAL_UNAVAILABLE, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
 import { assertSupportedWorldData } from "../data/storage-format.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
 import { buildingHasProduction, buildingProductionOperations, buildingProductionSummary, canReadWorkTarget,
@@ -66,6 +66,20 @@ async function checkWithdrawal() {
   assert.equal(trim.trimsHiddenLock, true);
   assert.equal(applyBuildingLaborWithdrawal(withOvertime, trim, { confirmed: true, isGM: false }).forbidden, true);
   assert.equal(withOvertime.people.list[0].workAllocations.length, 2);
+
+  const v1HiddenLineHolding = {
+    id: "home",
+    buildings: { list: [{ id: "lab", name: "Lab", productionLines: [{ id: "secret-line", visibility: "gm" }] }] },
+    people: { list: [] },
+    workforcePlan: { version: 2, productionGoals: [{ sourceId: "lab", functionId: "production:secret-line", preparedUnits: 3 }], locks: [] }
+  };
+  const wholeBuildingPlan = planBuildingLaborWithdrawal(v1HiddenLineHolding, "lab");
+  assert.equal(wholeBuildingPlan.removedGoals.length, 1);
+  assert.equal(canReadBuildingLaborWithdrawal(v1HiddenLineHolding, wholeBuildingPlan, player), false);
+  assert.equal(canReadBuildingLaborWithdrawal(v1HiddenLineHolding, wholeBuildingPlan, gm), true);
+  assert.deepEqual(applyBuildingLaborWithdrawal(v1HiddenLineHolding, wholeBuildingPlan, { confirmed: true, isGM: false }),
+    { ok: false, forbidden: true, message: LABOR_WITHDRAWAL_UNAVAILABLE });
+  assert.equal(v1HiddenLineHolding.workforcePlan.productionGoals.length, 1);
 }
 
 function checkWorkTargets() {
@@ -241,6 +255,20 @@ function checkCraft() {
   const writes = placements.length;
   assert.throws(() => cancelAllCraftBatches(result.holding, { ...result.operation, activeBatches: [batch, badReceipt] }, { currentQd: 9 }, deps), /fuelConsumedOnStart/);
   assert.equal(placements.length, writes);
+
+  const customCraft = { id: "alch", kind: "craft", recipe: {
+    inputs: [{ resourceId: "custom", name: "Эфир", qty: 2 }],
+    outputs: [{ resourceId: "custom", name: "Эликсир", qty: 1 }], workQdTotal: 1
+  } };
+  assert.throws(() => normalizeCraftOperation({ ...customCraft, recipe: { ...customCraft.recipe, inputs: [{ resourceId: "custom", qty: 1 }] } }), /input\.name/);
+  const customHolding = { buildings: { list: [building] }, storage: { resources: [
+    { id: "c1", resourceId: "custom", name: "Яд", roomId: "outdoors", qty: 5, batches: [{ id: "poison-lot", qty: 5, ageQd: 10 }] },
+    { id: "c2", resourceId: "custom", name: "эфир", roomId: "outdoors", qty: 3, batches: [{ id: "ether-lot", qty: 3, ageQd: 1 }] }
+  ] } };
+  const customRun = advanceCraftOperation(customHolding, building, customCraft, { currentQd: 20, workQd: 1 }, deps);
+  assert.equal(customRun.completed.length, 1);
+  assert.equal(customRun.holding.storage.resources[0].qty, 5);
+  assert.equal(customRun.holding.storage.resources[1].qty, 1);
 }
 
 await checkWithdrawal();
