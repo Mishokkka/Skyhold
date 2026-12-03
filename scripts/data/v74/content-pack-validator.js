@@ -1,3 +1,4 @@
+import { allResourceDefs } from "../../core/resources.js";
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 import { BUILDING_CATALOG_V74, LEGACY_BUILDING_FIELDS } from "./building-catalog.js";
 
@@ -21,9 +22,39 @@ function validateShellNumbers(row) {
       throw new TypeError(`неверное поле ${field}`);
     }
   }
+  for (const section of ["storage", "housing"]) {
+    if (row[section] === undefined) continue;
+    if (!object(row[section])) throw new TypeError(`неверное поле ${section}`);
+    if (row[section].capacity !== undefined && (!Number.isSafeInteger(row[section].capacity) || row[section].capacity < 0)) {
+      throw new TypeError(`неверное поле ${section}.capacity`);
+    }
+  }
 }
 
-export function validateBuildingContentPackV74(pack, { knownTemplateIds } = {}) {
+function referencedResourceIds(production) {
+  const refs = [];
+  for (const op of production?.operations ?? []) {
+    if (op.kind === "craft") {
+      for (const row of [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? []), ...(op.recipe?.outputs ?? [])]) {
+        refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
+      }
+    } else if (op.kind === "agriculture") {
+      for (const crop of op.crops ?? []) {
+        refs.push({ resourceId: crop.resourceId, field: `operation ${op.id}` });
+        for (const seed of crop.seeds ?? []) refs.push({ resourceId: seed.resourceId, field: `operation ${op.id}` });
+      }
+    } else if (op.kind === "livestock") {
+      for (const [key, value] of Object.entries(op.profile ?? {})) {
+        if (key.endsWith("ResourceId") && value) refs.push({ resourceId: value, field: `operation ${op.id}.${key}` });
+      }
+    } else if (op.kind === "service") {
+      for (const row of op.consumables ?? []) refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
+    }
+  }
+  return refs;
+}
+
+export function validateBuildingContentPackV74(pack, { knownTemplateIds, knownResourceIds } = {}) {
   if (!object(pack) || pack.schema !== "fbl-skyhold.content-pack" || pack.formatVersion !== 1 || !identifier(pack.id) || !object(pack.content)) {
     return { ok: false, errors: ["Некорректная структура контент-пака Skyhold."] };
   }
@@ -49,6 +80,12 @@ export function validateBuildingContentPackV74(pack, { knownTemplateIds } = {}) 
     }
   }
   const knownIds = new Set([...(knownTemplateIds ?? BUILDING_CATALOG_V74.map((template) => template.id)), ...ids]);
+  const packResources = Array.isArray(pack.content.resources) ? pack.content.resources : [];
+  const validResources = new Set([
+    "custom",
+    ...allResourceDefs({ includeHidden: true, catalogRows: packResources }).map((res) => res.id),
+    ...(knownResourceIds ?? [])
+  ]);
   for (const [index, row] of pack.content.buildings.entries()) {
     if (!object(row)) continue;
     const position = `Здание ${index + 1}${identifier(row?.id) ? ` (${row.id})` : ""}`;
@@ -58,6 +95,24 @@ export function validateBuildingContentPackV74(pack, { knownTemplateIds } = {}) 
         if (identifier(refId) && !knownIds.has(refId)) {
           errors.push(`${position}: поле ${field} ссылается на неизвестный шаблон "${refId}".`);
         }
+      }
+    }
+  }
+  for (const [index, building] of buildings.entries()) {
+    const position = `Здание ${index + 1} (${building.id})`;
+    for (const op of building.production?.operations ?? []) {
+      if (op.kind !== "service") continue;
+      for (const field of ["prerequisites", "prerequisitesAny"]) {
+        for (const req of op[field] ?? []) {
+          if (!knownIds.has(req.buildingId)) {
+            errors.push(`${position}: операция ${op.id} (${field}) ссылается на неизвестный шаблон "${req.buildingId}".`);
+          }
+        }
+      }
+    }
+    for (const { resourceId, field } of referencedResourceIds(building.production)) {
+      if (!validResources.has(resourceId)) {
+        errors.push(`${position}: ${field} ссылается на неизвестный ресурс "${resourceId}".`);
       }
     }
   }

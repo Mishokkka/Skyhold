@@ -548,4 +548,122 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   assert.ok(d1Two.report.production.periods[1].operations[1].feedConsumed > 0);
 }
 
+{
+  // Root-cause audit regression checks (PR #35 round 2)
+  // 1. Operation upkeep depends on base upkeep + old base debt blocks building even with 0 operating upkeep
+  const baseDepBld = solid("hall", [service("paid", { finance: { dailyRateCopper: 0, operatingUpkeepCopper: 3 } })],
+    { baseUpkeepMonthlyCopper: 30 });
+  const baseDepRes = await prepareTendaysV74({
+    data: { holdings: [holding([baseDepBld], [worker("clerk", "hall", "service:paid", 2)], [stock("preserved-meat", 50)], 3)], meta: {} },
+    holdingId: "test", qd: 40, operationId: "base-dep-1"
+  });
+  const baseObl = baseDepRes.report.finance.currentObligations.find((o) => o.kind === "building-base-upkeep");
+  const opObl = baseDepRes.report.finance.currentObligations.find((o) => o.kind === "building-operating-upkeep");
+  assert.equal(baseObl.paidCopper, 0, "base upkeep (10) cannot be paid from 3 copper");
+  assert.equal(opObl.paidCopper, 0, "dependent operation upkeep (3) must not be paid while base upkeep is unpaid");
+  assert.equal(baseDepRes.preparedHolding.storage.moneyCopper, 3, "treasury keeps all 3 copper instead of paying blocked operation");
+  assert.equal(baseDepRes.preparedHolding.buildings.list[0].serviceState, undefined);
+
+  const zeroOpBld = solid("hall", [service("paid", { finance: { dailyRateCopper: 0, operatingUpkeepCopper: 0 } })],
+    { baseUpkeepMonthlyCopper: 3 });
+  const b1 = await prepareTendaysV74({
+    data: { holdings: [holding([zeroOpBld], [worker("clerk", "hall", "service:paid", 2)], [stock("preserved-meat", 100)], 0)], meta: {} },
+    holdingId: "test", qd: 40, operationId: "base-debt-1"
+  });
+  assert.equal(b1.preparedHolding.buildings.list[0].serviceState, undefined);
+  const b2In = structuredClone(b1.preparedHolding);
+  b2In.storage.moneyCopper = 10;
+  const b2 = await prepareTendaysV74({ data: { holdings: [b2In], meta: {} }, holdingId: "test", qd: 40, operationId: "base-debt-2" });
+  assert.equal(b2.preparedHolding.buildings.list[0].serviceState, undefined, "building with old base debt stays blocked during clearance tenday");
+  const b3 = await prepareTendaysV74({ data: { holdings: [b2.preparedHolding], meta: {} }, holdingId: "test", qd: 40, operationId: "base-debt-3" });
+  assert.deepEqual(b3.preparedHolding.buildings.list[0].serviceState.workedQdByFunction, { "service:paid": 2 });
+
+  // 2. Resident wageDailyOverrideCopper, volunteerLabor, financePriority
+  const wageBld = solid("hall", [service("a", { finance: { dailyRateCopper: 10, operatingUpkeepCopper: 0 } }),
+    service("b", { finance: { dailyRateCopper: 10, operatingUpkeepCopper: 0 } })]);
+  const wCustom = { ...worker("w-override", "hall", "service:a", 2, { volunteer: false }), wageDailyOverrideCopper: 30, financePriority: 20 };
+  const wVol = { ...worker("w-vol", "hall", "service:a", 2, { volunteer: false }), volunteerLabor: true };
+  const wHighPrio = { ...worker("w-prio", "hall", "service:b", 2, { volunteer: false }), financePriority: 5 };
+  const wageRes = await prepareTendaysV74({
+    data: { holdings: [holding([wageBld], [wCustom, wVol, wHighPrio], [stock("preserved-meat", 100)], 10)], meta: {} },
+    holdingId: "test", qd: 40, operationId: "wage-prio"
+  });
+  const obls = wageRes.report.finance.currentObligations.filter((o) => o.kind === "wage");
+  assert.equal(obls.find((o) => o.recipientId === "w-vol"), undefined, "resident volunteerLabor pays 0 wage");
+  assert.equal(obls.find((o) => o.recipientId === "w-override").dueCopper, 30, "personal wageDailyOverrideCopper respected");
+  assert.equal(obls.find((o) => o.recipientId === "w-prio").paidCopper, 10, "higher financePriority paid first");
+  assert.equal(obls.find((o) => o.recipientId === "w-override").paidCopper, 0);
+
+  // 3. Demolition shared draft (1-slot room) + pre-check blocks bad clock on hidden craft op
+  const tinyStore = solid("tiny-store", [], { functions: { storage: true }, storage: { capacity: 1 } });
+  const twoCraftShop = solid("two-craft", [
+    craft("c1", "planks", [{ resourceId: "wood", qty: 1 }], { workQdTotal: 2 }),
+    craft("c2", "planks", [{ resourceId: "wood", qty: 1 }], { workQdTotal: 2 })
+  ]);
+  const sharedDemOwner = holding([tinyStore, twoCraftShop], [
+    worker("c1w", "two-craft", "craft:c1", 1),
+    worker("c2w", "two-craft", "craft:c2", 1)
+  ], [stock("wood", 2, { roomId: "tiny-store" })]);
+  const ranShared = await run(sharedDemOwner);
+  const sharedDem = planBuildingDemolitionV74(ranShared.preparedHolding, "two-craft", { user: gm });
+  assert.equal(sharedDem.craft[0].returned[0].roomId, "tiny-store");
+  assert.equal(sharedDem.craft[1].returned[0].roomId, "outdoors", "second refund spills to outdoors on shared draft");
+
+  const badClockHidden = solid("pub-bad-clock", [craft("secret", "planks", [{ resourceId: "wood", qty: 1 }], { workQdTotal: 2 }, {
+    visibility: "gm",
+    activeBatches: [{ batchId: "secret:999:1", startedAtQd: 999, workQdDone: 1, finishedAtQd: null,
+      recipeSnapshot: { outputs: [{ resourceId: "planks", qty: 1 }], workQdTotal: 2, agingQd: 0, shelfLifeQd: null },
+      inputReceipt: { refundableInputs: [{ resourceId: "wood", qty: 1, lotId: "lot-wood", sourceRoomId: "outdoors", originalAgeQd: 0, shelfLifeQd: null }], fuelConsumedOnStart: [] } }]
+  })]);
+  assert.deepEqual(planBuildingDemolitionV74(holding([badClockHidden], []), "pub-bad-clock", { user: player, currentQd: 40 }), { ok: false, blocked: true });
+
+  // 4. Fire-station with unstaffed waterworks (mode: "service") vs staffed waterworks
+  const fs = instantiateBuildingV74("fire-station", { id: "fs-1", lifecycle: "active" });
+  const cc2 = instantiateBuildingV74("construction-center", { id: "cc-2", lifecycle: "active" });
+  const ww = instantiateBuildingV74("waterworks", { id: "ww-1", lifecycle: "active" });
+  const ff = { id: "ff", age: 30, name: "ff", attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
+    workAllocations: [{ id: "ff-t", sourceId: "fs-1", functionId: "service:service", normalQd: 18, volunteer: true }] };
+  const fsUnstaffedWw = await run(holding([structuredClone(fs), structuredClone(cc2), structuredClone(ww)], [structuredClone(ff)], [stock("preserved-meat", 50)], 200));
+  assert.deepEqual(fsUnstaffedWw.report.production.operations[0].warnings, ["prerequisites"]);
+  assert.equal(fsUnstaffedWw.report.production.operations[0].workQd, 0);
+  const wwWorker = { id: "ww-w", age: 30, name: "ww-w", traitsText: "Мастеровой", attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
+    skills: { crafting: 3 },
+    workAllocations: [{ id: "ww-t", sourceId: "ww-1", functionId: "service:service", normalQd: 18, volunteer: true }] };
+  const fsStaffedWw = await run(holding([structuredClone(fs), structuredClone(cc2), structuredClone(ww)], [structuredClone(ff), wwWorker], [stock("preserved-meat", 50)], 200));
+  assert.equal(fsStaffedWw.report.production.operations[0].workQd, 18);
+
+  // 5. Catalog resource in snapshot preserved (not degraded to "custom")
+  const catCraft = solid("lab", [craft("kit", "audit-kit", [{ resourceId: "wood", qty: 1 }])]);
+  const catData = {
+    holdings: [holding([catCraft], [worker("tech", "lab", "craft:kit", 1)], [stock("wood", 2), stock("preserved-meat", 20)])],
+    meta: {},
+    catalog: { resources: [{ id: "audit-kit", label: "Набор аудита", category: "materials", unitLoad: 1, basePriceCopper: 5 }] }
+  };
+  const catRes = await prepareTendaysV74({ data: catData, holdingId: "test", qd: 40, operationId: "cat-kit" });
+  assert.equal(catRes.preparedHolding.storage.resources.some((r) => r.resourceId === "audit-kit" && r.qty === 1), true);
+  assert.equal(catRes.preparedHolding.storage.resources.some((r) => r.resourceId === "custom"), false);
+
+  // 6. Food already expired on entry (mothballed cellar) is not eaten
+  const cellar = solid("cellar", [], { functions: { storage: true }, storage: { capacity: 100, profileId: "food", preservationMultiplier: 2 } });
+  const staleFoodOwner = holding([cellar], [worker("eater", "cellar", "storage", 0)],
+    [stock("bread", 30, { roomId: "cellar", batches: [{ id: "stale-bread", qty: 30, ageQd: 60 }] })], 0);
+  staleFoodOwner.finance = { buildingStates: { cellar: { mothballed: true } } };
+  const staleFoodRes = await run(staleFoodOwner);
+  assert.equal(staleFoodRes.report.food.eaten, 0, "bread already expired on entry in mothballed cellar must not be eaten");
+  assert.equal(qty(staleFoodRes.preparedHolding, "bread"), 0);
+
+  // 7. Strict validator checks + agriculture consistent harvestedQty
+  assert.equal(validateBuildingContentPackV74(pack([solid("neg-st", [], { storage: { capacity: -5 } })])).ok, false);
+  assert.equal(validateBuildingContentPackV74(pack([solid("neg-hs", [], { housing: { capacity: -1 } })])).ok, false);
+  assert.equal(validateBuildingContentPackV74(pack([solid("bad-op-req", [service("s", { prerequisites: [{ buildingId: "ghost-bld" }] })])])).ok, false);
+  assert.equal(validateBuildingContentPackV74(pack([solid("bad-tags", [service("s", { revenueMode: "internal-demand", fixedIncomeCopper: 0, demandProfile: { allowedTags: [123] } })])])).ok, false);
+  assert.equal(validateBuildingContentPackV74(pack([solid("bad-res", [craft("c", "typo-wood", [])])])).ok, false);
+  assert.equal(validateBuildingContentPackV74({
+    schema: "fbl-skyhold.content-pack", formatVersion: 1, id: "pack-with-res",
+    content: { resources: [{ id: "sky-crystal", label: "Небесный кристалл", category: "materials" }], buildings: [solid("ok-res", [craft("c", "sky-crystal", [])])] }
+  }).ok, true);
+  assert.throws(() => normalizeAgricultureOperation(fieldOp({ crops: [{ ...crop, harvestWorkQd: 4, outputQty: 10 }],
+    phase: "harvesting", phaseProgressQd: 3, harvestTotalQty: 10, harvestedQty: 0 })), TypeError);
+}
+
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

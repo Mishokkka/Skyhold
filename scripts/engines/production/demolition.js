@@ -27,18 +27,22 @@ export function planBuildingDemolitionV74(holding, buildingId, { transportState,
       }
     }
   }
+  const blockedForUser = () => user !== undefined && (!canReadWorkTarget(holding, { sourceId: buildingId }, user)
+    || !canReadBuildingLaborWithdrawal(holding, base.labor, user)
+    || operations.some((op) => !canReadWorkTarget(holding, source(op), user))
+    || [...affectedRooms].some((roomId) => !roomReadable(holding, roomId, user)));
+  if (blockedForUser()) return { ok: false, blocked: true };
+  let draft = structuredClone(holding);
   const craft = operations.filter((op) => op.kind === "craft" && op.activeBatches?.length).map((op) => {
     const row = { ...source(op), activeBatches: op.activeBatches.map((batch) => batch.batchId), disposition: craftDisposition };
     if (craftDisposition === "discard") return row;
-    const cancellation = cancelAllCraftBatches(holding, op, { currentQd }, { storeOutput: storeProductionOutput,
+    const cancellation = cancelAllCraftBatches(draft, op, { currentQd }, { storeOutput: storeProductionOutput,
       canUseRoom: (_holding, room) => String(room.id) !== String(buildingId) });
+    draft = cancellation.holding;
     for (const refund of cancellation.refunds) if (refund.roomId) affectedRooms.add(refund.roomId);
     return { ...row, returned: cancellation.refunds, discardedQty: cancellation.discardedQty };
   });
-  if (user !== undefined && (!canReadWorkTarget(holding, { sourceId: buildingId }, user)
-    || !canReadBuildingLaborWithdrawal(holding, base.labor, user)
-    || operations.some((op) => !canReadWorkTarget(holding, source(op), user))
-    || [...affectedRooms].some((roomId) => !roomReadable(holding, roomId, user)))) return { ok: false, blocked: true };
+  if (blockedForUser()) return { ok: false, blocked: true };
   const crops = operations.filter((op) => op.kind === "agriculture" && op.phase !== "empty").map((op) => {
     const activeCrop = (op.crops ?? []).find((crop) => crop.id === op.cropId) ?? op.crops?.[0];
     const expectedQty = op.harvestTotalQty || activeCrop?.outputQty || 0;

@@ -1,7 +1,7 @@
-import { availableResourceBatchInventory, availableResourceRowQuantity, isResourceBatchPeriodActive,
+import { availableResourceBatchInventory, isResourceBatchPeriodActive,
   resourceBatchInventory, takeResourceBatchById } from "../../core/resource-batches.js";
 import { syncResourceRowBatches } from "../../core/resource-batch-data.js";
-import { resourceDef, resourceLabel, storageResourceId } from "../../core/resources.js";
+import { resourceDef, resourceLabel, storageResourceId, withResourceCatalog } from "../../core/resources.js";
 import { AGRICULTURE_SEASONS } from "../../data/agriculture.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { toNumber } from "../../data/utils.js";
@@ -11,7 +11,8 @@ import { advanceShipVoyages } from "../ships/runtime.js";
 import { advanceTransportShipments } from "../../workflows/transport/orders.js";
 import { advanceTendayClock } from "../tenday/clock.js";
 import { prepareSequentialTendays } from "../tenday/sequential.js";
-import { beginPerishableStoragePeriod, cancelPerishableStoragePeriod, finishPerishableStoragePeriod } from "../economy/perishable-storage.js";
+import { beginPerishableStoragePeriod, cancelPerishableStoragePeriod, finishPerishableStoragePeriod,
+  storageExpiresInQd } from "../economy/perishable-storage.js";
 import { runFoodConsumption } from "../economy/food-consumption.js";
 import { runConstruction } from "../economy/construction.js";
 import { normalizeFoodRationUnits, resolveFoodRation, foodRationTierLabel } from "../economy/food-rations.js";
@@ -52,9 +53,14 @@ function politicsContext(holding, context) {
   };
 }
 
+const edibleBatchInventory = (row, holding, options) => availableResourceBatchInventory(row, holding, options)
+  .filter((lot) => storageExpiresInQd(holding, row, lot.ageQd) > 0);
+const edibleRowQuantity = (row, holding) => edibleBatchInventory(row, holding).reduce((sum, lot) => sum + lot.qty, 0);
+
 const foodDependencies = { safeNumber: toNumber, storageResourceId, resourceDef, resourceLabel, formatNumber: String,
   normalizeFoodRationUnits, resolveFoodRation, foodRationTierLabel, isResourceBatchPeriodActive, syncResourceRowBatches,
-  availableResourceRowQuantity, availableResourceBatchInventory, takeResourceBatchById, applySettlementHunger, hungerPenaltyFactor, normalizeHungerLevel };
+  availableResourceRowQuantity: edibleRowQuantity, availableResourceBatchInventory: edibleBatchInventory,
+  takeResourceBatchById, applySettlementHunger, hungerPenaltyFactor, normalizeHungerLevel };
 
 export async function prepareSingleTendayV74({ data, holdingId, operationId = "preview-v74", qd = 40, preparedAt = "",
   rationUnitsPerResident }, deps = {}) {
@@ -63,6 +69,8 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
   if (!source) return { ok: false, blocked: true, message: "Владение не найдено." };
   const sourceHash = stableDataHash(source);
   const dependencyHash = stableDataHash(tendayDependencySnapshot(data, holdingId));
+  const catalogResources = Array.isArray(data.catalog?.resources) ? structuredClone(data.catalog.resources) : null;
+  const withCatalog = (fn) => (catalogResources ? withResourceCatalog(catalogResources, fn) : fn());
   const world = bindSharedMarkets(structuredClone(data));
   const holding = world.holdings.find((row) => row.id === holdingId);
   const startQd = holding.gm?.calendaria?.lastQd ?? 0;
@@ -86,8 +94,9 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
     const beforeLots = lotIds(holding);
     const beforeItems = new Set((holding.storage.items ?? []).map((row) => row.id));
     const boundary = { deferInternalDemand: true, log: false };
+    const storeWithCatalog = (draft, resource, amount) => withCatalog(() => (deps.storeOutput ?? storeProductionOutput)(draft, resource, amount));
     const transport = deps.advanceTransport ?? ((draft, owner, target, options) => advanceTransportShipments(draft, owner, target,
-      { _storageAddWithOverflow: deps.storeOutput ?? storeProductionOutput, ...deps.transportWorkflow }, options));
+      { _storageAddWithOverflow: storeWithCatalog, ...deps.transportWorkflow }, options));
     report.transport = await transport(world, holding, endQd, boundary);
     if (report.transport?.ok === false || report.transport?.blocked === true
       || (holding.special?.transportV2?.orders ?? []).some((order) => order.status === "needsResolution")) {
@@ -101,60 +110,62 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
     const excludedItemIds = new Set((holding.storage.items ?? []).map((row) => row.id).filter((id) => !beforeItems.has(id)));
     if (excludedLotIds.size || excludedItemIds.size) report.notices.push(D1_NOTICE);
 
-    const labor = planProductionLabor(holding);
-    report.finance = financeProductionPeriod(holding, labor, period);
-    const funded = (target) => !report.finance.skippedTargets.has(productionTargetKey(target))
-      && !report.finance.skippedBuildings.has(String(target.sourceId))
-      && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,
-        functionId: target.functionId }).blocked;
-    const context = () => politicsContext(holding, deps.politicsContext?.(holding, world) ?? {});
-    const politics = preparePoliticsPeriod(holding, { context: context(), periodIndex });
-    const workers = labor.workers
-      .filter((worker) => !report.finance.skippedWorkers.has(worker.id) && !report.finance.blockers.workers[worker.id]?.blocked)
-      .map((worker) => ({ ...worker, assignments: worker.assignments.filter(funded) }));
-    report.production = runProductionCycleV74(holding, { startQd, periodKey, targets: labor.targets, workers, excludedLotIds, funded },
-      { seasonAtQd: deps.seasonAtQd ?? localSeason, storeOutput: deps.storeOutput ?? storeProductionOutput });
-    report.ledger.push(...report.production.outputs.map((entry) => ({ ...entry, domain: "production", kind: "resource" })));
-    for (const result of report.production.services) {
-      if (result.revenueMode !== "fixed" || !result.fixedIncomeCopper) continue;
-      holding.storage.moneyCopper += result.fixedIncomeCopper;
-      report.ledger.push({ sourceId: result.sourceId, functionId: result.functionId, visibility: result.visibility,
-        resourceId: "money", qty: result.fixedIncomeCopper, domain: "income", kind: "money" });
-    }
+    const clock = withCatalog(() => {
+      const labor = planProductionLabor(holding);
+      report.finance = financeProductionPeriod(holding, labor, period);
+      const funded = (target) => !report.finance.skippedTargets.has(productionTargetKey(target))
+        && !report.finance.skippedBuildings.has(String(target.sourceId))
+        && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,
+          functionId: target.functionId }).blocked;
+      const context = () => politicsContext(holding, deps.politicsContext?.(holding, world) ?? {});
+      const politics = preparePoliticsPeriod(holding, { context: context(), periodIndex });
+      const workers = labor.workers
+        .filter((worker) => !report.finance.skippedWorkers.has(worker.id) && !report.finance.blockers.workers[worker.id]?.blocked)
+        .map((worker) => ({ ...worker, assignments: worker.assignments.filter(funded) }));
+      report.production = runProductionCycleV74(holding, { startQd, periodKey, targets: labor.targets, workers, excludedLotIds, funded },
+        { seasonAtQd: deps.seasonAtQd ?? localSeason, storeOutput: deps.storeOutput ?? storeProductionOutput });
+      report.ledger.push(...report.production.outputs.map((entry) => ({ ...entry, domain: "production", kind: "resource" })));
+      for (const result of report.production.services) {
+        if (result.revenueMode !== "fixed" || !result.fixedIncomeCopper) continue;
+        holding.storage.moneyCopper += result.fixedIncomeCopper;
+        report.ledger.push({ sourceId: result.sourceId, functionId: result.functionId, visibility: result.visibility,
+          resourceId: "money", qty: result.fixedIncomeCopper, domain: "income", kind: "money" });
+      }
 
-    Object.assign(report.food, runFoodConsumption({ holding, qd, report, dependencies: foodDependencies }));
-    const rationFullySupplied = report.food.needed > 0 && report.food.eaten >= report.food.needed && !report.food.fallback;
-    const afterFood = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied });
-    if (deps.constructionDependencies) runConstruction({ holding, qd, report, dependencies: deps.constructionDependencies });
-    else if (holding.buildings.list.some((building) => building.constructionCrewId && (buildingProductionStatus(holding, building).repairActive
-      || ["planned", "building"].includes(building.lifecycle)))) throw new TypeError("v74: нужен адаптер стройбригад");
+      Object.assign(report.food, runFoodConsumption({ holding, qd, report, dependencies: foodDependencies }));
+      const rationFullySupplied = report.food.needed > 0 && report.food.eaten >= report.food.needed && !report.food.fallback;
+      const afterFood = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied });
+      if (deps.constructionDependencies) runConstruction({ holding, qd, report, dependencies: deps.constructionDependencies });
+      else if (holding.buildings.list.some((building) => building.constructionCrewId && (buildingProductionStatus(holding, building).repairActive
+        || ["planned", "building"].includes(building.lifecycle)))) throw new TypeError("v74: нужен адаптер стройбригад");
 
-    const ready = report.production.services.filter((row) => row.revenueMode === "internal-demand");
-    const trade = settleProductionDemand(holding, ready, { operationId, excludedLotIds, excludedItemIds });
-    const sold = new Map(ready.map((row) => [productionTargetKey(row), row]));
-    report.trade = { sold: trade.soldUnits, revenue: trade.revenueCopper, sales: [] };
-    for (const sale of trade.applied) {
-      const { sourceId, functionId, visibility } = sold.get(sale.channelId);
-      const origin = { sourceId, functionId, visibility };
-      report.trade.sales.push({ ...sale, ...origin });
-      report.ledger.push({ ...origin, domain: "trade", kind: "money", resourceId: "money", qty: sale.revenueCopper });
-    }
-    const soldKeys = new Set(trade.applied.map((sale) => sale.channelId));
-    for (const row of report.production.operations) {
-      if (!soldKeys.has(productionTargetKey(row))) continue;
-      row.workQd = row.ready.workQd;
-      recordServiceWork(holding.buildings.list.find((building) => building.id === row.sourceId), row.ready, periodKey);
-    }
-    withSettledTendayIndex(holding, periodIndex, () => {
-      const effects = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied, context: context() });
-      const result = finishPoliticsPeriod(holding, politics, { operationId });
-      if (!result.ok) throw new Error(result.reason);
-      const influenceGained = (result.results ?? []).reduce((sum, entry) => sum + (Number(entry?.gained) || 0), 0);
-      report.politics = { effects, afterFood, rationFullySupplied, influenceGained };
+      const ready = report.production.services.filter((row) => row.revenueMode === "internal-demand");
+      const trade = settleProductionDemand(holding, ready, { operationId, excludedLotIds, excludedItemIds });
+      const sold = new Map(ready.map((row) => [productionTargetKey(row), row]));
+      report.trade = { sold: trade.soldUnits, revenue: trade.revenueCopper, sales: [] };
+      for (const sale of trade.applied) {
+        const { sourceId, functionId, visibility } = sold.get(sale.channelId);
+        const origin = { sourceId, functionId, visibility };
+        report.trade.sales.push({ ...sale, ...origin });
+        report.ledger.push({ ...origin, domain: "trade", kind: "money", resourceId: "money", qty: sale.revenueCopper });
+      }
+      const soldKeys = new Set(trade.applied.map((sale) => sale.channelId));
+      for (const row of report.production.operations) {
+        if (!soldKeys.has(productionTargetKey(row))) continue;
+        row.workQd = row.ready.workQd;
+        recordServiceWork(holding.buildings.list.find((building) => building.id === row.sourceId), row.ready, periodKey);
+      }
+      withSettledTendayIndex(holding, periodIndex, () => {
+        const effects = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied, context: context() });
+        const result = finishPoliticsPeriod(holding, politics, { operationId });
+        if (!result.ok) throw new Error(result.reason);
+        const influenceGained = (result.results ?? []).reduce((sum, entry) => sum + (Number(entry?.gained) || 0), 0);
+        report.politics = { effects, afterFood, rationFullySupplied, influenceGained };
+      });
+
+      finishPerishableStoragePeriod({ holding, elapsedQd: 40, report });
+      return advanceTendayClock(holding);
     });
-
-    finishPerishableStoragePeriod({ holding, elapsedQd: 40, report });
-    const clock = advanceTendayClock(holding);
     holding.storage.log = [...(holding.storage.log ?? []), ...report.ledger.map((row, index) => ({ ...row,
       id: `${operationId}:${index + 1}`, period: periodKey, operationId, ts: preparedAt }))].slice(-250);
     const events = await deps.prepareEvents?.(holding, { ...period, clock, report }) ?? { events: [], entries: [], warnings: [] };

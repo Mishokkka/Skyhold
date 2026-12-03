@@ -51,7 +51,16 @@ export function planProductionLabor(holding, options = {}) {
       if (normalQd || overtimeQd) assignments.push({ ...assignment, normalQd, overtimeQd,
         dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode });
     }
-    if (assignments.length) workers.push({ id: person.id, name: person.name, assignments });
+    if (assignments.length) workers.push({
+      id: person.id,
+      name: person.name,
+      recipientKind: "resident",
+      wageOverrideCopper: person.wageDailyOverrideCopper,
+      volunteer: person.volunteerLabor === true,
+      volunteerReason: String(person.volunteerReason ?? ""),
+      gmPriority: person.financePriority,
+      assignments
+    });
   }
   return { targets, workers };
 }

@@ -54,7 +54,7 @@ function fromService(shell, income, finance) {
   const fixedIncomeCopper = !trade?.enabled ? income?.base ?? 0 : 0;
   const modes = shell.prerequisiteModes ?? {};
   const operationalPrereq = (ids) => (ids ?? []).filter((reqId) => reqId && modes[reqId] !== "construction")
-    .map((buildingId) => ({ buildingId, functionId: null }));
+    .map((buildingId) => ({ buildingId, functionId: null, ...(modes[buildingId] === "service" ? { mode: "service" } : {}) }));
   const prerequisites = [
     ...operationalPrereq(shell.requiredBuildingIds),
     ...(shell.requiresConstructionCenter === true ? [{ buildingId: "construction-center", functionId: null }] : [])

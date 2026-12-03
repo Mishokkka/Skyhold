@@ -31,6 +31,10 @@ export function normalizeAgricultureOperation(raw) {
   const harvestTotalQty = whole(raw.harvestTotalQty ?? 0, "harvestTotalQty");
   const harvestedQty = whole(raw.harvestedQty ?? 0, "harvestedQty");
   if (harvestedQty > harvestTotalQty) throw new TypeError("Invalid harvestedQty");
+  if (phase === "harvesting" && harvestTotalQty > 0
+    && harvestedQty !== Math.floor(harvestTotalQty * phaseProgressQd / activeCrop.harvestWorkQd)) {
+    throw new TypeError("Invalid harvestedQty for phaseProgressQd");
+  }
   return { ...op, crops, cropId, autoSow: choice(raw.autoSow ?? false, [true, false], "autoSow"),
     phase, phaseProgressQd,
     readyAgeQd: whole(raw.readyAgeQd ?? 0, "readyAgeQd"), harvestTotalQty, harvestedQty,

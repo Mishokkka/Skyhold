@@ -1,15 +1,19 @@
 import { productionOperationFunctionId } from "../../data/access-guard.js";
+import { buildingServiceBlockReasons } from "../economy/building-service.js";
 import { buildingProductionStatus, hasOperationalBuildingFunction } from "./building-queries.js";
 import { debitProductionInputs, reserveProductionInputs } from "./craft.js";
 import { choice, ingredient, list, operationFields, text, whole } from "./operation-fields.js";
 
 export const SERVICE_FUNCTIONS = Object.freeze(["income", "culture", "medical", "storage", "housing", "defense"]);
 const DEMAND_KINDS = Object.freeze(["resource", "item", "service"]);
+const PREREQUISITE_MODES = Object.freeze(["operational", "service"]);
 
 function normalizePrerequisite(row) {
+  const mode = choice(row?.mode ?? "operational", PREREQUISITE_MODES, "prerequisite mode");
   return {
     buildingId: text(row?.buildingId, "prerequisite buildingId"),
-    functionId: row?.functionId == null ? null : text(row.functionId, "prerequisite functionId")
+    functionId: row?.functionId == null ? null : text(row.functionId, "prerequisite functionId"),
+    ...(mode === "service" ? { mode } : {})
   };
 }
 
@@ -20,7 +24,9 @@ function nonNegativeNumber(value, field) {
 
 function validateDemandProfile(profile) {
   if (typeof profile !== "object" || profile === null || Array.isArray(profile)) throw new TypeError("Invalid demandProfile");
-  if (profile.sourceIds !== undefined) list(profile.sourceIds, "demandProfile.sourceIds").forEach((id) => text(id, "demandProfile.sourceIds[]"));
+  for (const field of ["sourceIds", "allowedTags", "allowedCategoryTags", "preferredTags"]) {
+    if (profile[field] !== undefined) list(profile[field], `demandProfile.${field}`).forEach((id) => text(id, `demandProfile.${field}[]`));
+  }
   if (profile.allowedKinds !== undefined) list(profile.allowedKinds, "demandProfile.allowedKinds").forEach((kind) => choice(kind, DEMAND_KINDS, "demandProfile.allowedKinds[]"));
   for (const field of ["throughputUnits", "throughputUnitsPerWorker", "demandBudgetBaseCopper", "demandBudgetPerWorkerCopper", "sellerEfficiency", "priority"]) {
     if (profile[field] !== undefined) nonNegativeNumber(profile[field], `demandProfile.${field}`);
@@ -51,9 +57,13 @@ export function normalizeServiceOperation(raw) {
     consumables: list(raw.consumables ?? [], "consumables").map(ingredient), finance: op.finance ?? {} };
 }
 
-function prerequisiteMet(holding, { buildingId, functionId }) {
-  return (holding.buildings?.list ?? []).some((candidate) => (candidate.id === buildingId || candidate.templateId === buildingId)
-    && (functionId ? hasOperationalBuildingFunction(holding, candidate, functionId) : buildingProductionStatus(holding, candidate).operational));
+function prerequisiteMet(holding, { buildingId, functionId, mode }) {
+  return (holding.buildings?.list ?? []).some((candidate) => {
+    if (candidate.id !== buildingId && candidate.templateId !== buildingId) return false;
+    if (!buildingProductionStatus(holding, candidate).operational) return false;
+    if (mode === "service") return buildingServiceBlockReasons(holding, candidate, functionId || "").active;
+    return functionId ? hasOperationalBuildingFunction(holding, candidate, functionId) : true;
+  });
 }
 
 export function stepServiceOperation(holding, building, op, { workQd, workerQd = {}, funded = true, excludedLotIds, periodKey }) {
