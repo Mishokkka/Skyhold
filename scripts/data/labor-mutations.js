@@ -36,7 +36,8 @@ function validateDraft(holding, draft, options, replacedPersonId, { checkedPerso
   return validateHoldingWorkAllocations(draft, {
     baseNormalQd: options.baseNormalQd, workingDays: options.workingDays,
     useDaysOffBudget: options.useDaysOffBudget ?? true, allowMedicalOvertime: options.allowMedicalOvertime,
-    previousHolding: holding, replacedPersonId, strictWageCheck: true, checkedPersonIds, conserving
+    previousHolding: holding, replacedPersonId, strictWageCheck: true, checkedPersonIds, conserving,
+    allowBudgetRepair: options.allowBudgetRepair
   });
 }
 

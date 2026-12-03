@@ -146,5 +146,11 @@
     <div class="fbls-toolbar"><button type="button" class="fbls-button fbls-button-role" data-action="workforce-suggest" {{#unless canPropose}}disabled{{/unless}}><i class="fa-solid fa-wand-magic-sparkles"></i> Предложить распределение</button><button type="button" class="fbls-button fbls-button-role" data-action="workforce-idle" {{#unless canPropose}}disabled{{/unless}}>Пересмотреть простой</button><button type="button" class="fbls-button fbls-button-role" data-action="workforce-undo" {{#unless canUndo}}disabled{{/unless}}>Отменить шаг</button><button type="button" class="fbls-button fbls-button-role" data-action="workforce-discard" {{#unless canEdit}}disabled{{/unless}}>Сбросить</button><button type="button" class="fbls-button fbls-button-role" data-action="workforce-tenday" title="Расчёт использует сохранённые назначения">Расчёт десятника</button><button type="button" class="fbls-button fbls-button-role fbls-workforce-save" data-action="workforce-save" {{#unless canSave}}disabled{{/unless}}><i class="fa-solid fa-floppy-disk"></i> Сохранить план</button></div>
     <p>План повторяется каждый десятник. Свободные QD — резерв, не ошибка. Точный выпуск и события смотрите в расчёте после сохранения.</p>
   </footer>
-  {{else}}<p class="fbls-empty-state">Поселение недоступно.</p>{{/if}}
+  {{else}}
+  <div class="fbls-empty-state fbls-stack">
+    <p>Поселение недоступно. Закрытие окна сбросит только локальный черновик.</p>
+    {{#if outcomeWarning}}<p class="fbls-workforce-warning" role="alert">{{outcomeWarning}}</p>{{/if}}
+    <button type="button" class="fbls-button fbls-button-role" data-action="workforce-close-inaccessible">Закрыть окно</button>
+  </div>
+  {{/if}}
 </section>

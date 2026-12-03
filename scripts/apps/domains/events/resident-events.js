@@ -1,6 +1,8 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { SkyholdData, requestShipOperation, requestWorkforceOperation } from "../../../data/store.js";
+import { shipLaborWithdrawalResidents } from "../../../engines/ships/crew.js";
+import { reviewCrewLaborWithdrawal } from "../../common/crew-labor-confirmation.js";
 import { buildResidentAllocationRemovalCommand } from "../../../data/workforce-socket.js";
 import { findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../../data/access-guard.js";
 import { addCollectionRow, deleteCollectionRow } from "../../../data/collection-operations.js";
@@ -178,7 +180,8 @@ async _onCrewShoreDuty(event, type = "shore-duty") {
   this._shoreDutyBusy ??= new Set();
   this._shoreDutyRetries ??= new Map();
   if (this._shoreDutyBusy.has(key)) return;
-  const operation = this._shoreDutyRetries.get(key) ?? {
+  const retry = this._shoreDutyRetries.get(key);
+  const operation = retry ?? {
     type, operationId: makeId(type, 20),
     holdingId, shipId, residentId, expectedRevision: Number(revision)
   };
@@ -186,6 +189,16 @@ async _onCrewShoreDuty(event, type = "shore-duty") {
   this._shoreDutyBusy.add(key);
   button.disabled = true;
   try {
+    if (returning && !retry) {
+      const data = SkyholdData.view();
+      const holding = data.holdings.find((row) => row.id === holdingId);
+      const ship = holding?.special?.ships?.list?.find((row) => row.id === shipId);
+      if (data.meta.revision === operation.expectedRevision
+        && !await reviewCrewLaborWithdrawal(holding, shipLaborWithdrawalResidents(holding, ship, operation), operation)) {
+        this._shoreDutyRetries.delete(key);
+        return;
+      }
+    }
     await requestShipOperation(operation);
     this._shoreDutyRetries.delete(key);
     this.activePeopleTab = returning ? "ship-crew" : "living";
@@ -1046,7 +1059,7 @@ async _savePersonEditorDraft(event) {
       .filter(Boolean));
     const previewHolding = structuredClone(currentHolding);
     previewHolding.people.list[Number(workParts[2])] = previewPerson;
-    const allocationCheck = validateHoldingWorkAllocations(previewHolding, { previousHolding: currentHolding });
+    const allocationCheck = validateHoldingWorkAllocations(previewHolding, { previousHolding: currentHolding, allowBudgetRepair: true });
     const blockingIssue = allocationCheck.issues.find((issue) => (
       issue?.code !== "admission-denied"
       && (String(issue?.personId ?? "") === String(previewPerson.id ?? "")
@@ -1160,6 +1173,7 @@ async _savePersonEditorDraft(event) {
         nextAllocations: allocationsDraft.workAllocations,
         admissionOverrideBuildingIds: approved,
         isGM: Boolean(game.user?.isGM),
+        allowBudgetRepair: true,
         confirmedUnlock: true
       });
       if (!check.ok) return SkyholdData.skipTransaction({ stale: true, message: safeWorkforceError(target.holding, check) });

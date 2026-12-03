@@ -412,7 +412,7 @@ function validatePlayerPatchSemantics(current, proposed, action, holdingIndex, p
     const priorOccupation = prior && reservedOccupation(holding, prior);
     return priorOccupation && priorOccupation.kind !== "ship" && !reservedOccupation(nextHolding, person);
   }).map((person) => String(person.id ?? ""));
-  const workAllocationCheck = validateHoldingWorkAllocations(nextHolding, { previousHolding: holding, replacedPersonId });
+  const workAllocationCheck = validateHoldingWorkAllocations(nextHolding, { previousHolding: holding, replacedPersonId, allowBudgetRepair: action === "buildings" });
   if (!workAllocationCheck.ok) return { ok: false, error: workforceIssueMessage(nextHolding, workAllocationCheck.issues[0]) };
   const admissionIssues = newLaborIssues(holdingWorkerAdmissionIssues(holding), holdingWorkerAdmissionIssues(nextHolding));
   if (admissionIssues.length) return { ok: false, error: workforceIssueMessage(nextHolding, admissionIssues[0]) };

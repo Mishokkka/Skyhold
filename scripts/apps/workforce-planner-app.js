@@ -20,7 +20,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const copy = (value) => structuredClone(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const textMatch = (text, query) => String(text).toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru"));
-const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "save", "retry", "refresh", "clear-pending", "resident-card", "tenday"];
+const inaccessiblePendingWarning = "Статус предыдущего сохранения неизвестен. Закрытие окна не отменит запрос. Попросите ГМа проверить сохранённый план.";
+const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "save", "retry", "refresh", "clear-pending", "close-inaccessible", "resident-card", "tenday"];
 
 export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
   static instances = new Map();
@@ -123,7 +124,10 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       start: active.selectionStart, end: active.selectionEnd } : null;
     const context = await super._prepareContext(options);
     const data = SkyholdData.view(), { holding } = findReadableHoldingEntry(data, this.holdingId);
-    if (!holding) { this._model = null; return { ...context, hasHolding: false }; }
+    if (!holding) {
+      this._model = null;
+      return { ...context, hasHolding: false, outcomeWarning: this.pending || this._busy ? inaccessiblePendingWarning : "" };
+    }
     this.permissions = holdingPermissionContext(holding);
     const revision = Number(data.meta?.revision ?? 0);
     if (!this.draft || !this.dirty && !this.pending && this.revision !== revision) this._reset(holding, revision);
@@ -253,7 +257,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     }
   }
   async _action(event, target) {
-    event.preventDefault(); if (this._busy || !this._model) return;
+    event.preventDefault();
+    if (target.dataset.action === "workforce-close-inaccessible") return this.close({});
+    if (this._busy || !this._model) return;
     const action = target.dataset.action.replace("workforce-", ""), id = target.dataset.personId, key = target.dataset.key;
     const model = this._model, task = model.tasks.find((row) => row.key === (key || this.targetKey));
     try {
@@ -381,8 +387,11 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         const source = this.draft.allocations[this.personId]?.find((row) => workforceKey(row) === this.personSource);
         if (source) { this.personQd = Math.min(this.personQd, source.normalQd); this.personOt = Math.min(this.personOt, source.overtimeQd); }
       }
-    } catch (error) { this.message = error.message || "Не удалось изменить план."; globalThis.ui?.notifications?.warn?.(this.message); }
-    this.requestRender({ focus: false });
+    } catch (error) {
+      if (this._closingWithoutAccess) return;
+      this.message = error.message || "Не удалось изменить план."; globalThis.ui?.notifications?.warn?.(this.message);
+    }
+    if (!this._closingWithoutAccess) this.requestRender({ focus: false });
   }
   _previewRefresh() {
     const { holding, revision } = this.latest, fresh = createWorkforceDraft(holding, this.service), draft = copy(fresh), changes = [];
@@ -460,9 +469,12 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         expectedRevision: this.revision, draft: this.draft, initial: this.initial, holding: this.base, isGM: this.permissions.isGM });
       const problem = workforceCommandProblem(command);
       if (problem) throw new Error(problem);
+      if (!findReadableHoldingEntry(SkyholdData.view(), this.holdingId).holding) throw new Error("Поселение недоступно.");
       this.pending = command;
+    } else {
+      if (!this.pending) return;
+      if (!findReadableHoldingEntry(SkyholdData.view(), this.holdingId).holding) throw new Error("Поселение недоступно.");
     }
-    if (!this.pending) return;
     this._busy = true;
     try {
       const result = await requestWorkforceOperation(this.pending);
@@ -475,10 +487,19 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     } finally { this._busy = false; }
   }
   async close(options) {
-    if (this.pending || this._busy) { globalThis.ui?.notifications?.warn?.("Дождитесь подтверждения сохранения или повторите запрос в этом окне."); return this; }
-    if (this.dirty && !this._closingApproved) {
-      this.preview = { title: "Закрыть окно с несохранённым черновиком?", discard: true, closeAfterDiscard: true, skipped: ["«Принять» сбросит черновик и неприменённые значения и закроет окно. «Отмена» вернёт к редактированию."], changes: [] };
-      this.requestRender({ focus: false }); return this;
+    if (this.pending || this._busy || (this.dirty && !this._closingApproved)) {
+      const hasAccess = Boolean(findReadableHoldingEntry(SkyholdData.view(), this.holdingId).holding);
+      if (!hasAccess) {
+        this._closingWithoutAccess = true;
+        if (this.pending || this._busy) globalThis.ui?.notifications?.warn?.(inaccessiblePendingWarning);
+        this.pending = null; this.draft = null; this.initial = null; this.base = null; this.latest = null;
+        this.history = []; this.preview = null; this.inputValues.clear();
+      } else if (this.pending || this._busy) {
+        globalThis.ui?.notifications?.warn?.("Дождитесь подтверждения сохранения или повторите запрос в этом окне."); return this;
+      } else {
+        this.preview = { title: "Закрыть окно с несохранённым черновиком?", discard: true, closeAfterDiscard: true, skipped: ["«Принять» сбросит черновик и неприменённые значения и закроет окно. «Отмена» вернёт к редактированию."], changes: [] };
+        this.requestRender({ focus: false }); return this;
+      }
     }
     this.listeners?.abort(); clearTimeout(this.searchTimer); this.disclosures.close(); this._unbindWindowFrameSync();
     if (this.constructor.instances.get(this.holdingId) === this) this.constructor.instances.delete(this.holdingId);

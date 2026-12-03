@@ -113,7 +113,7 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
     }
     return {
       ...context,
-      holding,
+      holding: holding ? { id: holding.id } : null,
       holdingIndex,
       shipsContext,
       shipHome,
