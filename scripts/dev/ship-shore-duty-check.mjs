@@ -3,7 +3,7 @@ import { isResidentPresent, isResidentInPopulation, isResidentRestingOnShip, has
 import { embarkShipCrew, disembarkShipCrew } from "../engines/ships/crew.js";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { createShipOperationExecutor } from "../apps/ship-operation-executor.js";
-import { prepareShipWindowContext } from "../apps/ships-context.js";
+import { prepareShipsContext, prepareShipWindowContext } from "../apps/ships-context.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
 
 const fixture = worldMarketFixture();
@@ -190,6 +190,11 @@ try {
   const shipWindowOptions = { revision: data.meta.revision, data, shipId: ship.id };
   assert.equal(prepareShipWindowContext(holding, shipWindowOptions).rows[0].commanderName, person.name,
     "the public commander remains visible by ID when a GM-only resident has the same name");
+  person.name = "Новое имя командира";
+  assert.equal(prepareShipWindowContext(holding, shipWindowOptions).rows[0].commanderName, person.name,
+    "the ship window shows the linked resident's current name instead of the hidden name saved on the ship");
+  assert.equal(prepareShipsContext(holding, shipWindowOptions).rows[0].commanderName, person.name,
+    "the fleet overview also shows the linked resident's current name");
   for (const commanderId of ["", "missing-commander"]) {
     ship.commanderResidentId = commanderId;
     assert.equal(prepareShipWindowContext(holding, shipWindowOptions).rows[0].commanderName, "",

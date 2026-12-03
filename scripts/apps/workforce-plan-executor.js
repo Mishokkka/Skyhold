@@ -72,7 +72,7 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
       const current = planBuildingLaborWithdrawal(holding, raw.buildingId, raw.functionId ?? "");
       if (!canReadBuildingLaborWithdrawal(holding, current, sender)) fail(COMMAND_ERROR.FORBIDDEN, "Часть назначений доступна только ГМу.");
       if (current.token !== raw.token) fail(COMMAND_ERROR.CONFLICT, "Распределение труда изменилось. Обновите предпросмотр.");
-      const applied = applyBuildingLaborWithdrawal(holding, current, { confirmed: true });
+      const applied = applyBuildingLaborWithdrawal(holding, current, { confirmed: true, isGM });
       if (!applied.ok) fail(applied.stale ? COMMAND_ERROR.CONFLICT : COMMAND_ERROR.INVALID,
         workforceIssueMessage(holding, applied.issues?.[0], { isGM }) || applied.message || "Не удалось освободить работников.");
       receipt = { ok: true, operationId, revision: currentRevision + 1, personIds: applied.personIds,

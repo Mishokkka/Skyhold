@@ -216,7 +216,7 @@ function visibleCommanderName(holding, ship, viewer) {
   const people = holding.people?.list ?? [];
   const commanderId = String(ship.commanderResidentId ?? "").trim();
   const commander = commanderId && people.find((person) => String(person.id) === commanderId);
-  if (commander) return canReadResident(commander, viewer) ? ship.commanderName : "";
+  if (commander) return canReadResident(commander, viewer) ? String(commander.name ?? "") : "";
 
   const hiddenCommander = ship.commanderName && people.some((person) => person.name === ship.commanderName && !canReadResident(person, viewer));
   return hiddenCommander ? "" : ship.commanderName;

@@ -8,7 +8,8 @@ import { createWorkforceDraft, buildWorkforceModel, setWorkforceAllocation, revi
 import { workforceTaskGroups, workforceBuildingRequirement } from "../apps/domains/workforce-planner-view.js";
 import { workforceChangeError } from "../data/workforce-plan.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
-import { buildWorkforceCommand } from "../data/workforce-socket.js";
+import { planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
+import { buildBuildingLaborWithdrawalCommand, buildWorkforceCommand } from "../data/workforce-socket.js";
 import { executeWorkforcePlan } from "../apps/workforce-plan-executor.js";
 import { buildingCompositionStatus } from "../engines/workers/building-qualification.js";
 
@@ -398,6 +399,34 @@ try {
     assert.equal(m2GmRes.ok, true);
     assert.deepEqual(m12Data.holdings[0].buildings.list[0].workerAdmissionOverrideIds, ["p-0"],
       "M2: GM planner save removing last allocation at a building still cleans up that resident's override");
+  }
+
+  for (const functionId of ["", "production:logs"]) {
+    for (const senderId of ["player", "gm"]) {
+      const current = fixture(1);
+      const wood = current.buildings.list[0];
+      wood.workerAdmissionOverrideIds = ["p-0", "keep"];
+      current.buildings.list.push({ ...clone(wood), id: "public-overtime", workerAdmissionOverrideIds: ["p-0"] },
+        { ...clone(wood), id: "hidden-building", visibility: "gm", workerAdmissionOverrideIds: ["p-0", "keep"] });
+      current.people.list[0].workAllocations = [
+        { id: "normal", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 },
+        { id: "overtime", sourceId: "public-overtime", functionId: "production:logs", normalQd: 0, overtimeQd: 2 }
+      ];
+      data = { meta: { revision: 7 }, holdings: [current] };
+      const preview = planBuildingLaborWithdrawal(current, wood.id, functionId);
+      assert.deepEqual(preview.trims.map(({ sourceId, overtimeBefore, overtimeAfter }) => [sourceId, overtimeBefore, overtimeAfter]),
+        [["public-overtime", 2, 0]]);
+      const withdrawal = buildBuildingLaborWithdrawalCommand({
+        operationId: "withdraw-with-admissions", expectedRevision: 7, holdingId: current.id,
+        buildingId: wood.id, functionId, token: preview.token
+      });
+      assert.equal((await executeWorkforcePlan(withdrawal, { store, senderId })).ok, true);
+      const saved = data.holdings[0];
+      assert.deepEqual(saved.people.list[0].workAllocations, []);
+      assert.deepEqual(saved.buildings.list.map((row) => row.workerAdmissionOverrideIds),
+        senderId === "player" ? [["p-0", "keep"], ["p-0"], ["p-0", "keep"]] : [["keep"], [], ["keep"]],
+        "player withdrawal preserves GM admissions and GM withdrawal cleans up unused admissions");
+    }
   }
 } finally {
   if (priorGame === undefined) delete globalThis.game;

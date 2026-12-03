@@ -46,7 +46,7 @@ export async function executeProductionOperation(raw, { userId, remote }, { upda
       if (operation.laborToken !== preview.token && (operation.laborToken || preview.personIds.length || preview.removedLocks.length)) {
         fail("Распределение труда изменилось. Заново откройте предпросмотр удаления линии.", COMMAND_ERROR.CONFLICT);
       }
-      const released = applyBuildingLaborWithdrawal(holding, preview, { confirmed: true });
+      const released = applyBuildingLaborWithdrawal(holding, preview, { confirmed: true, isGM: user.isGM === true });
       if (!released.ok) fail(released.message);
     }
     const cancelled = cancelProductionBatch(holding, line, {

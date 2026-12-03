@@ -14,6 +14,7 @@ const personFor = (holding, id) => (holding?.people?.list ?? []).find((person) =
 const lockKey = (personId, row) => JSON.stringify([text(personId), allocationSourceId(row), allocationFunctionId(row)]);
 const overtimeFor = (row) => allocationTotalQd(row) - allocationNormalQd(row);
 const asChild = (person, options) => options.isChild ?? (person?.ageGroup === "Ре");
+const shouldPreserveAdmissionOverrides = ({ isGM, preserveAdmissionOverrides } = {}) => isGM === false || preserveAdmissionOverrides === true;
 const fail = (message) => ({ ok: false, message });
 const INVALID_QD = "QD должны быть целыми неотрицательными числами.";
 const QD_FIELDS = ["normalQd", "overtimeQd", "plannedNormalQd", "plannedOvertimeQd", "qd"];
@@ -110,8 +111,8 @@ function pruneDroppedLocks(beforeHolding, draft, personId, options = {}) {
   return { ok: true, dropped };
 }
 
-function cleanAdmissionOverrides(holding, person, requested, preservedSources, { preserveAdmissionOverrides = false } = {}) {
-  if (preserveAdmissionOverrides === true) return;
+function cleanAdmissionOverrides(holding, person, { requested, preservedSources, ...options } = {}) {
+  if (shouldPreserveAdmissionOverrides(options)) return;
   const personId = text(person.id);
   const active = new Set(rowsFor(person).filter((row) => allocationTotalQd(row) > 0).map(allocationSourceId));
   for (const building of holding.buildings?.list ?? []) {
@@ -131,7 +132,7 @@ function releaseOccupation(holding, person, { preserveAdmissionOverrides = false
 }
 
 function prepare(holding, person, nextAllocations, options, replaced) {
-  const preserveAdmissionOverrides = options.preserveAdmissionOverrides === true || options.isGM === false;
+  const preserveAdmissionOverrides = shouldPreserveAdmissionOverrides(options);
   const occupation = reservedOccupation(holding, person);
   const hadOverrides = (holding.buildings?.list ?? []).filter((building) =>
     (building.workerAdmissionOverrideIds ?? []).some((id) => text(id) === text(person.id))).map((building) => text(building.id));
@@ -147,7 +148,9 @@ function prepare(holding, person, nextAllocations, options, replaced) {
   }
   person.workAllocations = options.keepEmptyRows ? rows : rows.filter((row) => preserve(row) || allocationTotalQd(row) > 0);
   const requested = options.admissionOverrideBuildingIds ?? (replacing ? hadOverrides : null);
-  cleanAdmissionOverrides(holding, person, requested ? new Set(requested.map(text)) : null, preservedSources, { preserveAdmissionOverrides });
+  cleanAdmissionOverrides(holding, person, {
+    requested: requested ? new Set(requested.map(text)) : null, preservedSources, preserveAdmissionOverrides
+  });
   if (!occupation || replacing) syncResidentLaborRole(person, { isChild: asChild(person, options), clearServiceRole: Boolean(replacing) });
 }
 
@@ -170,7 +173,8 @@ export function mutateResidentBuildingLabor(holding, {
     isChild: options.isChild,
     isGM: options.isGM,
     preserveAdmissionOverrides: options.preserveAdmissionOverrides,
-    preserveAllocationSourceIds: options.preserveAllocationSourceIds
+    preserveAllocationSourceIds: options.preserveAllocationSourceIds,
+    keepEmptyRows: true
   };
   if (removing) {
     removedRows.push(...rows.filter(matches));
@@ -187,9 +191,15 @@ export function mutateResidentBuildingLabor(holding, {
       overtimeQd: overtimeQd + (action === "add" ? overtimeFor(existing) : 0),
       ...(volunteer !== undefined ? { volunteer, volunteerReason } : {}) };
     if (![next.normalQd, next.overtimeQd].every(Number.isSafeInteger)) return fail("Превышен допустимый размер QD.");
-    const nextRows = existing ? retained.map((row) => row === existing ? next : row) : [...retained, next];
+    const hasWork = allocationTotalQd(next) > 0;
+    let nextRows = retained;
+    if (hasWork) {
+      nextRows = existing ? retained.map((row) => row === existing ? next : row) : [...retained, next];
+    } else if (existing) {
+      nextRows = retained.filter((row) => row !== existing);
+    }
     prepare(draft, person, nextRows, { ...prepareOptions, replaceOccupation }, replaced);
-    if (allowAdmissionOverride === true && options.isGM !== false && options.preserveAdmissionOverrides !== true && allocationTotalQd(next) > 0) {
+    if (allowAdmissionOverride === true && hasWork && !shouldPreserveAdmissionOverrides(options)) {
       const building = (draft.buildings?.list ?? []).find((row) => text(row.id) === source);
       if (building && !(building.workerAdmissionOverrideIds ?? []).some((value) => text(value) === id)) {
         building.workerAdmissionOverrideIds = [...(building.workerAdmissionOverrideIds ?? []), id];
@@ -249,8 +259,10 @@ export function applyWorkforcePlanAllocations(holding, { updates, ...options } =
   return finish(holding, draft, options, replaced, { checkedPersonIds: [...seen] });
 }
 
-export function clearResidentBuildingLabor(holding, person, buildingId, { isChild, preserveAdmissionOverrides = false } = {}) {
-  if (text(buildingId)) clearResidentLaborAllocations(holding, person, { buildingId, isChild, preserveAdmissionOverrides });
+export function clearResidentBuildingLabor(holding, person, buildingId, options = {}) {
+  if (text(buildingId)) clearResidentLaborAllocations(holding, person, {
+    buildingId, isChild: options.isChild, preserveAdmissionOverrides: shouldPreserveAdmissionOverrides(options)
+  });
 }
 
 export function clearResidentAllBuildingLabor(holding, person, { isChild, preserveAdmissionOverrides = false } = {}) {
@@ -296,7 +308,7 @@ function trimOvertime(draft, personIds, { locks, ...options } = {}) {
     person.workAllocations = rows.filter((row) => !zeroed.has(row));
     const remainingKeys = new Set(person.workAllocations.map((row) => lockKey(id, row)));
     for (const row of zeroed) if (!remainingKeys.has(lockKey(id, row))) dropped.add(lockKey(id, row));
-    cleanAdmissionOverrides(draft, person);
+    cleanAdmissionOverrides(draft, person, options);
     syncResidentLaborRole(person, { isChild: asChild(person, options) });
   }
   if (Array.isArray(draft.workforcePlan?.locks)) {
@@ -313,7 +325,7 @@ export function trimExcessOvertimeForResidents(holding, personIds, { confirmLock
   return { ...finish(holding, draft, options, [], { conserving: true }), requiresConfirmation, ...preview };
 }
 
-function prepareBuildingLaborWithdrawal(holding, buildingId, functionId) {
+function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options = {}) {
   const source = text(buildingId), fn = text(functionId);
   const targets = (row) => allocationSourceId(row) === source && (!fn || allocationFunctionId(row) === fn);
   const people = (holding.people?.list ?? []).filter((person) => rowsFor(person).some(targets));
@@ -325,15 +337,15 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId) {
     if (!affected.has(text(person.id))) continue;
     if (fn) {
       person.workAllocations = rowsFor(person).filter((row) => !targets(row));
-      cleanAdmissionOverrides(draft, person);
-      syncResidentLaborRole(person, { isChild: asChild(person, {}) });
-    } else clearResidentBuildingLabor(draft, person, source);
+      cleanAdmissionOverrides(draft, person, options);
+      syncResidentLaborRole(person, { isChild: asChild(person, options) });
+    } else clearResidentBuildingLabor(draft, person, source, options);
   }
   if (draft.workforcePlan) {
     draft.workforcePlan.locks = (draft.workforcePlan.locks ?? []).filter((row) => !targets(row));
     draft.workforcePlan.productionGoals = (draft.workforcePlan.productionGoals ?? []).filter((row) => !targets(row));
   }
-  const { trims, lockedTrims } = trimOvertime(draft, affected, { locks });
+  const { trims, lockedTrims } = trimOvertime(draft, affected, { ...options, locks });
   const preview = {
     buildingId: source, functionId: fn, personIds: [...affected], trims, lockedTrims, removedLocks,
     trimsHiddenLock: lockedTrims.some((row) => locks.some((lock) => lock.visibility === "gm" && lockKey(lock.personId, lock) === lockKey(row.personId, row))),
@@ -346,8 +358,8 @@ export function planBuildingLaborWithdrawal(holding, buildingId, functionId = ""
   return prepareBuildingLaborWithdrawal(holding, buildingId, functionId).preview;
 }
 
-export function applyBuildingLaborWithdrawal(holding, preview, { confirmed = false } = {}) {
-  const { draft, preview: current } = prepareBuildingLaborWithdrawal(holding, preview.buildingId, preview.functionId);
+export function applyBuildingLaborWithdrawal(holding, preview, { confirmed = false, ...options } = {}) {
+  const { draft, preview: current } = prepareBuildingLaborWithdrawal(holding, preview.buildingId, preview.functionId, options);
   if (preview.token !== current.token) return { ...fail("Распределение труда изменилось. Обновите предпросмотр."), stale: true };
   if (!confirmed && (current.trims.length || current.removedLocks.length)) {
     return { ...fail("Уменьшение сверхурочных и снятие закреплений требуют подтверждения."), requiresConfirmation: true };
@@ -355,8 +367,10 @@ export function applyBuildingLaborWithdrawal(holding, preview, { confirmed = fal
   const check = validateDraft(holding, draft, {}, [], { conserving: true });
   if (!check.ok) return { ...check, message: check.issues[0]?.message };
   holding.people = draft.people;
-  for (const [index, building] of (holding.buildings?.list ?? []).entries()) {
-    building.workerAdmissionOverrideIds = draft.buildings.list[index].workerAdmissionOverrideIds;
+  if (!shouldPreserveAdmissionOverrides(options)) {
+    for (const [index, building] of (holding.buildings?.list ?? []).entries()) {
+      building.workerAdmissionOverrideIds = draft.buildings.list[index].workerAdmissionOverrideIds;
+    }
   }
   if (draft.workforcePlan) holding.workforcePlan = draft.workforcePlan;
   return { ok: true, ...current };

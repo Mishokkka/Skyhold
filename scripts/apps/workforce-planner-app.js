@@ -20,6 +20,7 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const copy = (value) => structuredClone(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const textMatch = (text, query) => String(text).toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru"));
+const editUnavailableMessage = "Редактирование общего плана работ недоступно.";
 const inaccessiblePendingWarning = "Статус предыдущего сохранения неизвестен. Закрытие окна не отменит запрос. Попросите ГМа проверить сохранённый план.";
 const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "save", "retry", "refresh", "clear-pending", "close-inaccessible", "resident-card", "tenday"];
 
@@ -124,15 +125,17 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       start: active.selectionStart, end: active.selectionEnd } : null;
     const context = await super._prepareContext(options);
     const data = SkyholdData.view(), { holding } = findReadableHoldingEntry(data, this.holdingId);
+    const awaitingSave = Boolean(this.pending || this._busy);
     if (!holding) {
       this._model = null;
-      return { ...context, hasHolding: false, outcomeWarning: this.pending || this._busy ? inaccessiblePendingWarning : "" };
+      return { ...context, hasHolding: false, outcomeWarning: awaitingSave ? inaccessiblePendingWarning : "" };
     }
     this.permissions = holdingPermissionContext(holding);
+    const canEditNow = this.permissions.canEditBuildings;
     const revision = Number(data.meta?.revision ?? 0);
     if (!this.draft || !this.dirty && !this.pending && this.revision !== revision) this._reset(holding, revision);
     this.latest = { holding, revision };
-    if (this.seenRevision !== revision) this.preview = null;
+    if (this.seenRevision !== revision || (!canEditNow && this.preview?.discard)) this.preview = null;
     this.seenRevision = revision;
     this.stale = revision !== this.revision;
     // Current visibility always wins, including while an older draft is kept for comparison.
@@ -177,14 +180,16 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     candidates = candidates.slice(this.candidatePage * 8, this.candidatePage * 8 + 8).map((row) => ({ ...row, selected: this.selected.has(row.id),
       value: this.inputValues.get(`qd:${row.id}:${task.key}`) ?? row.existingNormal,
       overtimeValue: this.inputValues.get(`ot:${row.id}:${task.key}`) ?? row.existingOvertime,
-      canAssign: !row.reason && this.permissions.canEditBuildings && !this.pending && !this._busy }));
-    const canEdit = this.permissions.canEditBuildings && !this.pending && !this._busy;
+      canAssign: !row.reason && canEditNow && !awaitingSave }));
+    const canEdit = canEditNow && !awaitingSave;
     const personEditor = this._personContext(model, person, canEdit);
     const error = this.dirty ? workforceDraftError(this.base, this.draft, this.permissions) : "";
     const adultCapacity = workforceCapacity({ ageGroup: "Вз" }, holding);
+    const readonlyReason = this.permissions.mayEditBuildings ? this.permissions.authorityStatus.detail : editUnavailableMessage;
     return { ...context, hasHolding: true, holdingName: holding.name, isGM: this.permissions.isGM, canEdit,
       adultCapacity,
-      readonlyReason: this.permissions.canEditBuildings ? "" : this.permissions.authorityStatus.detail,
+      readonlyReason: canEditNow ? "" : readonlyReason,
+      outcomeWarning: !canEditNow && awaitingSave ? inaccessiblePendingWarning : "",
       tasksView: this.view === "tasks", peopleView: this.view === "people", rows, model, query: this.query,
       filters: (this.view === "tasks" ? [["all", "Все работы"], ["attention", "Требует внимания"], ["gap", "Не закрыт план"], ["idle", "Ожидание / недоступно"]]
         : [["all", "Все жители"], ["free", "Есть свободные QD"], ["assigned", "Назначены"], ["unavailable", "Недоступны"]]).map(([value, label]) => ({ value, label, selected: value === this.filter })),
@@ -460,20 +465,25 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     this.preview = { title: "Сверка с актуальным общим планом", base: copy(holding), revision, draft, changes,
       skipped: ["Затронутые назначения будут заменены вашим вариантом. Прочие изменения других окон сохраняются. После принятия проверьте план и нажмите «Сохранить»."] };
   }
+  _assertEditable() {
+    const { holding } = findReadableHoldingEntry(SkyholdData.view(), this.holdingId);
+    if (!holding) throw new Error("Поселение недоступно.");
+    const permissions = holdingPermissionContext(holding);
+    if (!permissions.canEditBuildings) throw new Error(editUnavailableMessage);
+    return permissions;
+  }
   async _save(retry) {
+    if (retry && !this.pending) return;
+    const permissions = this._assertEditable();
     if (!retry) {
       if (!this.dirty || this.stale || this.preview) throw new Error("Сначала завершите проверку черновика.");
       if (this.unapplied) throw new Error("Есть неприменённые значения. Нажмите «Обновить назначение» или кнопку применения рядом с изменёнными QD и целями.");
-      const error = workforceDraftError(this.base, this.draft, this.permissions); if (error) throw new Error(error);
+      const error = workforceDraftError(this.base, this.draft, permissions); if (error) throw new Error(error);
       const command = buildWorkforceCommand({ holdingId: this.holdingId, operationId: makeId("workforce", 20),
-        expectedRevision: this.revision, draft: this.draft, initial: this.initial, holding: this.base, isGM: this.permissions.isGM });
+        expectedRevision: this.revision, draft: this.draft, initial: this.initial, holding: this.base, isGM: permissions.isGM });
       const problem = workforceCommandProblem(command);
       if (problem) throw new Error(problem);
-      if (!findReadableHoldingEntry(SkyholdData.view(), this.holdingId).holding) throw new Error("Поселение недоступно.");
       this.pending = command;
-    } else {
-      if (!this.pending) return;
-      if (!findReadableHoldingEntry(SkyholdData.view(), this.holdingId).holding) throw new Error("Поселение недоступно.");
     }
     this._busy = true;
     try {
@@ -488,8 +498,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
   }
   async close(options) {
     if (this.pending || this._busy || (this.dirty && !this._closingApproved)) {
-      const hasAccess = Boolean(findReadableHoldingEntry(SkyholdData.view(), this.holdingId).holding);
-      if (!hasAccess) {
+      const { holding } = findReadableHoldingEntry(SkyholdData.view(), this.holdingId);
+      const canEditNow = Boolean(holding && holdingPermissionContext(holding).canEditBuildings);
+      if (!canEditNow) {
         this._closingWithoutAccess = true;
         if (this.pending || this._busy) globalThis.ui?.notifications?.warn?.(inaccessiblePendingWarning);
         this.pending = null; this.draft = null; this.initial = null; this.base = null; this.latest = null;

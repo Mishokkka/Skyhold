@@ -462,6 +462,28 @@ test("removal leaves other disabled work alone and still rejects worsened overti
   assert.deepEqual(removal.issues.map((issue) => issue.code), ["allocation-overtime-days"]);
 });
 
+test("targeted labor edits preserve unrelated zero-QD drafts", () => {
+  const draft = allocation("mill", 0, 0, "production:two", "untouched-draft");
+  for (const action of ["remove", "set", "add"]) {
+    const home = holding(resident({ workAllocations: [allocation("mill", action === "add" ? 0 : 4), draft] }));
+    const result = add(home, { action, normalQd: 0, isGM: false });
+    assert.equal(result.ok, true, action);
+    assert.deepEqual(personIn(home).workAllocations.map((row) => row.id), [draft.id], action);
+    assert.equal(allocationTotalQd(personIn(home).workAllocations[0]), 0, action);
+  }
+});
+
+test("overtime trimming can preserve GM admission overrides", () => {
+  for (const preserve of [{ isGM: false }, { isGM: true, preserveAdmissionOverrides: true }]) {
+    const home = holding(resident({ workAllocations: [allocation("mill", 0, 1)] }),
+      [building("mill", { workerAdmissionOverrideIds: ["resident"] })]);
+    const result = trimExcessOvertimeForResidents(home, ["resident"], { ...options, ...preserve });
+    assert.equal(result.ok, true);
+    assert.deepEqual(personIn(home).workAllocations, []);
+    assert.deepEqual(home.buildings.list[0].workerAdmissionOverrideIds, ["resident"]);
+  }
+});
+
 test("conservation trims unlocked rows canonically, previews locked cuts, and removes obsolete locks", () => {
   const rows = [allocation("beta", 0, 1), allocation("alpha", 0, 1, "production:two"),
     allocation("alpha", 0, 1), allocation("locked", 0, 2), allocation("normal", 2)];
