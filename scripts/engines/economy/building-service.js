@@ -1,4 +1,5 @@
 import { buildingOperationalState } from "../../core/building-state.js";
+import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
 import { allocationTotalQd, buildWorkAllocationTargets, functionDailyRate, workAllocationTargetKey, workAllocationTotals, workFunctionMatches } from "../../data/work-allocations.js";
 import { buildingAcceptsWorkers, buildingMinOperationalQd, reservedOccupation, residentLaborUnavailableReason } from "../../data/labor-model.js";
 import { isMedicalBuilding } from "../../core/building-specials.js";
@@ -140,7 +141,26 @@ function dependencyState(holding = {}, building = {}, visited = new Set(), funct
   return { met: missing.length === 0 && !missingAny, missing: [...new Set(missing)], requiredAny, missingAny };
 }
 
+function resolveV74ServiceProvider(building = {}, fn = "") {
+  if (building?.production?.version !== 2) return null;
+  const ops = buildingProductionOperations(building);
+  const wanted = text(fn);
+  if (!wanted) return ops.find((op) => op.kind === "service") ?? null;
+  return ops.find((op) => op.kind === "service" && (op.fulfillsFunctions ?? []).includes(wanted))
+    ?? ops.find((op) => productionOperationFunctionId(op) === wanted)
+    ?? null;
+}
+
+function resolvedBuildingFunctionId(building = {}, functionIdArg = "") {
+  const baseFn = text(functionIdArg) || buildingServiceFunctionId(building);
+  const provider = resolveV74ServiceProvider(building, baseFn);
+  return provider ? productionOperationFunctionId(provider) : baseFn;
+}
+
 function hasActiveServiceContract(building = {}) {
+  if (building?.production?.version === 2 && buildingProductionOperations(building).some((op) => op.kind === "service")) {
+    return buildingAcceptsWorkers(building);
+  }
   return buildingAcceptsWorkers(building) && Boolean(building.service || isMedicalBuilding(building)
     || buildingMinOperationalQd(building) || building.activation?.requiresMeaningfulResult
     || (building.functions?.housing && building.housing?.staffedComfort > building.housing?.comfort)
@@ -149,12 +169,25 @@ function hasActiveServiceContract(building = {}) {
 
 export function buildingActiveWorkerSummary(holding = {}, building = {}, functionId = "", { includeIdleCollection = false } = {}) {
   const buildingId = text(building.id);
+  const effectiveFn = functionId ? resolvedBuildingFunctionId(building, functionId) : "";
   const targets = new Map(buildWorkAllocationTargets({ buildings: { list: [building] } }, { includeIdleCollection }).map((row) => [row.key, row]));
+  if (building?.production?.version === 2) {
+    const operational = buildingOperationalState(building).operational;
+    for (const op of buildingProductionOperations(building)) {
+      const fnId = productionOperationFunctionId(op);
+      const medical = op.kind === "medical" || (op.fulfillsFunctions ?? []).includes("medical");
+      targets.set(workAllocationTargetKey(buildingId, fnId), {
+        available: operational && op.enabled !== false,
+        overtimeAllowed: medical ? op.overtimeAllowed !== false : op.overtimeAllowed === true,
+        dailyRateCopper: op.finance?.dailyRateCopper ?? building.wageDailyCopper
+      });
+    }
+  }
   const summary = { workers: [], count: 0, qd: 0, equivalentWorkers: 0, blocked: [], activeFunctionsByWorkerId: new Map() };
   const budget = normalLaborQdPerTenday(holding);
   for (const person of holding.people?.list ?? []) {
     const rows = (person.workAllocations ?? []).filter((row) => text(row.sourceId) === buildingId
-      && workFunctionMatches(row.functionId, functionId) && allocationTotalQd(row) > 0);
+      && workFunctionMatches(row.functionId, effectiveFn) && allocationTotalQd(row) > 0);
     if (!rows.length) continue;
     const totals = workAllocationTotals(person.workAllocations);
     const limits = residentLaborCapacity(person, budget);
@@ -168,7 +201,7 @@ export function buildingActiveWorkerSummary(holding = {}, building = {}, functio
     const eligibleFunctions = new Set();
     for (const row of rows) {
       const target = targets.get(workAllocationTargetKey(buildingId, row.functionId));
-      const wage = laborWageRate({ dailyRateCopper: functionDailyRate(building, row.functionId),
+      const wage = laborWageRate({ dailyRateCopper: target?.dailyRateCopper ?? functionDailyRate(building, row.functionId),
         wageOverrideCopper: person.wageDailyOverrideCopper, volunteer: person.volunteerLabor === true || row.volunteer === true });
       if (!wage.ok) { summary.blocked.push({ code: "work-target-unpaid", text: "для работы нужна ставка или добровольный труд" }); continue; }
       if (!target?.available || row.overtimeQd > 0 && !target.overtimeAllowed
@@ -194,7 +227,8 @@ export function buildingActiveWorkerSummary(holding = {}, building = {}, functio
  * or a later reassignment.
  */
 export function buildingConfirmedSocialStatus(holding = {}, building = {}, functionIdArg = "") {
-  const functionId = text(functionIdArg) || buildingServiceFunctionId(building);
+  const functionId = resolvedBuildingFunctionId(building, functionIdArg);
+  const provider = resolveV74ServiceProvider(building, functionId);
   const base = buildingServiceBlockReasons(holding, building, functionId);
   if (!hasActiveServiceContract(building)) return { ...base, periodKey: text(building?.serviceState?.periodKey) };
   const reasons = base.reasons.filter((reason) => ![
@@ -241,9 +275,9 @@ export function buildingConfirmedSocialStatus(holding = {}, building = {}, funct
   } else {
     qd = candidateWorkers.length === recordedIds.length ? traceFunctionQd(state, functionId) : 0;
   }
-  const minOperationalQd = buildingMinOperationalQd(building);
-  if (qd < Math.max(1, minOperationalQd)) {
-    reasons.push({ code: "qd-missing", text: `нужно фактических QD: ${Math.max(1, minOperationalQd)}, подтверждено: ${qd}` });
+  const minOperationalQd = Math.max(1, provider?.minQd ?? buildingMinOperationalQd(building));
+  if (qd < minOperationalQd) {
+    reasons.push({ code: "qd-missing", text: `нужно фактических QD: ${minOperationalQd}, подтверждено: ${qd}` });
   }
   if (!buildingCompositionStatus(building, workers, { excludeGroups: ["ЧУДОТВОРЕЦ"] }).met) {
     reasons.push({ code: "composition-missing", text: "не выполнено обязательное условие состава работников" });
@@ -274,7 +308,7 @@ export function buildingConfirmedHarmActive(holding = {}, building = {}, functio
   if (!hasActiveServiceContract(building)) return true;
   const completedIndex = completedTendayIndex(holding);
   if (completedIndex <= 0 || traceLastTendayIndex(building?.serviceState?.periodKey) !== completedIndex) return false;
-  const functionId = text(functionIdArg) || buildingServiceFunctionId(building);
+  const functionId = resolvedBuildingFunctionId(building, functionIdArg);
   return traceFunctionQd(building?.serviceState, functionId) > 0;
 }
 
@@ -284,7 +318,8 @@ export function buildingServiceBlockReasons(holding = {}, building = {}, functio
   const reasons = [];
   const activeServiceContract = hasActiveServiceContract(building);
   if (!buildingOperationalState(building).operational) reasons.push({ code: "not-operational", text: "здание строится, повреждено или законсервировано" });
-  const functionId = text(functionIdArg) || buildingServiceFunctionId(building);
+  const functionId = resolvedBuildingFunctionId(building, functionIdArg);
+  const provider = resolveV74ServiceProvider(building, functionId);
   const financeBlock = financeBuildingFunctionBlockState({ finance: holding?.finance, buildingId: text(building?.id), functionId });
   if (financeBlock.blocked) reasons.push({ code: "finance-blocked", text: "функция остановлена неоплаченными обязательствами" });
   // serviceState is an execution trace, not a universal on/off switch. Old
@@ -306,7 +341,7 @@ export function buildingServiceBlockReasons(holding = {}, building = {}, functio
   const activationWorkforce = building?.activation?.anyWorkingFunction === true && functionId
     ? buildingActiveWorkerSummary(holding, building, "")
     : workforce;
-  const minOperationalQd = hasActiveServiceContract(building) ? Math.max(1, buildingMinOperationalQd(building)) : 0;
+  const minOperationalQd = hasActiveServiceContract(building) ? Math.max(1, provider?.minQd ?? buildingMinOperationalQd(building)) : 0;
   if (activationWorkforce.qd < minOperationalQd) {
     reasons.push({ code: "qd-missing", text: `нужно QD: ${minOperationalQd}, выделено: ${activationWorkforce.qd}` });
     reasons.push(...new Map(activationWorkforce.blocked.map((row) => [row.code + row.text, row])).values());

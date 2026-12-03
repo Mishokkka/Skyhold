@@ -14,7 +14,9 @@ function fromCraft(line, finance, index) {
   const fuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid";
   return { id: line.id || `line-${index + 1}`, kind: "craft", label: line.name || line.mode,
     enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
-    preferredRoomId: line.storageRoomId, finance: { ...finance, dailyRateCopper: line.wageDailyCopper ?? finance.dailyRateCopper },
+    preferredRoomId: line.storageRoomId,
+    finance: { ...finance, dailyRateCopper: line.wageDailyCopper ?? finance.dailyRateCopper,
+      operatingUpkeepCopper: Math.ceil((line.operatingUpkeepMonthlyCopper ?? 0) / 3) },
     recipe: { inputs: costs.filter((row) => !fuel(row)), fuel: costs.filter(fuel),
       outputs: [{ resourceId: line.resourceId, name: line.resource, qty: line.batchStartQty ?? line.outputQty }],
       workQdTotal: line.workQd, agingQd: (line.waitDays ?? 0) * 4, shelfLifeQd: resourceShelfLifeQd(line.resourceId) } };
@@ -50,10 +52,19 @@ function fromService(shell, income, finance) {
   if (!medical && !shell.functions?.income && !(shell.functions?.culture && (shell.activation?.minOperationalQd || id === "apothecary"))) return null;
   const trade = income?.trade;
   const fixedIncomeCopper = !trade?.enabled ? income?.base ?? 0 : 0;
+  const modes = shell.prerequisiteModes ?? {};
+  const operationalPrereq = (ids) => (ids ?? []).filter((reqId) => reqId && modes[reqId] !== "construction")
+    .map((buildingId) => ({ buildingId, functionId: null }));
+  const prerequisites = [
+    ...operationalPrereq(shell.requiredBuildingIds),
+    ...(shell.requiresConstructionCenter === true ? [{ buildingId: "construction-center", functionId: null }] : [])
+  ];
+  const prerequisitesAny = operationalPrereq(shell.requiredAnyBuildingIds);
   return { id: id === "inn" ? "inn-host" : medical ? "care" : "service", kind: "service", label: shell.workerRole || "Услуга",
     enabled: true, visibility: income?.visibility ?? "public",
     fulfillsFunctions: [...(shell.functions?.income ? ["income"] : []), ...(medical ? ["medical"] : []),
       ...(shell.functions?.culture ? ["culture"] : [])],
+    prerequisites, prerequisitesAny,
     minQd: Math.max(1, shell.activation?.minOperationalQd ?? 1),
     consumables: medical ? [{ resourceId: "medical-supplies", qty: 1 }] : [],
     revenueMode: trade?.enabled ? "internal-demand" : fixedIncomeCopper ? "fixed" : "none", fixedIncomeCopper,
@@ -66,8 +77,7 @@ function fromService(shell, income, finance) {
 export function convertBuildingToV74(building) {
   const { productionLines = [], agriculture, livestock, income, ...shell } = structuredClone(building);
   shell.labor = normalizeBuildingLabor(shell.labor, shell);
-  const finance = { dailyRateCopper: shell.wageDailyCopper ?? 0,
-    operatingUpkeepCopper: Math.ceil((shell.operatingUpkeepMonthlyCopper ?? 0) / 3) };
+  const finance = { dailyRateCopper: shell.wageDailyCopper ?? 0, operatingUpkeepCopper: 0 };
   const operations = productionLines.map((line, index) => fromCraft(line, finance, index));
   if (agriculture) operations.push(fromAgriculture(agriculture, finance));
   if (livestock) operations.push(fromLivestock(livestock, finance));

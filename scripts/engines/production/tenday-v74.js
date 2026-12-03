@@ -5,6 +5,7 @@ import { resourceDef, resourceLabel, storageResourceId } from "../../core/resour
 import { AGRICULTURE_SEASONS } from "../../data/agriculture.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { toNumber } from "../../data/utils.js";
+import { tendayDependencySnapshot } from "../../apps/domains/events/tenday-preview.js";
 import { bindSharedMarkets } from "../../data/market/shared-context.js";
 import { advanceShipVoyages } from "../ships/runtime.js";
 import { advanceTransportShipments } from "../../workflows/transport/orders.js";
@@ -61,7 +62,7 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
   const source = data.holdings.find((row) => row.id === holdingId);
   if (!source) return { ok: false, blocked: true, message: "Владение не найдено." };
   const sourceHash = stableDataHash(source);
-  const dependencyHash = stableDataHash(data.meta ?? {});
+  const dependencyHash = stableDataHash(tendayDependencySnapshot(data, holdingId));
   const world = bindSharedMarkets(structuredClone(data));
   const holding = world.holdings.find((row) => row.id === holdingId);
   const startQd = holding.gm?.calendaria?.lastQd ?? 0;
@@ -103,11 +104,13 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
     const labor = planProductionLabor(holding);
     report.finance = financeProductionPeriod(holding, labor, period);
     const funded = (target) => !report.finance.skippedTargets.has(productionTargetKey(target))
+      && !report.finance.skippedBuildings.has(String(target.sourceId))
       && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,
         functionId: target.functionId }).blocked;
     const context = () => politicsContext(holding, deps.politicsContext?.(holding, world) ?? {});
     const politics = preparePoliticsPeriod(holding, { context: context(), periodIndex });
-    const workers = labor.workers.filter((worker) => !report.finance.blockers.workers[worker.id]?.blocked)
+    const workers = labor.workers
+      .filter((worker) => !report.finance.skippedWorkers.has(worker.id) && !report.finance.blockers.workers[worker.id]?.blocked)
       .map((worker) => ({ ...worker, assignments: worker.assignments.filter(funded) }));
     report.production = runProductionCycleV74(holding, { startQd, periodKey, targets: labor.targets, workers, excludedLotIds, funded },
       { seasonAtQd: deps.seasonAtQd ?? localSeason, storeOutput: deps.storeOutput ?? storeProductionOutput });
@@ -146,7 +149,8 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
       const effects = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied, context: context() });
       const result = finishPoliticsPeriod(holding, politics, { operationId });
       if (!result.ok) throw new Error(result.reason);
-      report.politics = { effects, afterFood, rationFullySupplied, influenceGained: result.influenceGained ?? 0 };
+      const influenceGained = (result.results ?? []).reduce((sum, entry) => sum + (Number(entry?.gained) || 0), 0);
+      report.politics = { effects, afterFood, rationFullySupplied, influenceGained };
     });
 
     finishPerishableStoragePeriod({ holding, elapsedQd: 40, report });

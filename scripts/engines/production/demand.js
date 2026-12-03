@@ -1,11 +1,12 @@
-import { availableResourceBatchInventory, resourceBatchAvailableToInternalDemand, takeResourceBatchById } from "../../core/resource-batches.js";
+import { availableResourceBatchInventory, isResourceBatchPeriodActive, resourceBatchAvailableToInternalDemand,
+  setResourceBatchPeriodStep, takeResourceBatchById } from "../../core/resource-batches.js";
 import { resourceBasePriceCopper, resourceCategoryTag, resourceDef, storageResourceId } from "../../core/resources.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { applyInternalDemandPlan, buildInternalDemandPools, planInternalDemand } from "../economy/internal-demand.js";
-import { perishableStorageExpiresInQd } from "../economy/perishable-storage.js";
+import { perishableStorageExpiresInQd, storageExpiresInQd } from "../economy/perishable-storage.js";
 import { productionTargetKey } from "./labor.js";
 
-export function settleProductionDemand(holding, readyServices, { operationId, excludedLotIds, excludedItemIds }) {
+export function settleProductionDemand(holding, readyServices, { operationId, excludedLotIds, excludedItemIds, periodQd = 40 }) {
   const channels = [], candidates = [], innVisitorSources = [], marketFlowSources = [];
   for (const result of readyServices) {
     const { demandProfile: profile, sourceId, workQd } = result;
@@ -22,17 +23,24 @@ export function settleProductionDemand(holding, readyServices, { operationId, ex
     if (service?.enabled) candidates.push({ ...service, id: `service:${id}`, channelId: id, kind: "service",
       qty: service.units ?? Math.floor(workerShare * (service.unitsPerWorker ?? 0)), name: service.label });
   }
-  for (const [index, row] of holding.storage.resources.entries()) {
-    if (!row.forSale) continue;
-    const resourceId = storageResourceId(row);
-    const definition = resourceId === "custom" ? row : resourceDef(resourceId);
-    for (const lot of availableResourceBatchInventory(row, holding, { compact: false })) {
-      if (excludedLotIds.has(lot.id) || !resourceBatchAvailableToInternalDemand(lot, holding)) continue;
-      candidates.push({ id: `resource:${index}:${lot.id}`, resourceId, kind: "resource", name: row.name, qty: lot.qty,
-        ageQd: lot.ageQd, roomId: row.roomId, basePriceCopper: row.basePriceCopper ?? resourceBasePriceCopper(resourceId),
-        categoryTag: definition?.categoryTag ?? resourceCategoryTag(resourceId), marketTags: definition?.marketTags,
-        expiresInQd: perishableStorageExpiresInQd(holding, row, lot.ageQd), row, lotId: lot.id });
+  const hasPeriod = isResourceBatchPeriodActive(holding);
+  if (hasPeriod) setResourceBatchPeriodStep(holding, periodQd);
+  try {
+    for (const [index, row] of holding.storage.resources.entries()) {
+      if (!row.forSale) continue;
+      const resourceId = storageResourceId(row);
+      const definition = resourceId === "custom" ? row : resourceDef(resourceId);
+      for (const lot of availableResourceBatchInventory(row, holding, { compact: false })) {
+        if (excludedLotIds.has(lot.id) || !resourceBatchAvailableToInternalDemand(lot, holding)) continue;
+        if (storageExpiresInQd(holding, row, lot.ageQd) <= 0) continue;
+        candidates.push({ id: `resource:${index}:${lot.id}`, resourceId, kind: "resource", name: row.name, qty: lot.qty,
+          ageQd: lot.ageQd, roomId: row.roomId, basePriceCopper: row.basePriceCopper ?? resourceBasePriceCopper(resourceId),
+          categoryTag: definition?.categoryTag ?? resourceCategoryTag(resourceId), marketTags: definition?.marketTags,
+          expiresInQd: perishableStorageExpiresInQd(holding, row, lot.ageQd), row, lotId: lot.id });
+      }
     }
+  } finally {
+    if (hasPeriod) setResourceBatchPeriodStep(holding, null);
   }
   for (const row of holding.storage.items ?? []) {
     const clock = holding.gm?.calendaria?.lastQd ?? 0;
