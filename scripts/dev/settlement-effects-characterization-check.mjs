@@ -119,10 +119,13 @@ export function checkSettlementEffectsCharacterization() {
   const unpleasantSummary = harness._buildingMoraleSummary({ people: { list: residents.slice(0, 10) }, buildings: { list: unpleasant }, finance: {} });
   assert.equal(unpleasantSummary.total, -4, "every active repeated negative building stacks its penalty");
 
-  const sheriff = person("sheriff", { name: "Шериф", role: "Шериф", workAssignment: "sheriff-post-instance", background: "солдат" });
-  const deputy = person("deputy");
-  const population = [sheriff, deputy, ...Array.from({ length: 23 }, (_value, index) => person(`citizen-${index + 1}`))];
-  const sheriffPost = canonicalBuilding("sheriff-post", "sheriff-post-instance", { assignedWorkerIds: [sheriff.id, deputy.id, ""] });
+  const sheriff = person("sheriff", { name: "Шериф", role: "Шериф", background: "солдат" });
+  const deputy = person("deputy", { background: "солдат",
+    workAllocations: [{ id: "dep-1", sourceId: "sheriff-post-instance", functionId: "defense", normalQd: 18, overtimeQd: 0 }] });
+  const deputy2 = person("deputy-2", {
+    workAllocations: [{ id: "dep-2", sourceId: "sheriff-post-instance", functionId: "defense", normalQd: 18, overtimeQd: 0 }] });
+  const population = [sheriff, deputy, deputy2, ...Array.from({ length: 22 }, (_value, index) => person(`citizen-${index + 1}`))];
+  const sheriffPost = canonicalBuilding("sheriff-post", "sheriff-post-instance");
   const controlled = settlementControlSummary({ people: { list: population }, buildings: { list: [sheriffPost] }, finance: {} }, { rawMorale: -12 });
   assert.equal(controlled.population, 25);
   assert.equal(controlled.orderRequirement, 3, "one point of general Control is required per ten residents, rounded up");
@@ -135,13 +138,15 @@ export function checkSettlementEffectsCharacterization() {
   assert.equal(uncovered.institutionalCeiling, null, "partial institutional coverage cannot impose a settlement-wide ceiling");
   assert.equal(uncovered.disorderMorale, -12, "without full institutional coverage Control reduces the incident pool but cannot suppress settlement-wide discontent");
 
-  for (const row of population.slice(0, 6)) row.attributes = { ...row.attributes, wits: 4 };
-  population[0].background = "солдат";
-  population[1].background = "ветеран";
-  population[2].background = "сторож";
-  population[3].background = "писарь";
-  const headquartersWorkers = population.slice(0, 6).map((row) => row.id);
-  const headquarters = canonicalBuilding("main-headquarters", "hq", { assignedWorkerIds: [...headquartersWorkers, ...Array(12).fill("")] });
+  for (const row of population.slice(1, 7)) {
+    row.attributes = { ...row.attributes, wits: 4 };
+    row.workAllocations = [{ id: `hq-${row.id}`, sourceId: "hq", functionId: "defense", normalQd: 18, overtimeQd: 0 }];
+  }
+  population[1].background = "солдат";
+  population[2].background = "ветеран";
+  population[3].background = "сторож";
+  population[4].background = "писарь";
+  const headquarters = canonicalBuilding("main-headquarters", "hq");
   const headquartersDependencies = [
     operationalDependency("garrison-administration"),
     operationalDependency("military-academy"),

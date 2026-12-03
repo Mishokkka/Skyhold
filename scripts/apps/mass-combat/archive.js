@@ -1,5 +1,6 @@
 import { clone, makeId } from "../../data/utils.js";
 import { asInt } from "./rules.js";
+import { publicBattleLog, visibleBattleRecords } from "./public-view.js";
 
 export const BATTLE_ARCHIVE_LIMIT = 20;
 
@@ -50,9 +51,16 @@ export function archiveBattle(state = {}, {
   return entry;
 }
 
-export function battleArchiveContext(entries = []) {
-  return (Array.isArray(entries) ? entries : []).slice().reverse().map((entry) => ({
+export function battleArchiveContext(entries = [], { publicOnly = false, holding } = {}) {
+  return (Array.isArray(entries) ? entries : []).slice().reverse().map(({ snapshot = {}, ...entry }) => ({
     ...entry,
+    ...(publicOnly ? {
+      casualtyCount: visibleBattleRecords(holding, snapshot.casualtyLog, "personId", "people").length,
+      damagedBuildingCount: new Set(visibleBattleRecords(holding, snapshot.buildingDamageLog, "buildingId", "buildings").map((row) => row.buildingId)).size
+    } : { snapshot }),
+    detailRows: (publicOnly ? publicBattleLog(holding, snapshot) : (snapshot.log ?? []))
+      .filter((row) => row.casualtyText || row.damageText)
+      .map(({ round, casualtyText, damageText }) => ({ round, casualtyText, damageText })),
     resolvedText: String(entry.resolvedAt ?? "").replace("T", " ").slice(0, 16),
     outcomeLabel: entry.outcome === "attacker-victory"
       ? "Победа нападающих"

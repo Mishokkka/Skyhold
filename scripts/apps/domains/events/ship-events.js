@@ -6,6 +6,8 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
+import { shipLaborWithdrawalResidents } from "../../../engines/ships/crew.js";
+import { reviewCrewLaborWithdrawal } from "../../common/crew-labor-confirmation.js";
 
 export function shipOperationIntent({ type, holding, ship = null, card = null, button }) {
   const shipId = String(ship?.id ?? "");
@@ -207,11 +209,17 @@ export const ShipEventDomain = {
     const key = JSON.stringify(intent);
     this._shipRetries ??= new Map();
     this._busyShips ??= new Set();
-    const operation = this._shipRetries.get(key) ?? { ...intent, operationId: makeId("ship-op", 20), expectedRevision: revision };
+    const retry = this._shipRetries.get(key);
+    const operation = retry ?? { ...intent, operationId: makeId("ship-op", 20), expectedRevision: revision };
     this._shipRetries.set(key, operation);
     this._busyShips.add(busyKey);
     button.disabled = true;
     try {
+      if (!retry && data.meta.revision === revision
+        && !await reviewCrewLaborWithdrawal(holding, shipLaborWithdrawalResidents(holding, ship, operation), operation)) {
+        this._shipRetries.delete(key);
+        return;
+      }
       if (reviewedPlan) {
         const stops = reviewedPlan.stops.map((stop) => escapeHtml(stop.point.label)).join(" → ");
         const orders = reviewedPlan.offers.map((offer) => `<li>${escapeHtml(offer.title)}: ${escapeHtml((offer.contract.pickup ?? offer.from).label)} → ${escapeHtml(offer.to.label)}</li>`).join("");

@@ -11,123 +11,100 @@ import { settlementControlSummary } from "../engines/settlement/control.js";
 import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
 import { applyApprovedBuildingLaborProfile } from "../data/building-labor-catalog.js";
 
-function fixture({ mode = "qd", functionId = "culture", service = { capacity: 100 }, threshold = 20, times = [20] } = {}) {
-  const building = { id: "service", name: "Учреждение", constructionStatus: "built", lifecycle: "active", condition: "intact",
-    labor: { version: 1, mode, capacityQd: null }, workersMin: 0, workersMax: 10,
+function fixture({ functionId = "culture", service = { capacityPerWorker: 100 }, threshold = 1, times = [18] } = {}) {
+  const building = { id: "service", name: "Service", constructionStatus: "built", lifecycle: "active", condition: "intact",
+    labor: { version: 2, capacityQd: 180 }, wageDailyCopper: 12,
     functions: { culture: true, production: true, storage: true, defense: true },
-    productionLines: [{ id: "kitchen", active: true, source: "workers" }],
-    activation: { minWorkers: 0, minOperationalQd: threshold }, service,
-    maintenance: { schemaVersion: 2, requiredPoints: 1, backlogTendays: 0 } };
-  const people = times.map((qd, i) => ({ id: `worker${i}`, name: `Работник ${i}`, age: 30,
-    workAssignment: building.id, workAllocationMode: "explicit",
-    workAllocations: [{ sourceId: building.id, functionId, normalQd: qd, overtimeQd: 0 }],
-    ...(mode === "staff" ? { staffAppointment: { version: 1, buildingId: building.id,
-      primaryFunctionId: functionId, reserveFunctionId: "", overtimeQd: 0, wageDailyCopper: 12 } } : {}) }));
-  building.assignedWorkerIds = people.map((p) => p.id);
+    productionLines: [{ id: "kitchen", active: true, source: "workers", resourceId: "bread", outputQty: 1, workQd: 1 }],
+    activation: { minOperationalQd: threshold }, service };
+  const people = times.map((normalQd, index) => ({ id: `worker-${index}`, age: 30,
+    workAllocations: [{ id: `shift-${index}`, sourceId: building.id, functionId, normalQd, overtimeQd: 0 }] }));
   building.serviceState = { periodKey: "tenday:1", functionId, active: true,
-    activeWorkerIds: people.map((p) => p.id), activeWorkerIdsByFunction: { [functionId]: people.map((p) => p.id) },
-    workedQd: times.reduce((sum, qd) => sum + qd, 0), workedQdByFunction: { [functionId]: times.reduce((sum, qd) => sum + qd, 0) },
-    workedQdByWorkerAndFunction: Object.fromEntries(people.map((p, i) => [p.id, { [functionId]: times[i] }])) };
+    activeWorkerIdsByFunction: { [functionId]: people.map(({ id }) => id) },
+    workedQdByFunction: { [functionId]: times.reduce((sum, qd) => sum + qd, 0) },
+    workedQdByWorkerAndFunction: Object.fromEntries(people.map(({ id }, index) => [id, { [functionId]: times[index] }])) };
   const holding = { people: { list: people }, buildings: { list: [building] }, finance: {}, gm: { calendaria: { lastQd: 40 } } };
   return { holding, building, people };
 }
 
 export function checkHybridService() {
   {
-    const { holding, building } = fixture({ mode: "passive", times: [] });
-    building.activation.requiresMeaningfulResult = true;
-    building.serviceState = { periodKey: "tenday:1", functionId: "culture", active: false, reason: "Старый след" };
-    assert.equal(buildingServiceEffectFactor(holding, building), 1, "Passive infrastructure cannot require a worker or production trace");
+    const { holding, building } = fixture({ threshold: 0, times: [], service: { capacity: 100 } });
+    building.labor.capacityQd = 0;
+    building.serviceState = { periodKey: "tenday:1", active: false, fuelBlocked: true };
+    assert.equal(buildingServiceEffectFactor(holding, building), 1, "Passive infrastructure needs no workers or trace");
     assert.equal(buildingConfirmedSocialStatus(holding, building).active, true);
     building.condition = "damaged";
     assert.equal(buildingServiceEffectFactor(holding, building), 0, "Passive does not bypass physical condition");
   }
   {
-    const { holding, building } = fixture({ mode: "staff", times: [1] });
-    assert.equal(buildingConfirmedSocialStatus(holding, building).laborFactor, 0.05);
-    assert.equal(buildingServiceEffectFactor(holding, building), 0.05);
+    const { holding, building } = fixture({ times: [1] });
+    assert.equal(buildingActiveWorkerSummary(holding, building, "culture").equivalentWorkers, 1 / 18);
+    assert.equal(buildingConfirmedSocialStatus(holding, building).workforce.equivalentWorkers, 1 / 18);
     assert.equal(buildingServiceCapacity(holding, building), 5);
-    assert.equal(buildingConfirmedServiceCapacity(holding, building), 5, "One QD cannot grant full fixed capacity");
-    building.maintenance.backlogTendays = 2;
-    assert.equal(buildingConfirmedServiceCapacity(holding, building), 2, "Labor and maintenance multiply once each");
+    assert.equal(buildingConfirmedServiceCapacity(holding, building), 5, "One QD cannot grant a full worker's capacity");
+    building.activation.minOperationalQd = 2;
+    assert.equal(buildingConfirmedServiceCapacity(holding, building), 0, "A confirmed QD cannot bypass the operational threshold");
   }
   {
-    const f = fixture({ times: [10, 10], service: { capacityPerWorker: 10 } });
-    assert.equal(buildingConfirmedServiceCapacity(f.holding, f.building), 10, "Two half-time people provide one worker-equivalent");
-    const g = fixture({ times: [10], service: { capacityBase: 100, capacityPerWorker: 10 } });
-    assert.equal(buildingConfirmedServiceCapacity(g.holding, g.building), 55, "Per-worker capacity must not be scaled twice");
-    const h = fixture({ times: [20], service: { capacityBase: 20, capacityPerWorkerStep: 10, workerStep: 1 } });
-    assert.equal(buildingConfirmedServiceCapacity(h.holding, h.building), 20, "Removing general minimum staff cannot add a free capacity step");
+    const half = fixture({ times: [9, 9], service: { capacityPerWorker: 10 } });
+    assert.equal(buildingConfirmedServiceCapacity(half.holding, half.building), 10, "Two half-time people provide one worker-equivalent");
+    const base = fixture({ times: [9], service: { capacityBase: 100, capacityPerWorker: 10 } });
+    assert.equal(buildingConfirmedServiceCapacity(base.holding, base.building), 105, "An active base is granted once; extra capacity scales with actual work");
+    const stepped = fixture({ threshold: 18, service: { capacityBase: 20, capacityPerWorkerStep: 10, workerStep: 1 } });
+    assert.equal(buildingConfirmedServiceCapacity(stepped.holding, stepped.building), 20, "The operational QD minimum cannot also grant a free capacity step");
+  }
+  for (const unavailable of [{ dead: true }, { shipAssignment: { shipId: "ship", away: true } }, { injuredDays: 2 }]) {
+    const { holding, building, people } = fixture({ times: [9, 9] });
+    Object.assign(people[0], unavailable);
+    const workforce = buildingActiveWorkerSummary(holding, building, "culture");
+    assert.equal(workforce.count, 1);
+    assert.equal(workforce.qd, 9, "Unavailable work cannot be borrowed by the remaining worker");
+    assert.equal(buildingServiceCapacity(holding, building), 50);
+    assert.equal(buildingConfirmedServiceCapacity(holding, building), 50);
+    delete building.serviceState.workedQdByWorkerAndFunction;
+    assert.equal(buildingConfirmedSocialStatus(holding, building).workforce.qd, 0, "An aggregate trace cannot identify the share of a removed worker");
+    people[1].dead = true;
+    assert.equal(buildingServiceEffectFactor(holding, building), 0);
+    assert.equal(buildingConfirmedServiceCapacity(holding, building), 0);
   }
   {
-    for (const unavailable of ["dead", "away", "injured"]) {
-      const { holding, building, people } = fixture({ times: [10, 10] });
-      if (unavailable === "dead") people[0].dead = true;
-      if (unavailable === "away") people[0].shipAssignment = { shipId: "ship", away: true };
-      if (unavailable === "injured") people[0].injuredDays = 2;
-      const workforce = buildingActiveWorkerSummary(holding, building, "culture");
-      assert.equal(workforce.count, 1);
-      assert.equal(workforce.qd, 10, `${unavailable} work cannot be borrowed by the remaining worker`);
-      assert.equal(buildingServiceCapacity(holding, building), 50);
-      assert.equal(buildingConfirmedServiceCapacity(holding, building), 50);
-      people[1].dead = true;
-      assert.equal(buildingServiceEffectFactor(holding, building), 0);
-      assert.equal(buildingConfirmedServiceCapacity(holding, building), 0);
-    }
-    const f = fixture({ times: [10, 10] });
-    delete f.building.serviceState.workedQdByWorkerAndFunction;
-    f.people[0].dead = true;
-    assert.equal(buildingActiveWorkerSummary(f.holding, f.building, "culture").qd, 0,
-      "An old aggregate trace cannot identify the share of a removed worker");
+    const { holding, building, people } = fixture({ functionId: "production:kitchen" });
+    building.templateId = "inn";
+    building.service.leisure = { kind: "drinking", capacity: 15, qdPerCapacity: 1, functionId: "culture" };
+    building.serviceState.meaningfulResult = true;
+    assert.equal(buildingServiceFunctionId(building), "culture");
+    assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Kitchen work cannot run the inn's hall");
+    assert.equal(applyApprovedBuildingLaborProfile(building).activation.anyWorkingFunction, false);
+    people[0].workAllocations = [{ id: "hall-shift", sourceId: building.id, functionId: "culture", normalQd: 9 }];
+    assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "A hall allocation is not evidence that the shift ran");
+    building.serviceState.activeWorkerIdsByFunction.culture = [people[0].id];
+    building.serviceState.workedQdByWorkerAndFunction[people[0].id].culture = 9;
+    assert.equal(buildingConfirmedLeisureCapacity(holding, building), 9, "Only confirmed culture QD run the hall");
   }
   {
-    const f = fixture({ mode: "staff", functionId: "production:kitchen" });
-    f.building.templateId = "inn";
-    f.building.activation.anyWorkingFunction = true;
-    f.building.activation.requiresMeaningfulResult = true;
-    f.building.serviceState.meaningfulResult = true;
-    f.building.service.leisure = { kind: "drinking", capacity: 15, qdPerCapacity: 1, functionId: "culture" };
-    f.people[0].staffAppointment.reserveFunctionId = "culture";
-    assert.equal(buildingServiceFunctionId(f.building), "culture");
-    assert.equal(buildingServiceEffectFactor(f.holding, f.building), 0, "A meaningful kitchen result cannot lend its QD to the hall");
-    assert.equal(buildingConfirmedLeisureCapacity(f.holding, f.building), 0, "Kitchen work cannot run the inn's hall");
-    const target = applyApprovedBuildingLaborProfile(f.building);
-    assert.equal(target.activation.anyWorkingFunction, false);
-    const g = fixture({ mode: "staff", times: [10] });
-    g.people[0].staffAppointment.primaryFunctionId = "production:kitchen";
-    g.people[0].staffAppointment.reserveFunctionId = "culture";
-    assert.equal(buildingConfirmedServiceCapacity(g.holding, g.building), 50, "Actual reserve service work is valid evidence");
-    delete g.building.serviceState;
-    assert.equal(buildingServiceCapacity(g.holding, g.building), 0, "An unexecuted reserve is not a second full shift");
+    const { holding, building, people } = fixture({ functionId: "storage", times: [1] });
+    building.storage = { profileRequiresStaff: true, capacity: 1000, profileCapacityMultiplier: 0.5 };
+    assert.equal(buildingActiveWorkerSummary(holding, building, "storage").equivalentWorkers, 1 / 18);
+    assert.equal(storageProfileEffectFactor(holding, building), 1, "A storage profile is active after its QD threshold");
+    people[0].shipAssignment = { shipId: "ship", away: true };
+    assert.equal(storageProfileEffectFactor(holding, building), 0);
+    assert.equal(building.storage.capacity, 1000, "Loss of labor cannot delete physical storage");
   }
   {
-    const f = fixture({ functionId: "storage", times: [1] });
-    f.building.storage = { profileRequiresStaff: true, capacity: 1000, profileCapacityMultiplier: 0.5 };
-    assert.equal(storageProfileEffectFactor(f.holding, f.building), 0.05);
-    f.people[0].shipAssignment = { shipId: "ship", away: true };
-    assert.equal(storageProfileEffectFactor(f.holding, f.building), 0);
-    assert.equal(f.building.storage.capacity, 1000, "Loss of staff cannot delete the physical storage volume");
-  }
-  {
-    const f = fixture({ times: [10, 10], service: {} });
-    f.building.control = { generalPerWorker: 1, maximum: 10, capacity: 100 };
-    assert.equal(settlementControlSummary(f.holding, { includePolitics: false }).generalControl, 1,
+    const { holding, building } = fixture({ times: [9, 9], service: {} });
+    building.functions.defense = false;
+    building.control = { generalPerWorker: 1, maximum: 10, capacity: 100 };
+    assert.equal(settlementControlSummary(holding, { includePolitics: false }).generalControl, 1,
       "Control cannot count two half shifts as two full employees");
-    const g = fixture({ functionId: "defense", times: [1, 1] });
-    g.building.defense = { base: 2, perStep: 1, workerStep: 1 };
+    const defense = fixture({ functionId: "defense", times: [1, 1] });
+    defense.building.defense = { base: 2, perStep: 1, workerStep: 1 };
     const host = { ...BuildingProductionDomain, _buildingStatus: () => ({ value: "built" }),
-      _safeNumber: (v, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback };
-    assert.equal(host._buildingDefenseSummary(g.building, g.holding).total, 2,
+      _safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback };
+    assert.equal(host._buildingDefenseSummary(defense.building, defense.holding).total, 2,
       "Short defense work cannot manufacture a full staffed defense step");
   }
-  {
-    const f = fixture({ times: [10] });
-    delete f.building.labor;
-    assert.equal(buildingConfirmedServiceCapacity(f.holding, f.building), 0, "Legacy service activation is unchanged");
-    f.building.activation.minOperationalQd = 0;
-    assert.equal(buildingConfirmedServiceCapacity(f.holding, f.building), 100);
-  }
-  return { partialCapacity: true, scopedStaffWork: true, passive: true, absentAndDead: true, storageAndControl: true };
+  return { scopedWork: true, partialCapacity: true, passive: true, absence: true, storageAndControl: true };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

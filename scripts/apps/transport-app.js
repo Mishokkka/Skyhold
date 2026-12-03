@@ -15,6 +15,8 @@ import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { requestSkyholdAppRender } from "./registry.js";
 import { transportHistoryPage, transportRiskLabel, transportStageRiskLabel, transportStageSchedule } from "./domains/transport-view.js";
 import { createMarketVisibility } from "../data/market/visibility.js";
+import { embarkingCrewResidents } from "../engines/ships/crew.js";
+import { reviewCrewLaborWithdrawal } from "./common/crew-labor-confirmation.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const number = (value) => value.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
@@ -418,6 +420,12 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
           ownShipId: bundle?.activeMode === "owned" ? (quote.ship?.id ?? this.request.ownShipId ?? "") : ""
         };
         op.planToken = quote.planToken;
+        if (quote.ship) {
+          this._busy = true;
+          try {
+            if (!await reviewCrewLaborWithdrawal(holding, embarkingCrewResidents(holding, quote.ship), op)) return;
+          } finally { this._busy = false; }
+        }
       }
       if (type === "transport-cancel") op.orderId = target.dataset.order;
       if (type === "transport-fund") op.orderId = target.dataset.order;

@@ -8,6 +8,7 @@ import {
   applyApprovedBuildingLaborProfile,
   proposedBuildingLaborProfile
 } from "../data/building-labor-catalog.js";
+import { DEFAULT_NORMAL_LABOR_QD } from "../data/labor-budget.js";
 import { normalizeCatalogPartition } from "../data/normalizers.js";
 
 export function checkBuildingLaborCatalog() {
@@ -17,12 +18,14 @@ export function checkBuildingLaborCatalog() {
   const counts = { passive: 0, qd: 0, staff: 0 };
   for (const template of DEFAULT_BUILDING_TEMPLATES) {
     const labor = proposedBuildingLaborProfile(template.id);
-    assert.deepEqual(template.labor, labor);
+    assert.equal(template.labor.version, 2);
+    assert.equal(Object.hasOwn(template.labor, "mode"), false);
     counts[labor.mode]++;
     assert.equal(template.workersMin, 0);
     assert.equal(template.activation.minWorkers, 0, "A general headcount minimum cannot survive in activation");
     assert.equal(template.workerProfile.workersMin, 0);
     const kind = BUILDING_LABOR_CATALOG_NOTES[template.id].limitKind;
+    if (labor.mode !== "staff") assert.equal(template.labor.capacityQd, labor.capacityQd, template.id);
     if (labor.mode === "passive") {
       assert.equal(template.workersMax, 0);
       assert.equal(template.activation.minOperationalQd, 0);
@@ -32,7 +35,8 @@ export function checkBuildingLaborCatalog() {
       assert.equal(template.agriculture?.enabled ?? false, false);
     } else if (labor.mode === "staff") {
       assert.ok(template.workersMax > 0, "A staff building needs explicit staff places");
-      assert.equal(labor.capacityQd, null);
+      assert.equal(template.labor.capacityQd,
+        Math.max(template.workersMax * DEFAULT_NORMAL_LABOR_QD, template.activation.minOperationalQd), template.id);
     } else if (kind === "batch-capacity") {
       assert.ok(template.productionLines.length > 0);
       for (const line of template.productionLines) {
@@ -43,7 +47,7 @@ export function checkBuildingLaborCatalog() {
     } else if (kind === "livestock") {
       assert.ok(template.livestock.enabled && template.livestock.speciesOptions.length > 0);
     } else if (kind === "leisure-capacity") {
-      assert.equal(labor.capacityQd, template.service.leisure.capacity * template.service.leisure.qdPerCapacity);
+      assert.equal(labor.capacityQd, Math.min(DEFAULT_NORMAL_LABOR_QD, template.service.leisure.capacity * template.service.leisure.qdPerCapacity));
     } else if (kind === "housing-service") {
       assert.equal(labor.capacityQd, template.activation.minOperationalQd);
       assert.ok(template.housing.staffedComfort > template.housing.comfort);
@@ -69,14 +73,15 @@ export function checkBuildingLaborCatalog() {
   assert.deepEqual(raw, before, "Preparing a reviewed target never changes the source");
   assert.equal(target.wageDailyCopper, 33);
   assert.equal(target.storage.capacity, 99);
-  assert.equal(target.labor.mode, "passive");
+  assert.deepEqual(target.labor, { version: 2, capacityQd: 0 });
   const instanceTarget = applyApprovedBuildingLaborProfile({ ...raw, id: "well-instance", templateId: "well" });
   assert.equal(instanceTarget.id, "well-instance");
-  assert.equal(instanceTarget.labor.mode, "passive");
+  assert.deepEqual(instanceTarget.labor, target.labor);
   const loaded = normalizeCatalogPartition({ buildings: [raw] }).buildings[0];
-  assert.equal(Object.hasOwn(loaded, "labor"), false, "Loading an existing catalog cannot opt in to the new mechanics");
+  assert.deepEqual(loaded.labor, { version: 2, capacityQd: 7 * DEFAULT_NORMAL_LABOR_QD },
+    "Loading an existing customized catalog entry derives capacityQd from its own workersMax without overwriting it with the template's passive profile");
   assert.equal(loaded.workersMax, 7);
-  assert.equal(loaded.workersMin, 3);
+  assert.equal(loaded.workersMin, 0);
   assert.equal(loaded.activation.minOperationalQd, 9);
   assert.equal(loaded.wageDailyCopper, 33);
   return { templates: ids.length, ...counts, savedCatalogPreserved: true };

@@ -1,5 +1,7 @@
 import { RESOURCE_BASE_DEFINITIONS } from "./resource-base-definitions.js";
-import { WORLD_RESOURCE_BINDINGS } from "./world-resource-bindings.js";
+import { normalizeWorldResourceImage, WORLD_RESOURCE_BINDINGS } from "./world-resource-bindings.js";
+
+export { normalizeWorldResourceImage };
 
 export const BUILTIN_RESOURCE_DEFS = RESOURCE_BASE_DEFINITIONS.map((definition) => {
   const binding = WORLD_RESOURCE_BINDINGS[definition.id] ?? {};

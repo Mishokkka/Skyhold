@@ -225,11 +225,9 @@ export async function checkBuildingContextCharacterization() {
     const sharedEditor = app._prepareBuildingRow(holding, source, 0, true, rooms, { workerContext });
     assert.equal(counts._storageRooms, storageRoomCallsBeforeSharedEditor, "full editor context must reuse a supplied storage-room collection");
     assert.deepEqual(cardPresentation(rows[0]), cardPresentation(sharedEditor), "card-only preparation must preserve every rendered card value");
-    assert.equal(editor.workerSlots.length, 2, "editable worker roster must contain occupied slots plus one next empty slot");
-    assert.deepEqual(editor.workerSlots.map((slot) => slot.slot), [0, 1], "compact worker roster must preserve actual assignment indexes");
-    assert.ok(editor.workerSlots.every((slot) => Array.isArray(slot.options)), "editor worker slots must retain options");
+    assert.deepEqual(editor.workerSlots, [], "Labor v2 replaces legacy slot dropdowns with workAllocations");
     const readOnlyEditor = app._prepareBuildingRow(holding, source, 0, false, rooms, { workerContext });
-    assert.equal(readOnlyEditor.workerSlots.length, 1, "read-only worker roster must omit unused capacity slots");
+    assert.deepEqual(readOnlyEditor.workerSlots, [], "read-only editor keeps legacy workerSlots empty");
     assert.ok(Array.isArray(editor.housing.slotRows) && editor.housing.slotRows.length >= source.housing.capacity, "editor must retain all housing slots");
     assert.ok(editor.housing.slotRows.every((slot) => Array.isArray(slot.options)), "editor housing slots must retain options");
     assert.ok(Array.isArray(editor.productionLines) && editor.productionLines.length > 0, "editor must retain production lines");

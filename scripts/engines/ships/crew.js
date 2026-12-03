@@ -1,4 +1,7 @@
+import { clearResidentLaborAllocations } from "../../data/resident-assignments.js";
 import { residentShipAssignment } from "../../data/resident-presence.js";
+import { canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
+import { COMMAND_ERROR } from "../../data/command-result.js";
 
 function text(value = "") {
   return String(value ?? "").trim();
@@ -43,14 +46,14 @@ function validateCrewResidents(holding = {}, ship = {}) {
 
 function settlementPlanForResident(holding, residentId, person) {
   const buildings = [];
+  const allocatedIds = new Set((Array.isArray(person?.workAllocations) ? person.workAllocations : [])
+    .filter((row) => Number(row?.normalQd ?? row?.qd ?? 0) > 0 || Number(row?.overtimeQd ?? 0) > 0)
+    .map((row) => text(row?.sourceId))
+    .filter(Boolean));
   for (const building of holding?.buildings?.list ?? []) {
     const buildingId = text(building?.id);
-    const workerSlots = [];
-    for (const [index, value] of (building?.assignedWorkerIds ?? []).entries()) {
-      if (text(value) === residentId) workerSlots.push(index);
-    }
     const admissionOverride = (building?.workerAdmissionOverrideIds ?? []).some((value) => text(value) === residentId);
-    if (workerSlots.length || admissionOverride) buildings.push({ buildingId, workerSlots, admissionOverride });
+    if (allocatedIds.has(buildingId) || admissionOverride) buildings.push({ buildingId, admissionOverride });
   }
 
   const construction = [];
@@ -76,9 +79,10 @@ function settlementPlanForResident(holding, residentId, person) {
   }
 
   return {
+    version: 2,
     workAssignment: text(person?.workAssignment),
-    workAllocationMode: text(person?.workAllocationMode),
     workAllocations: clone(Array.isArray(person?.workAllocations) ? person.workAllocations : []),
+    locks: clone((holding.workforcePlan?.locks ?? []).filter((row) => text(row.personId) === residentId)),
     buildings,
     construction,
     legacyConstructionCrew: (holding?.constructionCrewIds ?? []).some((value) => text(value) === residentId),
@@ -89,21 +93,59 @@ function settlementPlanForResident(holding, residentId, person) {
   };
 }
 
+export function embarkingCrewResidents(holding, ship) {
+  const ids = new Set(crewResidentIds(ship));
+  return (holding.people?.list ?? []).filter((person) => ids.has(text(person.id)) && residentShipAssignment(person)?.away !== true);
+}
+
+export function shipLaborWithdrawalResidents(holding, ship, operation) {
+  if (!ship) return [];
+  if (operation.type === "return-to-ship") {
+    const ids = new Set(crewResidentIds(ship));
+    const targetId = text(operation.residentId);
+    return ids.has(targetId)
+      ? (holding.people?.list ?? []).filter((person) => text(person.id) === targetId)
+      : [];
+  }
+  const departingHome = ship.location?.kind === "home" && ["depart-world", "depart-bundle", "relocate-world"].includes(operation.type);
+  return departingHome || (operation.type === "gm-move" && operation.destinationKind === "market")
+    ? embarkingCrewResidents(holding, ship) : [];
+}
+
+export const CREW_LABOR_CONFIRMATION_REQUIRED = "crew-labor-confirmation-required";
+
+export function assertCrewLaborWithdrawal(holding, people, user, confirmed = false) {
+  const hidden = hiddenBuildingIds(holding, user?.isGM === true);
+  let hasLocks = false;
+  for (const person of people) {
+    const plan = settlementPlanForResident(holding, text(person.id), person);
+    hasLocks ||= plan.locks.length > 0;
+    if (user?.isGM) continue;
+    const home = text(person.home);
+    const buildingWork = home || plan.workAssignment || plan.workAllocations.length || plan.locks.length;
+    const hiddenHome = home && hidden.size && (holding.buildings?.list ?? []).some((building) => hidden.has(String(building.id))
+      && (home === text(building.id) || home === text(building.name)));
+    const construction = plan.legacyConstructionCrew || plan.construction.length;
+    const defense = plan.defense.commander || plan.defense.squads.length;
+    if ((!canReadResident(person, user) && (buildingWork || construction || defense))
+      || hiddenHome
+      || residentHasHiddenWork(holding, person, hidden)
+      || plan.workAllocations.some((row) => row.visibility === "gm")
+      || plan.locks.some((lock) => lock.visibility === "gm" || hidden.has(text(lock.sourceId)))
+      || ((buildingWork || construction) && holding.gm?.playersCanEditBuildings !== true)
+      || (defense && holding.gm?.playersCanEditDefense !== true)) {
+      throw Object.assign(new Error("Нельзя освободить назначения экипажа. Попросите ГМ проверить их."), { code: COMMAND_ERROR.FORBIDDEN });
+    }
+  }
+  if (hasLocks && confirmed !== true) {
+    throw Object.assign(new Error("Снять закрепления и освободить назначения экипажа?"), { code: CREW_LABOR_CONFIRMATION_REQUIRED });
+  }
+}
+
 function clearResidentSettlementAssignments(holding, residentId, person) {
   let cleared = 0;
-  for (const building of holding?.buildings?.list ?? []) {
-    if (Array.isArray(building?.assignedWorkerIds)) {
-      building.assignedWorkerIds = building.assignedWorkerIds.map((value) => {
-        if (text(value) !== residentId) return value;
-        cleared += 1;
-        return "";
-      });
-    }
-    if (Array.isArray(building?.workerAdmissionOverrideIds)) {
-      const before = building.workerAdmissionOverrideIds.length;
-      building.workerAdmissionOverrideIds = building.workerAdmissionOverrideIds.filter((value) => text(value) !== residentId);
-      cleared += before - building.workerAdmissionOverrideIds.length;
-    }
+  if (Array.isArray(holding.workforcePlan?.locks)) {
+    holding.workforcePlan.locks = holding.workforcePlan.locks.filter((row) => text(row.personId) !== residentId);
   }
 
   for (const crew of holding?.constructionCrews ?? []) {
@@ -147,14 +189,9 @@ function clearResidentSettlementAssignments(holding, residentId, person) {
   }
 
   if (text(person?.workAssignment)) cleared += 1;
-  if (person?.staffAppointment !== undefined) {
-    delete person.staffAppointment;
-    cleared += 1;
-  }
   if (Array.isArray(person?.workAllocations) && person.workAllocations.length) cleared += person.workAllocations.length;
   person.workAssignment = "";
-  person.workAllocationMode = "legacy";
-  person.workAllocations = [];
+  clearResidentLaborAllocations(holding, person, { preserveAdmissionOverrides: true });
   if (text(person.home)) cleared += 1;
   person.home = "";
   return cleared;
@@ -177,6 +214,14 @@ export function returnCrewResidentToShip(holding = {}, ship = {}, residentId = "
   return { ok: true, residentId: normalizedResidentId, shipId, shoreDuty: false, clearedAssignments };
 }
 
+export function markCrewResidentAway(holding, person, shipId, clockQd) {
+  const residentId = text(person.id);
+  const previousSettlementPlan = settlementPlanForResident(holding, residentId, person);
+  const cleared = clearResidentSettlementAssignments(holding, residentId, person);
+  person.shipAssignment = { shipId, away: true, sinceQd: whole(clockQd), previousSettlementPlan };
+  return cleared;
+}
+
 export function embarkShipCrew(holding = {}, ship = {}, clockQd = 0) {
   if (!holding || typeof holding !== "object") throw new TypeError("FBL Skyhold | Embark requires a holding draft.");
   if (!ship || typeof ship !== "object") throw new TypeError("FBL Skyhold | Embark requires a ship draft.");
@@ -190,14 +235,7 @@ export function embarkShipCrew(holding = {}, ship = {}, clockQd = 0) {
     if (existing?.away === true && text(existing.shipId) === shipId) continue;
     if (person?.dead) issues.push({ code: "dead", residentId, message: `${text(person?.name) || residentId}: погибший житель числится в экипаже.` });
     else if (whole(person?.injuredDays) > 0) issues.push({ code: "injured", residentId, message: `${text(person?.name) || residentId}: житель ранен.` });
-    const previousSettlementPlan = settlementPlanForResident(holding, residentId, person);
-    clearedAssignments += clearResidentSettlementAssignments(holding, residentId, person);
-    person.shipAssignment = {
-      shipId,
-      away: true,
-      sinceQd: whole(clockQd),
-      previousSettlementPlan
-    };
+    clearedAssignments += markCrewResidentAway(holding, person, shipId, clockQd);
     changed += 1;
   }
   return { ok: true, changed, shipId, clockQd: whole(clockQd), residentIds, clearedAssignments, issues };

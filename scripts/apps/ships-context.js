@@ -4,6 +4,7 @@ import { attentionLabel, contractGuidance } from "../engines/ships/contracts.js"
 import { getShipProfile, SHIP_PROFILES } from "../engines/ships/profiles.js";
 import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
+import { canReadResident } from "../data/access-guard.js";
 import { MAGNIFIQUE_CREW_VERSION } from "../data/magnifique-crew.js";
 import { isMagnifiqueShip } from "../engines/ships/crew-roster.js";
 import { hasResidentSettlementWork, isResidentAway, isResidentRestingOnShip, residentShipAssignment } from "../data/resident-presence.js";
@@ -189,10 +190,11 @@ function shipAttention(ship, ports = []) {
   });
 }
 
-function crewRoster(holding, ship) {
+function crewRoster(holding, ship, viewer) {
   const people = new Map((holding.people?.list ?? []).map((person) => [String(person.id), person]));
-  return (ship.crewResidentIds ?? []).map((id) => {
+  return (ship.crewResidentIds ?? []).flatMap((id) => {
     const person = people.get(String(id));
+    if (!viewer.isGM && !canReadResident(person, viewer)) return [];
     if (!person) return { id, name: "Житель удалён", duty: "", status: "Требуется уточнить состав" };
     const name = String(person.name || "Без имени");
     const rank = String(person.shipCrewRank ?? "").trim();
@@ -208,6 +210,23 @@ function crewRoster(holding, ship) {
                 : "В поселении"
     };
   });
+}
+
+function visibleCommanderName(holding, ship, viewer) {
+  const people = holding.people?.list ?? [];
+  const commanderId = String(ship.commanderResidentId ?? "").trim();
+  const commander = commanderId && people.find((person) => String(person.id) === commanderId);
+  if (commander) return canReadResident(commander, viewer) ? String(commander.name ?? "") : "";
+
+  const hiddenCommander = ship.commanderName && people.some((person) => person.name === ship.commanderName && !canReadResident(person, viewer));
+  return hiddenCommander ? "" : ship.commanderName;
+}
+
+function shipRosterFields(ship, viewer) {
+  if (viewer.isGM) return ship;
+  const { crewResidentIds: _crewIds, commanderResidentId: _commanderId, coCommanderResidentIds: _coCommanderIds,
+    crewRefs: _crewRefs, commanderRef: _commanderRef, coCommanderRefs: _coCommanderRefs, ...publicFields } = ship;
+  return publicFields;
 }
 
 function visibleWorldOfferLocations(ships, period) {
@@ -241,7 +260,7 @@ function overviewShipRow(holding, ship, index, { permissions, period, data, visi
   const inTransit = Boolean(ship.activeVoyage || shipTransportState(holding, ship).inTransit);
   const awaitingOutcome = inTransit && ship.activeVoyage?.awaitingOutcome === true;
   const atHome = isWorld && ship.location?.kind === "home" && !inTransit;
-  const readiness = isWorld ? shipCrewReadiness(holding, ship, { catalog: data?.catalog }) : null;
+  const readiness = isWorld ? shipCrewReadiness(holding, ship, { catalog: data?.catalog, isGM: permissions.isGM }) : null;
   let profile = null;
   try { profile = isWorld ? getShipProfile(ship.profileId) : null; } catch (_error) { profile = null; }
   const shipQd = isWorld ? shipPresentationTimelineQd(holding, ship) : Number(holding.gm?.calendaria?.lastQd ?? 0);
@@ -253,7 +272,7 @@ function overviewShipRow(holding, ship, index, { permissions, period, data, visi
   return {
     id: ship.id,
     name: ship.name,
-    commanderName: ship.commanderName,
+    commanderName: visibleCommanderName(holding, ship, permissions),
     index,
     isWorld,
     isLegacy: !isWorld,
@@ -372,7 +391,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const ownSale = (holding.special?.market?.outbound?.orders ?? []).find((order) => order.ownShipId === ship.id
       && !["delivered", "lost", "cancelled"].includes(order.status)) ?? null;
     const atForeignPort = isWorld && ship.location?.kind === "market" && !inTransit && !ship.orderBundle && !ownSale && !transport.busy;
-    const readiness = isWorld ? shipCrewReadiness(holding, ship, { catalog: data?.catalog }) : null;
+    const readiness = isWorld ? shipCrewReadiness(holding, ship, { catalog: data?.catalog, isGM: permissions.isGM }) : null;
     let profile = null;
     try { profile = isWorld ? getShipProfile(ship.profileId) : null; } catch (_error) { profile = null; }
     let returnOffer = null;
@@ -387,7 +406,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     if (isLegacy && ship.status === "docked") {
       try { quote = quoteShipDeparture(ship); } catch (error) { quoteError = error.message; }
     }
-    const options = crewOptions(holding, ship);
+    const options = permissions.isGM ? crewOptions(holding, ship) : [];
     const magnifiqueRosterVersion = Number(ship.magnifiqueCrewRoster?.version ?? 0);
     const offerLockKey = `${ship.id}|${ship.location?.kind ?? ""}:${ship.location?.id ?? ""}|${period}`;
     const worldOffersGenerated = Boolean(ships.worldOfferLocks?.[offerLockKey]);
@@ -469,7 +488,8 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const activeCargoTitle = ship.activeVoyage?.quote?.contract
       ? resolveCargoLabel(ship.activeVoyage.quote.contract, resourceLabels) : "";
     return {
-      ...ship, index, isWorld, isLegacy, inTransit, away: ship.status === "away",
+      ...shipRosterFields(ship, permissions), commanderName: visibleCommanderName(holding, ship, permissions),
+      index, isWorld, isLegacy, inTransit, away: ship.status === "away",
       homeUpkeepCopperPerDay,
       homeUpkeepEnabled: ship.homeUpkeepEnabled !== false,
       atHome, atForeignPort, locationLabel: ship.location?.kind === "transit" && visibility.routeHidden(ship.activeVoyage?.quote) ? "В пути"
@@ -516,7 +536,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
         : bundle ? bundle.orders.reduce((sum, order) => sum + (order.state === "loaded" ? Number(order.offer.contract?.cargo?.loadPoints ?? 0) : 0), 0)
         : Number(ship.activeVoyage?.quote?.contract?.cargo?.loadPoints ?? 0),
       crewOptions: options, hasCrewOptions: options.length > 0,
-      crewRoster: crewRoster(holding, ship),
+      crewRoster: crewRoster(holding, ship, permissions),
       canEditPlan: permissions.isGM && !inTransit && !bundle && !ownSale && !transport.busy,
       canAdopt: permissions.isGM && isLegacy && ship.status === "docked" && !ship.activeVoyage,
       canConfigureCrew: permissions.isGM && atHome && !transport.busy,

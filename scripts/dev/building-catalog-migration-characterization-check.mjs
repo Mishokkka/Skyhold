@@ -10,10 +10,9 @@ checkCatalogLoadBoundary();
 checkBuildingCatalogFullTransition();
 checkAgricultureCatalogRefresh();
 
-import { BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
-import { proposedBuildingLaborProfile } from "../data/building-labor-catalog.js";
+import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
-import { normalizeSkyholdData } from "../data/normalizers.js";
+import { normalizeSkyholdData, SKYHOLD_SCHEMA_VERSION } from "../data/normalizers.js";
 import { LAPUTA_IMPORT } from "../data/presets/laputa.js";
 import { validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { clone } from "../data/utils.js";
@@ -24,7 +23,7 @@ import {
 } from "../workflows/buildings/catalog-migration.js";
 
 function template(id) {
-  return clone(BUILDING_TEMPLATES_BEFORE_LABOR_TRANSITION.find((row) => row.id === id));
+  return clone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id));
 }
 
 function fixture() {
@@ -35,10 +34,12 @@ function fixture() {
     templateVersion: TEMPLATE_CATALOG_VERSION,
     name: "Лесоповал у обрыва",
     notes: "Пользовательская заметка",
+    lifecycle: "active",
     constructionStatus: "built",
     buildTarget: 9,
     buildProgress: 9,
-    assignedWorkerIds: ["worker-1"],
+    workerAdmissionOverrideIds: ["worker-1"],
+    productionSelection: { gmConfirmed: true },
     productionLines: [{
       id: "old-wood-line",
       resourceId: "wood",
@@ -47,6 +48,18 @@ function fixture() {
       workQd: 1,
       active: false,
       pendingQty: 7,
+      storageRoomId: "warehouse-room",
+      workProgressUnits: 0,
+      workInputsReserved: false,
+      workReservedOutputQty: 0
+    }, {
+      id: "line-rare-wood",
+      resourceId: "rare-wood",
+      resource: "Редкая древесина",
+      outputQty: 1,
+      workQd: 1,
+      active: true,
+      pendingQty: 0,
       storageRoomId: "warehouse-room",
       workProgressUnits: 0,
       workInputsReserved: false,
@@ -81,8 +94,8 @@ function fixture() {
     templateId: "watch-post",
     templateVersion: TEMPLATE_CATALOG_VERSION,
     name: "Старый дозор",
-    constructionStatus: "built",
-    assignedWorkerIds: [""]
+    lifecycle: "active",
+    constructionStatus: "built"
   };
   const custom = {
     id: "custom-instance",
@@ -92,7 +105,7 @@ function fixture() {
     customRule: { untouched: true }
   };
   return {
-    meta: { schemaVersion: 72, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, sharedMarkets: { enabled: true, version: 1, clockTenday: 0, demand: {}, stock: {} }, revision: 7, storageCommit: null },
+    meta: { schemaVersion: SKYHOLD_SCHEMA_VERSION, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, sharedMarkets: { enabled: true, version: 1, clockTenday: 0, demand: {}, stock: {} }, revision: 7, storageCommit: null },
     catalog: {
       buildings: [
         { ...template("lumbermill"), templateVersion: TEMPLATE_CATALOG_VERSION, reputation: 99 },
@@ -111,6 +124,7 @@ function fixture() {
           name: "Слабый лесоруб",
           dead: false,
           injuredDays: 0,
+          workAllocations: [{ id: "w-lum", sourceId: "lumbermill-instance", functionId: "production:line-rare-wood", normalQd: 18, overtimeQd: 0 }],
           attributes: { strength: 2, agility: 3, wits: 3, empathy: 3 },
           traits: [],
           traitsText: ""
@@ -159,7 +173,7 @@ export function checkBuildingCatalogMigrationCharacterization() {
   assert.equal(lumbermill.notes, "Пользовательская заметка");
   const wood = lumbermill.productionLines.find(row => row.resourceId === "wood");
   assert.deepEqual([wood.outputQty, wood.pendingQty, wood.active], [2, 7, false], "Completed output and line selection survive restoration of the default recipe");
-  assert.deepEqual(lumbermill.assignedWorkerIds.filter(Boolean), ["worker-1"]);
+  assert.deepEqual(projected.people.list[0].workAllocations.map(row => row.sourceId), ["lumbermill-instance"], "Resident work allocations survive catalog refresh");
   const inn = projected.buildings.list.find(row => row.id === "old-tavern");
   assert.equal(inn.templateId, "inn");
   assert.equal(inn.name, "Старая таверна");
@@ -204,7 +218,7 @@ export function checkBuildingCatalogMigrationCharacterization() {
   for (const building of laputaWorld.holdings[0].buildings.list) {
     assert.deepEqual(
       building.labor,
-      proposedBuildingLaborProfile(building.templateId),
+      template(building.templateId)?.labor,
       `Laputa preset building ${building.id} (${building.templateId}) must match the catalog labor profile`
     );
   }

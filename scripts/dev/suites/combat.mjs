@@ -54,9 +54,10 @@ export function runCombatSuite() {
   const medicalHolding = () => ({
     people: { list: [
       { id: "soldier", name: "Soldier", workAssignment: "soldier", dead: false, injuredDays: 0 },
-      { id: "doctor", name: "Doctor", role: "Doctor", dead: false, injuredDays: 0 }
+      { id: "doctor", name: "Doctor", role: "Doctor", dead: false, injuredDays: 0,
+        workAllocations: [{ id: "doctor-shift", sourceId: "lazaret", functionId: "medical", normalQd: 18 }] }
     ] },
-    buildings: { list: [{ id: "lazaret", specialKind: "medical", constructionStatus: "built", assignedWorkerIds: ["doctor"] }] }
+    buildings: { list: [{ id: "lazaret", specialKind: "medical", constructionStatus: "built" }] }
   });
   const heavyWithDeathRoll = (deathRoll) => {
     const values = [0.1, 0.6, 0.1, 0.1, (deathRoll - 0.5) / 6];

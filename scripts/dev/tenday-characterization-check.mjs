@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { prepareTendayRandomEvents } from "../apps/domains/events/gm-events.js";
 import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
-import { applyStaffAppointment } from "../data/hybrid-labor.js";
 import { normalizeLastEventRoll } from "../data/event-automation.js";
 import {
   advanceTendayClock,
@@ -98,7 +97,7 @@ function checkPreparedSnapshotContract() {
   };
   assert.deepEqual(tendayDependencySnapshot(data, "two"), {
     holding: data.holdings[1],
-    normalLaborQdPerTenday: 20,
+    normalLaborQdPerTenday: 18,
     catalog: {
       resources: data.catalog.resources,
       marketEconomy: {},
@@ -234,10 +233,11 @@ function checkSchoolResolutionMilestone() {
   const holding = {
     people: { list: [
       { id: "child", name: "Ученик", age: 5, race: "Человек", dead: false, attributes: { ...attributes }, educationMilestones: [], notes: "" },
-      { id: "teacher", name: "Учитель", background: "Учитель", age: 30, race: "Человек", dead: false, injuredDays: 0 }
+      { id: "teacher", name: "Учитель", background: "Учитель", age: 30, race: "Человек", dead: false, injuredDays: 0,
+        workAllocations: [{ id: "teach", sourceId: "school-1", functionId: "culture", normalQd: 4 }] }
     ] },
-    buildings: { list: [{ id: "school-1", templateId: "school", constructionStatus: "built", workersMin: 1,
-      assignedWorkerIds: ["teacher"], functions: { culture: true },
+    buildings: { list: [{ id: "school-1", templateId: "school", constructionStatus: "built", wageDailyCopper: 10,
+      labor: { version: 2, capacityQd: 18 }, activation: { minOperationalQd: 4 }, functions: { culture: true },
       serviceState: { functionId: "culture", periodKey: "tenday:24", active: true, activeWorkerIds: ["teacher"], workedQd: 4 } }] },
     finance: {},
     log: []
@@ -274,9 +274,7 @@ function checkSchoolResolutionMilestone() {
   const child = { ...holding.people.list[0], age: 5, educationMilestones: [] };
   const staffHolding = { ...holding, buildings: { list: [school] },
     people: { list: [child, { ...holding.people.list[1] }] }, log: [] };
-  applyStaffAppointment(staffHolding, "teacher", {
-    buildingId: school.id, primaryFunctionId: "culture", wageDailyCopper: 10
-  });
+  staffHolding.people.list[1].workAllocations = [{ id: "teach", sourceId: school.id, functionId: "culture", normalQd: 4 }];
   school.serviceState = {
     functionId: "culture", periodKey: "tenday:24", active: false, activeWorkerIds: [],
     workedQd: 0, reason: "Служба не работала в этом десятнике."
@@ -308,8 +306,8 @@ function checkSchoolResolutionMilestone() {
 
   const mixedStaff = structuredClone(staffHolding);
   mixedStaff.people.list.find(person => person.id === "teacher").background = "Дровосек";
-  mixedStaff.people.list.push({ id: "trainee", name: "Грамотный подросток", age: 14, race: "Человек", background: "Учитель" });
-  applyStaffAppointment(mixedStaff, "trainee", { buildingId: school.id, primaryFunctionId: "culture", wageDailyCopper: 10 });
+  mixedStaff.people.list.push({ id: "trainee", name: "Грамотный подросток", age: 14, race: "Человек", background: "Учитель",
+    workAllocations: [{ id: "apprentice", sourceId: school.id, functionId: "culture", normalQd: 4 }] });
   mixedStaff.buildings.list[0].serviceState.activeWorkerIds.push("trainee");
   assert.equal(harness._advanceResidentAges(mixedStaff, 1, period).educated, 0,
     "a literate child and an unqualified adult cannot combine into one teacher");

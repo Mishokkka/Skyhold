@@ -76,7 +76,8 @@ export function applySettlementBattleDamage(holding, state = {}, delta = 0, calc
     const stamp = `${label} в бою за владение (${holdingBattleDateText(holding)}), урон +${amount}.`;
     target.notes = [String(target.notes ?? "").trim(), stamp].filter(Boolean).join("\n");
     damaged.push(target);
-    records.push({ id: makeId("bd"), battleId, round, buildingId: String(target.id ?? ""), name: target.name || "Здание", status: label, amount });
+    records.push({ id: makeId("bd"), battleId, round, buildingId: String(target.id ?? ""),
+      visibility: target.visibility === "gm" ? "gm" : "public", name: target.name || "Здание", status: label, amount });
   }
 
   if (records.length) {

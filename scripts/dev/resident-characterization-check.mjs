@@ -147,22 +147,28 @@ function checkChildWork() {
     _buildingHasOvertimeProduction: () => true
   };
   const youngChild = { id: "child-11", age: 11, race: "Человек", injuredDays: 0 };
-  const workingChild = { id: "child-12", age: 12, race: "Человек", injuredDays: 0, workAssignment: "workshop" };
+  const workingChild = { id: "child-12", age: 12, race: "Человек", injuredDays: 0,
+    workAllocations: [{ id: "child-work", sourceId: "workshop", functionId: "culture", normalQd: 9 }] };
   const goblinChild = { id: "goblin-9", age: 9, race: "Гоблин", injuredDays: 0 };
-  const adult = { id: "adult", age: 30, race: "Человек", injuredDays: 0, workAssignment: "workshop" };
-  const holding = { people: { list: [youngChild, workingChild, adult] }, buildings: { list: [{ id: "workshop" }] } };
+  const adult = { id: "adult", age: 30, race: "Человек", injuredDays: 0,
+    workAllocations: [{ id: "adult-work", sourceId: "workshop", functionId: "culture", normalQd: 18 }] };
+  const holding = { people: { list: [youngChild, workingChild, adult] }, buildings: { list: [{
+    id: "workshop", constructionStatus: "built", functions: { culture: true }, wageDailyCopper: 12, labor: { version: 2, capacityQd: 36 }
+  }] } };
 
   assert.equal(harness._canResidentWork(youngChild), false);
   assert.equal(harness._canResidentWork(workingChild), true);
   assert.equal(harness._canResidentWork(goblinChild), true, "short-lived kin may work during their final child year");
   assert.equal(harness._personDailyWorkQdLimit(holding, youngChild), 0);
   assert.equal(harness._personDailyWorkQdLimit(holding, workingChild), 1, "working children must be limited to one QD per day even at overtime buildings");
-  assert.equal(harness._personDailyWorkQdLimit(holding, adult), 3, "adult overtime behavior must remain unchanged");
+  assert.equal(harness._personDailyWorkQdLimit(holding, adult), 2, "ordinary civilian work has two daily QD");
+  const adultSlots = buildPlannedWorkSlots([{ id: "adult-work", sourceId: "workshop", functionId: "production", normalQd: 2, overtimeQd: 1 }], 4);
+  assert.deepEqual([...adultSlots].map(([step, row]) => [step, row.overtime]), [[0, false], [1, false], [2, true]], "adult overtime has its own slot after two normal QD");
 
-  assert.deepEqual(plannedWorkerQd(40, { overtime: true, normalQdPerDay: 1, overtimeQdPerDay: 0 }), { normalQd: 10, overtimeQd: 0, totalQd: 10 });
-  const slots = buildPlannedWorkSlots([{ sourceId: "workshop", functionId: "production", normalQd: 10 }], 40, { normalQdPerDay: 1, overtimeQdPerDay: 0 });
-  assert.deepEqual([...slots.keys()], [0, 4, 8, 12, 16, 20, 24, 28, 32, 36], "child work must be spread as one QD on each day rather than two QD on five days");
-  assert.equal(validateWorkAllocationPlan([{ sourceId: "workshop", functionId: "production", normalQd: 11 }], { maximumNormalQd: 10, maximumOvertimeQd: 0 }).ok, false);
+  assert.deepEqual(plannedWorkerQd(40, { overtime: true, normalQdPerDay: 1, overtimeQdPerDay: 0 }), { normalQd: 9, overtimeQd: 0, totalQd: 9 });
+  const slots = buildPlannedWorkSlots([{ sourceId: "workshop", functionId: "production", normalQd: 9 }], 40, { normalQdPerDay: 1, overtimeQdPerDay: 0 });
+  assert.deepEqual([...slots.keys()], [0, 4, 8, 12, 16, 20, 24, 28, 32], "children may work one QD per day and none on Shadowday");
+  assert.equal(validateWorkAllocationPlan([{ sourceId: "workshop", functionId: "production", normalQd: 10 }], { maximumNormalQd: 9, maximumOvertimeQd: 0 }).ok, false);
 
   const context = harness._economyWorkerContext(holding);
   assert.equal(context.activePeopleById.has("child-11"), false, "stale assignments must not make an underage child economically active");
@@ -204,11 +210,12 @@ function checkBoundedEditors() {
   }
 }
 
-/** Ensures deletion clears only the removed resident's assignments while preserving other residents and slot positions. */
+/** Ensures deletion clears only the removed resident's references and allocations. */
 function checkDeletedResidentReferences() {
   const holding = {
-    people: { list: [] },
-    buildings: { list: [{ assignedWorkerIds: ["removed", "retained"], workerAdmissionOverrideIds: ["removed", "retained"] }] },
+    people: { list: ["removed", "retained"].map((id) => ({ id,
+      workAllocations: [{ id: `work-${id}`, sourceId: "workshop", functionId: "culture", normalQd: 4 }] })) },
+    buildings: { list: [{ id: "workshop", workerAdmissionOverrideIds: ["removed", "retained"] }] },
     constructionCrewIds: ["removed", "retained"],
     constructionCrews: [{ leaderId: "removed", distributedLeaderId: "removed", memberIds: ["removed", "retained"], distributedIds: ["removed", "retained"] }],
     workforcePlan: { locks: [{ personId: "removed" }, { personId: "retained" }] },
@@ -220,7 +227,7 @@ function checkDeletedResidentReferences() {
   assert.deepEqual(holding.constructionCrews[0].memberIds, ["retained"]);
   assert.deepEqual(holding.constructionCrews[0].distributedIds, ["retained"]);
   assert.deepEqual(holding.constructionCrewIds, ["retained"]);
-  assert.deepEqual(holding.buildings.list[0].assignedWorkerIds, ["", "retained"], "building slot positions must survive deletion");
+  assert.deepEqual(holding.people.list.map(({ workAllocations }) => workAllocations.map(({ id }) => id)), [[], ["work-retained"]]);
   assert.deepEqual(holding.buildings.list[0].workerAdmissionOverrideIds, ["retained"]);
   assert.deepEqual(holding.workforcePlan.locks, [{ personId: "retained" }]);
   assert.equal(holding.gm.defense.commanderId, "");

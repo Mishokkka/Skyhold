@@ -29,15 +29,16 @@ function fixture() {
     gm: { playersCanEditBuildings: true },
     people: { list: ["alice", "bob", "weak", "child", "away", "hidden"].map((id) => ({
       id, name: id, age: id === "child" ? 8 : 30, ageGroup: id === "child" ? "Ре" : "Вз",
-      background: "Солдат", role: "Свободен", workAssignment: "", workAllocationMode: "legacy", workAllocations: [],
-      salary: 0, salaryModifier: 0, injuredDays: 0, dead: false, visibility: id === "hidden" ? "gm" : "public",
+      background: "Солдат", role: "Свободен", workAssignment: "", workAllocations: [],
+      injuredDays: 0, dead: false, visibility: id === "hidden" ? "gm" : "public",
       attributes: { strength: id === "weak" ? 1 : 4, wits: id === "weak" ? 1 : 4, empathy: 4, agility: 3 },
       ...(id === "away" ? { shipAssignment: { shipId: "ship", away: true } } : {})
     })) },
     buildings: { list: [{ id: "post", templateId: "sheriff-post", name: "Местная охрана", workerRole: "",
-      lifecycle: "active", condition: "intact", constructionStatus: "built", workersMin: 1, workersMax: 2,
-      assignedWorkerIds: ["", ""], workerAdmissionOverrideIds: [], functions: { defense: true },
-      activation: { minWorkers: 1, minOperationalQd: 20 }, control: { generalPerWorker: 1, maximum: 2, ceiling: -10, capacity: 20 } }] }
+      lifecycle: "active", condition: "intact", constructionStatus: "built", workersMin: 0, workersMax: 2,
+      labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 12,
+      workerAdmissionOverrideIds: [], functions: { defense: true },
+      activation: { minWorkers: 0, minOperationalQd: 18 }, control: { generalPerWorker: 1, maximum: 2, ceiling: -10, capacity: 20 } }] }
   });
   // This fixture tests real assignment/service rules without the catalog's composition contract.
   holding.buildings.list[0].workerProfile = null;
@@ -88,7 +89,7 @@ export async function checkControlTab() {
     assert.equal(context.chain[1].present, false);
     assert.match(context.chain[1].effects, /максимум 6.*охват 60.*−?[-]5/);
     assert.match(context.chain[1].prerequisites, /Пост шерифа/);
-    assert.match(context.chain[0].instances[0].reasons, /работников/);
+    assert.match(context.chain[0].instances[0].reasons, /QD|работников|труда/i);
     assert.equal(context.jobs[0].candidates.some((row) => ["child", "away"].includes(row.id)), false);
 
     const store = memoryStore(data);
@@ -115,10 +116,10 @@ export async function checkControlTab() {
     assert.equal((await execute("sheriff", "")).ok, true);
     assert.equal(settlementControlSummary(store.view().holdings[0]).generalControl, 0);
     assert.equal((await execute("add", "alice")).ok, true);
-    assert.equal(store.view().holdings[0].people.list[0].role, "Местная охрана");
+    assert.equal(store.view().holdings[0].people.list[0].workAllocations.some((row) => row.sourceId === "post" && row.normalQd === 18), true);
     assert.equal(settlementControlSummary(store.view().holdings[0]).generalControl, 1);
     assert.equal((await execute("remove", "alice")).ok, true);
-    assert.equal(store.view().holdings[0].buildings.list[0].assignedWorkerIds.some(Boolean), false);
+    assert.equal(store.view().holdings[0].people.list[0].workAllocations.length, 0);
     assert.equal((await execute("sheriff", "away")).ok, false);
     assert.equal((await execute("sheriff", "child")).ok, false);
 
@@ -149,7 +150,7 @@ export async function checkControlTab() {
     const normalizedStore = memoryStore(fixture(), { player: true, normalize: true });
     assert.equal((await executeControlWorkOperation({ ...hardOperation, operationId: "normalized-add", residentId: "alice" },
       { store: normalizedStore, getManager: () => manager })).ok, true, "ordinary commit normalization and GM validation preserve work assignments");
-    assert.equal(normalizedStore.view().holdings[0].people.list[0].workAssignment, "post");
+    assert.equal(normalizedStore.view().holdings[0].people.list[0].workAllocations.some((row) => row.sourceId === "post"), true);
     assert.equal((await executeControlWorkOperation({ ...hardOperation, operationId: "normalized-remove", action: "remove", residentId: "alice", expectedRevision: 2 },
       { store: normalizedStore, getManager: () => manager })).ok, true);
     assert.equal((await executeControlWorkOperation({ ...hardOperation, operationId: "normalized-sheriff", action: "sheriff", buildingId: "", residentId: "alice", expectedRevision: 3 },
@@ -183,7 +184,7 @@ export async function checkControlTab() {
     const wrongRole = copy(bad);
     wrongRole.holdings[0].people.list[0].workAssignment = "post";
     wrongRole.holdings[0].people.list[0].role = "Чужая роль";
-    wrongRole.holdings[0].buildings.list[0].assignedWorkerIds[0] = "alice";
+    wrongRole.holdings[0].buildings.list[0].assignedWorkerIds = ["alice"];
     assert.equal(validatePlayerPatch(bad, buildPlayerPatch(bad, wrongRole)).ok, false);
     const forbiddenCustom = copy(bad);
     forbiddenCustom.holdings[0].people.list[0].workAssignment = "other";
@@ -211,15 +212,16 @@ export async function checkControlTab() {
     globalThis.game.user = gm;
     const explicit = fixture();
     const explicitPerson = explicit.holdings[0].people.list[0];
-    explicitPerson.workAllocationMode = "explicit";
-    explicitPerson.workAllocations = [{ id: "qd", sourceId: "post", functionId: "defense", normalQd: 20, overtimeQd: 0 }];
+    explicitPerson.workAllocations = [{ id: "qd", sourceId: "post", functionId: "defense", normalQd: 18, overtimeQd: 0 }];
+    explicit.holdings[0].workforcePlan = { version: 2, locks: [{ personId: "alice", sourceId: "post", functionId: "defense" }], productionGoals: [] };
     const explicitContext = prepareControlContext(explicit.holdings[0], data.catalog.buildings, {}, manager);
-    assert.equal(explicitContext.jobs[0].workers[0].explicit, true);
-    assert.equal(explicitContext.jobs[0].workers[0].canRemove, false);
-    const explicitStore = memoryStore(explicit);
+    assert.equal(explicitContext.jobs[0].workers[0].canRemove, true);
+    globalThis.game.user = player;
+    const lockedStore = memoryStore(explicit, { player: true });
     assert.equal((await executeControlWorkOperation({ ...hardOperation, action: "remove", residentId: "alice" },
-      { store: explicitStore, getManager: () => manager })).ok, false);
-    assert.equal(explicitStore.commits(), 0);
+      { store: lockedStore, getManager: () => manager })).ok, false, "player cannot remove a GM-locked control allocation");
+    assert.equal(lockedStore.commits(), 0);
+    globalThis.game.user = gm;
 
     const stopped = fixture();
     stopped.holdings[0].buildings.list[0].lifecycle = "disabled";
@@ -295,7 +297,7 @@ export async function checkControlTab() {
       assert.equal(preview.panels.control, true);
       assert.equal(app.activeTab, "cabinet", "temporarily unavailable player tabs must not overwrite the GM tab");
       assert.equal(preview.control.sources.some((source) => source.id === "hidden-source"), false);
-      assert.equal(preview.control.generalControl, gmView.control.generalControl, "visibility does not alter derived settlement effects");
+      assert.equal(preview.control.generalControl, gmView.control.generalControl - 2, "hidden GM buildings must not leak their Control bonus into player view");
       assert.equal(preview.control.sheriff.options.some((person) => person.id === "hidden"), false);
       await app._submitControlAssignment({ dataset: { controlAssignment: "sheriff" }, fields: { residentId: "bob" },
         querySelector: () => button }, windowContext);

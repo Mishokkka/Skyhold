@@ -14,6 +14,7 @@ export function checkBuildingSocialEffects() {
     attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 } }));
   const venue = (id, kind = "drinking", capacity = 15) => ({ id, templateId: "tavern", name: id,
     constructionStatus: "built", lifecycle: "active", condition: "intact", moraleDelta: capacity, reputation: 1,
+    labor: { version: 2, capacityQd: 72 }, wageDailyCopper: 12,
     functions: { culture: true }, workersMax: 4, activation: { minWorkers: 1, minOperationalQd: 4 },
     service: { leisure: { kind, capacity, qdPerCapacity: 1, minWorkers: 1 } } });
   const holding = { people: { list: people }, buildings: { list: [] }, finance: {}, gm: { calendaria: { lastQd: 40 } } };
@@ -41,18 +42,17 @@ export function checkBuildingSocialEffects() {
   building.serviceState.periodKey = "tenday:0";
   assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Stale work cannot keep a service active");
   confirmSocialWork(holding, building, [people[0].id, people[1].id], 10);
-  building.assignedWorkerIds = [people[0].id];
+  people[1].workAllocations = [];
   assert.equal(buildingConfirmedLeisureCapacity(holding, building), 10, "Departed workers cannot lend their old QD to the remaining worker");
   people[0].shipAssignment = { shipId: "ship", away: true };
   assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Away workers cannot keep a service active");
   delete people[0].shipAssignment;
-  confirmSocialWork(holding, building, [people[0].id], 20, "production");
+  confirmSocialWork(holding, building, [people[0].id], 18, "production");
   assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Kitchen work cannot satisfy culture staffing or QD");
-  confirmSocialWork(holding, building, [people[0].id], 20);
-  people[0].workAllocationMode = "explicit";
-  people[0].workAllocations = [{ sourceId: building.id, functionId: "maintenance", normalQd: 20 }];
-  assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Technical maintenance is not leisure work");
-  people[0].workAllocations = [{ sourceId: building.id, functionId: "culture", normalQd: 20 }];
+  confirmSocialWork(holding, building, [people[0].id], 18);
+  people[0].workAllocations = [{ sourceId: building.id, functionId: "production", normalQd: 18 }];
+  assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Switching a current allocation away from culture invalidates its earlier leisure trace");
+  people[0].workAllocations = [{ sourceId: building.id, functionId: "culture", normalQd: 18 }];
   assert.equal(buildingConfirmedLeisureCapacity(holding, building), 15);
   building.lifecycle = "disabled";
   assert.equal(buildingConfirmedSocialStatus(holding, building).active, false);
@@ -62,9 +62,9 @@ export function checkBuildingSocialEffects() {
   assert.equal(buildingConfirmedSocialStatus(holding, building).active, false, "Unpaid upkeep blocks the positive service");
   assert.equal(buildingConfirmedHarmActive(holding, building), true, "Debt does not erase actual harmful work");
   holding.finance = {};
-  const noStaff = { ...venue("passive"), service: undefined, workersMax: 0, activation: { minWorkers: 0, minOperationalQd: 0 },
-    serviceState: { periodKey: "tenday:1", functionId: "culture", workedQd: 20, activeWorkerIds: [] } };
-  assert.equal(buildingConfirmedSocialStatus(holding, noStaff).active, false, "Even an old passive positive requires a real worker");
+  const noStaff = { ...venue("passive"), service: undefined, labor: { version: 2, capacityQd: 0 }, workersMax: 0, activation: { minWorkers: 0, minOperationalQd: 0 },
+    serviceState: { periodKey: "tenday:1", functionId: "culture", workedQd: 18, activeWorkerIds: [] } };
+  assert.equal(buildingConfirmedSocialStatus(holding, noStaff).active, true, "Passive infrastructure with capacityQd 0 stays active when operational");
   const inactive = venue("first-but-closed");
   holding.buildings.list = [inactive, building];
   assert.equal(app._buildingMoraleSummary(holding).total, 15, "Inactive venues never occupy repeat ranks");
@@ -76,18 +76,22 @@ export function checkBuildingSocialEffects() {
   // Exercise the production trace writer: per-function staff and per-worker QD
   // must originate in execution, not merely be invented by social fixtures.
   const traceApp = { ...FinanceEconomyDomain, _safeNumber: app._safeNumber,
-    _technicalMaintenanceReady: () => true, _buildingFunctions: (b) => b.functions };
+    _buildingFunctions: (b) => b.functions };
   const mixed = { ...venue("mixed"), functions: { production: true, culture: true } };
   const traceHolding = { buildings: { list: [mixed] } };
   traceApp._recordBuildingServiceActivity(traceHolding, { ledger: [{ sourceId: "mixed", qty: 1 }] }, {
-    periodIdentity: { periodKey: "tenday:1" }, plannedAssignmentsByWorkerId: new Map([
-      ["cook", [{ sourceId: "mixed", functionId: "production:food", normalQd: 20 }]],
-      ["host", [{ sourceId: "mixed", functionId: "culture", normalQd: 10 }]]
+    periodIdentity: { periodKey: "tenday:1" },
+    spentWorkerQd: new Map(),
+    plannedAssignmentsByWorkerId: new Map([
+      ["cook", [{ sourceId: "mixed", functionId: "production:food", normalQd: 18, overtimeQd: 0 }]],
+      ["host", [{ sourceId: "mixed", functionId: "culture", normalQd: 10, overtimeQd: 0 }]]
     ])
-  });
+  }, new Map([
+    ["cook::mixed::production:food", { workerId: "cook", sourceId: "mixed", functionId: "production:food", spent: 18 }]
+  ]));
   assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction.culture, ["host"]);
-  assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction.production, ["cook"]);
+  assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction["production:food"], ["cook"]);
   assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.host.culture, 10);
-  assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.cook.production, 20);
+  assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.cook["production:food"], 18);
   return { leisure: [15, 26, 36, 54], diverse: 75, confirmedWork: true };
 }

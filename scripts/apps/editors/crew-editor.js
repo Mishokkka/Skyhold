@@ -5,8 +5,9 @@ import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { SkyholdData } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { findReadableHoldingEntry } from "../../data/access-guard.js";
+import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
+import { droppedLocksForAllocationChange } from "../../data/labor-mutations.js";
 import { escapeHtml, fieldValue, joinList, splitList } from "../../core/helpers.js";
 import { bindGlobalInputGuard, bindInputGuards, unbindGlobalInputGuard } from "../../utils/input-guards.js";
 import { getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
@@ -19,6 +20,19 @@ import { traitOptions } from "../../generators/trait-definitions.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const CREW_EDITOR_NO_HOLDING_MESSAGE = "Владение не найдено или недоступно.";
+const CREW_ASSIGNMENT_UNAVAILABLE = "Назначение недоступно. Обновите окно или обратитесь к ГМу.";
+const lockKeyOf = (row) => `${row.personId}::${row.sourceId}::${row.functionId}`;
+const crewReturnIds = (crew) => new Set([...(crew.distributedIds ?? []), crew.distributedLeaderId].map((id) => String(id ?? "")).filter(Boolean));
+const privateCrewAssignments = (holding, ids) => {
+  const hidden = hiddenBuildingIds(holding, false);
+  return [...ids].some((id) => {
+    const person = holding.people?.list?.find((row) => String(row.id) === id);
+    return !person || !canReadResident(person, { isGM: false }) || residentHasHiddenWork(holding, person, hidden);
+  });
+};
+const crewLockDenial = (locks) => locks.some((row) => row.visibility === "gm")
+  ? "Назначение недоступно. Обновите окно или обратитесь к ГМу."
+  : "У части участников бригады есть закреплённые назначения. Сначала снимите закрепления в общем плане работ.";
 const CREW_EDITOR_ACTIONS = {
   "remove-construction-trait": "_onRemoveConstructionTrait",
   "reset-construction-rules": "_onResetConstructionRules",
@@ -144,7 +158,7 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
   }
 
   _crewRenderContext(holding, manager) {
-    const livingPeople = (holding?.people?.list ?? []).filter((person) => !person?.dead);
+    const livingPeople = (holding?.people?.list ?? []).filter((person) => !person?.dead && canReadResident(person));
     const eligiblePeople = livingPeople.filter((person) => !(manager._isResidentInjured?.(person)) && (manager._canResidentWork?.(person, holding) ?? true));
     const crewIndexById = new Map((holding?.constructionCrews ?? []).map((crew, index) => [String(crew?.id ?? ""), index]));
     return {
@@ -289,22 +303,68 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     const path = field.dataset.field;
     if (!path) return;
     const value = fieldValue(field);
-    const manager = path.endsWith(".leaderId") ? getActiveSkyholdManager({ warn: true }) : null;
-    if (path.endsWith(".leaderId") && !manager) return;
+    const isLeader = path.endsWith(".leaderId");
+    const crewId = isLeader ? String(field.dataset.crewId ?? "") : "";
+    if (isLeader && !crewId) return;
+    const manager = isLeader ? getActiveSkyholdManager({ warn: true }) : null;
+    if (isLeader && !manager) return;
+    const isGM = game.user?.isGM === true;
+    const targetId = isLeader ? String(value ?? "").trim() : "";
+    let confirmedLockKeys = new Set();
+    let deniedMessage = "";
+    if (isLeader && targetId) {
+      const previewHolding = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false }).holding;
+      if (previewHolding) {
+        if (!isGM && privateCrewAssignments(previewHolding, new Set([targetId]))) {
+          ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
+          this.requestRender();
+          return;
+        }
+        const dropped = droppedLocksForAllocationChange(previewHolding, targetId, []);
+        if (dropped.length) {
+          if (!isGM) {
+            ui.notifications?.warn?.(crewLockDenial(dropped));
+            this.requestRender();
+            return;
+          }
+          if (!await manager._confirmAction("Снять закреплённое назначение",
+            "Назначение руководителем снимет закреплённые назначения жителя в общем плане работ. Продолжить?")) {
+            this.requestRender();
+            return;
+          }
+          confirmedLockKeys = new Set(dropped.map(lockKeyOf));
+        }
+      }
+    }
     const updated = await SkyholdData.transaction((data) => {
       const scopedPath = this._resolveHoldingScopedPath(data, path);
       if (!scopedPath) return SkyholdData.skipTransaction(false);
       const leaderMatch = scopedPath.match(/^holdings\.(\d+)\.constructionCrews\.(\d+)\.leaderId$/);
       if (leaderMatch) {
         const holding = data.holdings[Number(leaderMatch[1])];
-        const crew = holding?.constructionCrews?.[Number(leaderMatch[2])];
+        const crew = holding?.constructionCrews?.find((item) => String(item.id) === crewId);
         if (!holding || !crew) return SkyholdData.skipTransaction(false);
-        return manager._setCrewLeader(holding, crew.id, value);
+        if (targetId) {
+          if (!isGM && privateCrewAssignments(holding, new Set([targetId]))) {
+            deniedMessage = "Назначение недоступно. Обновите окно или обратитесь к ГМу.";
+            return SkyholdData.skipTransaction(false);
+          }
+          const innerDropped = droppedLocksForAllocationChange(holding, targetId, []);
+          if (innerDropped.some((row) => !confirmedLockKeys.has(lockKeyOf(row)))) {
+            deniedMessage = isGM ? "Закрепления изменились. Обновите окно и повторите назначение." : crewLockDenial(innerDropped);
+            return SkyholdData.skipTransaction(false);
+          }
+        }
+        return manager._setCrewLeader(holding, crew.id, value, { preserveAdmissionOverrides: !isGM }) || SkyholdData.skipTransaction(false);
       }
       foundry.utils.setProperty(data, scopedPath, value);
       return true;
     }, { reason: "crew-editor:field-change", scope: "holdings" });
-    if (!updated) return;
+    if (deniedMessage) ui.notifications?.warn?.(deniedMessage);
+    if (!updated) {
+      if (isLeader) this.requestRender();
+      return;
+    }
     this.requestRender();
   }
 
@@ -317,11 +377,53 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     const value = String(event.currentTarget?.value ?? "");
     const manager = getActiveSkyholdManager({ warn: true });
     if (!manager) return;
+    const isGM = game.user?.isGM === true;
+    const targetId = value.trim();
+    let confirmedLockKeys = new Set();
+    let deniedMessage = "";
+    if (targetId) {
+      const previewHolding = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false }).holding;
+      if (previewHolding) {
+        if (!isGM && privateCrewAssignments(previewHolding, new Set([targetId]))) {
+          ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
+          this.requestRender();
+          return;
+        }
+        const dropped = droppedLocksForAllocationChange(previewHolding, targetId, []);
+        if (dropped.length) {
+          if (!isGM) {
+            ui.notifications?.warn?.(crewLockDenial(dropped));
+            this.requestRender();
+            return;
+          }
+          if (!await manager._confirmAction("Снять закреплённое назначение",
+            "Назначение в стройбригаду снимет закреплённые назначения жителя в общем плане работ. Продолжить?")) {
+            this.requestRender();
+            return;
+          }
+          confirmedLockKeys = new Set(dropped.map(lockKeyOf));
+        }
+      }
+    }
     const updated = await SkyholdData.updateHolding(this.holdingId, (holding) => {
-      manager._setCrewSlot(holding, crewId, slot, value);
-      return true;
+      if (targetId) {
+        if (!isGM && privateCrewAssignments(holding, new Set([targetId]))) {
+          deniedMessage = "Назначение недоступно. Обновите окно или обратитесь к ГМу.";
+          return SkyholdData.skipTransaction(false);
+        }
+        const innerDropped = droppedLocksForAllocationChange(holding, targetId, []);
+        if (innerDropped.some((row) => !confirmedLockKeys.has(lockKeyOf(row)))) {
+          deniedMessage = isGM ? "Закрепления изменились. Обновите окно и повторите назначение." : crewLockDenial(innerDropped);
+          return SkyholdData.skipTransaction(false);
+        }
+      }
+      return manager._setCrewSlot(holding, crewId, slot, value, { preserveAdmissionOverrides: !isGM }) || SkyholdData.skipTransaction(false);
     }, { fallback: false, reason: "crew-editor:set-slot" });
-    if (!updated) return;
+    if (deniedMessage) ui.notifications?.warn?.(deniedMessage);
+    if (!updated) {
+      this.requestRender();
+      return;
+    }
     this.requestRender();
   }
 
@@ -399,59 +501,142 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
 
   async _onDistributeCrew(event) {
     event.preventDefault();
-    if (!this._canEditCrew()) return;
+    if (this._crewMoveBusy || !this._canEditCrew()) return;
     const crewId = String(event.currentTarget?.dataset?.crewId ?? "");
     const manager = getActiveSkyholdManager({ warn: true });
     if (!manager) return;
-    const distributed = await SkyholdData.updateHolding(this.holdingId, (holding) => {
-      const crew = holding?.constructionCrews?.find((item) => String(item.id) === crewId);
-      if (!holding || !crew) return SkyholdData.skipTransaction(false);
-      const ids = [...new Set([String(crew.leaderId ?? ""), ...(crew.memberIds ?? []).map((id) => String(id ?? ""))].filter(Boolean))];
-      crew.distributedLeaderId = String(crew.leaderId ?? "");
-      crew.distributedIds = ids;
-      crew.memberIds = [];
-      crew.leaderId = "";
-      crew.distributed = true;
-      for (const id of ids) {
-        let placed = false;
-        for (const building of holding.buildings?.list ?? []) {
-          if (manager._buildingStatus(building).value !== "built") continue;
-          const max = Math.max(0, manager._safeNumber(building.workersMax, 0));
-          if (max <= 0) continue;
-          if (!Array.isArray(building.assignedWorkerIds)) building.assignedWorkerIds = [];
-          while (building.assignedWorkerIds.length < max) building.assignedWorkerIds.push("");
-          const slot = building.assignedWorkerIds.findIndex((value) => !value);
-          if (slot >= 0) { manager._setBuildingSlot(holding, building.id, slot, id); placed = true; break; }
+    this._crewMoveBusy = true;
+    try {
+      const isGM = game.user?.isGM === true;
+      let denied = false;
+      const distributed = await SkyholdData.updateHolding(this.holdingId, (holding) => {
+        const crew = holding?.constructionCrews?.find((item) => String(item.id) === crewId);
+        if (!holding || !crew || crew.distributed) return SkyholdData.skipTransaction(false);
+        const leaderId = String(crew.leaderId ?? "");
+        const ids = [...new Set([leaderId, ...(crew.memberIds ?? []).map((id) => String(id ?? ""))].filter(Boolean))];
+        if (!isGM && privateCrewAssignments(holding, ids)) {
+          denied = true;
+          return SkyholdData.skipTransaction(false);
         }
-        if (!placed) manager._setPersonFree(holding, id);
-      }
-      return true;
-    }, { fallback: false, reason: "crew-editor:distribute-crew" });
-    if (!distributed) return;
-    this.requestRender();
+        crew.memberIds = [];
+        crew.leaderId = "";
+        crew.distributedIds = [];
+        crew.distributedLeaderId = "";
+        const hidden = hiddenBuildingIds(holding, isGM);
+        for (const id of ids) {
+          let placed = false;
+          for (const building of holding.buildings?.list ?? []) {
+            if (hidden.has(String(building.id)) || manager._buildingStatus(building).value !== "built") continue;
+            if (manager._assignPersonToBuilding?.(holding, id, building.id, {
+              replace: true,
+              allowFirstTarget: true,
+              isGM,
+              preserveAdmissionOverrides: !isGM
+            })) { placed = true; break; }
+          }
+          if (!placed) manager._setPersonFree(holding, id, { preserveAdmissionOverrides: !isGM });
+        }
+        const currentCrew = holding.constructionCrews?.find((item) => String(item.id) === crewId);
+        if (!currentCrew) return SkyholdData.skipTransaction(false);
+        currentCrew.distributedLeaderId = leaderId;
+        currentCrew.distributedIds = ids;
+        currentCrew.distributed = true;
+        return true;
+      }, { fallback: false, reason: "crew-editor:distribute-crew" });
+      if (denied) ui.notifications?.warn?.(CREW_ASSIGNMENT_UNAVAILABLE);
+      if (!distributed) return;
+      this.requestRender();
+    } catch (error) {
+      ui.notifications?.warn?.(error?.message || "Не удалось распределить бригаду.");
+      this.requestRender();
+    } finally {
+      this._crewMoveBusy = false;
+    }
   }
 
   async _onReturnCrew(event) {
     event.preventDefault();
-    if (!this._canEditCrew()) return;
+    if (this._crewMoveBusy || !this._canEditCrew()) return;
     const crewId = String(event.currentTarget?.dataset?.crewId ?? "");
     const manager = getActiveSkyholdManager({ warn: true });
     if (!manager) return;
-    const returned = await SkyholdData.updateHolding(this.holdingId, (holding) => {
-      const crew = holding?.constructionCrews?.find((item) => String(item.id) === crewId);
-      if (!holding || !crew) return SkyholdData.skipTransaction(false);
-      const ids = [...(crew.distributedIds ?? [])].filter(Boolean);
-      const leaderId = String(crew.distributedLeaderId ?? "");
-      crew.memberIds = [];
-      for (const id of ids) manager._setCrewSlot(holding, crew.id, crew.memberIds.length, id);
-      if (leaderId) manager._setCrewLeader(holding, crew.id, leaderId);
-      crew.distributedIds = [];
-      crew.distributedLeaderId = "";
-      crew.distributed = false;
-      return true;
-    }, { fallback: false, reason: "crew-editor:return-crew" });
-    if (!returned) return;
-    this.requestRender();
+    this._crewMoveBusy = true;
+    try {
+      const isGM = game.user?.isGM === true;
+      const { holding: previewHolding } = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false });
+      const previewCrew = previewHolding?.constructionCrews?.find((item) => String(item.id) === crewId);
+      if (previewCrew?.distributed !== true) return;
+      const previewIds = crewReturnIds(previewCrew);
+      if (!isGM && privateCrewAssignments(previewHolding, previewIds)) {
+        ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
+        return;
+      }
+      const dropped = [...previewIds].flatMap((id) => droppedLocksForAllocationChange(previewHolding, id, []));
+      if (dropped.length) {
+        if (!isGM) {
+          ui.notifications?.warn?.(crewLockDenial(dropped));
+          return;
+        }
+        if (!await manager._confirmAction?.("Снять закреплённые назначения",
+          "Возврат бригады снимет закреплённые назначения её участников в общем плане работ. Продолжить?")) return;
+      }
+      const confirmedLockKeys = new Set(dropped.map(lockKeyOf));
+      let deniedMessage = "";
+      const returned = await SkyholdData.updateHolding(this.holdingId, (holding) => {
+        const getCrew = () => holding?.constructionCrews?.find((item) => String(item.id) === crewId);
+        const crew = getCrew();
+        if (crew?.distributed !== true) return SkyholdData.skipTransaction(false);
+        const ids = [...new Set((crew.distributedIds ?? []).map((id) => String(id ?? "")).filter(Boolean))];
+        const leaderId = String(crew.distributedLeaderId ?? "");
+        const returnIds = crewReturnIds(crew);
+        if (returnIds.size !== previewIds.size || [...returnIds].some((id) => !previewIds.has(id))) {
+          deniedMessage = "Состав бригады изменился. Обновите окно и повторите возврат.";
+          return SkyholdData.skipTransaction(false);
+        }
+        if (!isGM && privateCrewAssignments(holding, returnIds)) {
+          deniedMessage = "Назначение недоступно. Обновите окно или обратитесь к ГМу.";
+          return SkyholdData.skipTransaction(false);
+        }
+        const innerDropped = [...returnIds].flatMap((id) => droppedLocksForAllocationChange(holding, id, []));
+        if (innerDropped.some((row) => !confirmedLockKeys.has(lockKeyOf(row)))) {
+          deniedMessage = isGM ? "Закрепления изменились. Обновите окно и подтвердите возврат ещё раз." : crewLockDenial(innerDropped);
+          return SkyholdData.skipTransaction(false);
+        }
+        crew.memberIds = [];
+        for (const id of ids) {
+          const currentCrew = getCrew();
+          if (!currentCrew || !manager._setCrewSlot(holding, crewId, currentCrew.memberIds.length, id, { preserveAdmissionOverrides: !isGM })) {
+            deniedMessage = "Не удалось вернуть участника в бригаду. Обновите окно или обратитесь к ГМу.";
+            return SkyholdData.skipTransaction(false);
+          }
+        }
+        if (leaderId && !manager._setCrewLeader(holding, crewId, leaderId, { preserveAdmissionOverrides: !isGM })) {
+          deniedMessage = "Не удалось вернуть руководителя в бригаду. Обновите окно или обратитесь к ГМу.";
+          return SkyholdData.skipTransaction(false);
+        }
+        const currentCrew = getCrew();
+        if (!currentCrew) return SkyholdData.skipTransaction(false);
+        const locks = holding.workforcePlan?.locks;
+        if (innerDropped.length && Array.isArray(locks)) {
+          const droppedKeys = new Set(innerDropped.map(lockKeyOf));
+          holding.workforcePlan.locks = locks.filter((row) => !droppedKeys.has(lockKeyOf(row)));
+        }
+        currentCrew.distributedIds = [];
+        currentCrew.distributedLeaderId = "";
+        currentCrew.distributed = false;
+        return true;
+      }, { fallback: false, reason: "crew-editor:return-crew" });
+      if (!returned) {
+        if (deniedMessage) ui.notifications?.warn?.(deniedMessage);
+        return;
+      }
+      this.requestRender();
+    } catch (error) {
+      ui.notifications?.warn?.(error?.message || "Не удалось вернуть бригаду.");
+      this.requestRender();
+    } finally {
+      this._crewMoveBusy = false;
+    }
   }
 
   async _onRollConstructionCrew(event) {

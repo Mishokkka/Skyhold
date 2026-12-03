@@ -26,9 +26,11 @@ function builtMill({ wageDailyCopper = 3, baseUpkeepMonthlyCopper = 0, operating
     id: "mill",
     name: "Mill",
     constructionStatus: "built",
+    lifecycle: "active",
+    condition: "intact",
     status: "Построено",
+    labor: { version: 2, capacityQd: 36 },
     functions: { production: true, income: false },
-    assignedWorkerIds: ["worker"],
     wageDailyCopper,
     baseUpkeepMonthlyCopper,
     productionLines: [{
@@ -63,7 +65,9 @@ function runtimeHolding({
   holding.people.list = [{
     id: "worker",
     name: "Worker",
-    workAssignment: "mill",
+    age: 30,
+    workAssignment: "",
+    workAllocations: [{ id: "mill-grind", sourceId: "mill", functionId: "production:grind", normalQd: 18, overtimeQd: 0 }],
     wageDailyOverrideCopper: null,
     volunteerLabor,
     volunteerReason: volunteerLabor ? "characterization fixture" : ""
@@ -188,28 +192,18 @@ export async function checkFinanceRuntimeCharacterization() {
     const holding = runtimeHolding({ moneyCopper: 1000, wageDailyCopper: 18 });
     const building = holding.buildings.list[0];
     building.functions = { culture: true };
-    building.activation = { minWorkers: 1, minOperationalQd: 20 };
-    building.maintenance = { schemaVersion: 2, requiredPoints: 2 };
-    const slot = (functionId) => ({ sourceId: building.id, functionId, overtime: false });
-    const serviceSlots = new Map(Array.from({ length: 40 }, (_, step) => step).filter((step) => step % 4 < 2).map((step) => [step, slot("culture")]));
-    const context = { periodQd: 40, periodIdentity: { periodKey: "restart-service" }, technicalRestartIds: new Set([building.id]),
-      blockedWorkerIds: new Set(), plannedAssignmentsByWorkerId: new Map(), plannedWorkSlotsByWorkerId: new Map([
-        ["service-worker", serviceSlots], ["technician", new Map([[0, slot("maintenance")], [1, slot("maintenance")]])]
-      ]) };
+    building.activation = { minWorkers: 0, minOperationalQd: 20 };
+    const context = { periodIdentity: { periodKey: "service" }, spentWorkerQd: new Map(), plannedAssignmentsByWorkerId: new Map([
+      ["service-worker", [{ sourceId: building.id, functionId: "culture", normalQd: 18, overtimeQd: 0 }]]
+    ]) };
     const report = { skipped: [], ledger: [] };
-    harness._prepareTechnicalServiceRestarts(holding, context, report);
-    assert.equal(building.serviceState.workedQd, 18, "The first two simultaneous service slots precede completed inspection and cannot count");
-    assert.equal(building.serviceState.active, false);
-    context.plannedWorkSlotsByWorkerId.set("helper", new Map([[4, slot("culture")], [5, slot("culture")]]));
-    harness._prepareTechnicalServiceRestarts(holding, context, report);
-    assert.equal(building.serviceState.active, true);
-    harness._recordBuildingServiceActivity(holding, report, context);
-    assert.equal(building.serviceState.workedQd, 20, "Final recording retains the post-inspection service workload");
-    assert.ok(!building.serviceState.activeWorkerIds.includes("technician"));
-    context.blockedWorkerIds.add("technician");
-    harness._prepareTechnicalServiceRestarts(holding, context, report);
-    assert.equal(building.serviceState.active, false, "An unpaid technician cannot restart a nonproduction service");
-    assert.equal(building.serviceState.workedQd, 0);
+    harness._recordBuildingServiceActivity(holding, report, context, new Map());
+    assert.equal(building.serviceState.workedQd, 18);
+    context.periodIdentity.periodKey = "service-next";
+    context.plannedAssignmentsByWorkerId.set("helper", [{ sourceId: building.id, functionId: "culture", normalQd: 2, overtimeQd: 0 }]);
+    harness._recordBuildingServiceActivity(holding, report, context, new Map());
+    assert.equal(building.serviceState.workedQd, 20);
+    assert.equal(building.serviceState.active, true, "Paid work records service activity");
   }
   {
     for (const moneyCopper of [1000, 0]) {
@@ -217,41 +211,35 @@ export async function checkFinanceRuntimeCharacterization() {
       const holding = runtimeHolding({ moneyCopper, wageDailyCopper: 3 });
       const building = holding.buildings.list[0];
       building.workersMax = 1;
-      building.maintenance = { schemaVersion: 2, requiredPoints: 2, backlogTendays: 0 };
-      Object.assign(holding.people.list[0], { workAssignment: "", workAllocationMode: "explicit", workAllocations: [
-        { id: "production", sourceId: "mill", functionId: "production:grind", normalQd: 18, overtimeQd: 0 },
-        { id: "technical", sourceId: "mill", functionId: "maintenance", normalQd: 2, overtimeQd: 0 }
+      Object.assign(holding.people.list[0], { workAssignment: "", workAllocations: [
+        { id: "production", sourceId: "mill", functionId: "production:grind", normalQd: 18, overtimeQd: 0 }
       ] });
-      const inputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
-      const technical = inputs.buildings[0].functions.find((row) => row.id === "maintenance");
-      assert.equal(technical.wageDailyCopper, 18);
-      assert.equal(technical.operatingUpkeepMonthlyCopper, 0, "Technical labor must not add a second operating tariff");
       const report = { treasury: { spent: 0, deficit: 0, lines: [] }, skipped: [], ledger: [] };
-      const context = harness._prepareFinanceForQd(holding, 40, report, { operationId: `technical-finance-${moneyCopper}` });
-      const plan = harness._planMaintenanceForQd(holding, 40, { operationId: `technical-service-${moneyCopper}`, financeContext: context });
+      const context = harness._prepareFinanceForQd(holding, 40, report, { operationId: `production-finance-${moneyCopper}` });
+      const budgets = new Map(moneyCopper > 0
+        ? [["worker::mill::production:grind", { workerId: "worker", sourceId: "mill", functionId: "production:grind", spent: 18 }]]
+        : []);
+      harness._recordBuildingServiceActivity(holding, report, context, budgets);
       if (moneyCopper > 0) {
-        assert.equal(holding.storage.moneyCopper, 955, "18 production QD at 3/day plus 2 technical QD at 18/day cost 45");
-        assert.equal(plan.totals.allocatedTechnicalQd, 2);
-        assert.equal(plan.entries[0].stateAfter.backlogTendays, 0);
-        assert.equal(harness._technicalMaintenanceReady(building, context, 0), false);
-        assert.equal(harness._technicalMaintenanceReady(building, context, 1), false);
-        assert.equal(harness._technicalMaintenanceReady(building, context, 2), true, "Restart follows two completed paid QD, never future work");
-        harness._recordBuildingServiceActivity(holding, report, context);
-        assert.equal(building.serviceState.workedQd, 18, "Recorded primary activity excludes technical QD");
-        assert.equal(building.serviceState.workedQdByFunction.maintenance, undefined);
+        assert.equal(holding.storage.moneyCopper, 973, "18 production QD at 3/day cost 27 copper");
+        assert.equal(building.serviceState.workedQd, 18, "Recording includes all paid production work");
+        assert.equal(building.serviceState.workedQdByFunction["production:grind"], 18);
       } else {
-        assert.equal(plan.totals.allocatedTechnicalQd, 0, "Unpaid assignments cannot service machinery");
+        assert.equal(building.serviceState.workedQd, 0, "Unpaid assignments do not activate the function");
       }
     }
   }
-  assert.deepEqual(plannedWorkerQd(40), { normalQd: 20, overtimeQd: 0, totalQd: 20 });
-  assert.deepEqual(plannedWorkerQd(40, { overtime: true }), { normalQd: 20, overtimeQd: 10, totalQd: 30 });
-  assert.deepEqual(plannedWorkerQd(40, { overtime: true, normalQdPerDay: 1, overtimeQdPerDay: 0 }), { normalQd: 10, overtimeQd: 0, totalQd: 10 });
+  assert.deepEqual(plannedWorkerQd(40), { normalQd: 18, overtimeQd: 0, totalQd: 18 });
+  assert.deepEqual(plannedWorkerQd(40, { overtime: true }), { normalQd: 18, overtimeQd: 9, totalQd: 27 });
+  assert.deepEqual(plannedWorkerQd(40, { overtime: true, normalQdPerDay: 1, overtimeQdPerDay: 0 }), { normalQd: 9, overtimeQd: 0, totalQd: 9 });
 
   {
     const { harness } = runtimeHarness();
     const holding = runtimeHolding({ moneyCopper: 100, wageDailyCopper: 3 });
-    Object.assign(holding.people.list[0], { age: 12, race: "Человек", injuredDays: 0 });
+    Object.assign(holding.people.list[0], {
+      age: 12, race: "Человек", injuredDays: 0,
+      workAllocations: [{ id: "child-mill", sourceId: "mill", functionId: "production:grind", normalQd: 9, overtimeQd: 0 }]
+    });
     holding.buildings.list[0].productionLines[0].overtime = true;
     const inputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
     assert.equal(inputs.workers.length, 1, "an older working child must enter the immutable finance plan");
@@ -260,7 +248,7 @@ export async function checkFinanceRuntimeCharacterization() {
       maximumOvertimeQd: inputs.workers[0].maximumOvertimeQd,
       normalQd: inputs.workers[0].assignments[0].normalQd,
       overtimeQd: inputs.workers[0].assignments[0].overtimeQd
-    }, { maximumNormalQd: 10, maximumOvertimeQd: 0, normalQd: 10, overtimeQd: 0 }, "child labor must stay at one QD per day and never acquire building overtime");
+    }, { maximumNormalQd: 9, maximumOvertimeQd: 0, normalQd: 9, overtimeQd: 0 }, "child labor must stay at one QD per working day and never acquire building overtime");
 
     holding.people.list[0].age = 11;
     const underageInputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
@@ -273,20 +261,17 @@ export async function checkFinanceRuntimeCharacterization() {
     const quarry = builtMill({ wageDailyCopper: 18 });
     quarry.id = "quarry";
     quarry.name = "Quarry";
-    quarry.assignedWorkerIds = [];
     quarry.productionLines[0].id = "cut";
     quarry.productionLines[0].resourceId = "stone";
     quarry.productionLines[0].wageDailyCopper = 0;
     quarry.workersMax = 1;
-    holding.buildings.list[0].assignedWorkerIds = [];
     holding.buildings.list[0].workersMax = 1;
     Object.assign(holding.people.list[0], {
       attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
       workAssignment: "",
-      workAllocationMode: "explicit",
       workAllocations: [
-        { id: "mill-half", sourceId: "mill", functionId: "production:grind", normalQd: 10, overtimeQd: 0 },
-        { id: "quarry-half", sourceId: "quarry", functionId: "production:cut", normalQd: 10, overtimeQd: 0 }
+        { id: "mill-half", sourceId: "mill", functionId: "production:grind", normalQd: 9, overtimeQd: 0 },
+        { id: "quarry-half", sourceId: "quarry", functionId: "production:cut", normalQd: 9, overtimeQd: 0 }
       ],
       volunteerLabor: false,
       volunteerReason: ""
@@ -299,10 +284,10 @@ export async function checkFinanceRuntimeCharacterization() {
       normalQd: assignment.normalQd,
       dailyRateCopper: assignment.dailyRateCopper
     })), [
-      { sourceId: "mill", normalQd: 10, dailyRateCopper: 12 },
-      { sourceId: "quarry", normalQd: 10, dailyRateCopper: 18 }
+      { sourceId: "mill", normalQd: 9, dailyRateCopper: 12 },
+      { sourceId: "quarry", normalQd: 9, dailyRateCopper: 18 }
     ], "each split assignment must inherit its own line rate or the containing building rate");
-    assert.deepEqual(inputs.workers[0].planIssues, [], "a paid 10+10 QD split must be a valid immutable finance plan");
+    assert.deepEqual(inputs.workers[0].planIssues, [], "a paid 9+9 QD split must be a valid immutable finance plan");
   }
 
   const oneCopperMonthly = carrySeries(1);
@@ -339,20 +324,20 @@ export async function checkFinanceRuntimeCharacterization() {
     assert.deepEqual(calls, ["finance", "production", "food", "construction", "internal-demand"], "standalone finance without a world snapshot allocates before every economic result; transport integration is covered by transport-v2-period-check");
     assert.equal(holding.storage.moneyCopper, 0, "the treasury must never become negative");
     assert.equal(holding.testOutput ?? 0, 0, "an unpaid current worker must not create output");
-    assert.equal(report.finance.currentOutstandingCopper, 30);
-    assert.equal(holding.finance.obligations.find((row) => row.kind === "wage")?.dueCopper, 30, "twenty planned normal QD at 3 copper/day must cost 30 copper");
+    assert.equal(report.finance.currentOutstandingCopper, 27);
+    assert.equal(holding.finance.obligations.find((row) => row.kind === "wage")?.dueCopper, 27, "eighteen planned normal QD at 3 copper/day must cost 27 copper");
   }
 
   {
     const { harness } = runtimeHarness();
-    const holding = runtimeHolding({ moneyCopper: 30, wageDailyCopper: 3 });
+    const holding = runtimeHolding({ moneyCopper: 27, wageDailyCopper: 3 });
     holding.forceIdle = true;
     const report = await harness._runEconomyForQd(holding, 40, {
       operationId: "idle-tenday",
       createdAt: "2026-08-11T10:01:00.000Z"
     });
     assert.equal(holding.testOutput ?? 0, 0, "the fixture must remain idle even though its paid shift is available");
-    assert.equal(report.finance.paidCopper, 30, "an immutable planned shift is payable even if no output is ultimately released");
+    assert.equal(report.finance.paidCopper, 27, "an immutable planned shift is payable even if no output is ultimately released");
     assert.equal(holding.storage.moneyCopper, 0);
   }
 
@@ -506,6 +491,7 @@ export async function checkFinanceRuntimeCharacterization() {
     const fuelHarness = {
       ...harness,
       _activeAssignedBuildingPeople: () => [{}],
+      _plannedWorkerFunctionQd: () => 18,
       _storageCanPay(target, costs) {
         const cost = costs[0];
         const row = target.storage.resources.find((item) => item.resourceId === cost.resourceId);
@@ -522,7 +508,7 @@ export async function checkFinanceRuntimeCharacterization() {
     holding.storage.resources.find((row) => row.resourceId === "wood").qty = 2;
     financeContext.operatingBlockedFunctionKeys.clear();
     fuelHarness._runInstitutionConsumables(holding, 40, report, {}, financeContext);
-    assert.equal(lighthouse.serviceState.active, true);
+    assert.equal(lighthouse.serviceState, undefined, "paying selected fuel clears the fuel block before activity recording");
     assert.equal(holding.storage.resources.find((row) => row.resourceId === "wood").qty, 0, "the selected two Wood must be charged once per tenday");
   }
 
@@ -530,11 +516,11 @@ export async function checkFinanceRuntimeCharacterization() {
     const { harness } = runtimeHarness();
     const holding = {
       people: { list: [] },
-      buildings: { list: [{ id: "agency-1", templateId: "hiring-agency", name: "Агентство Найма", constructionStatus: "built", workersMin: 1 }] },
+      buildings: { list: [{ id: "agency-1", templateId: "hiring-agency", name: "Агентство Найма", constructionStatus: "built", labor: { version: 2, capacityQd: 18 } }] },
       finance: {},
       log: []
     };
-    const resolutionHarness = { ...harness, _activeAssignedBuildingPeople: () => [{}] };
+    const resolutionHarness = { ...harness, _activeAssignedBuildingPeople: () => [{}], _plannedWorkerFunctionQd: () => 18 };
     const report = { work: [] };
     const financeContext = { mothballedBuildingIds: new Set(), baseBlockedBuildingIds: new Set(), operatingBlockedFunctionKeys: new Set(), periodIdentity: { periodIndex: 3, lastPeriodIndex: 3 } };
     resolutionHarness._runInstitutionResolutions(holding, report, {}, financeContext, { operationId: "agency-period", createdAt: "2026-08-11T10:07:00.000Z" });
@@ -636,7 +622,7 @@ export async function checkFinanceRuntimeCharacterization() {
   assert.match(tendayAppSource, /title: "Денежные обязательства"/, "the GM Preview/History economy tab must expose the exact obligation rows");
 
   const productionSource = readFileSync(path.join(root, "scripts/engines/economy/production-cycle.js"), "utf8");
-  assert.equal((productionSource.match(/lineFinanceAllowed\?\./g) ?? []).length, 4, "time/waiting, content, worker production and dynamic staff task selection must all obey the function payment gate");
+  assert.equal((productionSource.match(/lineFinanceAllowed\?\./g) ?? []).length, 3, "time/waiting, content, and worker production must all obey the function payment gate");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

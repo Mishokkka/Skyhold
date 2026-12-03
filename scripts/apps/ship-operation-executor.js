@@ -7,7 +7,8 @@ import { createShipRecord } from "../data/ships.js";
 import { quoteShipDeparture, departShip, adjustShipFunds, resolveShipContract } from "../engines/ships/runtime.js";
 import { generateShipOffers } from "../engines/ships/contracts.js";
 import { getShipProfile } from "../engines/ships/profiles.js";
-import { embarkShipCrew, disembarkShipCrew, returnCrewResidentToShip } from "../engines/ships/crew.js";
+import { assertCrewLaborWithdrawal, embarkShipCrew, disembarkShipCrew, returnCrewResidentToShip, shipLaborWithdrawalResidents } from "../engines/ships/crew.js";
+import { canReadResident } from "../data/access-guard.js";
 import { shipCrewReadiness } from "../engines/ships/crew-readiness.js";
 import { removeSettlementShip } from "../engines/ships/removal.js";
 import { installMagnifiqueCrewRoster, isMagnifiqueShip } from "../engines/ships/crew-roster.js";
@@ -107,7 +108,8 @@ export function createShipOperationExecutor({
       destinationKind: raw?.type === "gm-move" ? String(raw?.destinationKind ?? "") : "",
       destinationId: String(raw?.destinationId ?? ""),
       condition: raw?.type === "gm-condition" ? String(raw?.condition ?? "") : "",
-      fundsMode: raw?.type === "gm-funds" ? String(raw?.fundsMode ?? "") : ""
+      fundsMode: raw?.type === "gm-funds" ? String(raw?.fundsMode ?? "") : "",
+      ...(raw?.confirmedLaborWithdrawal === true ? { confirmedLaborWithdrawal: true } : {})
     };
     if (!SHIP_OPERATION_TYPES.has(operation.type) || !/^[A-Za-z0-9_-]{1,128}$/.test(operation.operationId ?? "")) fail("Некорректная операция корабля.");
     if (typeof operation.holdingId !== "string" || !operation.holdingId || operation.holdingId.length > 128) fail("Не указано поселение.");
@@ -224,6 +226,7 @@ export function createShipOperationExecutor({
           && hasPendingOwnSale(holding, ship.id)) {
           fail("Сначала завершите продажу груза собственного корабля в порту.", COMMAND_ERROR.CONFLICT);
         }
+        assertCrewLaborWithdrawal(holding, shipLaborWithdrawalResidents(holding, ship, operation), user, operation.confirmedLaborWithdrawal);
         if (operation.type === "gm-move") {
           payload = gmMoveWorldShip(data, holding, ship, { destinationKind: operation.destinationKind, destinationId: operation.destinationId, clockQd });
         } else if (operation.type === "gm-condition") {
@@ -243,14 +246,14 @@ export function createShipOperationExecutor({
         } else if (operation.type === "shore-duty") {
           if (ship.navigationMode !== "world" || ship.location?.kind !== "home" || ship.activeVoyage || ship.status === "away") fail("Направить экипаж на работу можно только когда корабль дома.", COMMAND_ERROR.CONFLICT);
           const person = (holding.people?.list ?? []).find((row) => String(row.id) === operation.residentId);
-          if (!person || person.dead || isResidentAway(person) || !(ship.crewResidentIds ?? []).map(String).includes(operation.residentId)) fail("Житель не находится в составе этого экипажа дома.", COMMAND_ERROR.CONFLICT);
+          if (!canReadResident(person, user) || person.dead || isResidentAway(person) || !(ship.crewResidentIds ?? []).map(String).includes(operation.residentId)) fail("Житель не находится в составе этого экипажа дома.", COMMAND_ERROR.CONFLICT);
           person.shipAssignment = { ...(person.shipAssignment ?? {}), shipId: ship.id, away: false, shoreDuty: true };
           configureWorldShipEconomy(data, holding, ship);
           payload = { residentId: person.id, shoreDuty: true };
         } else if (operation.type === "return-to-ship") {
           if (ship.navigationMode !== "world" || ship.location?.kind !== "home" || ship.activeVoyage || ship.status === "away") fail("Вернуть члена экипажа на корабль можно только когда корабль дома.", COMMAND_ERROR.CONFLICT);
           const person = (holding.people?.list ?? []).find((row) => String(row.id) === operation.residentId);
-          if (!person || person.dead || isResidentAway(person) || !(ship.crewResidentIds ?? []).map(String).includes(operation.residentId)) fail("Житель не находится в составе этого экипажа дома.", COMMAND_ERROR.CONFLICT);
+          if (!canReadResident(person, user) || person.dead || isResidentAway(person) || !(ship.crewResidentIds ?? []).map(String).includes(operation.residentId)) fail("Житель не находится в составе этого экипажа дома.", COMMAND_ERROR.CONFLICT);
           payload = returnCrewResidentToShip(holding, ship, operation.residentId);
           configureWorldShipEconomy(data, holding, ship);
         } else if (operation.type === "adopt") {
@@ -280,6 +283,13 @@ export function createShipOperationExecutor({
             }
           }
           ship.crewResidentIds = [...operation.crewResidentIds];
+          if (ship.commanderResidentId && !nextIds.has(String(ship.commanderResidentId))) {
+            ship.commanderResidentId = "";
+            ship.commanderName = "";
+          }
+          if (Array.isArray(ship.coCommanderResidentIds)) {
+            ship.coCommanderResidentIds = ship.coCommanderResidentIds.filter((id) => nextIds.has(String(id)));
+          }
           payload = { crewResidentIds: [...operation.crewResidentIds], crewCount: operation.crewResidentIds.length };
           configureWorldShipEconomy(data, holding, ship);
         } else if (operation.type === "install-magnifique-crew") {
@@ -314,7 +324,7 @@ export function createShipOperationExecutor({
         } else if (operation.type === "depart-bundle") {
           if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
           assertRenderedLocation(operation, ship);
-          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM: user.isGM === true });
           if (!readiness.ready) fail(readiness.issues.map((row) => row.message).join(" "), COMMAND_ERROR.CONFLICT);
           const period = Math.floor(Math.max(0, Number(shipClockQd)) / 40);
           const offers = operation.offerIds.map((offerId) => (ships.offers ?? []).find((row) => row?.mode === "world" && row?.id === offerId
@@ -351,7 +361,7 @@ export function createShipOperationExecutor({
         } else if (operation.type === "depart-world") {
           if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
           assertRenderedLocation(operation, ship);
-          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM: user.isGM === true });
           if (!readiness.ready) fail(readiness.issues.map((row) => row.message).join(" "), COMMAND_ERROR.CONFLICT);
           const period = Math.floor(Math.max(0, Number(shipClockQd)) / 40);
           const offer = (ships.offers ?? []).find((row) => row?.mode === "world" && row?.id === operation.offerId
@@ -379,7 +389,7 @@ export function createShipOperationExecutor({
         } else if (operation.type === "relocate-world") {
           if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
           assertRenderedLocation(operation, ship);
-          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
+          const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog, isGM: user.isGM === true });
           if (!readiness.ready) fail(readiness.issues.map((row) => row.message).join(" "), COMMAND_ERROR.CONFLICT);
           const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
           configureWorldShipEconomy(data, holding, ship, { context });
