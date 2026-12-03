@@ -1,9 +1,10 @@
 import { canReadHolding, canReadResident, hiddenBuildingIds } from "../data/access-guard.js";
-import { canReadBuildingLaborWithdrawal } from "../data/building-demolition.js";
 import { COMMAND_ERROR, commandError, commandFailure } from "../data/command-result.js";
 import { allocationTotalQd } from "../data/labor-primitives.js";
 import {
   applyBuildingLaborWithdrawal,
+  canReadBuildingLaborWithdrawal,
+  LABOR_WITHDRAWAL_UNAVAILABLE,
   applyWorkforcePlanAllocations,
   mutateResidentBuildingLabor,
   planBuildingLaborWithdrawal
@@ -70,7 +71,7 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
       const building = buildings.get(raw.buildingId);
       if (!building || hidden.has(raw.buildingId)) fail(COMMAND_ERROR.FORBIDDEN, "Здание недоступно.");
       const current = planBuildingLaborWithdrawal(holding, raw.buildingId, raw.functionId ?? "");
-      if (!canReadBuildingLaborWithdrawal(holding, current, sender)) fail(COMMAND_ERROR.FORBIDDEN, "Часть назначений доступна только ГМу.");
+      if (!canReadBuildingLaborWithdrawal(holding, current, sender)) fail(COMMAND_ERROR.FORBIDDEN, LABOR_WITHDRAWAL_UNAVAILABLE);
       if (current.token !== raw.token) fail(COMMAND_ERROR.CONFLICT, "Распределение труда изменилось. Обновите предпросмотр.");
       const applied = applyBuildingLaborWithdrawal(holding, current, { confirmed: true, isGM });
       if (!applied.ok) fail(applied.stale ? COMMAND_ERROR.CONFLICT : COMMAND_ERROR.INVALID,

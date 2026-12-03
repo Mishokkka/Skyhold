@@ -1,5 +1,4 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
-import { bindSharedMarketHolding, advanceSharedMarketClock } from "../../../data/market/shared-context.js";
 import { escapeHtml } from "../../../core/helpers.js";
 import { SkyholdData } from "../../../data/store.js";
 import { clone, makeId } from "../../../data/utils.js";
@@ -7,36 +6,23 @@ import { stableDataHash } from "../../../data/storage-commit.js";
 import { appendHoldingOperation } from "../../../data/operations.js";
 import { mergeHoldingDefaults } from "../../../data/normalizers.js";
 import { withResourceCatalog } from "../../../core/resources.js";
-import { normalizeLastEventRoll } from "../../../data/event-automation.js";
 import { adjustResidentAttributesForAgeTransition, ageGroupFromAge, ageThresholdsFor, raceKeyFromResident } from "../../../generators/resident-rules.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { buildingMinOperationalQd } from "../../../data/labor-model.js";
 import { buildingServiceBlockReasons, traceFunctionQd, traceFunctionWorkerIds } from "../../../engines/economy/building-service.js";
-import { financePeriodIdentity } from "../../../engines/economy/finance-period.js";
 import { buildingCompositionStatus, workerMatchesCompositionRequirement } from "../../../engines/workers/building-qualification.js";
 import { SCHOOL_MILESTONE_REPORT_PREFIX } from "../../../engines/tenday/operation-payload.js";
 import { addCalendariaQd, calendariaDateKey, formatCalendariaDateTime, getCalendariaSnapshot, parseCalendariaDateInput, timestampForCalendariaDate } from "../../../integrations/calendaria-bridge.js";
 import {
-  advanceTendayClock,
   applyPreparedTenday,
-  dueTendaySchedule,
   normalizeTendayQd,
   preparedTendayReplay,
   tendayDependencySnapshot
 } from "./tenday-preview.js";
 import { createHoldingChatMessage, foundryChatSpeaker } from "../../../integrations/foundry-runtime.js";
-import { buildTendayChangeSet } from "../../../engines/tenday/change-set.js";
 import { buildTendayOperationPayload } from "../../../engines/tenday/operation-payload.js";
-import { recoverMarketStock } from "../../../engines/market/stock.js";
-import { appendEconomyLedger } from "../../../engines/economy/ledger.js";
-import {
-  beginPerishableStoragePeriod,
-  cancelPerishableStoragePeriod,
-  finishPerishableStoragePeriod
-} from "../../../engines/economy/perishable-storage.js";
-import { normalizeFoodRationUnits } from "../../../engines/economy/food-rations.js";
 import { openTendayApp, openTendayHistory } from "../../lazy-apps.js";
-import { prepareSequentialTendays } from "../../../engines/tenday/sequential.js";
+import { prepareTenday } from "../../../workflows/tenday/prepare-single.js";
 
 export const EconomyEventActions = {
   click: {
@@ -102,178 +88,34 @@ _checkPreparedTendayCalendar(prepared, data) {
   return { ok: true };
 },
 
-async _prepareTendayOperation({ holdingId = "", qd = 40, rationUnitsPerResident = null, dataView = null, dependencyHash: suppliedDependencyHash = "",
-  operationId: suppliedOperationId = "", preparedAt: suppliedPreparedAt = "", pendingEventsCollected = false,
-  includeTransportProjection = false } = {}) {
+async _prepareTendayOperation({ dataView, operationId, preparedAt, ...input } = {}) {
   if (!game.user?.isGM) return { ok: false, message: "Провести десятник может только GM." };
-  const periodQd = normalizeTendayQd(qd);
-  const data = dataView ?? SkyholdData.view();
-  const id = String(holdingId ?? "");
-  const source = (data?.holdings ?? []).find((holding) => String(holding?.id ?? "") === id);
-  if (!source) return { ok: false, missing: true, message: "Владение для расчёта не найдено." };
-  const lastRoll = normalizeLastEventRoll(source.gm?.lastRoll);
-  if (!pendingEventsCollected && lastRoll?.canApplyEffects && !lastRoll.scheduleId) {
-    return { ok: false, blocked: true, message: "У предыдущих событий остались неприменённые эффекты. Примени их или перенеси в план событий на вкладке GM перед следующим десятником." };
-  }
-  const calendariaGate = this._checkCalendariaEconomyAdvance(source, periodQd);
-  if (!calendariaGate.ok) return { ok: false, blocked: true, message: calendariaGate.message, calendariaGate };
-  if (periodQd > 40) {
-    const batchData = calendariaGate.startDateTime ? { ...data, holdings: data.holdings.map((holding) => {
-      if (String(holding.id) !== id) return holding;
-      const draft = clone(holding);
-      this._commitCalendariaEconomyAdvance(draft, { snapshot: calendariaGate.snapshot,
-        targetDateTime: calendariaGate.startDateTime, targetTimestamp: timestampForCalendariaDate(calendariaGate.startDateTime) });
-      return draft;
-    }) } : data;
-    const prepared = await prepareSequentialTendays(this, { holdingId: id, qd: periodQd, data: batchData, rationUnitsPerResident,
-      operationId: suppliedOperationId || makeId("tenday", 20), preparedAt: suppliedPreparedAt || new Date().toISOString(), includeTransportProjection });
-    if (!prepared.ok) return prepared.transportReview ? { ...prepared, qd: periodQd,
-      sourceHash: stableDataHash(source), dependencyHash: String(suppliedDependencyHash || this._tendayDependencyHash(data, id)),
-      dataRevision: Math.max(0, Number(data.meta?.revision) || 0), calendariaGate,
-      calendarAdvance: { dateTime: calendariaGate.targetDateTime, timestamp: calendariaGate.targetTimestamp } } : prepared;
-    prepared.sourceHash = stableDataHash(source);
-    prepared.dependencyHash = String(suppliedDependencyHash || this._tendayDependencyHash(data, id));
-    prepared.calendariaGate = calendariaGate;
-    prepared.changeSet = buildTendayChangeSet(source, prepared.preparedHolding, {
-      isFoodResource: (row) => this._isFoodResource(row), roomLabel: (holding, roomId) => this._storageRoomLabel(holding, roomId),
-      formatNumber: (value) => this._formatNumber(value)
-    });
-    return prepared;
-  }
-
-  const operationId = suppliedOperationId || makeId("tenday", 20);
-  const preparedAt = suppliedPreparedAt || new Date().toISOString();
-  const sourceHash = stableDataHash(source);
-  const dependencyHash = String(suppliedDependencyHash || this._tendayDependencyHash(data, id));
-  const sourceSnapshot = clone(source);
-  const previewHolding = clone(source);
-  const sharedMarketDraft = data?.meta?.sharedMarkets?.enabled ? clone(data.meta.sharedMarkets) : null;
-  const sharedTransportDraft = clone(data?.meta?.transportV2 ?? { version: 2, clockQd: Number(source.gm?.calendaria?.lastQd ?? 0), runs: [] });
-  const executionData = sharedTransportDraft ? { ...data, meta: { ...data.meta, transportV2: sharedTransportDraft },
-    holdings: data.holdings.map((row) => row.id === previewHolding.id ? previewHolding : row) } : data;
-  bindSharedMarketHolding(previewHolding, sharedMarketDraft);
-  if (!previewHolding.gm || typeof previewHolding.gm !== "object") previewHolding.gm = {};
-  if (!previewHolding.gm.food || typeof previewHolding.gm.food !== "object") previewHolding.gm.food = {};
-  const selectedRationUnits = normalizeFoodRationUnits(
-    rationUnitsPerResident ?? previewHolding.gm.food.rationUnitsPerResident,
-    10
-  );
-  previewHolding.gm.food.rationUnitsPerResident = selectedRationUnits;
-  if (calendariaGate.startDateTime) {
-    this._commitCalendariaEconomyAdvance(previewHolding, { snapshot: calendariaGate.snapshot,
-      targetDateTime: calendariaGate.startDateTime, targetTimestamp: timestampForCalendariaDate(calendariaGate.startDateTime) });
-  }
-
-  if ((source.special?.transportV2?.orders ?? []).some(order => !["delivered", "lost", "cancelled"].includes(order.status))) {
-    const { projectTendayTransport } = await import("../../../workflows/transport/tenday-review.js");
-    const projection = projectTendayTransport(executionData, previewHolding, Number(source.gm?.calendaria?.lastQd ?? 0) + periodQd, this);
-    if (projection) return { ok: false, blocked: true, transportReview: projection.rows, operationId,
-      ...(includeTransportProjection ? { transportProjection: projection } : {}),
-      holdingId: id, holdingName: String(source.name || "Владение"), qd: periodQd, sourceHash, dependencyHash,
-      rationUnitsPerResident: selectedRationUnits,
-      dataRevision: Math.max(0, Number(data.meta?.revision) || 0), calendariaGate,
-      calendarAdvance: { dateTime: calendariaGate.targetDateTime, timestamp: calendariaGate.targetTimestamp },
-      periodLabel: this._periodLabel(periodQd),
-      message: "Перед расчётом хозяйства обработайте зависимые рейсы и разберите происшествия этого десятника. Решения сохраняются; груз и деньги будут проведены вместе с десятником." };
-  }
-
-  beginPerishableStoragePeriod(previewHolding, sharedTransportDraft);
-  let rawReport;
-  try {
-    rawReport = await this._runEconomyForQd(previewHolding, periodQd, { operationId, createdAt: preparedAt, data: executionData });
-    finishPerishableStoragePeriod({
-      holding: previewHolding,
-      elapsedQd: periodQd,
-      report: rawReport,
-      appendLedger: appendEconomyLedger,
-      formatNumber: (value) => this._formatNumber(value)
-    });
-  } catch (error) {
-    cancelPerishableStoragePeriod(previewHolding);
-    throw error;
-  }
-  const foodAvailable = Number(rawReport?.food?.availableBeforeConsumption);
-  const readiness = await this._tendayReadinessContext(sourceSnapshot, {
-    foodProjection: Number.isFinite(foodAvailable) ? { available: foodAvailable, needed: rawReport?.food?.needed } : null
+  return prepareTenday({ ...input, data: dataView ?? SkyholdData.view(),
+    operationId: operationId || makeId("tenday", 20), preparedAt: preparedAt || new Date().toISOString() }, {
+    checkCalendar: this._checkCalendariaEconomyAdvance.bind(this),
+    advanceCalendar: this._commitCalendariaEconomyAdvance.bind(this),
+    dependencyHash: this._tendayDependencyHash.bind(this),
+    isFoodResource: this._isFoodResource.bind(this),
+    roomLabel: this._storageRoomLabel.bind(this),
+    formatNumber: this._formatNumber.bind(this),
+    periodLabel: (qd) => this._periodLabel(qd),
+    runEconomy: this._runEconomyForQd.bind(this),
+    readiness: this._tendayReadinessContext.bind(this),
+    schoolContext: this._schoolEducationContext.bind(this),
+    advanceRecovery: this._advanceResidentRecovery.bind(this),
+    advanceAges: this._advanceResidentAges.bind(this),
+    appendStorageLog: this._appendEconomyStorageLog.bind(this),
+    prepareEvents: this._prepareTendayRandomEvents?.bind(this),
+    safeNumber: this._safeNumber.bind(this),
+    formatCurrency: this._formatCopperCurrency.bind(this),
+    normalizeHolding: (holding, resources) => withResourceCatalog(resources, () => mergeHoldingDefaults(holding)),
+    calendarTimestamp: timestampForCalendariaDate,
+    reportDependencies: () => this._economyReportDependencies?.() ?? {},
+    projectTransport: async (data, holding, qd) => {
+      const { projectTendayTransport } = await import("../../../workflows/transport/tenday-review.js");
+      return projectTendayTransport(data, holding, qd, this);
+    }
   });
-  const schoolPeriodKey = financePeriodIdentity(previewHolding, periodQd).periodKey;
-  const periodSchool = this._schoolEducationContext(previewHolding, schoolPeriodKey);
-  const recovery = this._advanceResidentRecovery(previewHolding, Math.floor(periodQd / 4));
-  if (recovery.recovered) rawReport.work.push(`Выздоровело жителей: ${recovery.recovered}.`);
-  // A game year is 240 days; count boundaries even when time advances by one day.
-  const beforeAgeQd = Math.max(0, Number(sourceSnapshot?.gm?.calendaria?.lastQd) || 0);
-  const elapsedYears = Math.floor((beforeAgeQd + periodQd) / 960) - Math.floor(beforeAgeQd / 960);
-  const agingOptions = { schoolPeriodKey, school: periodSchool };
-  const localAging = !calendariaGate.snapshot?.available && elapsedYears > 0
-    ? this._advanceResidentAges(previewHolding, elapsedYears, agingOptions) : null;
-  const calendarAdvance = this._commitCalendariaEconomyAdvance(previewHolding, calendariaGate, agingOptions);
-  const aging = calendarAdvance?.aging ?? localAging;
-  if (aging?.changed) rawReport.work.push(`Возрастные категории изменились: ${aging.changed}.`);
-  if (aging?.educated) rawReport.work.unshift(...aging.education);
-  const clock = advanceTendayClock(previewHolding, periodQd);
-  advanceSharedMarketClock(previewHolding);
-  const marketStockRecovery = recoverMarketStock({
-    holding: previewHolding,
-    currentTenday: clock.afterPeriod,
-    updatedAt: `tenday:${clock.afterPeriod}`
-  });
-  rawReport.marketStockRecovery = marketStockRecovery;
-  if (marketStockRecovery.recoveredQty > 0) rawReport.work.push(`Внешние рынки восстановили ${marketStockRecovery.recoveredQty} ед. запаса.`);
-  const report = this._appendEconomyStorageLog(previewHolding, rawReport, { operationId });
-  const eventPeriods = Math.max(1, Math.floor(periodQd / 40));
-  const events = typeof this._prepareTendayRandomEvents === "function"
-    ? this._prepareTendayRandomEvents(previewHolding, {
-      periods: eventPeriods,
-      operationId,
-      regionOptions: data?.catalog?.eventRegions
-    })
-    : { periods: eventPeriods, entries: [], events: [], warnings: ["Модуль событий недоступен."] };
-  if ((events.events?.length ?? 0) > 40) {
-    return { ok: false, blocked: true, message: "За период выпало больше 40 событий. Расчёт не записан: уменьшите число внешних проверок, чтобы сохранить все решения." };
-  }
-  const preparedHolding = withResourceCatalog(data?.catalog?.resources, () => mergeHoldingDefaults(previewHolding));
-  const dueEvents = dueTendaySchedule(preparedHolding, clock.after);
-  const changeSet = buildTendayChangeSet(sourceSnapshot, preparedHolding, {
-    isFoodResource: (row) => this._isFoodResource(row),
-    roomLabel: (holding, roomId) => this._storageRoomLabel(holding, roomId),
-    formatNumber: (value) => this._formatNumber(value)
-  });
-  const warnings = [];
-  if (preparedHolding.special?.transportV2?.orders?.length) {
-    const { transportTendayWarnings } = await import("../../../workflows/transport/tenday-review.js");
-    warnings.push(...transportTendayWarnings(preparedHolding));
-  }
-  if (this._safeNumber(report?.food?.hungryResidentDays, 0) > 0) warnings.push({ key: "food", severity: "danger", text: `Голод: ${report.food.hungryResidentDays} человеко-дней без пищи.` });
-  if (this._safeNumber(report?.treasury?.deficit, 0) > 0) warnings.push({ key: "treasury", severity: "danger", text: `Дефицит казны: ${this._formatCopperCurrency(report.treasury.deficit)}.` });
-  if ((report?.skipped ?? []).length) warnings.push({ key: "skipped", severity: "warning", text: `Не выполнено операций: ${report.skipped.length}.` });
-  if (dueEvents.length) warnings.push({ key: "due-events", severity: "warning", text: `Подошёл срок запланированных событий: ${dueEvents.length}.` });
-  for (const text of events?.warnings ?? []) warnings.push({ key: "events", severity: "warning", text: String(text) });
-  return {
-    ok: true,
-    operationId,
-    holdingId: id,
-    holdingName: String(source.name || "Владение"),
-    qd: periodQd,
-    rationUnitsPerResident: selectedRationUnits,
-    periodLabel: String(report.periodLabel || `${periodQd} QD`),
-    sourceHash,
-    dependencyHash,
-    dataRevision: Math.max(0, Number(data?.meta?.revision) || 0),
-    preparedHolding,
-    ...(sharedMarketDraft ? { preparedSharedMarkets: sharedMarketDraft } : {}),
-    ...(sharedTransportDraft ? { preparedSharedTransport: sharedTransportDraft } : {}),
-    report,
-    recovery,
-    calendarAdvance,
-    calendariaGate,
-    clock,
-    readiness,
-    events,
-    dueEvents,
-    changeSet,
-    warnings,
-    preparedAt
-  };
 },
 
 async _applyPreparedTendayOperation(prepared = {}) {

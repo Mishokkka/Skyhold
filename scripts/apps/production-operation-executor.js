@@ -1,8 +1,9 @@
 import { appendHoldingOperation, findHoldingOperation } from "../data/operations.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
 import { cancelProductionBatch } from "../engines/economy/production-cancellation.js";
-import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
-import { canReadBuildingLaborWithdrawal } from "../data/building-demolition.js";
+import { canReadWorkTarget } from "../data/access-guard.js";
+import { applyBuildingLaborWithdrawal, canReadBuildingLaborWithdrawal, hasBuildingLaborWithdrawal,
+  LABOR_WITHDRAWAL_UNAVAILABLE, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
 
 const TYPES = new Set(["cancelProductionBatch", "deleteProductionLine"]);
 function fail(message, code = COMMAND_ERROR.INVALID) { throw Object.assign(new Error(message), { code }); }
@@ -39,11 +40,13 @@ export async function executeProductionOperation(raw, { userId, remote }, { upda
     const index = building.productionLines?.findIndex((row) => row.id === operation.lineId) ?? -1;
     if (index < 0) fail("Производственная линия не найдена.");
     const line = building.productionLines[index];
+    const target = { sourceId: building.id, functionId: `production:${line.id}`, visibility: line.visibility };
+    if (!canReadWorkTarget(holding, target, user)) fail(LABOR_WITHDRAWAL_UNAVAILABLE, COMMAND_ERROR.FORBIDDEN);
     if (operation.type === "deleteProductionLine") {
+      const preview = planBuildingLaborWithdrawal(holding, target.sourceId, target.functionId);
+      if (!canReadBuildingLaborWithdrawal(holding, preview, user)) fail(LABOR_WITHDRAWAL_UNAVAILABLE, COMMAND_ERROR.FORBIDDEN);
       if (Number(line.pendingQty) > 0) fail("Перед удалением линии соберите готовую продукцию.");
-      const preview = planBuildingLaborWithdrawal(holding, building.id, `production:${line.id}`);
-      if (!canReadBuildingLaborWithdrawal(holding, preview, user)) fail("Часть назначений линии доступна только ГМу.", COMMAND_ERROR.FORBIDDEN);
-      if (operation.laborToken !== preview.token && (operation.laborToken || preview.personIds.length || preview.removedLocks.length)) {
+      if (operation.laborToken !== preview.token && (operation.laborToken || hasBuildingLaborWithdrawal(preview))) {
         fail("Распределение труда изменилось. Заново откройте предпросмотр удаления линии.", COMMAND_ERROR.CONFLICT);
       }
       const released = applyBuildingLaborWithdrawal(holding, preview, { confirmed: true, isGM: user.isGM === true });

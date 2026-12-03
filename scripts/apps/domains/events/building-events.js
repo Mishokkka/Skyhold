@@ -2,7 +2,7 @@
 import { MODULE_ID } from "../../../data/constants.js";
 import { buildWorkAllocationTargets } from "../../../data/work-allocations.js";
 import { applyBuildingDemolition, buildingLaborWithdrawalLines, canReadBuildingLaborWithdrawal, planBuildingDemolition } from "../../../data/building-demolition.js";
-import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
+import { applyBuildingLaborWithdrawal, hasBuildingLaborWithdrawal, LABOR_WITHDRAWAL_UNAVAILABLE, planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { requestConstructionOperation, requestWorkforceOperation, SkyholdData } from "../../../data/store.js";
 import { buildBuildingLaborWithdrawalCommand } from "../../../data/workforce-socket.js";
@@ -292,8 +292,8 @@ async _executeBuildingContextAction(buildingId = "", action = "", holdingId = th
   }
   if (action !== "clear") return;
   const preview = planBuildingLaborWithdrawal(holding, buildingId);
-  if (!preview.personIds.length && !preview.removedLocks.length) return ui.notifications.info("У здания нет назначений.");
-  if (!canReadBuildingLaborWithdrawal(holding, preview)) return ui.notifications.warn("Часть назначений доступна только ГМу.");
+  if (!canReadBuildingLaborWithdrawal(holding, preview)) return ui.notifications.warn(LABOR_WITHDRAWAL_UNAVAILABLE);
+  if (!hasBuildingLaborWithdrawal(preview)) return ui.notifications.info("У здания нет назначений.");
   const lines = buildingLaborWithdrawalLines(holding, preview).map(escapeHtml).join("<br>");
   if (!await this._confirmAction("Освободить работников", `Снять назначения в здании «${escapeHtml(name)}»?${lines ? `<br><br>${lines}` : ""}`)) return;
   if (!game.user?.isGM) {

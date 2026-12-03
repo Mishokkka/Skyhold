@@ -4,7 +4,9 @@ import { APPROVED_BUILDING_TEMPLATE_IDS } from "./building-template-ids.js";
 import { applyApprovedBuildingWorkerProfile } from "../engines/workers/building-qualification.js";
 import { applyApprovedBuildingLaborProfile } from "./building-labor-catalog.js";
 
-export const TEMPLATE_CATALOG_VERSION = 20;
+import { TEMPLATE_CATALOG_VERSION } from "./building-template-version.js";
+
+export { TEMPLATE_CATALOG_VERSION };
 export const DEPRECATED_TEMPLATE_IDS = new Set(["campfire", "hut", "storehouse", "field", "lumberyard", "smithy", "tavern", "watchtower", "fireplace"]);
 
 const STORY_TEMPLATE_IDS = Object.freeze(["fasti-shop", "laputa-excavated-crypt"]);

@@ -9,6 +9,8 @@ import { makeId } from "./utils.js";
 import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "./labor-mutations.js";
 import { buildWorkAllocationTargets, workAllocationTargetKey } from "./work-allocations.js";
 
+export { canReadBuildingLaborWithdrawal } from "./labor-mutations.js";
+
 export function buildingLaborWithdrawalLines(holding, plan) {
   const people = new Map((holding.people?.list ?? []).map((row) => [String(row.id), row]));
   const buildings = new Map((holding.buildings?.list ?? []).map((row) => [String(row.id), row]));
@@ -20,17 +22,9 @@ export function buildingLaborWithdrawalLines(holding, plan) {
   };
   return [
     ...plan.trims.map((row) => `${describe(row)} · OT ${row.overtimeBefore} → ${row.overtimeAfter} · ${row.locked ? "закреплено" : "без закрепления"}`),
-    ...plan.removedLocks.map((row) => `${describe(row)} · закрепление будет снято`)
+    ...plan.removedLocks.map((row) => `${describe(row)} · закрепление будет снято`),
+    ...plan.removedGoals.map((row) => `${targets.get(workAllocationTargetKey(row.sourceId, row.functionId))?.label || "Подготовка"} · цель будет удалена`)
   ];
-}
-
-export function canReadBuildingLaborWithdrawal(holding, plan, user = globalThis.game?.user) {
-  if (user?.isGM) return true;
-  const people = new Set([...plan.personIds, ...plan.removedLocks.map((row) => row.personId)]);
-  const buildings = new Set([plan.buildingId, ...plan.trims.map((row) => row.sourceId)]);
-  return !plan.trimsHiddenLock && !plan.removedLocks.some((row) => row.visibility === "gm")
-    && !(holding.people?.list ?? []).some((row) => row.visibility === "gm" && people.has(String(row.id)))
-    && !(holding.buildings?.list ?? []).some((row) => row.visibility === "gm" && buildings.has(String(row.id)));
 }
 
 export function planBuildingDemolition(holding, buildingId, transportState) {

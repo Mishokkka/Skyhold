@@ -1,7 +1,27 @@
+import { allocationFunctionId, allocationSourceId } from "./labor-primitives.js";
+
+export function buildingProductionOperations(building) {
+  return building?.production?.version === 2 && Array.isArray(building.production.operations)
+    ? building.production.operations : [];
+}
+
+export const productionOperationFunctionId = (operation) => `${operation.kind}:${operation.id}`;
+
 export function canReadHolding(holding, user = globalThis.game?.user) {
   if (!holding) return false;
   if (user?.isGM) return true;
   return holding.visibility !== "gm";
+}
+
+export function canReadWorkTarget(holding, row, user) {
+  if (!row || !canReadHolding(holding, user ?? {})) return false;
+  if (user?.isGM) return true;
+  if (row.visibility === "gm") return false;
+  const building = (holding.buildings?.list ?? []).find((entry) => String(entry.id) === allocationSourceId(row));
+  if (building?.visibility === "gm") return false;
+  const functionId = allocationFunctionId(row);
+  return !buildingProductionOperations(building).some((operation) => operation?.visibility === "gm"
+    && productionOperationFunctionId(operation) === functionId);
 }
 
 export function readableHoldings(data, user = globalThis.game?.user) {

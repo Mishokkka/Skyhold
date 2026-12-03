@@ -57,7 +57,8 @@ import {
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { buildingLaborWithdrawalLines, canReadBuildingLaborWithdrawal } from "../../data/building-demolition.js";
-import { applyBuildingLaborWithdrawal, droppedLocksForAllocationChange, mutateResidentBuildingLabor, planBuildingLaborWithdrawal } from "../../data/labor-mutations.js";
+import { applyBuildingLaborWithdrawal, droppedLocksForAllocationChange, LABOR_WITHDRAWAL_UNAVAILABLE,
+  mutateResidentBuildingLabor, planBuildingLaborWithdrawal } from "../../data/labor-mutations.js";
 import { workforceIssueMessage, workforceKey } from "../../data/workforce-plan.js";
 import { workerTypeFromAttributes } from "../../generators/resident-rules.js";
 
@@ -1319,7 +1320,7 @@ export class SkyholdBuildingEditor extends WindowFrameMixin(PendingFieldSavesMix
     }
     const withdrawal = type === "deleteProductionLine" ? planBuildingLaborWithdrawal(target.holding, target.building.id, `production:${line.id}`) : null;
     if (withdrawal && !canReadBuildingLaborWithdrawal(target.holding, withdrawal)) {
-      return globalThis.ui?.notifications?.warn?.("Часть назначений линии доступна только ГМу.");
+      return globalThis.ui?.notifications?.warn?.(LABOR_WITHDRAWAL_UNAVAILABLE);
     }
     const laborLines = withdrawal ? buildingLaborWithdrawalLines(target.holding, withdrawal) : [];
     if (!globalThis.confirm?.(`${type === "deleteProductionLine" ? "Удалить линию и отменить все её партии" : batchId ? "Отменить выбранную партию" : "Отменить все партии и остановить линию"} «${line.mode || "Производство"}»? Пригодный резерв сырья будет возвращён по чеку. Просроченные партии и испорченное сырьё списываются; затраченный труд не возвращается.${laborLines.length ? `\n\n${laborLines.join("\n")}` : ""}`)) return;
