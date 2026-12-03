@@ -213,9 +213,12 @@ function crewRoster(holding, ship, viewer) {
 }
 
 function visibleCommanderName(holding, ship, viewer) {
-  const hiddenCommander = (holding.people?.list ?? []).some((person) => !canReadResident(person, viewer)
-    && (String(person.id) === String(ship.commanderResidentId || "")
-      || (ship.commanderName && person.name === ship.commanderName)));
+  const people = holding.people?.list ?? [];
+  const commanderId = String(ship.commanderResidentId ?? "").trim();
+  const commander = commanderId && people.find((person) => String(person.id) === commanderId);
+  if (commander) return canReadResident(commander, viewer) ? ship.commanderName : "";
+
+  const hiddenCommander = ship.commanderName && people.some((person) => person.name === ship.commanderName && !canReadResident(person, viewer));
   return hiddenCommander ? "" : ship.commanderName;
 }
 

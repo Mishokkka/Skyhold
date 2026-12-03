@@ -121,10 +121,14 @@ export function assertCrewLaborWithdrawal(holding, people, user, confirmed = fal
     const plan = settlementPlanForResident(holding, text(person.id), person);
     hasLocks ||= plan.locks.length > 0;
     if (user?.isGM) continue;
-    const buildingWork = plan.workAssignment || plan.workAllocations.length || plan.locks.length;
+    const home = text(person.home);
+    const buildingWork = home || plan.workAssignment || plan.workAllocations.length || plan.locks.length;
+    const hiddenHome = home && hidden.size && (holding.buildings?.list ?? []).some((building) => hidden.has(String(building.id))
+      && (home === text(building.id) || home === text(building.name)));
     const construction = plan.legacyConstructionCrew || plan.construction.length;
     const defense = plan.defense.commander || plan.defense.squads.length;
-    if ((!canReadResident(person, user) && (buildingWork || construction || defense || person.home))
+    if ((!canReadResident(person, user) && (buildingWork || construction || defense))
+      || hiddenHome
       || residentHasHiddenWork(holding, person, hidden)
       || plan.workAllocations.some((row) => row.visibility === "gm")
       || plan.locks.some((lock) => lock.visibility === "gm" || hidden.has(text(lock.sourceId)))
