@@ -1,0 +1,75 @@
+import { prepareFinancePeriod } from "../economy/finance-period.js";
+import { financeObligationBlockers } from "../economy/finance-obligations.js";
+import { politicsTributeObligation } from "../politics/period.js";
+import { productionTargetKey } from "./labor.js";
+
+export function financeProductionPeriod(holding, labor, { periodKey, periodIndex, operationId }) {
+  const period = { periodKey, periodIndex, operationId };
+  const priorBlockers = financeObligationBlockers({ finance: holding.finance, currentPeriodKey: periodKey,
+    currentPeriodIndex: periodIndex, includeCurrent: false });
+  const activeTargetKeys = new Set();
+  const activeBuildingIds = new Set();
+  for (const worker of labor.workers ?? []) {
+    if (priorBlockers.workers[worker.id]?.blocked) continue;
+    for (const assignment of worker.assignments ?? []) {
+      if ((assignment.normalQd ?? 0) + (assignment.overtimeQd ?? 0) <= 0) continue;
+      activeTargetKeys.add(productionTargetKey(assignment));
+      activeBuildingIds.add(String(assignment.sourceId));
+    }
+  }
+  const targetsByBuilding = new Map();
+  for (const target of labor.targets ?? []) {
+    if (!target.available || target.finance.upkeepScope !== "operation" || target.finance.operatingUpkeepCopper <= 0) continue;
+    const key = productionTargetKey(target);
+    if (!activeTargetKeys.has(key)) continue;
+    const list = targetsByBuilding.get(String(target.sourceId)) ?? [];
+    list.push(target);
+    targetsByBuilding.set(String(target.sourceId), list);
+  }
+  const skippedBuildings = new Set();
+  const skippedTargets = new Set();
+  const buildings = holding.buildings.list.map((building) => {
+    const id = String(building.id);
+    const buildingBlock = priorBlockers.buildings[id];
+    const hasOldBaseDebt = (buildingBlock?.baseDebtCopper ?? 0) > 0;
+    const hasOldOperationDebt = (buildingBlock?.operatingByFunction?.operation?.debtCopper ?? 0) > 0;
+    if (hasOldBaseDebt || hasOldOperationDebt) skippedBuildings.add(id);
+    for (const [fnId, debt] of Object.entries(buildingBlock?.operatingByFunction ?? {})) {
+      if ((debt?.debtCopper ?? 0) > 0 && fnId !== "operation") skippedTargets.add(productionTargetKey({ sourceId: id, functionId: fnId }));
+    }
+    const functions = [];
+    if (Number(building.operatingUpkeepMonthlyCopper) > 0) {
+      functions.push({ id: "operation", name: "Эксплуатация", active: activeBuildingIds.has(id),
+        operatingUpkeepMonthlyCopper: building.operatingUpkeepMonthlyCopper });
+    }
+    for (const target of targetsByBuilding.get(id) ?? []) {
+      functions.push({ id: target.functionId, name: target.label, active: true,
+        operatingUpkeepMonthlyCopper: target.finance.operatingUpkeepCopper * 3 });
+    }
+    return {
+      id: building.id,
+      name: building.name,
+      built: building.lifecycle === "active" || building.built === true,
+      baseUpkeepMonthlyCopper: building.baseUpkeepMonthlyCopper,
+      functions
+    };
+  });
+  const tribute = politicsTributeObligation(holding, period);
+  const result = prepareFinancePeriod({ ...period, buildings, finance: holding.finance, treasuryCopper: holding.storage.moneyCopper,
+    workers: labor.workers, additionalObligations: tribute ? [tribute] : [] });
+  if (!result.ok) throw new Error("Недействительный план финансирования v74");
+  for (const row of [...(result.upkeep?.skipped ?? []), ...(result.planned?.skipped ?? [])]) {
+    if (!row?.functionId) continue;
+    const buildingId = String(row.buildingId ?? row.recipientId ?? "");
+    if (!buildingId) continue;
+    if (row.functionId === "operation") skippedBuildings.add(buildingId);
+    else skippedTargets.add(productionTargetKey({ sourceId: buildingId, functionId: row.functionId }));
+  }
+  const skippedWorkers = new Set([
+    ...Object.entries(priorBlockers.workers ?? {}).filter(([, row]) => row?.blocked).map(([id]) => id),
+    ...(result.planned?.skipped ?? []).filter((row) => row.kind === "wage" && row.reason === "old-wage-debt").map((row) => row.recipientId)
+  ]);
+  holding.finance = result.finance;
+  holding.storage.moneyCopper = result.treasuryCopper;
+  return { ...result, skippedTargets, skippedBuildings, skippedWorkers };
+}

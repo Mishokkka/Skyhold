@@ -308,6 +308,7 @@ export function planLivestockTenday({
   seasonKey = "",
   availableFeedUnits = 0,
   availableWorkQd = 0,
+  availableCareQd = availableWorkQd,
   feedPriority = "adults",
   operations = {},
   operationId = ""
@@ -322,7 +323,7 @@ export function planLivestockTenday({
   const feeding = feedingPlan(state, profile, seasonId, availableFeedUnits, feedPriority, qd);
   state.feedCreditNumerator = feeding.feedCreditAfter;
   let workRemaining = whole(availableWorkQd, 0, Number.MAX_SAFE_INTEGER);
-  const care = carePlan(qd, workRemaining, profile);
+  const care = carePlan(qd, Math.min(workRemaining, availableCareQd), profile);
   workRemaining -= care.workQd;
   const careRatio = care.days > 0 ? care.caredDays / care.days : 1;
   const caredFeeding = {

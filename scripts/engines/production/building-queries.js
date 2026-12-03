@@ -1,6 +1,7 @@
 import { buildingOperationalState } from "../../core/building-state.js";
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingMinOperationalQd } from "../../data/labor-model.js";
+import { completedTendayIndex } from "../economy/building-service.js";
 
 export { buildingProductionOperations, canReadWorkTarget };
 
@@ -43,6 +44,10 @@ function exactFunction(building, fn) {
 }
 
 export function hasOperationalBuildingFunction(holding, building, fn) {
+  if (fn === "production" && building?.production?.version === 2) {
+    return buildingProductionStatus(holding, building).operational
+      && buildingProductionOperations(building).some((op) => op.kind !== "service" && op.enabled !== false);
+  }
   return Boolean(building && exactFunction(building, fn)?.enabled && buildingProductionStatus(holding, building).operational);
 }
 
@@ -51,7 +56,7 @@ export function hasConfirmedWorkedFunction(holding, building, fn, { periodKey, m
   const target = exactFunction(building, fn);
   if (!target?.enabled || !buildingProductionStatus(holding, building).operational) return false;
   const state = building.serviceState;
-  const lastPeriod = Math.floor(Number(holding?.gm?.calendaria?.lastQd ?? 0) / 40);
+  const lastPeriod = completedTendayIndex(holding);
   const expectedPeriod = periodKey ?? (lastPeriod > 0 ? `tenday:${lastPeriod}` : null);
   const byFunction = state?.workedQdByFunction ?? {};
   return Boolean(expectedPeriod && state?.periodKey === expectedPeriod && Object.hasOwn(byFunction, target.functionId)

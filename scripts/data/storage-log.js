@@ -27,7 +27,10 @@ export function appendStorageLogEntries(holding, entries) {
       source: String(raw?.source ?? ""),
       note: String(raw?.note ?? ""),
       period: String(raw?.period ?? ""),
-      operationId: String(raw?.operationId ?? "")
+      operationId: String(raw?.operationId ?? ""),
+      ...(raw?.sourceId ? { sourceId: String(raw.sourceId) } : {}),
+      ...(raw?.functionId ? { functionId: String(raw.functionId) } : {}),
+      ...(raw?.visibility ? { visibility: String(raw.visibility) } : {})
     });
   }
   holding.storage.log = holding.storage.log.slice(-250);

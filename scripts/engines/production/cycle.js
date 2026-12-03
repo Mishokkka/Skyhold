@@ -1,0 +1,88 @@
+import { setResourceBatchPeriodStep } from "../../core/resource-batches.js";
+import { buildProductionWorkSchedule, productionTargetKey } from "./labor.js";
+import { stepCraftOperation } from "./craft.js";
+import { stepAgricultureOperation } from "./agriculture.js";
+import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
+import { stepServiceOperation } from "./service.js";
+
+export function runProductionCycleV74(holding, { startQd, periodKey, targets, workers, excludedLotIds = new Set(), funded }, deps) {
+  const schedule = buildProductionWorkSchedule(workers);
+  const rows = new Map((holding.buildings?.list ?? []).map((building) => [building.id, building]));
+  const states = targets.filter((target) => target.operationId !== null).map((target) => {
+    const building = rows.get(target.sourceId);
+    const index = building.production.operations.findIndex((op) => op.id === target.operationId);
+    return { target, building, index, key: productionTargetKey(target), workQd: 0, dayWorkQd: 0, extraWorkQd: 0,
+      workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
+  });
+  const outputs = [];
+  for (let step = 0; step < 40; step++) {
+    const currentQd = startQd + step + 1;
+    const season = deps.seasonAtQd(currentQd);
+    setResourceBatchPeriodStep(holding, step);
+    for (const state of states) {
+      const { target, building, index, key } = state;
+      const op = building.production.operations[index];
+      const slot = schedule[step].get(key);
+      const workQd = slot?.workQd ?? 0;
+      const isFunded = funded(target);
+      const source = { sourceId: target.sourceId, functionId: target.functionId, visibility: target.visibility };
+      const operationDeps = { ...deps, storeOutput(draft, resource, qty) {
+        const input = resource.batches?.length === 1 && !resource.batches[0].id
+          ? { ...resource, batches: undefined, ageQd: resource.batches[0].ageQd } : { ...resource };
+        if (input.batches === undefined) delete input.batches;
+        const placements = deps.storeOutput(draft, input, qty);
+        for (const placement of placements) {
+          if (placement.qty > 0) outputs.push({ ...source, resourceId: resource.resourceId, name: resource.name,
+            qty: placement.qty, roomId: placement.roomId, currentQd });
+        }
+        return placements;
+      } };
+      if (workQd) for (const id of slot.workerIds) state.workerIds.add(id);
+      const options = { ...season, currentQd, workQd, excludedLotIds, funded: isFunded, periodKey };
+      if (!target.available) state.warnings.add(target.blockedReason);
+      else if (!isFunded) state.warnings.add("unfunded");
+      if (op.kind === "craft") {
+        const result = stepCraftOperation(holding, building, op, options, operationDeps);
+        building.production.operations[index] = result.operation;
+        state.workQd += result.workQdUsed;
+        state.started.push(...result.started);
+        state.completed.push(...result.completed);
+        state.spoiled.push(...result.spoiled);
+        if (workQd && isFunded && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
+      } else if (op.kind === "agriculture") {
+        const result = stepAgricultureOperation(holding, building, op, options, operationDeps);
+        state.workQd += result.workQdUsed;
+        state.harvestedQty += result.harvestedQty;
+        if (result.spoiledQty) state.warnings.add(`Испорчено урожая: ${result.spoiledQty}`);
+      } else if (op.kind === "livestock") {
+        state.dayWorkQd += workQd;
+        if ((step + 1) % 4) continue;
+        const available = state.dayWorkQd + state.extraWorkQd;
+        const result = stepLivestockOperation(holding, building, op, { ...options, workQd: available, careQd: state.dayWorkQd }, operationDeps);
+        state.extraWorkQd = result.care ? unusedLivestockExtraWork(op, available, state.dayWorkQd, result) : 0;
+        state.workQd += result.workQdUsed;
+        state.caredDays += result.care?.caredDays ?? 0;
+        state.feedConsumed += result.feeding?.feedConsumed ?? 0;
+        state.dayWorkQd = 0;
+        for (const warning of result.warnings) state.warnings.add(warning);
+      } else {
+        state.dayWorkQd += workQd;
+        for (const id of slot?.workerIds ?? []) state.serviceWorkerQd.set(id, (state.serviceWorkerQd.get(id) ?? 0) + 1);
+        if (step !== 39) continue;
+        const result = stepServiceOperation(holding, building, op, { ...options, workQd: state.dayWorkQd,
+          workerQd: Object.fromEntries(state.serviceWorkerQd) });
+        if (result.blockedReason) state.warnings.add(result.blockedReason);
+        else {
+          state.ready = { ...result, ...source, workerIds: [...state.workerIds] };
+          if (op.revenueMode !== "internal-demand") state.workQd = result.workQd;
+        }
+      }
+    }
+  }
+  setResourceBatchPeriodStep(holding, null);
+  const operations = states.map(({ target, workQd, workerIds, warnings, caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready }) => ({
+    ...target, workQd, workerIds: [...workerIds], warnings: [...warnings], caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready
+  }));
+  const services = operations.flatMap((row) => row.ready ? [row.ready] : []);
+  return { outputs, operations, services };
+}

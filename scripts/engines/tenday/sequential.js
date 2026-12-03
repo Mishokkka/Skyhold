@@ -20,7 +20,7 @@ export function combineTendayReports(periods, dependencies = {}) {
     if (!reports.some((report) => report[domain])) continue;
     combined[domain] ??= {};
     for (const key of keys) combined[domain][key] = reports.reduce((sum, report) => sum + (Number(report[domain]?.[key]) || 0), 0);
-    for (const key of ["lines", "purchases", "charges", "unpaidDirectiveIds", "expiredDecreeIds", "payments", "planningSkipped", "upkeepSkipped", "issues", "buildings", "warnings", "recovered"]) {
+    for (const key of ["lines", "purchases", "charges", "sales", "unpaidDirectiveIds", "expiredDecreeIds", "payments", "planningSkipped", "upkeepSkipped", "issues", "buildings", "warnings", "recovered"]) {
       if (reports.some((report) => Array.isArray(report[domain]?.[key]))) combined[domain][key] = reports.flatMap((report) => report[domain]?.[key] ?? []);
     }
   }
