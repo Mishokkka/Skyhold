@@ -21,12 +21,18 @@ export function normalizeAgricultureOperation(raw) {
   if (new Set(crops.map(({ id }) => id)).size !== crops.length || !crops.length) throw new TypeError("Invalid crop IDs");
   if (crops.some((crop) => !crop.sowingSeasons.length)) throw new TypeError("Empty sowing seasons");
   const cropId = choice(raw.cropId ?? crops[0].id, crops.map(({ id }) => id), "cropId");
+  const activeCrop = crops.find((crop) => crop.id === cropId);
+  const phase = choice(raw.phase ?? "empty", AGRICULTURE_PHASES, "phase");
+  const phaseProgressQd = whole(raw.phaseProgressQd ?? 0, "phaseProgressQd");
+  const maxProgress = phase === "sowing" ? activeCrop.sowingWorkQd
+    : phase === "growing" ? activeCrop.growingQd
+      : phase === "harvesting" ? activeCrop.harvestWorkQd : 0;
+  if (phaseProgressQd > maxProgress) throw new TypeError("Invalid phaseProgressQd");
   const harvestTotalQty = whole(raw.harvestTotalQty ?? 0, "harvestTotalQty");
   const harvestedQty = whole(raw.harvestedQty ?? 0, "harvestedQty");
   if (harvestedQty > harvestTotalQty) throw new TypeError("Invalid harvestedQty");
   return { ...op, crops, cropId, autoSow: choice(raw.autoSow ?? false, [true, false], "autoSow"),
-    phase: choice(raw.phase ?? "empty", AGRICULTURE_PHASES, "phase"),
-    phaseProgressQd: whole(raw.phaseProgressQd ?? 0, "phaseProgressQd"),
+    phase, phaseProgressQd,
     readyAgeQd: whole(raw.readyAgeQd ?? 0, "readyAgeQd"), harvestTotalQty, harvestedQty,
     harvestsThisYear: whole(raw.harvestsThisYear ?? 0, "harvestsThisYear"),
     seedsPaid: choice(raw.seedsPaid ?? false, [true, false], "seedsPaid"),

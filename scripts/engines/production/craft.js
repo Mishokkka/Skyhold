@@ -1,4 +1,4 @@
-import { availableResourceBatchInventory, resourceBatchAgeQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
+import { availableResourceBatchInventory, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
 import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
@@ -87,7 +87,6 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     if (!required.has(resourceId)) return [];
     return availableResourceBatchInventory(row, holding, { compact: false })
       .filter((lot) => !excludedLotIds.has(lot.id))
-      .map((lot) => ({ ...lot, ageQd: resourceBatchAgeQd(holding, lot) }))
       .filter((lot) => expiresIn(holding, row, lot.ageQd) > 0)
       .map((lot) => ({ row, lot, resourceId, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));

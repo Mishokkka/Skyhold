@@ -21,8 +21,10 @@ import { reserveProductionInputs, debitProductionInputs } from "../engines/produ
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
 import { traceFunctionQd } from "../engines/economy/building-service.js";
-import { availableResourceRowQuantity } from "../core/resource-batches.js";
+import { availableResourceRowQuantity, beginResourceBatchPeriod, cancelResourceBatchPeriod, setResourceBatchPeriodStep } from "../core/resource-batches.js";
+import { stableDataHash } from "../data/storage-commit.js";
 import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
+import { normalizeLivestockOperation, stepLivestockOperation } from "../engines/production/livestock.js";
 
 const gm = { isGM: true }, player = { isGM: false };
 const pack = (buildings) => ({ schema: "fbl-skyhold.content-pack", formatVersion: 1, id: "v74-test", content: { buildings } });
@@ -341,6 +343,72 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   assert.equal(restored.report.construction.completed, 1);
   assert.equal(restored.report.production.periods[0].operations[0].workQd, 0);
   assert.equal(restored.report.production.periods[1].operations[0].completed.length, 1);
+}
+
+{
+  // CodeRabbit PR #35 regression checks
+  // 1 & 2. No double aging during active period step (craft & livestock)
+  const freshOwner = holding([solid("dairy", [normalizeLivestockOperation(livestock("goats", { feedingMode: "stored" }))])], [],
+    [stock("milk", 2, { shelfLifeQd: 5 }), stock("animal-feed", 5, { shelfLifeQd: 5 })]);
+  beginResourceBatchPeriod(freshOwner);
+  setResourceBatchPeriodStep(freshOwner, 3);
+  try {
+    const reserved = reserveProductionInputs(freshOwner, { inputs: [{ resourceId: "milk", qty: 1 }], fuel: [] });
+    assert.ok(reserved, "fresh batch at step 3 with shelfLifeQd 5 must not double-age to 6");
+    assert.equal(reserved.receipt.refundableInputs[0].originalAgeQd, 3);
+    const pen = freshOwner.buildings.list[0];
+    const herdStep = stepLivestockOperation(freshOwner, pen, pen.production.operations[0],
+      { seasonId: "winter", workQd: 1, careQd: 1 }, { storeOutput: storeProductionOutput });
+    assert.ok(herdStep.feeding.feedConsumed > 0, "fresh feed at step 3 with shelfLifeQd 5 must not double-age");
+  } finally {
+    cancelResourceBatchPeriod(freshOwner);
+  }
+
+  // 3. Negative unusedLivestockExtraWork clamp
+  const slaughterForecast = forecastLivestockTenday(
+    livestock("goats", { profile: { careWorkQdPerDay: 2, slaughterWorkQdPerHead: 1 }, herd: { adults: 2 }, orders: { slaughterQty: 1 } }),
+    { seasonId: "spring", dailyWorkQd: [1, 2, 0, 0, 0, 0, 0, 0, 0, 0] }
+  );
+  assert.equal(slaughterForecast.care.caredDays, 1, "day-1 slaughter shortfall must not reduce day-2 care budget");
+
+  // 4. Agriculture phaseProgressQd validation against active phase duration
+  const harvestCrop = { ...crop, harvestWorkQd: 4, outputQty: 10 };
+  assert.throws(() => normalizeAgricultureOperation(fieldOp({ crops: [harvestCrop], phase: "harvesting", phaseProgressQd: 6, harvestTotalQty: 10 })), TypeError);
+  const validHarvest = normalizeAgricultureOperation(fieldOp({ crops: [harvestCrop], phase: "harvesting", phaseProgressQd: 3, harvestTotalQty: 10 }));
+  const harvestOwner = holding([solid("field", [validHarvest])], []);
+  const harvestStep = stepAgricultureOperation(harvestOwner, harvestOwner.buildings.list[0], validHarvest,
+    { seasonId: "spring", workQd: 1 }, { storeOutput: storeProductionOutput });
+  assert.equal(harvestStep.harvestedQty, 10);
+
+  // 5. Paid-off old operating debt does not allow free execution without current-period upkeep
+  const upkeepBuilding = solid("hall", [service("paid", { finance: { dailyRateCopper: 0, operatingUpkeepCopper: 10 } })]);
+  const debtOwner = holding([upkeepBuilding], [worker("clerk", "hall", "service:paid", 2)], [stock("preserved-meat", 100)], 0);
+  const t1 = await prepareTendaysV74({ data: { holdings: [debtOwner], meta: {} }, holdingId: debtOwner.id, qd: 40, operationId: "debt-t1" });
+  assert.equal(t1.preparedHolding.buildings.list[0].serviceState, undefined);
+  const t2Input = structuredClone(t1.preparedHolding);
+  t2Input.storage.moneyCopper = 50;
+  const t2 = await prepareTendaysV74({ data: { holdings: [t2Input], meta: {} }, holdingId: t2Input.id, qd: 40, operationId: "debt-t2" });
+  assert.equal(t2.preparedHolding.storage.moneyCopper, 40, "pays old debt only in debt-clearance tenday");
+  assert.equal(t2.preparedHolding.buildings.list[0].serviceState, undefined, "does not run for free without current-period operating upkeep");
+  const t3 = await prepareTendaysV74({ data: { holdings: [t2.preparedHolding], meta: {} }, holdingId: t2.preparedHolding.id, qd: 40, operationId: "debt-t3" });
+  assert.equal(t3.preparedHolding.storage.moneyCopper, 33, "pays tenday 3 upkeep (-10) and earns fixed income (+3)");
+  assert.deepEqual(t3.preparedHolding.buildings.list[0].serviceState.workedQdByFunction, { "service:paid": 2 });
+
+  // 6. Ship voyage blocker stops tenday before production
+  const shipOwner = holding([solid("hall", [service("paid")])], [worker("clerk", "hall", "service:paid", 2)], [], 10);
+  shipOwner.special = { ships: { list: [{ id: "s1", name: "Bad Ship", status: "away",
+    activeVoyage: { id: "v1", lastProcessedQd: -1, elapsedQd: 0, durationQd: 40, quote: { destination: "X", durationQd: 40, rewardCopper: 0 } } }] } };
+  const blockedShip = await run(shipOwner);
+  assert.equal(blockedShip.ok, false);
+  assert.equal(blockedShip.blocked, true);
+  assert.equal(blockedShip.shipsProjection.blocked.length, 1);
+
+  // 7. sourceHash captured before first await
+  const liveOwner = holding([solid("hall", [service("paid")])], [worker("clerk", "hall", "service:paid", 2)]);
+  const expectedHash = stableDataHash(liveOwner);
+  const hashed = await run(liveOwner, 40, { projectTransport: async () => { liveOwner.name = "Mutated During Await"; return null; } });
+  assert.equal(hashed.ok, true);
+  assert.equal(hashed.sourceHash, expectedHash);
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

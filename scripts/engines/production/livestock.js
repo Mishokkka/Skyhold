@@ -1,4 +1,4 @@
-import { availableResourceBatchInventory, resourceBatchAgeQd } from "../../core/resource-batches.js";
+import { availableResourceBatchInventory } from "../../core/resource-batches.js";
 import { storageResourceId } from "../../core/resources.js";
 import { LIVESTOCK_SPECIES_IDS, livestockProfileForSpecies } from "../../data/livestock.js";
 import { AGRICULTURE_SEASONS } from "../../data/agriculture.js";
@@ -53,7 +53,7 @@ export function stepLivestockOperation(holding, building, op, {
   const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const availableFeedUnits = (holding.storage?.resources ?? []).filter((row) => storageResourceId(row) === resourceId)
     .flatMap((row) => availableResourceBatchInventory(row, holding, { compact: false })
-      .filter((lot) => !excluded.has(lot.id) && storageExpiresInQd(holding, row, resourceBatchAgeQd(holding, lot)) > 0))
+      .filter((lot) => !excluded.has(lot.id) && storageExpiresInQd(holding, row, lot.ageQd) > 0))
     .reduce((sum, lot) => sum + lot.qty, 0);
   const plan = livestockPlan(op, { seasonId, seasonKey, availableFeedUnits, availableWorkQd: workQd, availableCareQd: careQd, elapsedQd: 4 });
   if (plan.feeding.feedConsumed) {
@@ -82,7 +82,7 @@ function applyLivestockTick(op, plan) {
 }
 
 export function unusedLivestockExtraWork(op, workQd, careQd, result) {
-  return workQd - result.workQdUsed - Math.max(0, Math.min(careQd, op.profile.careWorkQdPerDay) - (result.care?.workQd ?? 0));
+  return Math.max(0, workQd - result.workQdUsed - Math.max(0, Math.min(careQd, op.profile.careWorkQdPerDay) - (result.care?.workQd ?? 0)));
 }
 
 export function forecastLivestockTenday(raw, { seasonId, seasonKey = seasonId, availableFeedUnits = 0, availableWorkQd = 0,
