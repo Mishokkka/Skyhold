@@ -58,13 +58,13 @@ export function combineTendayReports(periods, dependencies = {}) {
 }
 
 /** Preparation only: every phase runs on a draft; the final Apply stays atomic. */
-export async function prepareSequentialTendays(app, { holdingId, qd, data, rationUnitsPerResident, operationId, preparedAt,
-  includeTransportProjection = false }) {
+export async function prepareSequentialTendays({ prepareSingle, holdingId, qd, data, rationUnitsPerResident, operationId, preparedAt,
+  includeTransportProjection = false, reportDependencies = () => ({}) }) {
   const count = qd / 40;
   const periods = [];
-  let draftData = data;
+  let draftData = { ...data, meta: clone(data.meta ?? {}), holdings: clone(data.holdings) };
   for (let index = 0; index < count; index++) {
-    const prepared = await app._prepareTendayOperation({ holdingId, qd: 40, dataView: draftData,
+    const prepared = await prepareSingle({ holdingId, qd: 40, data: draftData,
       rationUnitsPerResident, operationId: `${operationId}-p${index + 1}`, preparedAt, pendingEventsCollected: true, includeTransportProjection });
     if (!prepared.ok) return { ...prepared, message: `Десятник ${index + 1}/${count}: ${prepared.message}` };
     periods.push(prepared);
@@ -88,7 +88,7 @@ export async function prepareSequentialTendays(app, { holdingId, qd, data, ratio
     result: periods.map((period, index) => `#${index + 1}: ${period.events?.lastRoll?.result ?? ""}`).join(" | ")
   });
   return { ...last, operationId, qd, preparedAt, sourceHash: first.sourceHash, dependencyHash: first.dependencyHash,
-    report: combineTendayReports(periods, app._economyReportDependencies?.() ?? {}), recovery: { recovered: periods.reduce((sum, period) => sum + (period.recovery?.recovered || 0), 0) },
+    report: combineTendayReports(periods, reportDependencies()), recovery: { recovered: periods.reduce((sum, period) => sum + (period.recovery?.recovered || 0), 0) },
     periodLabel: `${count} десятника (${qd} QD)`, readiness: first.readiness,
     clock: { ...last.clock, before: first.clock.before, beforePeriod: first.clock.beforePeriod, delta: qd },
     events: { ...last.events, periods: count, events, entries, effects, hasEffects,

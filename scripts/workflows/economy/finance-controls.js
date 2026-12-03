@@ -1,4 +1,4 @@
-import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../data/labor-mutations.js";
+import { applyBuildingLaborWithdrawal, hasBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../data/labor-mutations.js";
 import { appendHoldingOperation, findHoldingOperation } from "../../data/operations.js";
 import {
   financeObligationOutstandingCopper,
@@ -218,7 +218,7 @@ export function applyFinanceBuildingMothballControl({
   if (current === desired) return { ok: false, replay: false, code: "unchanged" };
   if (desired) {
     const preview = planBuildingLaborWithdrawal(holding, id);
-    if (laborToken !== preview.token && (laborToken || preview.personIds.length || preview.removedLocks.length)) {
+    if (laborToken !== preview.token && (laborToken || hasBuildingLaborWithdrawal(preview))) {
       return { ok: false, replay: false, code: "labor-changed" };
     }
     const released = applyBuildingLaborWithdrawal(holding, preview, { confirmed: true });

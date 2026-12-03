@@ -1,6 +1,5 @@
 import { buildWorkAllocationTargets, buildPlannedWorkSlots, remainingCollectionQd } from "../../data/work-allocations.js";
-import { canReadResident, hiddenBuildingIds } from "../../data/access-guard.js";
-import { allocationSourceId } from "../../data/labor-primitives.js";
+import { buildingProductionOperations, canReadResident, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "../../data/access-guard.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { DEFAULT_NORMAL_LABOR_QD, normalLaborQdPerTenday } from "../../data/labor-budget.js";
 import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, normalizeProductionGoals, workforcePlan, workforceKey, workforceLockKey, workforceCapacity, workforceUnavailable, workforceChangeError } from "../../data/workforce-plan.js";
@@ -13,7 +12,6 @@ import { buildingLaborCapacityQd, buildingWorkReservations, productionPreparatio
 
 const clone = (value) => structuredClone(value);
 const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
-const shown = (row, isGM) => isGM || row.visibility !== "gm";
 const hasWork = (row) => Number(row?.normalQd ?? 0) > 0 || Number(row?.overtimeQd ?? 0) > 0;
 
 function effectiveLabor(service, holding, task, person) {
@@ -69,31 +67,29 @@ export function workforceDraftError(holding, draft, { isGM = false } = {}) {
 
 export function buildWorkforceModel(holding, draft, service, { isGM = false, presenceHolding = holding } = {}) {
   const working = applyWorkforceDraft(clone(holding), draft, { isGM });
-  const hidden = hiddenBuildingIds(working, isGM);
-  const visibleAllocation = (row) => !hidden.has(allocationSourceId(row));
+  const visibleAllocation = (row) => canReadWorkTarget(working, row, { isGM });
+  const peopleMap = new Map((holding.people?.list ?? []).map((row) => [String(row.id), row]));
+  const visiblePlanRow = (row) => visibleAllocation(row) && isWorkforcePlanRowVisible(row, { people: peopleMap, isGM });
   const projected = isGM ? working : {
     ...working,
-    buildings: { ...working.buildings, list: (working.buildings?.list ?? []).filter((row) => shown(row, isGM)) },
+    buildings: { ...working.buildings, list: (working.buildings?.list ?? [])
+      .filter((row) => visibleAllocation({ sourceId: row.id }))
+      .map((row) => row.production?.version !== 2 ? row : { ...row, production: { ...row.production,
+        operations: buildingProductionOperations(row).filter((operation) => visibleAllocation({ sourceId: row.id,
+          functionId: productionOperationFunctionId(operation) })) } }) },
     people: { ...working.people, list: (working.people?.list ?? []).filter((person) => canReadResident(person, { isGM }))
-      .map((person) => ({ ...person, workAllocations: (person.workAllocations ?? []).filter(visibleAllocation) })) }
+      .map((person) => ({ ...person, workAllocations: (person.workAllocations ?? []).filter(visibleAllocation) })) },
+    workforcePlan: { ...working.workforcePlan, locks: working.workforcePlan.locks.filter(visiblePlanRow),
+      productionGoals: working.workforcePlan.productionGoals.filter(visiblePlanRow) }
   };
   const inputs = service._financePlanInputs(projected, 40, financePeriodIdentity(working, 40));
   const financeWorkers = new Map(inputs.workers.map((row) => [String(row.id), isGM ? row : {
     ...row, assignments: (row.assignments ?? []).filter(visibleAllocation)
   }]));
   const functionMap = new Map(inputs.buildings.flatMap((building) => building.functions.map((fn) => [`${building.id}::${fn.id}`, fn])));
-  const buildingMap = new Map((holding.buildings?.list ?? []).map((row) => [String(row.id), row]));
-  const peopleMap = new Map((holding.people?.list ?? []).map((row) => [String(row.id), row]));
-  const locks = new Set((draft.plan?.locks ?? [])
-    .filter((row) => isWorkforcePlanRowVisible(row, { buildings: buildingMap, people: peopleMap, isGM }))
-    .map(workforceLockKey));
-  const visibleGoalsHolding = {
-    workforcePlan: {
-      productionGoals: (working.workforcePlan?.productionGoals ?? [])
-        .filter((row) => isWorkforcePlanRowVisible(row, { buildings: buildingMap, people: peopleMap, isGM }))
-    }
-  };
-  const targets = buildWorkAllocationTargets(working).filter((target) => !target.buildingId || shown(buildingMap.get(target.buildingId), isGM));
+  const buildingMap = new Map((projected.buildings?.list ?? []).map((row) => [String(row.id), row]));
+  const locks = new Set(projected.workforcePlan.locks.map(workforceLockKey));
+  const targets = buildWorkAllocationTargets(working).filter(visibleAllocation);
   const tasks = targets.map((target) => {
     const building = buildingMap.get(target.buildingId);
     const fn = functionMap.get(target.key);
@@ -102,7 +98,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     const blocked = debt?.mothballed || debt?.baseDebtCopper > 0 || debt?.operatingByFunction?.operation?.debtCopper > 0
       || debt?.operatingByFunction?.[target.functionId]?.debtCopper > 0;
     const supported = !building || fn?.source === "workers" || fn?.workerCollection || target.kind === "agriculture";
-    const preparedUnits = productionPreparationGoal(visibleGoalsHolding, target.sourceId, target.functionId) ?? 0;
+    const preparedUnits = productionPreparationGoal(projected, target.sourceId, target.functionId) ?? 0;
     const preparation = workforceProductionGoalState(building, target.functionId, preparedUnits);
     if (preparation.allowed && preparedUnits) state.effectiveNeed = Math.max(state.effectiveNeed, preparation.effectiveNeed);
     return {
@@ -242,11 +238,11 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
   }
   const reservedQdByBuilding = buildingWorkReservations(projected, { presentIds: presentPeople });
   // Pure time/content lines are informational; assigning labor would never advance them.
-  for (const building of holding.buildings?.list ?? []) {
-    if (!shown(building, isGM)) continue;
+  for (const building of projected.buildings?.list ?? []) {
     for (const [index, line] of (building.productionLines ?? []).entries()) {
       if (!["time", "content"].includes(line.source)) continue;
-      if (taskMap.has(`${building.id}::production:${line.id || `line-${index + 1}`}`)) continue;
+      const functionId = `production:${line.id || `line-${index + 1}`}`;
+      if (!visibleAllocation({ sourceId: building.id, functionId, visibility: line.visibility }) || taskMap.has(`${building.id}::${functionId}`)) continue;
       tasks.push({ key: `${building.id}::info-${line.id || index}`, building, buildingId: String(building.id), name: building.name, functionName: line.mode || line.resource || line.resourceId,
         assignable: false, category: "optional", categoryLabel: line.source === "time" ? "Время без труда" : "Содержимое",
         note: "Эта линия не расходует QD жителей; управляйте ею в карточке здания.", assignments: [], warnings: [], normalQd: 0, overtimeQd: 0, totalQd: 0 });

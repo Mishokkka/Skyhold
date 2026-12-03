@@ -1,3 +1,4 @@
+import { canReadResident, canReadWorkTarget } from "./access-guard.js";
 import { reservedOccupation, residentLaborUnavailableReason } from "./labor-model.js";
 import { allocationFunctionId, allocationNormalQd, allocationSourceId, allocationTotalQd } from "./labor-primitives.js";
 import { syncResidentLaborRole } from "./labor-role.js";
@@ -16,6 +17,7 @@ const overtimeFor = (row) => allocationTotalQd(row) - allocationNormalQd(row);
 const asChild = (person, options) => options.isChild ?? (person?.ageGroup === "Ре");
 const shouldPreserveAdmissionOverrides = ({ isGM, preserveAdmissionOverrides } = {}) => isGM === false || preserveAdmissionOverrides === true;
 const fail = (message) => ({ ok: false, message });
+export const LABOR_WITHDRAWAL_UNAVAILABLE = "Действие недоступно. Обновите окно или обратитесь к ГМу.";
 const INVALID_QD = "QD должны быть целыми неотрицательными числами.";
 const QD_FIELDS = ["normalQd", "overtimeQd", "plannedNormalQd", "plannedOvertimeQd", "qd"];
 const validQd = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -332,6 +334,8 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options
   const affected = new Set(people.map((person) => text(person.id)));
   const locks = (holding.workforcePlan?.locks ?? []).filter((row) => targets(row) || affected.has(text(row.personId)));
   const removedLocks = locks.filter(targets);
+  const removedGoals = structuredClone((holding.workforcePlan?.productionGoals ?? []).filter(targets));
+  const removedAllocations = people.flatMap((person) => rowsFor(person).filter(targets));
   const draft = structuredClone(holding);
   for (const person of draft.people?.list ?? []) {
     if (!affected.has(text(person.id))) continue;
@@ -347,9 +351,9 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options
   }
   const { trims, lockedTrims } = trimOvertime(draft, affected, { ...options, locks });
   const preview = {
-    buildingId: source, functionId: fn, personIds: [...affected], trims, lockedTrims, removedLocks,
+    buildingId: source, functionId: fn, personIds: [...affected], trims, lockedTrims, removedLocks, removedGoals, removedAllocations,
     trimsHiddenLock: lockedTrims.some((row) => locks.some((lock) => lock.visibility === "gm" && lockKey(lock.personId, lock) === lockKey(row.personId, row))),
-    token: canonicalSignatureV1([source, fn, people.map((person) => [person.id, person.visibility, rowsFor(person)]), locks, trims])
+    token: canonicalSignatureV1([source, fn, people.map((person) => [person.id, person.visibility, rowsFor(person)]), locks, trims, removedGoals])
   };
   return { draft, preview };
 }
@@ -358,11 +362,33 @@ export function planBuildingLaborWithdrawal(holding, buildingId, functionId = ""
   return prepareBuildingLaborWithdrawal(holding, buildingId, functionId).preview;
 }
 
+export function hasBuildingLaborWithdrawal(plan) {
+  return Boolean(plan.personIds.length || plan.trims.length || plan.removedLocks.length || plan.removedGoals.length);
+}
+
+export function canReadBuildingLaborWithdrawal(holding, plan, user = globalThis.game?.user) {
+  if (!canReadWorkTarget(holding, { sourceId: plan.buildingId, functionId: plan.functionId }, user)) return false;
+  if (user?.isGM) return true;
+  if (plan.trimsHiddenLock) return false;
+  const affected = new Set([...plan.personIds, ...plan.removedLocks.map((row) => text(row.personId))]);
+  const trims = new Set(plan.trims.map((row) => lockKey(row.personId, row)));
+  for (const person of holding.people?.list ?? []) {
+    if (!affected.has(text(person.id))) continue;
+    if (!canReadResident(person, user ?? {})) return false;
+    if (rowsFor(person).some((row) => trims.has(lockKey(person.id, row)) && !canReadWorkTarget(holding, row, user))) return false;
+  }
+  return [...plan.removedAllocations, ...plan.trims, ...plan.removedLocks, ...plan.removedGoals]
+    .every((row) => canReadWorkTarget(holding, row, user));
+}
+
 export function applyBuildingLaborWithdrawal(holding, preview, { confirmed = false, ...options } = {}) {
   const { draft, preview: current } = prepareBuildingLaborWithdrawal(holding, preview.buildingId, preview.functionId, options);
+  if (options.isGM === false && !canReadBuildingLaborWithdrawal(holding, current, { isGM: false })) {
+    return { ...fail(LABOR_WITHDRAWAL_UNAVAILABLE), forbidden: true };
+  }
   if (preview.token !== current.token) return { ...fail("Распределение труда изменилось. Обновите предпросмотр."), stale: true };
-  if (!confirmed && (current.trims.length || current.removedLocks.length)) {
-    return { ...fail("Уменьшение сверхурочных и снятие закреплений требуют подтверждения."), requiresConfirmation: true };
+  if (!confirmed && (current.trims.length || current.removedLocks.length || current.removedGoals.length)) {
+    return { ...fail("Изменения сверхурочных, закреплений или целей подготовки требуют подтверждения."), requiresConfirmation: true };
   }
   const check = validateDraft(holding, draft, {}, [], { conserving: true });
   if (!check.ok) return { ...check, message: check.issues[0]?.message };

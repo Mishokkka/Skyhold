@@ -1,4 +1,4 @@
-import { TEMPLATE_CATALOG_VERSION } from "./building-templates.js";
+import { TEMPLATE_CATALOG_VERSION } from "./building-template-version.js";
 import { SKYHOLD_SCHEMA_VERSION } from "./schema-version.js";
 import { isPlainObject } from "./utils.js";
 
