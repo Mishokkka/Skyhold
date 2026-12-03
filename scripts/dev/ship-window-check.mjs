@@ -175,6 +175,7 @@ assert.equal(commits, 1);
 assert.equal(renders, 3);
 app.activeShipPanel = "settings";
 const playerContext = await app._prepareContext({});
+assert.deepEqual(playerContext.holding, { id: holding.id, name: holding.name }, "player ship window receives only the holding identity");
 assert.equal(playerContext.shipWindowTabs.some((tab) => tab.id === "settings"), false);
 assert.equal(playerContext.shipPanels.orders, true, "losing GM permission returns to a visible panel");
 const upkeepEvent = (revision, checked) => ({ preventDefault() {}, currentTarget: {
@@ -191,6 +192,7 @@ assert.equal(commits, 2, "GM may configure future home upkeep even during a voya
 assert.equal(data.holdings[0].special.ships.list[0].homeUpkeepEnabled, false);
 assert.equal(data.holdings[0].special.ships.list[0].homeUpkeepCopperPerDay, 0);
 const disabledContext = await app._prepareContext({});
+assert.deepEqual(disabledContext.holding, { id: holding.id, name: holding.name }, "GM settings receive the home holding name without raw records");
 assert.equal(disabledContext.shipsContext.rows[0].homeUpkeepEnabled, false);
 data.holdings[0].special.ships.list[0].activeVoyage = null;
 data.holdings[0].special.ships.list[0].status = "docked";

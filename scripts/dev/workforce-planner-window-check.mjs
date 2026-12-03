@@ -10,11 +10,13 @@ class OpeningApplication {
     this.bounds = { left: 0, top: 0, width: 200, height: 820 };
     this.handlers = new Map();
     this.element = {
+      contains: () => false,
       querySelectorAll: () => [], querySelector: () => null,
       addEventListener: (name, callback) => this.handlers.set(name, callback), removeEventListener() {},
       getBoundingClientRect: () => ({ ...this.bounds })
     };
   }
+  async _prepareContext() { return {}; }
   async _onRender() {}
   async _onClose() {}
   setPosition(position) {
@@ -74,6 +76,7 @@ try {
     }
   }
   const originalUpdateHolding = SkyholdData.updateHolding;
+  const originalView = SkyholdData.view;
   const gmUser = { id: "gm", isGM: true, active: true };
   const playerUser = { id: "player", isGM: false, active: true };
   const usersList = [gmUser, playerUser];
@@ -81,6 +84,7 @@ try {
   game.users = Object.assign(usersList, { get: (id) => usersMap.get(id) });
   let saves = 0;
   let activeHolding = null;
+  SkyholdData.view = () => ({ meta: { revision: 7 }, holdings: activeHolding ? [activeHolding] : [] });
   SkyholdData.updateHolding = async (_id, updater) => {
     const draft = structuredClone(activeHolding);
     const result = await updater(draft, { meta: { revision: 7 }, holdings: [draft] });
@@ -176,8 +180,71 @@ try {
       assert.equal(app.rendered, false, "Accepting close-time discard must actually close the window");
       assert.equal(app.dirty, false);
     }
+
+    // L1: Revoking holding access must allow closing a dirty or pending planner without retrying the write.
+    {
+      const warnings = [];
+      const priorUi = globalThis.ui;
+      globalThis.ui = { notifications: { warn: (msg) => warnings.push(String(msg)) } };
+      try {
+        game.user = playerUser;
+        const holding = mergeHoldingDefaults({
+          id: "revoked-holding",
+          visibility: "public",
+          gm: { playersCanEditBuildings: true },
+          people: { list: [{ id: "worker-0", name: "Работник", age: 30, ageGroup: "Вз", visibility: "public",
+            attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
+            workAllocations: [{ id: "w0", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }] }] },
+          buildings: { list: [{ id: "wood", name: "Лесоповал", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact",
+            labor: { version: 2, capacityQd: 36 }, workersMax: 2, workersMin: 1, wageDailyCopper: 12, functions: { production: true },
+            productionLines: [{ id: "logs", active: true, source: "workers", workQd: 2, resourceId: "wood", formula: "2", overtime: true }] }] }
+        });
+        activeHolding = holding;
+        const dirtyApp = new SkyholdWorkforcePlanner({ holdingId: holding.id });
+        dirtyApp.rendered = true;
+        dirtyApp.permissions = { isGM: false, canEditBuildings: true };
+        dirtyApp.planningOptions = { isGM: false };
+        dirtyApp.requestRender = () => {};
+        dirtyApp._reset(holding, 7);
+        dirtyApp.draft.allocations["worker-0"][0].normalQd = 8;
+        dirtyApp.draft.edited.push("worker-0");
+        assert.equal(dirtyApp.dirty, true);
+
+        holding.visibility = "gm";
+        const noAccessDirtyCtx = await dirtyApp._prepareContext({});
+        assert.equal(noAccessDirtyCtx.hasHolding, false);
+        assert.equal(noAccessDirtyCtx.outcomeWarning, "");
+        assert.equal(dirtyApp._model, null);
+        const savesBeforeRevoked = saves;
+        await assert.rejects(dirtyApp._save(false), /Поселение недоступно/);
+        assert.equal(saves, savesBeforeRevoked, "revoked planner must not write");
+        await dirtyApp._action({ preventDefault() {} }, { dataset: { action: "workforce-close-inaccessible" } });
+        assert.equal(dirtyApp.rendered, false, "no-access close button must close a dirty planner");
+        assert.equal(dirtyApp.draft, null);
+
+        const pendingApp = new SkyholdWorkforcePlanner({ holdingId: holding.id });
+        pendingApp.rendered = true;
+        pendingApp.permissions = { isGM: false, canEditBuildings: true };
+        pendingApp.planningOptions = { isGM: false };
+        pendingApp.requestRender = () => {};
+        pendingApp.pending = { holdingId: holding.id, operationId: "pending-revoked-1", expectedRevision: 7 };
+        const noAccessPendingCtx = await pendingApp._prepareContext({});
+        assert.equal(noAccessPendingCtx.hasHolding, false);
+        assert.match(noAccessPendingCtx.outcomeWarning, /Статус предыдущего сохранения неизвестен/, "pending no-access state must expose an explicit unknown-outcome warning");
+        await assert.rejects(pendingApp._save(true), /Поселение недоступно/);
+        assert.equal(saves, savesBeforeRevoked, "revoked pending planner must not retry the write");
+        await pendingApp.close({});
+        assert.equal(pendingApp.rendered, false, "revoked pending planner must remain closeable");
+        assert.equal(pendingApp.pending, null);
+        assert.ok(warnings.some((msg) => /Статус предыдущего сохранения неизвестен/.test(msg)), "closing a revoked pending planner must warn about unknown outcome");
+      } finally {
+        if (priorUi === undefined) delete globalThis.ui;
+        else globalThis.ui = priorUi;
+      }
+    }
   } finally {
     SkyholdData.updateHolding = originalUpdateHolding;
+    SkyholdData.view = originalView;
   }
   console.log("Workforce window: GM/player frame lifecycle and proposal acceptance before explicit save passed.");
 } finally {

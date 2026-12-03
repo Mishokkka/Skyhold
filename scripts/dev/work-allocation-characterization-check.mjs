@@ -349,6 +349,95 @@ export function checkWorkAllocationCharacterization() {
   const incomeChannels = incomeHarness._internalDemandChannels({ buildings: { list: [incomeBuilding] } }, incomeWorkerContext.financeContext, 1, incomeWorkerContext);
   assert.equal(incomeChannels.channels[0].throughputUnits, 10, "9 of 18 income QD must provide half of seller throughput scaled by efficiency");
   assert.equal(incomeChannels.channels[0].sellerEfficiency, 2, "allocation share must scale throughput without diluting seller skill");
+
+  // M3: Incremental budget repair after a days-off cap decrease (e.g., cap 8 QD, existing plan 10 + 8 = 18 QD).
+  {
+    const repairBase = {
+      id: "repair-holding",
+      visibility: "public",
+      gm: { playersCanEditBuildings: true, labor: { daysOffPerTenday: 5 } }, // 5 days off => 8 normal QD, 4 overtime QD
+      buildings: {
+        list: [{
+          id: "workshop", name: "Мастерская", constructionStatus: "built", lifecycle: "active", condition: "intact",
+          labor: { version: 2, capacityQd: 72 }, wageDailyCopper: 3, functions: { production: true },
+          productionLines: [
+            { id: "forge", active: true, source: "workers", overtime: true, wageDailyCopper: 3 },
+            { id: "carve", active: true, source: "workers", overtime: true, wageDailyCopper: 3 }
+          ]
+        }]
+      },
+      people: {
+        list: [{
+          id: "worker", name: "Работник", age: 30, dead: false, injuredDays: 0,
+          workAllocations: [
+            allocation("a", "workshop", "production:forge", 10, 0),
+            allocation("b", "workshop", "production:carve", 8, 0)
+          ]
+        }]
+      }
+    };
+    const step1 = clone(repairBase);
+    step1.people.list[0].workAllocations[0].normalQd = 1; // 18 -> 9 QD (still above 8, strictly reduced)
+    assert.equal(
+      validateHoldingWorkAllocations(step1, { previousHolding: repairBase, allowBudgetRepair: false }).ok,
+      false,
+      "without allowBudgetRepair, remaining over-budget plan is still rejected"
+    );
+    assert.equal(
+      validateHoldingWorkAllocations(step1, { previousHolding: repairBase, allowBudgetRepair: true }).ok,
+      true,
+      "M3: strictly reducing an existing normal-QD over-budget excess must succeed incrementally (18 -> 9 at cap 8)"
+    );
+    const playerRepairPatch = buildPlayerPatch({ holdings: [repairBase] }, { holdings: [step1] });
+    assert.equal(
+      validatePlayerPatch({ holdings: [repairBase] }, playerRepairPatch).ok,
+      true,
+      "M3: player buildings patch must also allow incremental budget repair"
+    );
+
+    const step2 = clone(step1);
+    step2.people.list[0].workAllocations[1].normalQd = 7; // 9 -> 8 QD (fits cap)
+    assert.equal(validateHoldingWorkAllocations(step2, { previousHolding: step1, allowBudgetRepair: true }).ok, true);
+
+    const nonImproving = clone(repairBase);
+    nonImproving.people.list[0].workAllocations[0].normalQd = 9;
+    nonImproving.people.list[0].workAllocations[1].normalQd = 9; // still 18 QD
+    assert.equal(
+      validateHoldingWorkAllocations(nonImproving, { previousHolding: repairBase, allowBudgetRepair: true }).ok,
+      false,
+      "M3: non-improving over-budget edits must still be rejected"
+    );
+
+    const worsening = clone(repairBase);
+    worsening.people.list[0].workAllocations[0].normalQd = 11; // 18 -> 19 QD
+    assert.equal(
+      validateHoldingWorkAllocations(worsening, { previousHolding: repairBase, allowBudgetRepair: true }).ok,
+      false,
+      "M3: worsening over-budget edits must still be rejected"
+    );
+
+    const dualCapBase = clone(repairBase);
+    dualCapBase.people.list[0].workAllocations = [
+      allocation("a", "workshop", "production:forge", 14, 5) // normal 14/8, overtime 5/4 (5 <= floor(14/2)=7)
+    ];
+    const normalDownOvertimeUp = clone(dualCapBase);
+    normalDownOvertimeUp.people.list[0].workAllocations[0].normalQd = 12; // normal improves 14->12
+    normalDownOvertimeUp.people.list[0].workAllocations[0].overtimeQd = 6; // overtime worsens 5->6 while still <= floor(12/2)=6
+    assert.equal(
+      validateHoldingWorkAllocations(normalDownOvertimeUp, { previousHolding: dualCapBase, allowBudgetRepair: true }).ok,
+      false,
+      "M3: improving normal cap must never allow worsening overtime cap"
+    );
+
+    const normalDownBreaksOvertimeDays = clone(dualCapBase);
+    normalDownBreaksOvertimeDays.people.list[0].workAllocations[0].normalQd = 8; // overtime 5 > floor(8/2)=4
+    assert.equal(
+      validateHoldingWorkAllocations(normalDownBreaksOvertimeDays, { previousHolding: dualCapBase, allowBudgetRepair: true }).issues
+        .some((issue) => issue.code === "allocation-overtime-days"),
+      true,
+      "M3: budget repair must still enforce overtime-days invariant"
+    );
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

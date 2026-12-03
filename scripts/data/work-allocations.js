@@ -383,7 +383,7 @@ function v2LaborState(holding, { strictWageCheck, baseNormalQd, workingDays, all
 
 export function validateHoldingWorkAllocations(holding = {}, options = {}) {
   const { previousHolding = null, replacedPersonId, strictWageCheck = true, baseNormalQd, workingDays, allowMedicalOvertime, useDaysOffBudget,
-    checkedPersonIds = [], conserving = false, includeIdleCollection = false } = options;
+    checkedPersonIds = [], conserving = false, includeIdleCollection = false, allowBudgetRepair = false } = options;
   const settings = { strictWageCheck, baseNormalQd: baseNormalQd ?? holdingNormalLaborQd(null, { workingDays }),
     workingDays, allowMedicalOvertime, useDaysOffBudget: useDaysOffBudget ?? true, includeIdleCollection: Boolean(includeIdleCollection) };
   const current = v2LaborState(holding, settings, true);
@@ -397,8 +397,32 @@ export function validateHoldingWorkAllocations(holding = {}, options = {}) {
     }).map((person) => text(person.id)));
     const checked = new Set([...checkedPersonIds.map(text), ...changed]);
     const previousIssues = v2LaborState(previousHolding, settings, false).issues;
+    const budgetCap = (issue) => ["allocation-normal-cap", "allocation-overtime-cap"].includes(issue.code);
+    const improvingBudgets = new Set();
+    if (allowBudgetRepair) {
+      const capKey = (issue) => JSON.stringify([issue.personId, issue.code]);
+      const priorCaps = new Map(previousIssues.filter(budgetCap).map((issue) => [capKey(issue), issue]));
+      const currentCaps = new Map(current.issues.filter(budgetCap).map((issue) => [capKey(issue), issue]));
+      const excess = (issue) => issue.actual - issue.limit;
+      const peopleWithPriorCap = new Set([...priorCaps.values()].map((issue) => issue.personId));
+      for (const personId of peopleWithPriorCap) {
+        if (!changed.has(personId)) continue;
+        const personCurrent = [...currentCaps.values()].filter((issue) => issue.personId === personId);
+        const personPrior = [...priorCaps.values()].filter((issue) => issue.personId === personId);
+        const worsened = personCurrent.some((issue) => {
+          const prior = priorCaps.get(capKey(issue));
+          return !prior || excess(issue) > excess(prior);
+        });
+        const improved = personPrior.some((prior) => {
+          const next = currentCaps.get(capKey(prior));
+          return !next || excess(next) < excess(prior);
+        });
+        if (!worsened && improved) improvingBudgets.add(personId);
+      }
+    }
     const canRetain = (issue) => {
       if (!checked.has(issue.personId) || conserving) return true;
+      if (budgetCap(issue) && improvingBudgets.has(issue.personId)) return true;
       if (!["resident-unavailable", "work-target-unavailable"].includes(issue.code)) return false;
       const previous = new Map((before.get(issue.personId)?.workAllocations ?? []).map((row) => [workAllocationTargetKey(row.sourceId, row.functionId), row]));
       return (current.plans.get(issue.personId)?.rows ?? []).every((row) => {

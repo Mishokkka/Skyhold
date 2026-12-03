@@ -14,6 +14,7 @@ import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service
 import { advanceWorldShips } from "../engines/ships/world-voyage.js";
 import { transportHoldingQd } from "../data/transport/clock.js";
 import { timestampForCalendariaDate } from "../integrations/calendaria-bridge.js";
+import { assertCrewLaborWithdrawal, embarkingCrewResidents } from "../engines/ships/crew.js";
 
 const fail = (message, code = "invalid") => Object.assign(new Error(message), { code });
 const types = new Set(["transport-book", "transport-cancel", "transport-advance", "transport-incident", "transport-configure", "transport-ship-sync", "transport-fund"]);
@@ -49,6 +50,7 @@ export function createTransportOperationExecutor({ transaction = (updater, optio
           if (op.request?.ownShipId && !user.isGM && !holding.gm?.playersCanManageShips) throw fail("Нет права управлять кораблём.", "forbidden");
           const context = prepareTransportContext({ data, holding, request: op.request, isGM: user.isGM });
           if (context.planToken !== op.planToken) throw fail("План изменился. Подтвердите новый расчёт.", "conflict");
+          if (context.ship) assertCrewLaborWithdrawal(holding, embarkingCrewResidents(holding, context.ship), user, op.confirmedLaborWithdrawal);
           const documents = await resolveItems(context.lines);
           for (const lot of context.plan.cargo) if (lot.sourceType === "item") {
             lot.item = engine._snapshotItemForStorage(documents.get(lot.id), lot.qty, context.commercial.targetRoomId);

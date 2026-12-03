@@ -1,5 +1,7 @@
 import { clearResidentLaborAllocations } from "../../data/resident-assignments.js";
 import { residentShipAssignment } from "../../data/resident-presence.js";
+import { canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
+import { COMMAND_ERROR } from "../../data/command-result.js";
 
 function text(value = "") {
   return String(value ?? "").trim();
@@ -91,7 +93,56 @@ function settlementPlanForResident(holding, residentId, person) {
   };
 }
 
-export function clearResidentSettlementAssignments(holding, residentId, person) {
+export function embarkingCrewResidents(holding, ship) {
+  const ids = new Set(crewResidentIds(ship));
+  return (holding.people?.list ?? []).filter((person) => ids.has(text(person.id)) && residentShipAssignment(person)?.away !== true);
+}
+
+export function shipLaborWithdrawalResidents(holding, ship, operation) {
+  if (!ship) return [];
+  if (operation.type === "return-to-ship") {
+    const ids = new Set(crewResidentIds(ship));
+    const targetId = text(operation.residentId);
+    return ids.has(targetId)
+      ? (holding.people?.list ?? []).filter((person) => text(person.id) === targetId)
+      : [];
+  }
+  const departingHome = ship.location?.kind === "home" && ["depart-world", "depart-bundle", "relocate-world"].includes(operation.type);
+  return departingHome || (operation.type === "gm-move" && operation.destinationKind === "market")
+    ? embarkingCrewResidents(holding, ship) : [];
+}
+
+export const CREW_LABOR_CONFIRMATION_REQUIRED = "crew-labor-confirmation-required";
+
+export function assertCrewLaborWithdrawal(holding, people, user, confirmed = false) {
+  const hidden = hiddenBuildingIds(holding, user?.isGM === true);
+  let hasLocks = false;
+  for (const person of people) {
+    const plan = settlementPlanForResident(holding, text(person.id), person);
+    hasLocks ||= plan.locks.length > 0;
+    if (user?.isGM) continue;
+    const home = text(person.home);
+    const buildingWork = home || plan.workAssignment || plan.workAllocations.length || plan.locks.length;
+    const hiddenHome = home && hidden.size && (holding.buildings?.list ?? []).some((building) => hidden.has(String(building.id))
+      && (home === text(building.id) || home === text(building.name)));
+    const construction = plan.legacyConstructionCrew || plan.construction.length;
+    const defense = plan.defense.commander || plan.defense.squads.length;
+    if ((!canReadResident(person, user) && (buildingWork || construction || defense))
+      || hiddenHome
+      || residentHasHiddenWork(holding, person, hidden)
+      || plan.workAllocations.some((row) => row.visibility === "gm")
+      || plan.locks.some((lock) => lock.visibility === "gm" || hidden.has(text(lock.sourceId)))
+      || ((buildingWork || construction) && holding.gm?.playersCanEditBuildings !== true)
+      || (defense && holding.gm?.playersCanEditDefense !== true)) {
+      throw Object.assign(new Error("Нельзя освободить назначения экипажа. Попросите ГМ проверить их."), { code: COMMAND_ERROR.FORBIDDEN });
+    }
+  }
+  if (hasLocks && confirmed !== true) {
+    throw Object.assign(new Error("Снять закрепления и освободить назначения экипажа?"), { code: CREW_LABOR_CONFIRMATION_REQUIRED });
+  }
+}
+
+function clearResidentSettlementAssignments(holding, residentId, person) {
   let cleared = 0;
   if (Array.isArray(holding.workforcePlan?.locks)) {
     holding.workforcePlan.locks = holding.workforcePlan.locks.filter((row) => text(row.personId) !== residentId);

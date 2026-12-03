@@ -1,6 +1,7 @@
 import { canReadHolding, canReadResident, hiddenBuildingIds } from "../data/access-guard.js";
 import { canReadBuildingLaborWithdrawal } from "../data/building-demolition.js";
 import { COMMAND_ERROR, commandError, commandFailure } from "../data/command-result.js";
+import { allocationTotalQd } from "../data/labor-primitives.js";
 import {
   applyBuildingLaborWithdrawal,
   applyWorkforcePlanAllocations,
@@ -132,12 +133,19 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
         if (!canReadResident(person, sender) || tuples.some(([id]) => !buildings.has(id) || hidden.has(id))) {
           fail(COMMAND_ERROR.FORBIDDEN, "Назначение недоступно. Обновите окно или обратитесь к ГМу.");
         }
-        const previous = new Map((person.workAllocations ?? []).map((row) => [workforceKey(row), row]));
+        const savedRows = person.workAllocations ?? [];
+        const publicSaved = savedRows.filter((row) => !hidden.has(String(row?.sourceId ?? "").trim()));
+        const drafts = publicSaved.filter((row) => allocationTotalQd(row) === 0);
+        const previous = new Map([...drafts, ...publicSaved.filter((row) => allocationTotalQd(row) > 0)].map((row) => [workforceKey(row), row]));
+        const matched = new Set();
         const nextAllocations = tuples.map(([sourceId, functionId, normalQd, overtimeQd]) => {
           const row = { sourceId, functionId, normalQd, overtimeQd };
-          return { ...previous.get(workforceKey(row)), ...row };
+          const existing = previous.get(workforceKey(row));
+          if (existing) matched.add(existing);
+          return { ...existing, ...row };
         });
-        return { personId, nextAllocations: mergePublicWorkAllocations(person.workAllocations ?? [], nextAllocations, hidden),
+        nextAllocations.push(...drafts.filter((row) => !matched.has(row)));
+        return { personId, nextAllocations: mergePublicWorkAllocations(savedRows, nextAllocations, hidden),
           admissionOverrideBuildingIds: admissionOverrideBuildingIds?.[personId] };
       });
       const updatesById = new Map(updates.map((row) => [String(row.personId), row.nextAllocations]));
@@ -153,7 +161,7 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
       };
       const lockError = lockedAllocationChangeError(holding, afterPreview, plan, { isGM });
       if (lockError) fail(COMMAND_ERROR.FORBIDDEN, lockError);
-      const check = applyWorkforcePlanAllocations(holding, { updates, preserveAllocationSourceIds: hidden });
+      const check = applyWorkforcePlanAllocations(holding, { updates, preserveAllocationSourceIds: hidden, keepEmptyRows: true, isGM });
       if (!check.ok) fail(COMMAND_ERROR.INVALID, workforceIssueMessage(holding, check.issues?.[0], { isGM })
         || check.message || "Общий план отклонён.");
       holding.workforcePlan = plan;

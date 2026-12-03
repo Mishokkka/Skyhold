@@ -330,6 +330,75 @@ try {
   data.holdings[0].gm.playersCanEditBuildings = false;
   await assert.rejects(executeWorkforcePlan({ ...command, operationId: "save-3", expectedRevision: 8 }, { store, senderId: "player" }),
     (err) => err?.code === "forbidden", "player without buildings permission must be rejected");
+
+  // M1: Saving one active planner edit must preserve untouched zero-QD draft rows (with or without explicit IDs).
+  // M2: Player planner save removing the last allocation at a building must preserve GM-owned admission overrides,
+  //     while GM planner save still cleans them up.
+  {
+    const m12Holding = fixture(2);
+    m12Holding.id = "m12";
+    m12Holding.gm.playersCanEditBuildings = true;
+    m12Holding.buildings.list[0].workerAdmissionOverrideIds = ["p-0", "p-1"];
+    m12Holding.buildings.list.push({
+      ...clone(m12Holding.buildings.list[0]),
+      id: "inn",
+      name: "Таверна",
+      workerAdmissionOverrideIds: [],
+      functions: { culture: true, production: false },
+      productionLines: []
+    });
+    m12Holding.people.list[0].workAllocations = [
+      { id: "active-wood", sourceType: "building", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 },
+      { id: "draft-keep-id", sourceType: "building", sourceId: "inn", functionId: "culture", normalQd: 0, overtimeQd: 0 },
+      { sourceType: "building", sourceId: "wood", functionId: "production:other", normalQd: 0, overtimeQd: 0 }
+    ];
+    m12Holding.people.list[1].workAllocations = [
+      { id: "active-p1", sourceType: "building", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }
+    ];
+    let m12Data = { meta: { revision: 1 }, holdings: [m12Holding] };
+    const m12Store = {
+      skipTransaction: (result) => ({ skip: true, result }),
+      updateHolding: async (_id, mutate) => {
+        const proposed = clone(m12Data);
+        const result = mutate(proposed.holdings[0], proposed);
+        if (result?.skip) return result.result;
+        m12Data = proposed;
+        m12Data.meta.revision += 1;
+        return result;
+      }
+    };
+    const beforeM1 = createWorkforceDraft(m12Data.holdings[0], service);
+    const afterM1 = clone(beforeM1);
+    const innTask = buildWorkforceModel(m12Data.holdings[0], afterM1, service, { isGM: false }).taskMap.get("inn::culture");
+    setWorkforceAllocation(afterM1, "p-0", task, 0);
+    setWorkforceAllocation(afterM1, "p-0", innTask, 2);
+    // Keep one zero-QD draft on wood::production:other while activating inn::culture and removing wood::production:logs
+    const m1PlayerCmd = buildWorkforceCommand({
+      operationId: "m12-player-save", holdingId: "m12", expectedRevision: 1,
+      draft: afterM1, initial: beforeM1, holding: m12Data.holdings[0], isGM: false
+    });
+    const m1PlayerRes = await executeWorkforcePlan(m1PlayerCmd, { store: m12Store, senderId: "player" });
+    assert.equal(m1PlayerRes.ok, true);
+    const p0After = m12Data.holdings[0].people.list[0].workAllocations;
+    assert.equal(p0After.some((row) => row.id === "draft-keep-id" && row.sourceId === "inn" && row.normalQd === 2), true,
+      "M1: activating an existing draft target must preserve its row id");
+    assert.equal(p0After.some((row) => row.sourceId === "wood" && row.functionId === "production:other" && row.normalQd === 0), true,
+      "M1: untouched zero-QD draft rows (even without an explicit id) must survive planner saves");
+    assert.deepEqual(m12Data.holdings[0].buildings.list[0].workerAdmissionOverrideIds, ["p-0", "p-1"],
+      "M2: player planner save removing last allocation at a building must preserve GM admission overrides");
+
+    const beforeM2Gm = createWorkforceDraft(m12Data.holdings[0], service);
+    const afterM2Gm = clone(beforeM2Gm);
+    setWorkforceAllocation(afterM2Gm, "p-1", task, 0);
+    const m2GmCmd = buildWorkforceCommand({
+      operationId: "m12-gm-save", holdingId: "m12", expectedRevision: 2,
+      draft: afterM2Gm, initial: beforeM2Gm, holding: m12Data.holdings[0], isGM: true
+    });
+    const m2GmRes = await executeWorkforcePlan(m2GmCmd, { store: m12Store, senderId: "gm" });
+    assert.equal(m2GmRes.ok, true);
+    assert.deepEqual(m12Data.holdings[0].buildings.list[0].workerAdmissionOverrideIds, ["p-0"],
+      "M2: GM planner save removing last allocation at a building still cleans up that resident's override");
+  }
 } finally {
   if (priorGame === undefined) delete globalThis.game;
   else globalThis.game = priorGame;
