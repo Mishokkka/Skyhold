@@ -1,0 +1,88 @@
+import { residentLaborUnavailableReason, productionPreparationGoal } from "../../data/labor-model.js";
+import { residentLaborCapacity, holdingNormalLaborQd } from "../../data/labor-budget.js";
+import { normalizeWorkAllocation, workAllocationTargetKey } from "../../data/work-allocations.js";
+import { workerAdmission } from "../workers/building-qualification.js";
+import { describeBuildingWorkTargets } from "./work-targets.js";
+
+export const productionTargetKey = ({ sourceId, functionId }) => workAllocationTargetKey(sourceId, functionId);
+
+export function planProductionLabor(holding, options = {}) {
+  const baseNormalQd = options.baseNormalQd ?? holdingNormalLaborQd(holding);
+  const buildings = holding.buildings?.list ?? [];
+  const buildingsById = new Map(buildings.map((building) => [building.id, building]));
+  const targets = buildings.flatMap((building) => describeBuildingWorkTargets(holding, building, { ...options, baseNormalQd })
+    .map((target) => ({ ...target, preparedUnits: productionPreparationGoal(holding, target.sourceId, target.functionId) })));
+  const byKey = new Map(targets.map((target) => [productionTargetKey(target), target]));
+  const buildingQd = new Map(buildings.map((building) => [building.id,
+    targets.find((target) => target.sourceId === building.id)?.buildingCapacityQd ?? Infinity]));
+  const targetQd = new Map();
+  const workers = [];
+  for (const person of holding.people?.list ?? []) {
+    if (residentLaborUnavailableReason(holding, person)) continue;
+    const assignments = [];
+    const budget = residentLaborCapacity(person, baseNormalQd);
+    let normal = budget.normalQd;
+    const candidates = (person.workAllocations ?? []).flatMap((raw, index) => {
+      const assignment = normalizeWorkAllocation({ id: `slot-${index + 1}`, ...raw });
+      const key = productionTargetKey(assignment);
+      const target = byKey.get(key);
+      if (!target?.available || target.operationId === null) return [];
+      const admission = workerAdmission({ ...buildingsById.get(target.sourceId), workerProfile: target.admissionProfile }, person);
+      if (admission.hard && !admission.eligible && !admission.overridden) return [];
+      return [{ assignment, key, target, normalQd: 0 }];
+    });
+    const allocate = ({ target, key }, requested) => {
+      const used = targetQd.get(key) ?? 0;
+      const room = buildingQd.get(target.sourceId);
+      const qd = Math.min(requested, room, (target.maxQd ?? Infinity) - used);
+      buildingQd.set(target.sourceId, room - qd);
+      targetQd.set(key, used + qd);
+      return qd;
+    };
+    for (const candidate of candidates) {
+      candidate.normalQd = allocate(candidate, Math.min(normal, candidate.assignment.normalQd));
+      normal -= candidate.normalQd;
+    }
+    let overtime = Math.min(budget.overtimeQd, Math.floor((budget.normalQd - normal) / 2));
+    for (const candidate of candidates) {
+      const { assignment, target, normalQd } = candidate;
+      const overtimeQd = target.overtimeAllowed ? allocate(candidate, Math.min(overtime, assignment.overtimeQd)) : 0;
+      overtime -= overtimeQd;
+      if (normalQd || overtimeQd) assignments.push({ ...assignment, normalQd, overtimeQd,
+        dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode });
+    }
+    if (assignments.length) workers.push({ id: person.id, name: person.name, assignments });
+  }
+  return { targets, workers };
+}
+
+export function buildProductionWorkSchedule(workers) {
+  const schedule = Array.from({ length: 40 }, () => new Map());
+  const coverage = new Map();
+  for (const worker of workers) {
+    const used = new Set();
+    const ordered = [...worker.assignments].sort((first, second) =>
+      Number(second.scheduleMode === "daily-4qd") - Number(first.scheduleMode === "daily-4qd"));
+    for (const assignment of ordered) {
+      const key = productionTargetKey(assignment);
+      const daily = assignment.scheduleMode === "daily-4qd";
+      if (!coverage.has(key)) coverage.set(key, Array(10).fill(0));
+      const days = coverage.get(key);
+      for (const [qty, windows] of [[assignment.normalQd, [0, 1]], [assignment.overtimeQd, [2]]]) {
+        for (let count = 0; count < qty; count++) {
+          const eligibleDays = Array.from({ length: daily ? 10 : 9 }, (_, day) => day);
+          if (daily) eligibleDays.sort((first, second) => days[first] - days[second] || first - second);
+          const step = eligibleDays.flatMap((day) => windows.map((offset) => day * 4 + offset)).find((candidate) => !used.has(candidate));
+          if (step === undefined) throw new Error(`No labor slot for ${worker.id}: ${key}`);
+          used.add(step);
+          days[Math.floor(step / 4)]++;
+          const slot = schedule[step].get(key) ?? { workQd: 0, workerIds: new Set() };
+          slot.workQd++;
+          slot.workerIds.add(worker.id);
+          schedule[step].set(key, slot);
+        }
+      }
+    }
+  }
+  return schedule;
+}

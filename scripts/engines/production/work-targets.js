@@ -23,7 +23,7 @@ export function describeBuildingWorkTargets(holding, building, { user, baseNorma
       ? allowMedicalOvertime && config.overtimeAllowed !== false : config.overtimeAllowed === true);
     const blockedReason = state.blockedReason || (config.enabled === false ? "disabled" : maxQd === 0 ? "noCapacity"
       : maxQd !== null && minQd > maxQd ? "insufficientCapacity" : "");
-    return { sourceId, functionId, operationId, kind, label: config.label || functionId, maxQd, minQd,
+    return { sourceId, functionId, operationId, kind, label: config.label || functionId, maxQd, minQd, buildingCapacityQd: capacity,
       overtimeAllowed, overtimeKind: overtimeAllowed ? configuredOvertime : "none",
       admissionProfile: config.admissionProfile ?? building.workerProfile ?? null,
       scheduleMode: kind === "livestock" || config.scheduleMode === "daily-4qd" ? "daily-4qd" : "tenday",

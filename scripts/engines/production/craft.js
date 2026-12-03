@@ -1,4 +1,4 @@
-import { availableResourceBatchInventory, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
+import { availableResourceBatchInventory, resourceBatchAgeQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
 import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
@@ -79,13 +79,16 @@ export function normalizeCraftOperation(raw) {
     drainOnly: flag(raw.drainOnly ?? false, "drainOnly"), activeBatches, preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId) };
 }
 
-function reserveInputs(holding, recipe, excludedLotIds, expiresIn) {
+export function reserveProductionInputs(holding, recipe, excludedLotIds = new Set(), expiresIn = storageExpiresInQd) {
+  excludedLotIds = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const required = new Set([...recipe.inputs, ...recipe.fuel].map((row) => row.resourceId));
   const candidates = (holding.storage?.resources ?? []).flatMap((row) => {
     const resourceId = storageResourceId(row);
     if (!required.has(resourceId)) return [];
     return availableResourceBatchInventory(row, holding, { compact: false })
-      .filter((lot) => !excludedLotIds.has(lot.id) && expiresIn(holding, row, lot.ageQd) > 0)
+      .filter((lot) => !excludedLotIds.has(lot.id))
+      .map((lot) => ({ ...lot, ageQd: resourceBatchAgeQd(holding, lot) }))
+      .filter((lot) => expiresIn(holding, row, lot.ageQd) > 0)
       .map((lot) => ({ row, lot, resourceId, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
@@ -118,7 +121,7 @@ function reserveInputs(holding, recipe, excludedLotIds, expiresIn) {
   return { receipt: inputReceipt({ refundableInputs, fuelConsumedOnStart }), debits };
 }
 
-function debitInputs(debits) {
+export function debitProductionInputs(debits) {
   for (const [row, amounts] of debits) {
     row.batches = resourceBatchInventory(row, { compact: false })
       .map((lot) => ({ ...lot, qty: lot.qty - (amounts.get(lot.id) ?? 0) })).filter((lot) => lot.qty > 0);
@@ -126,7 +129,7 @@ function debitInputs(debits) {
   }
 }
 
-function roomFor(holding, requested, { user, canUseRoom } = {}) {
+export function productionOutputRoom(holding, requested, { user, canUseRoom } = {}) {
   if (requested === GENERAL_ROOM) return GENERAL_ROOM;
   const room = (holding.buildings?.list ?? []).find((building) => String(building.id) === requested);
   if (!room || room.functions?.storage !== true || !buildingProductionStatus(holding, room).operational
@@ -140,14 +143,17 @@ function store(holding, resource, ageQd, roomId, deps, lotId) {
   return deps.storeOutput(holding, { ...resource, roomId, batches: [batch] }, resource.qty);
 }
 
-export function advanceCraftOperation(holding, building, raw, { currentQd, workQd = 0, excludedLotIds = [] }, deps = {}) {
+export function advanceCraftOperation(holding, building, raw, options, deps = {}) {
+  return stepCraftOperation(structuredClone(holding), building, raw, options, deps);
+}
+
+export function stepCraftOperation(draft, building, raw, { currentQd, workQd = 0, excludedLotIds = [], funded = true }, deps = {}) {
   whole(currentQd, "currentQd");
   whole(workQd, "workQd");
   const operation = normalizeCraftOperation(raw);
-  const draft = structuredClone(holding);
-  const excluded = new Set(excludedLotIds);
+  const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const results = { holding: draft, operation, started: [], completed: [], spoiled: [], workQdUsed: 0 };
-  const working = operation.enabled && buildingProductionStatus(holding, building).operational;
+  const working = funded && operation.enabled && buildingProductionStatus(draft, building).operational;
   const usedIds = new Set(operation.activeBatches.map((batch) => batch.batchId));
   const expiresIn = deps.expiresIn ?? storageExpiresInQd;
 
@@ -158,7 +164,7 @@ export function advanceCraftOperation(holding, building, raw, { currentQd, workQ
     const { shelfLifeQd, outputs } = batch.recipeSnapshot;
     if (shelfLifeQd !== null && ageQd >= shelfLifeQd) results.spoiled.push(batch.batchId);
     else {
-      const roomId = roomFor(draft, operation.preferredRoomId, deps);
+      const roomId = productionOutputRoom(draft, operation.preferredRoomId, deps);
       for (const row of outputs) store(draft, { ...row, shelfLifeQd }, ageQd, roomId, deps);
       results.completed.push(batch.batchId);
     }
@@ -173,14 +179,14 @@ export function advanceCraftOperation(holding, building, raw, { currentQd, workQ
     let batch = operation.activeBatches.find((entry) => entry.finishedAtQd === null);
     if (!batch) {
       if (operation.drainOnly || operation.runLimit === 0) break;
-      const reservation = reserveInputs(draft, operation.recipe, excluded, expiresIn);
+      const reservation = reserveProductionInputs(draft, operation.recipe, excluded, expiresIn);
       if (!reservation) break;
       let ordinal = results.started.length + 1;
       while (usedIds.has(`${operation.id}:${currentQd}:${ordinal}`)) ordinal++;
       const batchId = `${operation.id}:${currentQd}:${ordinal}`;
       batch = { batchId, startedAtQd: currentQd, recipeSnapshot: recipeSnapshot(operation.recipe),
         inputReceipt: reservation.receipt, workQdDone: 0, finishedAtQd: null };
-      debitInputs(reservation.debits);
+      debitProductionInputs(reservation.debits);
       if (operation.runLimit !== null) operation.runLimit--;
       usedIds.add(batchId);
       operation.activeBatches.push(batch);
@@ -211,7 +217,7 @@ function cancelBatches(holding, raw, batchId, { currentQd }, deps) {
     if (elapsed < 0 || (batch.finishedAtQd ?? 0) > currentQd) throw say("batch clock");
     return batch.inputReceipt.refundableInputs.map((lot) => {
       const ageQd = whole(lot.originalAgeQd + elapsed, "refund ageQd");
-      const roomId = roomFor(draft, lot.sourceRoomId, deps);
+      const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
       const { resourceId, name, qty, shelfLifeQd } = lot;
       return { ageQd, roomId, lotId: lot.lotId, resource: { resourceId, name, qty, shelfLifeQd } };
     });

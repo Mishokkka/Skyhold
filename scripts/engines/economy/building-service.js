@@ -37,7 +37,7 @@ export function withSettledTendayIndex(holding, index, fn) {
   }
 }
 
-function completedTendayIndex(holding = {}) {
+export function completedTendayIndex(holding = {}) {
   if (holding && typeof holding === "object" && ACTIVE_SETTLED_TENDAY_INDEX.has(holding)) {
     return ACTIVE_SETTLED_TENDAY_INDEX.get(holding);
   }

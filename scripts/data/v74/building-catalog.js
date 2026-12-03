@@ -1,0 +1,91 @@
+import { DEFAULT_BUILDING_TEMPLATES } from "../building-templates.js";
+import { normalizeBuildingLabor } from "../labor-model.js";
+import { normalizeLivestockBuilding } from "../livestock.js";
+import { normalizeAgricultureState } from "../agriculture.js";
+import { normalizeBuildingOperationalState } from "../../core/building-state.js";
+import { parseResourceCosts, resourceShelfLifeQd } from "../../core/resources.js";
+import { normalizeBuildingProduction } from "../../engines/production/operations.js";
+
+const MEDICAL_TEMPLATE_IDS = new Set(["lazaret", "hospital"]);
+export const LEGACY_BUILDING_FIELDS = Object.freeze(["productionLines", "agriculture", "livestock", "income"]);
+
+function fromCraft(line, finance, index) {
+  const costs = parseResourceCosts(line.expenses || line.costsText);
+  const fuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid";
+  return { id: line.id || `line-${index + 1}`, kind: "craft", label: line.name || line.mode,
+    enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
+    preferredRoomId: line.storageRoomId, finance: { ...finance, dailyRateCopper: line.wageDailyCopper ?? finance.dailyRateCopper },
+    recipe: { inputs: costs.filter((row) => !fuel(row)), fuel: costs.filter(fuel),
+      outputs: [{ resourceId: line.resourceId, name: line.resource, qty: line.batchStartQty ?? line.outputQty }],
+      workQdTotal: line.workQd, agingQd: (line.waitDays ?? 0) * 4, shelfLifeQd: resourceShelfLifeQd(line.resourceId) } };
+}
+
+function fromAgriculture(agriculture, finance) {
+  const state = normalizeAgricultureState(agriculture.state, { activeCropId: agriculture.activeCropId });
+  return { id: "field", kind: "agriculture", label: "Земледелие", enabled: agriculture.enabled !== false,
+    visibility: agriculture.visibility ?? "public", finance, minQd: 0, crops: agriculture.crops,
+    cropId: state.cropId || agriculture.activeCropId, autoSow: agriculture.operations?.sow !== false,
+    phase: state.phase,
+    phaseProgressQd: state.phase === "sowing" ? state.sowingProgressQd
+      : state.phase === "growing" ? state.growingElapsedQd
+        : state.phase === "harvesting" ? state.harvestProgressQd : 0,
+    readyAgeQd: state.readyAgeQd, readySeasonKey: state.readySeasonKey || null, seedsPaid: state.sowingProgressQd > 0,
+    harvestsThisYear: state.harvestsThisYear, harvestTotalQty: state.harvestTotalQty, harvestedQty: state.harvestedQty,
+    preferredRoomId: agriculture.outputRoomId };
+}
+
+function fromLivestock(raw, finance) {
+  const livestock = normalizeLivestockBuilding(raw);
+  if (!livestock) throw new TypeError("Требуется явный вид скота");
+  const { eggs, milk, slaughterQty, slaughterBreedingMales, shearQty, feedPriority } = livestock.operations;
+  return { id: "herd", kind: "livestock", label: livestock.profile.label, enabled: livestock.enabled,
+    visibility: raw.visibility ?? "public", finance, minQd: 0, speciesId: livestock.speciesId,
+    speciesOptions: livestock.speciesOptions, profile: livestock.profile, herd: livestock.state, eggs, milk, feedPriority,
+    preferredRoomId: livestock.outputRoomId, orders: { slaughterQty, slaughterBreedingMales, shearQty } };
+}
+
+function fromService(shell, income, finance) {
+  const id = shell.templateId ?? shell.id;
+  const medical = MEDICAL_TEMPLATE_IDS.has(id) || shell.medical?.enabled === true;
+  if (!medical && !shell.functions?.income && !(shell.functions?.culture && (shell.activation?.minOperationalQd || id === "apothecary"))) return null;
+  const trade = income?.trade;
+  const fixedIncomeCopper = !trade?.enabled ? income?.base ?? 0 : 0;
+  return { id: id === "inn" ? "inn-host" : medical ? "care" : "service", kind: "service", label: shell.workerRole || "Услуга",
+    enabled: true, visibility: income?.visibility ?? "public",
+    fulfillsFunctions: [...(shell.functions?.income ? ["income"] : []), ...(medical ? ["medical"] : []),
+      ...(shell.functions?.culture ? ["culture"] : [])],
+    minQd: Math.max(1, shell.activation?.minOperationalQd ?? 1),
+    consumables: medical ? [{ resourceId: "medical-supplies", qty: 1 }] : [],
+    revenueMode: trade?.enabled ? "internal-demand" : fixedIncomeCopper ? "fixed" : "none", fixedIncomeCopper,
+    demandProfile: trade?.enabled ? { ...trade, priority: trade.gmPriority,
+      allowedKinds: trade.kind === "resources" ? ["resource"] : trade.kind === "items" ? ["item"] : ["resource", "item", "service"] } : {},
+    finance: { ...finance, dailyRateCopper: income?.wageDailyCopper ?? finance.dailyRateCopper,
+      operatingUpkeepCopper: Math.ceil((income?.operatingUpkeepMonthlyCopper ?? 0) / 3) } };
+}
+
+export function convertBuildingToV74(building) {
+  const { productionLines = [], agriculture, livestock, income, ...shell } = structuredClone(building);
+  shell.labor = normalizeBuildingLabor(shell.labor, shell);
+  const finance = { dailyRateCopper: shell.wageDailyCopper ?? 0,
+    operatingUpkeepCopper: Math.ceil((shell.operatingUpkeepMonthlyCopper ?? 0) / 3) };
+  const operations = productionLines.map((line, index) => fromCraft(line, finance, index));
+  if (agriculture) operations.push(fromAgriculture(agriculture, finance));
+  if (livestock) operations.push(fromLivestock(livestock, finance));
+  const service = fromService(shell, income, finance);
+  if (service) operations.push(service);
+  const result = { ...shell, production: { version: 2, operations } };
+  result.production = normalizeBuildingProduction(result);
+  return result;
+}
+
+export const BUILDING_CATALOG_V74 = Object.freeze(DEFAULT_BUILDING_TEMPLATES.map(convertBuildingToV74));
+const byId = new Map(BUILDING_CATALOG_V74.map((template) => [template.id, template]));
+
+export function instantiateBuildingV74(templateId, overrides = {}) {
+  const template = byId.get(templateId);
+  if (!template) throw new TypeError(`Неизвестный чертёж v74: ${templateId}`);
+  const building = { ...structuredClone(template), ...structuredClone(overrides), templateId };
+  if (!building.id) throw new TypeError("Требуется ID экземпляра здания");
+  building.production = normalizeBuildingProduction(building);
+  return normalizeBuildingOperationalState(building);
+}
