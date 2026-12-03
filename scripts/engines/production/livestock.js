@@ -30,7 +30,9 @@ export function normalizeLivestockOperation(raw) {
     whole(cohort.qty, "young qty", 1);
     whole(cohort.ageQd ?? 0, "young ageQd");
   }
-  if (adults + young.reduce((sum, cohort) => sum + cohort.qty, 0) > whole(profile.capacity, "capacity", 1)) {
+  const capacity = whole(profile.capacity, "capacity", 1);
+  if (capacity > 100_000 || adults > 100_000) throw new TypeError("Herd exceeds maximum head limit");
+  if (adults + young.reduce((sum, cohort) => sum + cohort.qty, 0) > capacity) {
     throw new TypeError("Herd exceeds capacity");
   }
   const orders = Object.fromEntries(["slaughterQty", "slaughterBreedingMales", "shearQty"].map((field) => [field, whole(raw.orders?.[field] ?? 0, field)]));

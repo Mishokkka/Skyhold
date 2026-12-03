@@ -1,11 +1,27 @@
 import { canReadHolding, canReadWorkTarget, canReadResident } from "../../data/access-guard.js";
+import { BUILDING_DEMOLITION_LOG_SOURCE } from "../../data/storage-log.js";
+
+function roomVisible(holding, row, user) {
+  if (user?.isGM) return true;
+  const roomId = String(row?.roomId ?? "").trim();
+  if (!roomId || roomId === "outdoors") return true;
+  const exists = (holding?.buildings?.list ?? []).some((building) => String(building.id) === roomId);
+  if (!exists) return row?.visibility === "public";
+  return canReadWorkTarget(holding, { sourceId: roomId }, user);
+}
 
 const canReadRow = (holding, row, user) => canReadWorkTarget(holding, row, user)
-  && canReadWorkTarget(holding, { sourceId: row.roomId }, user);
+  && roomVisible(holding, row, user);
 
 export function projectStorageLogV74(holding, user) {
   if (!canReadHolding(holding, user ?? {})) return [];
-  return structuredClone((holding.storage?.log ?? []).filter((row) => canReadRow(holding, row, user)));
+  const rows = holding.storage?.log ?? [];
+  if (user?.isGM) return structuredClone(rows);
+  const hiddenDemolitions = new Set(rows
+    .filter((row) => row?.source === BUILDING_DEMOLITION_LOG_SOURCE && row?.operationId && !canReadRow(holding, row, user))
+    .map((row) => String(row.operationId)));
+  return structuredClone(rows.filter((row) => canReadRow(holding, row, user)
+    && !(row?.source === BUILDING_DEMOLITION_LOG_SOURCE && row?.operationId && hiddenDemolitions.has(String(row.operationId)))));
 }
 
 export function projectTendayReportV74(holding, report, user) {

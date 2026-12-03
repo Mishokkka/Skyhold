@@ -20,7 +20,9 @@ import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { reserveProductionInputs, debitProductionInputs } from "../engines/production/craft.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
-import { buildingConfirmedSocialStatus, traceFunctionQd } from "../engines/economy/building-service.js";
+import { buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
+import { economyLedgerTotals } from "../engines/economy/ledger.js";
+import { applyBuildingDemolition } from "../data/building-demolition.js";
 import { tendayDependencySnapshot } from "../apps/domains/events/tenday-preview.js";
 import { availableResourceRowQuantity, beginResourceBatchPeriod, cancelResourceBatchPeriod, setResourceBatchPeriodStep } from "../core/resource-batches.js";
 import { stableDataHash } from "../data/storage-commit.js";
@@ -664,6 +666,93 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   }).ok, true);
   assert.throws(() => normalizeAgricultureOperation(fieldOp({ crops: [{ ...crop, harvestWorkQd: 4, outputQty: 10 }],
     phase: "harvesting", phaseProgressQd: 3, harvestTotalQty: 10, harvestedQty: 0 })), TypeError);
+}
+
+{
+  // CodeRabbit PR #35 round-2 regression checks (10 findings)
+  // 1. Standalone D1 direct inbound feed (without mill or initial feed)
+  const directPen = solid("pen", [livestock("goats", { feedingMode: "stored" })]);
+  const directOwner = holding([directPen], [worker("herder", "pen", "livestock:goats", 10)], [stock("preserved-meat", 100)], 200);
+  const directTransport = { version: 2, clockQd: 0, runs: [] };
+  const directSvc = [{ id: "feed-40", kind: "regular", from: "src", to: "test", firstQd: 1, intervalQd: 80,
+    capacity: 100, loadingQd: 1, travelQd: 38, unloadingQd: 1, dispatchCopper: 1, riskBps: 0 }];
+  const directPlan = planTransportChain({ cargo: [{ lotId: "feed", resourceId: "animal-feed", name: "animal-feed", qty: 10, unitLoad: 1, unitCopper: 1 }],
+    services: directSvc, runs: directTransport.runs });
+  bookTransportOrder({ state: directTransport, holding: directOwner, plan: directPlan, services: directSvc, id: "feed-in", direction: "inbound" });
+  const directTwo = await run(directOwner, 80, undefined, { transportV2: directTransport });
+  assert.equal(directTwo.report.production.periods[0].operations[0].feedConsumed, 0);
+  assert.ok(directTwo.report.production.periods[1].operations[0].feedConsumed > 0);
+
+  // 2 & 3. building-service: anyWorkingFunction confirms craft op + mode:"service" dependency enforced for resolved service:rite
+  const anyBld = solid("any-bld", [craft("tools", "iron-ingot", []), service("host", { fulfillsFunctions: ["culture"], minQd: 2 })], {
+    functions: { production: true, culture: true }, activation: { anyWorkingFunction: true, minOperationalQd: 2 },
+    serviceState: { periodKey: "tenday:1", workedQdByFunction: { "craft:tools": 2 },
+      workedQdByWorkerAndFunction: { smith: { "craft:tools": 2 } }, activeWorkerIdsByFunction: { "craft:tools": ["smith"] } }
+  });
+  const anyOwner = holding([anyBld], [worker("smith", "any-bld", "craft:tools", 2)]);
+  anyOwner.gm.calendaria.lastQd = 40;
+  assert.equal(buildingConfirmedSocialStatus(anyOwner, anyBld, "").active, true);
+
+  const riteBld = solid("rite-bld", [service("rite", { fulfillsFunctions: ["culture"], minQd: 2 })], {
+    functions: { culture: true }, requiredBuildingIds: ["well"], prerequisiteModes: { well: "service" }
+  });
+  const riteOwner = holding([riteBld], [worker("priest", "rite-bld", "service:rite", 2)]);
+  assert.equal(buildingServiceBlockReasons(riteOwner, riteBld, "culture").active, false, "missing service-mode well must block culture");
+
+  // 4. Agriculture phase="ready" without harvestTotalQty preserves total across partial harvest + re-normalization
+  const readyOp = normalizeAgricultureOperation(fieldOp({ crops: [{ ...crop, harvestWorkQd: 4, outputQty: 10 }], phase: "ready" }));
+  assert.equal(readyOp.harvestTotalQty, 10);
+  const readyOwner = holding([solid("field", [readyOp])], []);
+  const partialStep = stepAgricultureOperation(readyOwner, readyOwner.buildings.list[0], readyOp,
+    { seasonId: "spring", workQd: 1 }, { storeOutput: storeProductionOutput });
+  assert.equal(partialStep.harvestedQty, 2);
+  assert.doesNotThrow(() => normalizeAgricultureOperation(readyOp));
+
+  // 5. Demand excludes ship crew resting on ship (holding passed to isResidentInPopulation)
+  const crewShop = solid("shop", [service("sell", { revenueMode: "internal-demand", fixedIncomeCopper: 0, fulfillsFunctions: ["income"],
+    demandProfile: { throughputUnits: 100, sourceIds: ["population"] } })]);
+  const crewOwner = holding([crewShop], [
+    worker("clerk", "shop", "service:sell", 2),
+    { id: "sailor", age: 30, name: "sailor", workAllocations: [] }
+  ], [stock("wood", 50, { forSale: true, basePriceCopper: 10 }), stock("preserved-meat", 50)]);
+  crewOwner.special = { ships: { list: [{ id: "ship-1", name: "Skiff", status: "docked", crewResidentIds: ["sailor"] }] } };
+  const crewRes = await run(crewOwner);
+  assert.equal(crewRes.report.trade.sold, 1, "only the 1 non-crew resident contributes 10 copper (buying 1 wood, not 2)");
+  assert.equal(economyLedgerTotals(crewRes.report.ledger).resourcesOut, 1, "resource sale records negative inventory ledger row");
+
+  // 6. Labor excludes worker with old wage debt BEFORE consuming maxQd so worker B gets the slot
+  const capShop = solid("cap-shop", [service("job", { maxQd: 2, minQd: 2, finance: { dailyRateCopper: 5, operatingUpkeepCopper: 0 } })]);
+  const capOwner = holding([capShop], [
+    worker("a-debtor", "cap-shop", "service:job", 2, { volunteer: false }),
+    worker("b-clean", "cap-shop", "service:job", 2, { volunteer: false })
+  ], [stock("preserved-meat", 100)], 20);
+  capOwner.finance = { obligations: [{ id: "old-a", kind: "wage", recipientKind: "resident", recipientId: "a-debtor",
+    sourceId: "a-debtor", periodKey: "tenday:0", periodIndex: 0, dueCopper: 5, paidCopper: 0, waivedCopper: 0, status: "unpaid" }] };
+  const capRes = await prepareTendaysV74({ data: { holdings: [capOwner], meta: {} }, holdingId: "test", qd: 40, operationId: "cap-debt" });
+  assert.deepEqual(capRes.preparedHolding.buildings.list[0].serviceState.activeWorkerIdsByFunction["service:job"], ["b-clean"]);
+  assert.equal(economyLedgerTotals(capRes.report.ledger).moneyOut, 10, "actual finance payments (5 old + 5 new) recorded in report.ledger");
+
+  // 7. Livestock rejects capacity/adults > 100000 before normalization, accepts 100000
+  assert.throws(() => normalizeLivestockOperation(livestock("goats", { profile: { capacity: 100_001 }, herd: { adults: 100_001 } })), TypeError);
+  assert.equal(normalizeLivestockOperation(livestock("goats", { profile: { capacity: 100_000 }, herd: { adults: 100_000 } })).herd.adults, 100_000);
+
+  // 8. Demolishing a hidden GM building keeps all move/spoilage log entries hidden from players, while public demolition stays visible
+  const hiddenVault = solid("gm-vault-del", [], { name: "Тайный бункер", visibility: "gm", functions: { storage: true } });
+  const publicBarn = solid("pub-barn-del", [], { name: "Открытый амбар", visibility: "public", functions: { storage: true } });
+  const demLogOwner = holding([hiddenVault, publicBarn], [], [
+    stock("wood", 5, { roomId: "gm-vault-del" }),
+    stock("wood", 4, { id: "row-wood-2", roomId: "pub-barn-del", batches: [{ id: "lot-wood-2", qty: 4, ageQd: 0 }] })
+  ]);
+  const hiddenDemPlan = planBuildingDemolitionV74(demLogOwner, "gm-vault-del", { user: gm });
+  assert.equal(applyBuildingDemolition(demLogOwner, hiddenDemPlan, { confirmed: true }).ok, true);
+  const pubDemPlan = planBuildingDemolitionV74(demLogOwner, "pub-barn-del", { user: gm });
+  assert.equal(applyBuildingDemolition(demLogOwner, pubDemPlan, { confirmed: true }).ok, true);
+  const playerDemLog = projectStorageLogV74(demLogOwner, player);
+  const gmDemLog = projectStorageLogV74(demLogOwner, gm);
+  assert.ok(playerDemLog.length > 0 && gmDemLog.length > playerDemLog.length);
+  assert.ok(!JSON.stringify(playerDemLog).includes("Тайный бункер"));
+  assert.ok(!JSON.stringify(playerDemLog).includes("gm-vault-del"));
+  assert.ok(JSON.stringify(playerDemLog).includes("Открытый амбар"));
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

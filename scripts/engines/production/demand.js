@@ -48,7 +48,7 @@ export function settleProductionDemand(holding, readyServices, { operationId, ex
     candidates.push({ id: `item:${row.id}`, kind: "item", itemId: row.id, name: row.name,
       qty: row.qty, roomId: row.roomId, basePriceCopper: row.basePriceCopper ?? row.priceCopper, categoryTag: row.categoryTag, row });
   }
-  const pools = buildInternalDemandPools({ populationCount: (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person)).length,
+  const pools = buildInternalDemandPools({ populationCount: (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding)).length,
     populationBudgetPerResidentCopper: holding.gm?.internalDemand?.populationBudgetPerResidentCopper ?? 10, innVisitorSources, marketFlowSources });
   const plan = planInternalDemand({ pools, channels, candidates, operationId });
   const applied = applyInternalDemandPlan({ plan, candidates, dependencies: {

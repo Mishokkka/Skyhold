@@ -28,7 +28,7 @@ export function normalizeAgricultureOperation(raw) {
     : phase === "growing" ? activeCrop.growingQd
       : phase === "harvesting" ? activeCrop.harvestWorkQd : 0;
   if (phaseProgressQd > maxProgress) throw new TypeError("Invalid phaseProgressQd");
-  const harvestTotalQty = whole(raw.harvestTotalQty ?? 0, "harvestTotalQty");
+  const harvestTotalQty = whole(raw.harvestTotalQty ?? (phase === "ready" ? activeCrop.outputQty : 0), "harvestTotalQty");
   const harvestedQty = whole(raw.harvestedQty ?? 0, "harvestedQty");
   if (harvestedQty > harvestTotalQty) throw new TypeError("Invalid harvestedQty");
   if (phase === "harvesting" && harvestTotalQty > 0
@@ -77,7 +77,7 @@ export function stepAgricultureOperation(holding, building, op, {
     if (op.phase === "ready") enter("harvesting");
     result.workQdUsed = Math.min(workQd, Math.max(0, crop.harvestWorkQd - op.phaseProgressQd));
     op.phaseProgressQd += result.workQdUsed;
-    const grown = op.harvestTotalQty || crop.outputQty;
+    const grown = op.harvestTotalQty || (op.harvestTotalQty = crop.outputQty);
     result.harvestedQty = Math.max(0, Math.floor(grown * op.phaseProgressQd / crop.harvestWorkQd) - op.harvestedQty);
     if (result.harvestedQty) deps.storeOutput(holding, { resourceId: crop.resourceId, name: crop.name,
       roomId: productionOutputRoom(holding, op.preferredRoomId, deps) }, result.harvestedQty);

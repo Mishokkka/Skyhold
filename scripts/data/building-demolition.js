@@ -55,11 +55,12 @@ export function applyBuildingDemolition(holding, plan, { confirmed = false } = {
   if (!labor.ok) return labor;
   const { building, resources, items, confirmed: confirmedCargo, expired } = plan;
   const roomId = String(building.id);
+  const visibility = building.visibility === "gm" ? "gm" : "public";
   const operationId = makeId("building-demolition", 20), entries = [];
   const source = BUILDING_DEMOLITION_LOG_SOURCE;
   const movement = (row, resourceId, qty) => {
     if (qty <= 0) return;
-    const shared = { resourceId, name: row.name, source, operationId };
+    const shared = { resourceId, name: row.name, source, sourceId: roomId, visibility, operationId };
     entries.push(
       { ...shared, kind: "move-out", qty: -qty, roomId, note: "Под открытое небо" },
       { ...shared, kind: "move-in", qty, roomId: "outdoors", note: `Из «${building.name}»` }
@@ -76,7 +77,7 @@ export function applyBuildingDemolition(holding, plan, { confirmed = false } = {
       row.batches = row.batches.filter(batch => batch.qty > 0);
       row.qty = resourceBatchTotal(row.batches);
       entries.push({ kind: "food", resourceId: row.resourceId, name: row.name, qty: -spoiled, roomId,
-        source, note: "Истёк срок хранения под открытым небом", operationId });
+        source, sourceId: roomId, visibility, note: "Истёк срок хранения под открытым небом", operationId });
     }
     movement(row, row.resourceId, row.qty);
     row.roomId = "outdoors";

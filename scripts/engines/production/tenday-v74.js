@@ -111,8 +111,21 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
     if (excludedLotIds.size || excludedItemIds.size) report.notices.push(D1_NOTICE);
 
     const clock = withCatalog(() => {
-      const labor = planProductionLabor(holding);
+      const labor = planProductionLabor(holding, { periodKey, periodIndex });
       report.finance = financeProductionPeriod(holding, labor, period);
+      const obligationsById = new Map((report.finance.finance?.obligations ?? []).map((row) => [row.id, row]));
+      const residentsById = new Map((holding.people?.list ?? []).map((row) => [String(row.id), row]));
+      const buildingsById = new Map((holding.buildings?.list ?? []).map((row) => [String(row.id), row]));
+      for (const payment of report.finance.allocation?.payments ?? []) {
+        const paid = Math.trunc(Number(payment?.amountCopper) || 0);
+        if (paid <= 0) continue;
+        const obligation = obligationsById.get(payment.obligationId);
+        const visibility = obligation?.kind === "wage"
+          ? (residentsById.get(String(obligation.recipientId))?.visibility === "gm" ? "gm" : "public")
+          : (buildingsById.get(String(obligation?.sourceId ?? ""))?.visibility === "gm" ? "gm" : "public");
+        report.ledger.push({ domain: "treasury", kind: "money", resourceId: "money", qty: -paid,
+          sourceId: obligation?.sourceId ?? "", functionId: obligation?.functionId ?? "", visibility });
+      }
       const funded = (target) => !report.finance.skippedTargets.has(productionTargetKey(target))
         && !report.finance.skippedBuildings.has(String(target.sourceId))
         && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,
@@ -147,6 +160,12 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
         const { sourceId, functionId, visibility } = sold.get(sale.channelId);
         const origin = { sourceId, functionId, visibility };
         report.trade.sales.push({ ...sale, ...origin });
+        const soldQty = Math.trunc(Number(sale.appliedQty ?? sale.qty) || 0);
+        if ((sale.kind === "resource" || sale.kind === "item") && soldQty > 0) {
+          report.ledger.push({ ...origin, domain: "trade", kind: sale.kind,
+            ...(sale.kind === "resource" ? { resourceId: sale.resourceId } : { itemId: sale.itemId }),
+            name: sale.name, roomId: sale.roomId, qty: -soldQty });
+        }
         report.ledger.push({ ...origin, domain: "trade", kind: "money", resourceId: "money", qty: sale.revenueCopper });
       }
       const soldKeys = new Set(trade.applied.map((sale) => sale.channelId));
@@ -166,8 +185,8 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
       finishPerishableStoragePeriod({ holding, elapsedQd: 40, report });
       return advanceTendayClock(holding);
     });
-    holding.storage.log = [...(holding.storage.log ?? []), ...report.ledger.map((row, index) => ({ ...row,
-      id: `${operationId}:${index + 1}`, period: periodKey, operationId, ts: preparedAt }))].slice(-250);
+    holding.storage.log = [...(holding.storage.log ?? []), ...report.ledger.filter((row) => row.domain !== "treasury")
+      .map((row, index) => ({ ...row, id: `${operationId}:${index + 1}`, period: periodKey, operationId, ts: preparedAt }))].slice(-250);
     const events = await deps.prepareEvents?.(holding, { ...period, clock, report }) ?? { events: [], entries: [], warnings: [] };
     return { ok: true, qd, operationId, preparedAt, holdingId, clock, report, events,
       preparedHolding: holding, preparedSharedTransport: world.meta?.transportV2, preparedSharedMarkets: world.meta?.sharedMarkets,

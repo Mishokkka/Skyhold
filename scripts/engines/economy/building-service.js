@@ -131,7 +131,7 @@ function dependencyState(holding = {}, building = {}, visited = new Set(), funct
     .flatMap((row) => [text(row?.templateId), text(row?.id)])
     .filter(Boolean));
   const modes = building?.prerequisiteModes ?? {};
-  const applies = (id) => modes[id] !== "construction" && (modes[id] !== "service" || functionId === buildingServiceFunctionId(building));
+  const applies = (id) => modes[id] !== "construction" && (modes[id] !== "service" || functionId === resolvedBuildingFunctionId(building));
   const required = (building?.requiredBuildingIds ?? []).map(text).filter((id) => id && applies(id));
   const requiredAny = (building?.requiredAnyBuildingIds ?? []).map(text).filter((id) => id && applies(id));
   const met = (id) => modes[id] === "service" ? prerequisiteAvailable(holding, id, "service", visited) : activeIds.has(id);
@@ -153,6 +153,7 @@ function resolveV74ServiceProvider(building = {}, fn = "") {
 
 function resolvedBuildingFunctionId(building = {}, functionIdArg = "") {
   const baseFn = text(functionIdArg) || buildingServiceFunctionId(building);
+  if (!baseFn) return "";
   const provider = resolveV74ServiceProvider(building, baseFn);
   return provider ? productionOperationFunctionId(provider) : baseFn;
 }

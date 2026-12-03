@@ -1,6 +1,7 @@
 import { residentLaborUnavailableReason, productionPreparationGoal } from "../../data/labor-model.js";
 import { residentLaborCapacity, holdingNormalLaborQd } from "../../data/labor-budget.js";
 import { normalizeWorkAllocation, workAllocationTargetKey } from "../../data/work-allocations.js";
+import { financeObligationBlockers } from "../economy/finance-obligations.js";
 import { workerAdmission } from "../workers/building-qualification.js";
 import { describeBuildingWorkTargets } from "./work-targets.js";
 
@@ -15,10 +16,18 @@ export function planProductionLabor(holding, options = {}) {
   const byKey = new Map(targets.map((target) => [productionTargetKey(target), target]));
   const buildingQd = new Map(buildings.map((building) => [building.id,
     targets.find((target) => target.sourceId === building.id)?.buildingCapacityQd ?? Infinity]));
+  const priorBlockedWorkers = options.periodKey
+    ? financeObligationBlockers({ finance: holding?.finance, currentPeriodKey: options.periodKey,
+      currentPeriodIndex: options.periodIndex ?? 0, includeCurrent: false }).workers
+    : {};
+  const excludedWorkers = new Set([
+    ...(options.excludedWorkerIds ?? []),
+    ...Object.entries(priorBlockedWorkers).filter(([, row]) => row?.blocked).map(([id]) => id)
+  ]);
   const targetQd = new Map();
   const workers = [];
   for (const person of holding.people?.list ?? []) {
-    if (residentLaborUnavailableReason(holding, person)) continue;
+    if (residentLaborUnavailableReason(holding, person) || excludedWorkers.has(String(person.id))) continue;
     const assignments = [];
     const budget = residentLaborCapacity(person, baseNormalQd);
     let normal = budget.normalQd;
