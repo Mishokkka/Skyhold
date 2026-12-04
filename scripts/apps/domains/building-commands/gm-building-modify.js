@@ -3,46 +3,102 @@ import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
 import { buildingLaborCapacityQd, buildingReservedQd } from "../../../data/labor-model.js";
 import { applyBuildingLaborWithdrawal, hasBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
-import { allocationNormalQd, allocationTotalQd } from "../../../data/labor-primitives.js";
+import { allocationFunctionId, allocationNormalQd, allocationSourceId, allocationTotalQd } from "../../../data/labor-primitives.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { canonicalSignatureV1 } from "../../../data/sha256.js";
 import { livestockHeadcount } from "../../../engines/economy/livestock.js";
-import { whole } from "../../../engines/production/operation-fields.js";
 import { normalizeBuildingProduction } from "../../../engines/production/operations.js";
 import { minimumStorageCapacityV74 } from "../../../engines/production/storage.js";
-import { describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
+import { buildingProductionStatus, describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
+import { workerAdmission } from "../../../engines/workers/building-qualification.js";
+import { buildingShellPatch } from "./building-shell-patch.js";
 import { confirmation, exactFields, reject, requireBuilding, unavailable } from "./contract.js";
+import { buildingFieldPolicy } from "./field-policy.js";
 import { renameBuilding, residentLivesInBuilding } from "./resident-links.js";
 
-function shellCapacity(holding, building, args, kind, minimum) {
-  if (!Object.hasOwn(args, kind)) return;
-  if (!building.functions?.[kind]) reject("У здания нет такого помещения.");
-  const capacity = whole(exactFields(args[kind], ["capacity"]).capacity, "capacity");
-  if (capacity !== 0 && capacity + 0.0001 < minimum()) reject(kind === "housing" ? "Нельзя убрать занятые места жилья."
+function checkCapacity(holding, building, nextBuilding, args, kind, minimum) {
+  const edited = Object.hasOwn(args, kind);
+  const removed = building.functions?.[kind] && !nextBuilding.functions?.[kind];
+  if (!removed && !edited) return;
+  if (edited && !nextBuilding.functions?.[kind]) reject("У здания нет такого помещения.");
+  const capacity = nextBuilding[kind]?.capacity ?? 0;
+  if ((removed || capacity !== 0) && (removed ? 0 : capacity) + 0.0001 < minimum(holding)) reject(kind === "housing" ? "Нельзя убрать занятые места жилья."
     : "Новый склад не вмещает запасы и резервы грузов.", COMMAND_ERROR.CONFLICT);
-  building[kind] = { ...building[kind], capacity };
 }
 
-function invalidatedWorkTarget(prior, next, plan) {
-  if (!next || prior.enabled && !next.enabled) return true;
-  const usedQd = plan.removedAllocations.reduce((sum, row) => sum + allocationTotalQd(row), 0);
+function invalidatedWorkTarget(prior, next, allocations) {
+  if (!next || (prior.enabled && !next.enabled) || (prior.available && !next.available)) return true;
+  const usedQd = allocations.reduce((sum, row) => sum + allocationTotalQd(row), 0);
   const maxQd = next.maxQd ?? Infinity;
   return (maxQd < (prior.maxQd ?? Infinity) && (usedQd > maxQd || maxQd === 0 || next.minQd > maxQd))
     || (next.minQd > prior.minQd && usedQd < next.minQd)
-    || (prior.overtimeAllowed && !next.overtimeAllowed && plan.removedAllocations.some((row) => allocationTotalQd(row) > allocationNormalQd(row)));
+    || (prior.overtimeAllowed && !next.overtimeAllowed && allocations.some((row) => allocationTotalQd(row) > allocationNormalQd(row)));
+}
+
+function admits(building, target, person) {
+  const { hard, eligible, overridden } = workerAdmission({ ...building, workerProfile: target.admissionProfile }, person);
+  return !hard || eligible || overridden;
+}
+
+function withdrawalRequests(holding, building, nextBuilding) {
+  const options = { baseNormalQd: holdingNormalLaborQd(holding) };
+  const oldCapacity = buildingLaborCapacityQd(building, options) ?? Infinity;
+  const capacity = buildingLaborCapacityQd(nextBuilding, options) ?? Infinity;
+  if ((buildingProductionStatus(holding, building).operational && !buildingProductionStatus(holding, nextBuilding).operational)
+    || (capacity < oldCapacity && (capacity === 0 || buildingReservedQd(holding, building.id) > capacity))) return [{ functionId: "" }];
+
+  const nextTargets = new Map(describeBuildingWorkTargets(holding, nextBuilding, options).map((target) => [target.functionId, target]));
+  const requests = [];
+  for (const prior of describeBuildingWorkTargets(holding, building, options)) {
+    const { functionId } = prior;
+    const next = nextTargets.get(functionId);
+    const matches = (row) => allocationSourceId(row) === building.id && allocationFunctionId(row) === functionId;
+    const people = holding.people?.list ?? [];
+    const allocations = people.flatMap((person) => (person.workAllocations ?? []).filter(matches));
+    if (invalidatedWorkTarget(prior, next, allocations)) {
+      requests.push({ functionId });
+      continue;
+    }
+    if (prior.admissionProfile === next.admissionProfile
+      && building.workerAdmissionOverrideIds === nextBuilding.workerAdmissionOverrideIds) continue;
+    const peopleWithWork = new Set((holding.workforcePlan?.locks ?? []).filter(matches).map((row) => row.personId));
+    for (const person of people) if (person.workAllocations?.some(matches)) peopleWithWork.add(person.id);
+    const personIds = people.filter((person) => peopleWithWork.has(person.id)
+      && admits(building, prior, person) && !admits(nextBuilding, next, person)).map((person) => person.id);
+    if (personIds.length) requests.push({ functionId, personIds });
+  }
+  return requests;
+}
+
+function prepareLabor(holding, building, requests) {
+  const draft = structuredClone(holding);
+  const plans = [];
+  for (const { functionId, personIds } of requests) {
+    const plan = planBuildingLaborWithdrawal(draft, building.id, functionId, { personIds });
+    if (!hasBuildingLaborWithdrawal(plan)) continue;
+    const applied = applyBuildingLaborWithdrawal(draft, plan, { confirmed: true, personIds });
+    if (!applied.ok) reject(applied.message, COMMAND_ERROR.CONFLICT);
+    plans.push(plan);
+  }
+  return { draft, plans };
 }
 
 export function gmBuildingModifyCommand({ command, holding, building, user }) {
-  if (!user.isGM) unavailable();
+  const policy = buildingFieldPolicy(holding, user);
+  if (!policy?.gmInstance) unavailable();
   requireBuilding(building);
   if (command.action !== "patch") reject("Недопустимое действие здания.");
-  const args = exactFields(command.args, ["name", "storage", "housing", "labor", "operations"]);
-  shellCapacity(holding, building, args, "storage", () => minimumStorageCapacityV74(holding, building.id));
-  shellCapacity(holding, building, args, "housing", () => (holding.people?.list ?? [])
+  const args = exactFields(command.args, policy.gmInstance);
+  const patch = buildingShellPatch(building, args, policy.gmSections);
+  const nextBuilding = { ...building, ...patch };
+  const nextHolding = { ...holding, buildings: { ...holding.buildings,
+    list: holding.buildings.list.map((row) => row === building ? nextBuilding : row) } };
+  checkCapacity(holding, building, nextBuilding, args, "storage", () => minimumStorageCapacityV74(nextHolding, building.id));
+  checkCapacity(holding, building, nextBuilding, args, "housing", () => (holding.people?.list ?? [])
     .filter((person) => isResidentInPopulation(person, holding) && residentLivesInBuilding(person, building)).length);
   const previous = building.production;
   const production = Object.hasOwn(args, "operations")
-    ? normalizeBuildingProduction({ ...building, production: { version: 2, operations: args.operations } }) : previous;
+    ? normalizeBuildingProduction({ ...nextBuilding, production: { version: 2, operations: args.operations } }) : previous;
   const nextByTarget = new Map(production.operations.map((op) => [productionOperationFunctionId(op), op]));
   for (const op of previous.operations) {
     const functionId = productionOperationFunctionId(op);
@@ -56,34 +112,22 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
       reject("Сначала завершите партии, посев или переместите стадо.");
     }
   }
-  const capacityQd = Object.hasOwn(args, "labor") ? exactFields(args.labor, ["capacityQd"]).capacityQd : undefined;
-  if (Object.hasOwn(args, "labor") && capacityQd !== null) whole(capacityQd, "capacityQd");
-  const labor = capacityQd === undefined ? building.labor : { version: 2, capacityQd };
-  const nextBuilding = { ...building, labor, production };
-  const targetOptions = { baseNormalQd: holdingNormalLaborQd(holding) };
-  const oldCapacity = buildingLaborCapacityQd(building, targetOptions) ?? Infinity;
-  const capacityReduced = capacityQd != null && capacityQd < oldCapacity;
-  const withdrawAll = capacityReduced && (capacityQd === 0 || buildingReservedQd(holding, building.id) > capacityQd);
-  const priorTargets = withdrawAll || (!capacityReduced && production === previous) ? [] : describeBuildingWorkTargets(holding, building, targetOptions);
-  const nextTargets = new Map(priorTargets.length
-    ? describeBuildingWorkTargets(holding, nextBuilding, targetOptions).map((target) => [target.functionId, target]) : []);
-  const plans = [];
-  for (const prior of withdrawAll ? [null] : priorTargets) {
-    const next = nextTargets.get(prior?.functionId);
-    if (prior && next && (next.maxQd ?? Infinity) >= (prior.maxQd ?? Infinity) && next.minQd <= prior.minQd
-      && (next.enabled || !prior.enabled) && (next.overtimeAllowed || !prior.overtimeAllowed)) continue;
-    const plan = planBuildingLaborWithdrawal(holding, building.id, prior?.functionId);
-    if (!hasBuildingLaborWithdrawal(plan)) continue;
-    if (prior && !invalidatedWorkTarget(prior, next, plan)) continue;
-    const applied = applyBuildingLaborWithdrawal(holding, plan, { confirmed: true });
-    if (!applied.ok) reject(applied.message, COMMAND_ERROR.CONFLICT);
-    plans.push(plan);
-  }
-  if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
-  if (capacityQd !== undefined) building.labor = labor;
-  building.production = production;
+  if (production !== previous) patch.production = production;
+  const requests = withdrawalRequests(holding, building, Object.assign(nextBuilding, patch));
+  const { draft, plans } = requests.length ? prepareLabor(holding, building, requests) : { plans: [] };
   const prompt = confirmation(command, { buildingId: building.id, labor: plans }, {
     required: plans.length > 0, token: canonicalSignatureV1([building.id, args, plans.map(({ token }) => token)])
   });
-  return prompt ?? {};
+  if (prompt) return prompt;
+  if (plans.length) {
+    holding.people = draft.people;
+    if (draft.workforcePlan) holding.workforcePlan = draft.workforcePlan;
+    for (const [index, row] of holding.buildings.list.entries()) {
+      const after = draft.buildings.list[index].workerAdmissionOverrideIds;
+      if (after !== undefined) row.workerAdmissionOverrideIds = after;
+    }
+  }
+  Object.assign(building, patch);
+  if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
+  return {};
 }

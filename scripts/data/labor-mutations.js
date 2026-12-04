@@ -330,11 +330,13 @@ export function trimExcessOvertimeForResidents(holding, personIds, { confirmLock
 function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options = {}) {
   const source = text(buildingId), fn = text(functionId);
   const targets = (row) => allocationSourceId(row) === source && (!fn || allocationFunctionId(row) === fn);
-  const people = (holding.people?.list ?? []).filter((person) => rowsFor(person).some(targets));
+  const selected = options.personIds === undefined ? null : new Set(options.personIds.map(text));
+  const people = (holding.people?.list ?? []).filter((person) => (!selected || selected.has(text(person.id))) && rowsFor(person).some(targets));
   const affected = new Set(people.map((person) => text(person.id)));
-  const locks = (holding.workforcePlan?.locks ?? []).filter((row) => targets(row) || affected.has(text(row.personId)));
-  const removedLocks = locks.filter(targets);
-  const removedGoals = structuredClone((holding.workforcePlan?.productionGoals ?? []).filter(targets));
+  const removesLock = (row) => targets(row) && (!selected || selected.has(text(row.personId)));
+  const locks = (holding.workforcePlan?.locks ?? []).filter((row) => removesLock(row) || affected.has(text(row.personId)));
+  const removedLocks = locks.filter(removesLock);
+  const removedGoals = selected ? [] : structuredClone((holding.workforcePlan?.productionGoals ?? []).filter(targets));
   const removedAllocations = people.flatMap((person) => rowsFor(person).filter(targets));
   const draft = structuredClone(holding);
   for (const person of draft.people?.list ?? []) {
@@ -346,8 +348,8 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options
     } else clearResidentBuildingLabor(draft, person, source, options);
   }
   if (draft.workforcePlan) {
-    draft.workforcePlan.locks = (draft.workforcePlan.locks ?? []).filter((row) => !targets(row));
-    draft.workforcePlan.productionGoals = (draft.workforcePlan.productionGoals ?? []).filter((row) => !targets(row));
+    draft.workforcePlan.locks = (draft.workforcePlan.locks ?? []).filter((row) => !removesLock(row));
+    if (!selected) draft.workforcePlan.productionGoals = (draft.workforcePlan.productionGoals ?? []).filter((row) => !targets(row));
   }
   const { trims, lockedTrims } = trimOvertime(draft, affected, { ...options, locks });
   const preview = {
@@ -358,8 +360,8 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options
   return { draft, preview };
 }
 
-export function planBuildingLaborWithdrawal(holding, buildingId, functionId = "") {
-  return prepareBuildingLaborWithdrawal(holding, buildingId, functionId).preview;
+export function planBuildingLaborWithdrawal(holding, buildingId, functionId = "", options) {
+  return prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options).preview;
 }
 
 export function hasBuildingLaborWithdrawal(plan) {

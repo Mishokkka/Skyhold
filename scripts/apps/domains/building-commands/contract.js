@@ -1,7 +1,8 @@
-import { canReadHolding, canReadWorkTarget } from "../../../data/access-guard.js";
+import { canReadWorkTarget } from "../../../data/access-guard.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { LABOR_WITHDRAWAL_UNAVAILABLE } from "../../../data/labor-mutations.js";
 import { canonicalSignatureV1 } from "../../../data/sha256.js";
+import { buildingFieldPolicy } from "./field-policy.js";
 
 export class BuildingCommandRejection extends Error {
   constructor(message, code = COMMAND_ERROR.INVALID) {
@@ -19,8 +20,8 @@ export function unavailable() {
 }
 
 export function requireAccess(holding, user, type) {
-  if (!user || !canReadHolding(holding, user) || (!user.isGM
-    && (type === "gm-building-modify" || holding.gm?.playersCanEditBuildings !== true))) unavailable();
+  const policy = buildingFieldPolicy(holding, user);
+  if (!policy || (type === "gm-building-modify" && !policy.gmInstance)) unavailable();
 }
 
 export function requireTarget(holding, user, sourceId, functionId) {

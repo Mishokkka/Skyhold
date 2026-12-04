@@ -105,11 +105,13 @@ export function stepAgricultureOperation(holding, building, op, {
     }
     return result;
   }
-  if (!working || !crop.sowingSeasons.includes(seasonId) || op.harvestsThisYear >= crop.annualHarvestLimit) return result;
+  if (!working) return result;
+  if (!crop.sowingSeasons.includes(seasonId)) return { ...result, blockedReason: "season" };
+  if (op.harvestsThisYear >= crop.annualHarvestLimit) return { ...result, blockedReason: "harvestLimit" };
   if (op.phase === "empty" || (op.phase === "sowing" && !op.seedsPaid && !op.phaseProgressQd)) {
     if (op.phase === "empty" && !op.autoSow) return result;
     if (!workQd && crop.sowingWorkQd) return result;
-    if (!startAgricultureSowing(holding, op, crop, { excludedLotIds })) return result;
+    if (!startAgricultureSowing(holding, op, crop, { excludedLotIds })) return { ...result, blockedReason: "seeds" };
   }
   result.workQdUsed = Math.min(workQd, Math.max(0, crop.sowingWorkQd - op.phaseProgressQd));
   op.phaseProgressQd += result.workQdUsed;
