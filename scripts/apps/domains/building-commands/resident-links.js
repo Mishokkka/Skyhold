@@ -10,12 +10,16 @@ export function renameBuilding(holding, building, name) {
   if (typeof name !== "string" || !name.trim()) reject("Недопустимое описание здания.");
   const previous = building.name;
   if (previous === name) return;
+  const uniquePreviousName = Boolean(previous
+    && (holding.buildings?.list ?? []).filter((candidate) => candidate.name === previous).length === 1);
   for (const person of holding.people?.list ?? []) {
-    if (residentLivesInBuilding(person, building)) {
+    const livesById = person.homeBuildingId ? person.homeBuildingId === building.id : person.home === building.id;
+    const livesByUniqueName = !person.homeBuildingId && uniquePreviousName && person.home === previous;
+    if (livesById || livesByUniqueName) {
       person.homeBuildingId = building.id;
       if (person.home !== building.id) person.home = name;
     }
-    if (previous && previous !== building.id && person.workAssignment === previous && !reservedOccupation(holding, person)) {
+    if (uniquePreviousName && previous !== building.id && person.workAssignment === previous && !reservedOccupation(holding, person)) {
       person.workAssignment = name;
     }
   }

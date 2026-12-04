@@ -56,7 +56,13 @@ export function applyOperationSettings({ holding, building, user }, operationId,
     for (const [field, choices] of [["feedingMode", ["seasonal", "stored"]], ["feedPriority", ["adults", "young"]]]) {
       if (Object.hasOwn(patch, field)) choice(patch[field], choices, field);
     }
-    const normalized = normalizeLivestockOperation({ ...op, ...patch, orders: { ...op.orders, ...patch.orders } });
+    let normalized;
+    try {
+      normalized = normalizeLivestockOperation({ ...op, ...patch, orders: { ...op.orders, ...patch.orders } });
+    } catch (error) {
+      if (error instanceof TypeError) reject("Недопустимые параметры заказа скота.");
+      throw error;
+    }
     Object.assign(op, { orders: normalized.orders, feedingMode: normalized.feedingMode, feedPriority: normalized.feedPriority });
   }
   return targets;

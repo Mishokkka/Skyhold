@@ -28,13 +28,14 @@ export function planProductionLabor(holding, options = {}) {
   const targetQd = new Map();
   const workers = [];
   const constructionWorkers = [];
-  const construction = constructionWageAssignmentsV74(holding);
+  const construction = constructionWageAssignmentsV74(holding, { baseNormalQd });
   for (const person of holding.people?.list ?? []) {
     if (residentLaborUnavailableReason(holding, person) || excludedWorkers.has(String(person.id))) continue;
     const worker = { id: person.id, name: person.name, recipientKind: "resident", wageOverrideCopper: person.wageDailyOverrideCopper,
       volunteer: person.volunteerLabor === true, volunteerReason: String(person.volunteerReason ?? ""), gmPriority: person.financePriority };
     if (construction.has(person.id)) {
-      constructionWorkers.push({ ...worker, assignments: [construction.get(person.id)] });
+      const assignment = construction.get(person.id);
+      if (assignment.normalQd > 0) constructionWorkers.push({ ...worker, assignments: [assignment] });
       continue;
     }
     const assignments = [];

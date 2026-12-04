@@ -6,6 +6,7 @@ import { normalizeHoldingsPartition } from "../data/normalizers.js";
 import { appendHoldingOperation } from "../data/operations.js";
 import { personnelOfficeCashback } from "../engines/economy/personnel-office.js";
 import { prepareConstructionCrewV74 } from "../engines/production/construction.js";
+import { planProductionLabor } from "../engines/production/labor.js";
 import { stepCraftOperation } from "../engines/production/craft.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
 import { normalizeBuildingProduction } from "../engines/production/operations.js";
@@ -508,6 +509,44 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
     await assert.rejects(test.run(shrink(), "gm"), conflict);
     assert.equal(test.owner.buildings.list[0].housing.capacity, 2);
   }
+  // CodeRabbit PR #36 regression checks
+  // 1. Renaming one of two same-named buildings does not steal residents or workers of the sibling building
+  const houseA = building("house-a", [], { name: "Дом", functions: { housing: true }, housing: { capacity: 4 } });
+  const houseB = building("house-b", [], { name: "Дом", functions: { housing: true }, housing: { capacity: 4 } });
+  const dupOwner = holding([houseA, houseB], [
+    person("in-a", { homeBuildingId: houseA.id, home: "Дом", workAssignment: houseA.id }),
+    person("in-b", { homeBuildingId: houseB.id, home: "Дом", workAssignment: "Дом" }),
+    person("legacy-ambiguous", { home: "Дом", workAssignment: "Дом" })
+  ]);
+  const dupTest = fixture(dupOwner);
+  await dupTest.run(dupTest.command("instance-edit", "patch", houseA.id, { name: "Северный дом" }));
+  assert.deepEqual(dupTest.owner.people.list.map(({ homeBuildingId, home, workAssignment }) => [homeBuildingId ?? null, home, workAssignment]), [
+    [houseA.id, "Северный дом", houseA.id],
+    [houseB.id, "Дом", "Дом"],
+    [null, "Дом", "Дом"]
+  ]);
+
+  // 2. Construction crew labor respects holdingNormalLaborQd / options.baseNormalQd (including 0)
+  const site = building("site-budget", [], { lifecycle: "planned", buildTarget: 2, buildProgress: 0, constructionCrewId: "crew" });
+  const shop = building("shop-budget", [craft("saw")]);
+  const budgetOwner = holding([site, shop], []);
+  addCrew(budgetOwner, [person("builder", { workAllocations: [work("shop-budget", "craft:saw", 4)] })],
+    person("foreman", { traitsText: "Лидер", attributes: { wits: 4 } }));
+  const reduced = planProductionLabor(budgetOwner, { baseNormalQd: 10 });
+  assert.deepEqual(reduced.constructionWorkers.map((row) => [row.id, row.assignments[0].normalQd]), [["builder", 10], ["foreman", 10]]);
+  const zeroBudget = planProductionLabor(budgetOwner, { baseNormalQd: 0 });
+  assert.deepEqual(zeroBudget.constructionWorkers, []);
+  assert.deepEqual(zeroBudget.workers, []);
+
+  // 3. Invalid livestock order returns clear COMMAND_ERROR.INVALID message without mutating orders
+  const pen = building("pen-order", [{ id: "goats", kind: "livestock", speciesId: "goats",
+    herd: { adults: 4, breedingMales: 2 }, orders: { slaughterQty: 2, slaughterBreedingMales: 2, shearQty: 0 } }]);
+  const penTest = fixture(holding([pen]));
+  await assert.rejects(
+    penTest.run(penTest.command("production", "configure", pen.id, { operationId: "goats", patch: { orders: { slaughterQty: 1 } } })),
+    { code: COMMAND_ERROR.INVALID, message: "Недопустимые параметры заказа скота." }
+  );
+  assert.equal(operation(penTest, pen.id, "goats").orders.slaughterQty, 2);
 }
 
-console.log("Production v74 stage 3A: five command contracts and eight audit regressions passed.");
+console.log("Production v74 stage 3A: five command contracts and eleven audit/review regressions passed.");

@@ -4,7 +4,7 @@ import { resourceMatchesMaterialGroup } from "../../core/material-groups.js";
 import { availableResourceBatchInventory } from "../../core/resource-batches.js";
 import { isStorageMoneyResource, resourceDef, storageResourceId } from "../../core/resources.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
-import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity } from "../../data/labor-budget.js";
+import { DEFAULT_NORMAL_LABOR_QD, holdingNormalLaborQd, residentLaborCapacity } from "../../data/labor-budget.js";
 import { residentLaborUnavailableReason } from "../../data/labor-model.js";
 import { appendStorageLogEntries } from "../../data/storage-log.js";
 import { toNumber } from "../../data/utils.js";
@@ -37,13 +37,14 @@ function crewRoster(crew, people, firstCrew) {
   return { members, leader };
 }
 
-export function constructionWageAssignmentsV74(holding) {
+export function constructionWageAssignmentsV74(holding, { baseNormalQd = holdingNormalLaborQd(holding) } = {}) {
   const activeCrewIds = new Set((holding.buildings?.list ?? []).filter((building) => {
     const state = buildingOperationalState(building);
     return state.repairActive || ["planned", "building"].includes(state.lifecycle);
   }).map((building) => building.constructionCrewId));
   const assignments = new Map();
   const people = eligibleResidents(holding, new Set());
+  const normalBudget = baseNormalQd ?? DEFAULT_NORMAL_LABOR_QD;
   for (const [index, crew] of (holding.constructionCrews ?? []).entries()) {
     if (!activeCrewIds.has(crew.id)) continue;
     const { members, leader } = crewRoster(crew, people, index === 0);
@@ -51,7 +52,7 @@ export function constructionWageAssignmentsV74(holding) {
     for (const person of [...members, ...(leader ? [leader] : [])]) {
       const led = person === leader;
       const assignment = { sourceId: crew.id, functionId: led ? "construction-leader" : "construction",
-        normalQd: residentLaborCapacity(person, DEFAULT_NORMAL_LABOR_QD).normalQd, overtimeQd: 0,
+        normalQd: residentLaborCapacity(person, normalBudget).normalQd, overtimeQd: 0,
         dailyRateCopper: led ? CONSTRUCTION_LEADER_WAGE_DAILY_COPPER : workerRate };
       if (!assignments.has(person.id)) assignments.set(person.id, assignment);
     }
