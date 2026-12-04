@@ -19,8 +19,9 @@ export function describeBuildingPreview(preview, { type, action, args }) {
   const add = (label, items) => { if (items.length) details.push({ label, items }); };
   add("Возврат на склад", lines(preview.refunds ?? preview.placements ?? preview.craft?.flatMap((row) => row.returned ?? [])));
   add("Перенос запасов", lines(preview.moved));
+  const consumedFuelQty = preview.consumedFuelQty ?? sum(preview.craft, "consumedFuelQty");
   add("Потери", [
-    ...(preview.consumedFuelQty ? [`Потрачено топлива — ${preview.consumedFuelQty}`] : []),
+    ...(consumedFuelQty ? [`Потрачено топлива — ${consumedFuelQty}`] : []),
     ...(preview.spentWorkQd ? [`Уже вложено труда — ${preview.spentWorkQd} QD`] : []),
     ...(preview.progress ? [`Строительный прогресс будет потерян — ${preview.progress}`] : []),
     ...(preview.spoiledQty ? [`Испорчено запасов — ${preview.spoiledQty}`] : []),

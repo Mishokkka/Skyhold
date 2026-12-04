@@ -463,6 +463,37 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   await catalogOnly.render();
   await catalogOnly.catalogCommand("toggleUnlock", { templateId: "cat-only", unlocked: false }, {});
   assert.equal(Object.hasOwn(dispatchedCatalog[0], "holdingId"), false, "gm-template-modify must not send holdingId");
+
+  // CodeRabbit PR #38 regression checks:
+  // 1. Demolition preview displays consumedFuelQty summed across preview.craft
+  const demolitionPreview = describeBuildingPreview(
+    { buildingName: "Кузница", craft: [{ consumedFuelQty: 2 }, { consumedFuelQty: 3 }] },
+    { type: "demolition", action: "demolish", args: {} }
+  );
+  assert.ok(demolitionPreview.details.some((group) => group.items.includes("Потрачено топлива — 5")));
+
+  // 2. Focus is not stolen when activeElement moved to a connected control outside the window during async render
+  let stolenFocus = false;
+  const chatInput = { isConnected: true };
+  const body = {};
+  const insideButton = { focus() { stolenFocus = true; } };
+  const fakeRoot = {
+    ownerDocument: { activeElement: chatInput, body, documentElement: {} },
+    contains: (node) => node === insideButton,
+    querySelector: () => insideButton,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+  catalogOnly.element = fakeRoot;
+  catalogOnly.pendingFocus = { element: insideButton, selector: "button" };
+  await catalogOnly._onRender({}, {});
+  assert.equal(stolenFocus, false, "must not steal focus from another window");
+  assert.equal(catalogOnly._applicationFocusReturn, null);
+  // Explicit return with focus: true still restores focus
+  catalogOnly.pendingFocus = { element: insideButton, selector: "button" };
+  await catalogOnly._onRender({}, { focus: true });
+  assert.equal(stolenFocus, true, "explicit return with focus:true must restore focus");
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

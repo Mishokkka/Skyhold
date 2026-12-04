@@ -106,7 +106,11 @@ export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(Applicatio
     this._applicationFocusReturn = this.pendingFocus;
     this.pendingFocus = null;
     const descriptor = this._applicationFocusReturn;
-    if (descriptor && (root.contains(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
+    const active = root.ownerDocument?.activeElement;
+    const focusedElsewhere = Boolean(active && active !== root.ownerDocument.body
+      && active !== root.ownerDocument.documentElement && active.isConnected !== false && !root.contains(active));
+    if (descriptor && (!focusedElsewhere || options?.focus === true)
+      && (root.contains(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
       restoreApplicationFocus(this, { root });
     } else this._applicationFocusReturn = null;
   }
