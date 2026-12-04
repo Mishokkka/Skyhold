@@ -59,6 +59,7 @@
     "suite:economy": "node scripts/dev/suites/economy.mjs",
     "production:v74-stage1:check": "node scripts/dev/production-v74-stage1-check.mjs",
     "production:v74:stage2:check": "node scripts/dev/production-v74-stage2-check.mjs",
+    "production:v74:stage3a:check": "node scripts/dev/production-v74-stage3a-check.mjs",
     "suite:storage": "node scripts/dev/suites/storage.mjs",
     "suite:combat": "node scripts/dev/suites/combat.mjs",
     "suite:ui": "node scripts/dev/suites/ui-contract.mjs",

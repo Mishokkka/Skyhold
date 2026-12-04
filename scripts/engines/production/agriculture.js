@@ -4,6 +4,19 @@ import { buildingProductionStatus } from "./building-queries.js";
 import { debitProductionInputs, productionOutputRoom, reserveProductionInputs } from "./craft.js";
 import { choice, ingredient, list, operationFields, text, whole } from "./operation-fields.js";
 
+export function productionSeasonAtQd(qd) {
+  const season = Math.floor(Math.max(0, qd - 1) / 240);
+  return { seasonId: AGRICULTURE_SEASONS[season % 4], seasonKey: String(season), yearKey: Math.floor(season / 4) };
+}
+
+export function startAgricultureSowing(holding, op, crop, { excludedLotIds, acceptPayment = () => true } = {}) {
+  const payment = reserveProductionInputs(holding, { inputs: crop.seeds, fuel: [] }, excludedLotIds);
+  if (!payment || !acceptPayment(payment)) return false;
+  debitProductionInputs(payment.debits);
+  Object.assign(op, { phase: "sowing", phaseProgressQd: 0, seedsPaid: true });
+  return true;
+}
+
 export function normalizeAgricultureOperation(raw) {
   const op = operationFields(raw, "agriculture");
   const crops = list(raw.crops, "crops").map((crop) => ({
@@ -79,8 +92,11 @@ export function stepAgricultureOperation(holding, building, op, {
     op.phaseProgressQd += result.workQdUsed;
     const grown = op.harvestTotalQty || (op.harvestTotalQty = crop.outputQty);
     result.harvestedQty = Math.max(0, Math.floor(grown * op.phaseProgressQd / crop.harvestWorkQd) - op.harvestedQty);
-    if (result.harvestedQty) deps.storeOutput(holding, { resourceId: crop.resourceId, name: crop.name,
-      roomId: productionOutputRoom(holding, op.preferredRoomId, deps) }, result.harvestedQty);
+    if (result.harvestedQty) {
+      const user = deps.user ?? { isGM: building.visibility === "gm" || op.visibility === "gm" };
+      deps.storeOutput(holding, { resourceId: crop.resourceId, name: crop.name,
+        roomId: productionOutputRoom(holding, op.preferredRoomId, { ...deps, user }) }, result.harvestedQty);
+    }
     op.harvestedQty += result.harvestedQty;
     if (op.phaseProgressQd >= crop.harvestWorkQd) {
       op.harvestsThisYear++;
@@ -93,11 +109,7 @@ export function stepAgricultureOperation(holding, building, op, {
   if (op.phase === "empty" || (op.phase === "sowing" && !op.seedsPaid && !op.phaseProgressQd)) {
     if (op.phase === "empty" && !op.autoSow) return result;
     if (!workQd && crop.sowingWorkQd) return result;
-    const seedPayment = reserveProductionInputs(holding, { inputs: crop.seeds, fuel: [] }, excludedLotIds);
-    if (!seedPayment) return result;
-    debitProductionInputs(seedPayment.debits);
-    op.seedsPaid = true;
-    enter("sowing");
+    if (!startAgricultureSowing(holding, op, crop, { excludedLotIds })) return result;
   }
   result.workQdUsed = Math.min(workQd, Math.max(0, crop.sowingWorkQd - op.phaseProgressQd));
   op.phaseProgressQd += result.workQdUsed;

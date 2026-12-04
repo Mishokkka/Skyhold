@@ -26,7 +26,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
       const workQd = slot?.workQd ?? 0;
       const isFunded = funded(target);
       const source = { sourceId: target.sourceId, functionId: target.functionId, visibility: target.visibility };
-      const operationDeps = { ...deps, storeOutput(draft, resource, qty) {
+      const operationDeps = { ...deps, user: { isGM: target.visibility === "gm" }, storeOutput(draft, resource, qty) {
         const input = resource.batches?.length === 1 && !resource.batches[0].id
           ? { ...resource, batches: undefined, ageQd: resource.batches[0].ageQd } : { ...resource };
         if (input.batches === undefined) delete input.batches;

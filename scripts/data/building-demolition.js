@@ -50,13 +50,13 @@ export function planBuildingDemolition(holding, buildingId, transportState) {
   };
 }
 
-export function applyBuildingDemolition(holding, plan, { confirmed = false } = {}) {
+export function applyBuildingDemolition(holding, plan, { confirmed = false, operationId = makeId("building-demolition", 20) } = {}) {
   const labor = applyBuildingLaborWithdrawal(holding, plan.labor, { confirmed });
   if (!labor.ok) return labor;
   const { building, resources, items, confirmed: confirmedCargo, expired } = plan;
   const roomId = String(building.id);
   const visibility = building.visibility === "gm" ? "gm" : "public";
-  const operationId = makeId("building-demolition", 20), entries = [];
+  const entries = [];
   const source = BUILDING_DEMOLITION_LOG_SOURCE;
   const movement = (row, resourceId, qty) => {
     if (qty <= 0) return;

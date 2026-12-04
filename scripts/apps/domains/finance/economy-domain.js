@@ -6,6 +6,7 @@ import {
   productionPreparationGoal
 } from "../../../data/labor-model.js";
 import { militaryDailyWage } from "../../../engines/economy/military-wages.js";
+import { personnelOfficeCashback } from "../../../engines/economy/personnel-office.js";
 import { sellerQualification } from "../../../engines/workers/seller-qualification.js";
 import { rollD6Pool } from "../../../core/helpers.js";
 import { scaleProductionCosts } from "../../../core/production-expenses.js";
@@ -613,7 +614,6 @@ _personnelOfficeCashback(holding, result = {}, inputs = {}, financeContext = nul
     && buildingOperationalState(building).operational
   ));
   if (!offices.length) return { copper: 0, baseCopper: 0, officeIds: [] };
-  const officeIds = new Set(offices.map((building) => String(building?.id ?? "")));
   const coverage = Math.max(0, ...offices.map((building) => {
     if (!this._financeFunctionAllowed(financeContext, building, "income")) return 0;
     const workers = (inputs?.workers ?? []).filter((worker) => (
@@ -629,31 +629,7 @@ _personnelOfficeCashback(holding, result = {}, inputs = {}, financeContext = nul
     return qd >= required ? 1 : 0;
   }));
 
-  const obligations = new Map((result?.finance?.obligations ?? []).map((row) => [String(row?.id ?? ""), row]));
-  let baseCopper = 0;
-  let officePaidCopper = 0;
-  for (const payment of result?.allocation?.payments ?? []) {
-    const obligation = obligations.get(String(payment?.obligationId ?? ""));
-    const paid = Math.max(0, Math.floor(this._safeNumber(payment?.amountCopper, 0)));
-    if (!obligation || !paid) continue;
-    if (["building-operating-upkeep", "building-base-upkeep"].includes(obligation.kind)) {
-      if (officeIds.has(String(obligation.recipientId ?? ""))) officePaidCopper += paid;
-      else if (obligation.kind === "building-operating-upkeep") baseCopper += paid;
-      continue;
-    }
-    if (obligation.kind !== "wage") continue;
-    const assignments = obligation?.meta?.assignments ?? [];
-    const totalUnits = assignments.reduce((sum, row) => sum
-      + (this._safeNumber(row?.normalQd, 0) * this._safeNumber(row?.effectiveDailyRateCopper, 0))
-      + (this._safeNumber(row?.overtimeQd, 0) * this._safeNumber(row?.effectiveDailyRateCopper, 0) * 2), 0);
-    const eligibleUnits = assignments.filter((row) => !officeIds.has(String(row?.sourceId ?? ""))).reduce((sum, row) => sum
-      + (this._safeNumber(row?.normalQd, 0) * this._safeNumber(row?.effectiveDailyRateCopper, 0))
-      + (this._safeNumber(row?.overtimeQd, 0) * this._safeNumber(row?.effectiveDailyRateCopper, 0) * 2), 0);
-    const eligiblePaid = totalUnits > 0 ? Math.floor(paid * eligibleUnits / totalUnits) : paid;
-    baseCopper += eligiblePaid;
-    officePaidCopper += paid - eligiblePaid;
-  }
-  return { copper: Math.floor(baseCopper * 0.1 * coverage), baseCopper: coverage > 0 ? baseCopper : 0, officePaidCopper, officeIds: [...officeIds] };
+  return personnelOfficeCashback(result, offices.map(({ id }) => id), coverage > 0);
 },
 
 _prepareFinanceForQd(holding, periodQd, report, { operationId = "", createdAt = "" } = {}) {

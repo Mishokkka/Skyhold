@@ -2,7 +2,6 @@ import { availableResourceBatchInventory, isResourceBatchPeriodActive,
   resourceBatchInventory, takeResourceBatchById } from "../../core/resource-batches.js";
 import { syncResourceRowBatches } from "../../core/resource-batch-data.js";
 import { resourceDef, resourceLabel, storageResourceId, withResourceCatalog } from "../../core/resources.js";
-import { AGRICULTURE_SEASONS } from "../../data/agriculture.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { toNumber } from "../../data/utils.js";
 import { tendayDependencySnapshot } from "../../apps/domains/events/tenday-preview.js";
@@ -21,11 +20,13 @@ import { withSettledTendayIndex } from "../economy/building-service.js";
 import { finishPoliticsPeriod, preparePoliticsPeriod, refreshPoliticsPeriodEffects } from "../politics/period.js";
 import { setPoliticsRuntimeEffects } from "../politics/runtime-effects.js";
 import { financeBuildingFunctionBlockState } from "../economy/finance-obligations.js";
+import { productionSeasonAtQd } from "./agriculture.js";
 import { buildingProductionStatus, hasConfirmedWorkedFunction, hasOperationalBuildingFunction } from "./building-queries.js";
 import { normalizeBuildingProduction } from "./operations.js";
 import { planProductionLabor, productionTargetKey } from "./labor.js";
 import { runProductionCycleV74 } from "./cycle.js";
-import { financeProductionPeriod } from "./finance.js";
+import { constructionDependenciesV74 } from "./construction.js";
+import { creditPersonnelOfficeV74, financeProductionPeriod, hasProductionPeriodReceipt } from "./finance.js";
 import { storeProductionOutput } from "./storage.js";
 import { settleProductionDemand } from "./demand.js";
 import { recordServiceWork } from "./service.js";
@@ -34,11 +35,6 @@ const D1_NOTICE = "Грузы, прибывшие в этом десятнике
 
 function lotIds(holding) {
   return new Set(holding.storage.resources.flatMap((row) => resourceBatchInventory(row, { compact: false }).map((lot) => lot.id)));
-}
-
-function localSeason(qd) {
-  const season = Math.floor(Math.max(0, qd - 1) / 240);
-  return { seasonId: AGRICULTURE_SEASONS[season % 4], seasonKey: String(season), yearKey: Math.floor(season / 4) };
 }
 
 function politicsContext(holding, context) {
@@ -67,6 +63,11 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
   if (qd !== 40) throw new RangeError("v74: один десятник должен длиться 40 QD");
   const source = data.holdings.find((row) => row.id === holdingId);
   if (!source) return { ok: false, blocked: true, message: "Владение не найдено." };
+  operationId = String(operationId ?? "").trim();
+  if (!operationId) throw new TypeError("v74: для десятника требуется operationId");
+  if (hasProductionPeriodReceipt(source, operationId)) {
+    return { ok: false, blocked: true, conflict: true, message: "Операция десятника уже проведена." };
+  }
   const sourceHash = stableDataHash(source);
   const dependencyHash = stableDataHash(tendayDependencySnapshot(data, holdingId));
   const catalogResources = Array.isArray(data.catalog?.resources) ? structuredClone(data.catalog.resources) : null;
@@ -130,13 +131,13 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
         && !report.finance.skippedBuildings.has(String(target.sourceId))
         && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,
           functionId: target.functionId }).blocked;
-      const context = () => politicsContext(holding, deps.politicsContext?.(holding, world) ?? {});
-      const politics = preparePoliticsPeriod(holding, { context: context(), periodIndex });
       const workers = labor.workers
         .filter((worker) => !report.finance.skippedWorkers.has(worker.id) && !report.finance.blockers.workers[worker.id]?.blocked)
         .map((worker) => ({ ...worker, assignments: worker.assignments.filter(funded) }));
+      const context = () => politicsContext(holding, deps.politicsContext?.(holding, world) ?? {});
+      const politics = preparePoliticsPeriod(holding, { context: context(), periodIndex });
       report.production = runProductionCycleV74(holding, { startQd, periodKey, targets: labor.targets, workers, excludedLotIds, funded },
-        { seasonAtQd: deps.seasonAtQd ?? localSeason, storeOutput: deps.storeOutput ?? storeProductionOutput });
+        { seasonAtQd: deps.seasonAtQd ?? productionSeasonAtQd, storeOutput: deps.storeOutput ?? storeProductionOutput });
       report.ledger.push(...report.production.outputs.map((entry) => ({ ...entry, domain: "production", kind: "resource" })));
       for (const result of report.production.services) {
         if (result.revenueMode !== "fixed" || !result.fixedIncomeCopper) continue;
@@ -148,9 +149,8 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
       Object.assign(report.food, runFoodConsumption({ holding, qd, report, dependencies: foodDependencies }));
       const rationFullySupplied = report.food.needed > 0 && report.food.eaten >= report.food.needed && !report.food.fallback;
       const afterFood = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied });
-      if (deps.constructionDependencies) runConstruction({ holding, qd, report, dependencies: deps.constructionDependencies });
-      else if (holding.buildings.list.some((building) => building.constructionCrewId && (buildingProductionStatus(holding, building).repairActive
-        || ["planned", "building"].includes(building.lifecycle)))) throw new TypeError("v74: нужен адаптер стройбригад");
+      runConstruction({ holding, qd, report, dependencies: deps.constructionDependencies ?? constructionDependenciesV74(holding,
+        { ...report.finance, rollDice: deps.rollConstructionDice }) });
 
       const ready = report.production.services.filter((row) => row.revenueMode === "internal-demand");
       const trade = settleProductionDemand(holding, ready, { operationId, excludedLotIds, excludedItemIds });
@@ -174,6 +174,8 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
         row.workQd = row.ready.workQd;
         recordServiceWork(holding.buildings.list.find((building) => building.id === row.sourceId), row.ready, periodKey);
       }
+      const cashback = creditPersonnelOfficeV74(holding, report.finance, report.production.operations);
+      if (cashback.copper) report.ledger.push({ domain: "treasury", kind: "money", resourceId: "money", qty: cashback.copper, visibility: "gm" });
       withSettledTendayIndex(holding, periodIndex, () => {
         const effects = refreshPoliticsPeriodEffects(holding, politics, { rationFullySupplied, context: context() });
         const result = finishPoliticsPeriod(holding, politics, { operationId });

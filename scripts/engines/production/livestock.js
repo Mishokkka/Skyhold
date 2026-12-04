@@ -63,8 +63,9 @@ export function stepLivestockOperation(holding, building, op, {
     if (!payment) throw new Error("Livestock feed plan no longer matches FIFO stock");
     debitProductionInputs(payment.debits);
   }
+  const user = deps.user ?? { isGM: building.visibility === "gm" || op.visibility === "gm" };
   for (const { resourceId: outputId, qty } of plan.resourceChanges) {
-    if (qty > 0) deps.storeOutput(holding, { resourceId: outputId, roomId: productionOutputRoom(holding, op.preferredRoomId, deps) }, qty);
+    if (qty > 0) deps.storeOutput(holding, { resourceId: outputId, roomId: productionOutputRoom(holding, op.preferredRoomId, { ...deps, user }) }, qty);
   }
   applyLivestockTick(op, plan);
   return plan;

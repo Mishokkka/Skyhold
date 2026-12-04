@@ -3,7 +3,7 @@ import { fifoSort } from "../../core/resource-batch-data.js";
 import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
-import { buildingProductionStatus, canReadWorkTarget } from "./building-queries.js";
+import { buildingProductionStatus, isAvailableProductionStorageRoom } from "./building-queries.js";
 
 const GENERAL_ROOM = "outdoors";
 const say = (field) => new TypeError(`Invalid craft ${field}.`);
@@ -131,8 +131,7 @@ export function debitProductionInputs(debits) {
 export function productionOutputRoom(holding, requested, { user, canUseRoom } = {}) {
   if (requested === GENERAL_ROOM) return GENERAL_ROOM;
   const room = (holding.buildings?.list ?? []).find((building) => String(building.id) === requested);
-  if (!room || room.functions?.storage !== true || !buildingProductionStatus(holding, room).operational
-    || (user !== undefined && !canReadWorkTarget(holding, { sourceId: requested }, user)) || canUseRoom?.(holding, room) === false) return GENERAL_ROOM;
+  if (!isAvailableProductionStorageRoom(holding, room, user) || canUseRoom?.(holding, room) === false) return GENERAL_ROOM;
   return requested;
 }
 
@@ -163,7 +162,8 @@ export function stepCraftOperation(draft, building, raw, { currentQd, workQd = 0
     const { shelfLifeQd, outputs } = batch.recipeSnapshot;
     if (shelfLifeQd !== null && ageQd >= shelfLifeQd) results.spoiled.push(batch.batchId);
     else {
-      const roomId = productionOutputRoom(draft, operation.preferredRoomId, deps);
+      const user = deps.user ?? { isGM: building.visibility === "gm" || operation.visibility === "gm" };
+      const roomId = productionOutputRoom(draft, operation.preferredRoomId, { ...deps, user });
       for (const row of outputs) store(draft, { ...row, shelfLifeQd }, ageQd, roomId, deps);
       results.completed.push(batch.batchId);
     }

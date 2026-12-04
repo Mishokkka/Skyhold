@@ -1,7 +1,16 @@
+import { productionOperationFunctionId } from "../../data/access-guard.js";
+import { findHoldingOperation } from "../../data/operations.js";
 import { prepareFinancePeriod } from "../economy/finance-period.js";
 import { financeObligationBlockers } from "../economy/finance-obligations.js";
+import { personnelOfficeCashback } from "../economy/personnel-office.js";
 import { politicsTributeObligation } from "../politics/period.js";
+import { resolveCanonicalFunctionProvider } from "./building-queries.js";
 import { productionTargetKey } from "./labor.js";
+
+export function hasProductionPeriodReceipt(holding, operationId) {
+  return Boolean(findHoldingOperation(holding, operationId) || holding.finance?.settlementRuns?.some((run) =>
+    run.operationId === `${operationId}:settlement`));
+}
 
 export function financeProductionPeriod(holding, labor, { periodKey, periodIndex, operationId }) {
   const period = { periodKey, periodIndex, operationId };
@@ -56,8 +65,9 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   });
   const tribute = politicsTributeObligation(holding, period);
   const result = prepareFinancePeriod({ ...period, buildings, finance: holding.finance, treasuryCopper: holding.storage.moneyCopper,
-    workers: labor.workers, additionalObligations: tribute ? [tribute] : [] });
+    workers: [...labor.workers, ...(labor.constructionWorkers ?? [])], additionalObligations: tribute ? [tribute] : [] });
   if (!result.ok) throw new Error("Недействительный план финансирования v74");
+  if (result.allocation.replay) throw new Error("Операция финансирования десятника уже проведена.");
   for (const row of [...(result.upkeep?.skipped ?? []), ...(result.planned?.skipped ?? [])]) {
     if (!row?.functionId) continue;
     const buildingId = String(row.buildingId ?? row.recipientId ?? "");
@@ -72,4 +82,20 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   holding.finance = result.finance;
   holding.storage.moneyCopper = result.treasuryCopper;
   return { ...result, skippedTargets, skippedBuildings, skippedWorkers };
+}
+
+export function creditPersonnelOfficeV74(holding, finance, operations) {
+  const offices = holding.buildings.list.filter((building) => (building.templateId ?? building.id) === "personnel-office");
+  const active = offices.some((building) => {
+    const operation = resolveCanonicalFunctionProvider(building, "income");
+    return operation && operations.some((row) => row.sourceId === building.id
+      && row.functionId === productionOperationFunctionId(operation) && row.workQd > 0);
+  });
+  const cashback = personnelOfficeCashback(finance, offices.map(({ id }) => id), active);
+  holding.storage.moneyCopper += cashback.copper;
+  finance.personnelOfficeCashbackCopper = cashback.copper;
+  finance.personnelOfficeCashbackBaseCopper = cashback.baseCopper;
+  finance.personnelOfficeCostCopper = cashback.officePaidCopper ?? 0;
+  finance.personnelOfficeNetSavingCopper = cashback.copper - finance.personnelOfficeCostCopper;
+  return cashback;
 }

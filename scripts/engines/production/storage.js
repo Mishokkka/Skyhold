@@ -1,4 +1,4 @@
-import { addResourceBatches, splitResourceBatchParts } from "../../core/resource-batches.js";
+import { addResourceBatches, reservedResourceBatchQuantities, resourceBatchInventory, splitResourceBatchParts } from "../../core/resource-batches.js";
 import { isStorageMoneyResource, normalizeResourceRow, storageResourceId, storageResourceStackKey } from "../../core/resources.js";
 import { toNumber } from "../../data/utils.js";
 import { stableDataHash } from "../../data/storage-commit.js";
@@ -7,17 +7,34 @@ import { addStorageWithOverflow } from "../storage/placement.js";
 import { storageEffectiveRowLoad, storageProfileEffectFactor, storageProfileLoadMultiplier } from "../storage/specialization.js";
 import { buildingProductionStatus, hasOperationalBuildingFunction } from "./building-queries.js";
 
+export function productionStorageRooms(holding, options) {
+  return buildStorageRooms({ holding, ...options, dependencies: {
+    safeNumber: toNumber, formatLoad: String, formatNumber: String, isStorageMoneyResource, storageEffectiveRowLoad,
+    storageProfileEffectFactor, storageRowLoad, buildingFunctions: (building) => building.functions ?? {},
+    buildingStatus: (building) => ({ value: buildingProductionStatus(holding, building).operational ? "built" : "disabled" }),
+    storageFunctionAvailable: (owner, building) => hasOperationalBuildingFunction(owner, building, "storage")
+  } });
+}
+
+export function minimumStorageCapacityV74(holding, buildingId) {
+  const room = productionStorageRooms(holding).find((row) => row.id === buildingId);
+  if (!room) return 0;
+  return room.used + (holding.storage.resources ?? []).reduce((extra, row) => {
+    if (normalizeStorageRoomId(row.roomId ?? row.storageRoomId) !== room.id || isStorageMoneyResource(row)) return extra;
+    const reserved = reservedResourceBatchQuantities(holding, row);
+    if (!reserved.size) return extra;
+    const onHand = new Map(resourceBatchInventory(row, { compact: false }).map(({ id, qty }) => [id, qty]));
+    const uncovered = [...reserved].reduce((sum, [id, qty]) => sum + Math.max(0, qty - (onHand.get(id) ?? 0)), 0);
+    return extra + storageEffectiveRowLoad(room, row, storageRowLoad({ ...row, qty: uncovered }));
+  }, 0);
+}
+
 export function storeProductionOutput(holding, resource, qty) {
   return addStorageWithOverflow({ holding, resource, qty, dependencies: {
     safeNumber: toNumber, storageResourceId, isStorageMoneyResource, normalizeStorageRoomId,
     storageUnitLoad,
     storageProfileLoadMultiplier, splitTransferBatches: splitResourceBatchParts,
-    storageRooms: (draft, options) => buildStorageRooms({ holding: draft, ...options, dependencies: {
-      safeNumber: toNumber, formatLoad: String, formatNumber: String, isStorageMoneyResource, storageEffectiveRowLoad,
-      storageProfileEffectFactor, storageRowLoad, buildingFunctions: (building) => building.functions ?? {},
-      buildingStatus: (building) => ({ value: buildingProductionStatus(draft, building).operational ? "built" : "disabled" }),
-      storageFunctionAvailable: (owner, building) => hasOperationalBuildingFunction(owner, building, "storage")
-    } }),
+    storageRooms: productionStorageRooms,
     storageAdd(draft, input, amount) {
       if (isStorageMoneyResource(input)) {
         draft.storage.moneyCopper += amount;
