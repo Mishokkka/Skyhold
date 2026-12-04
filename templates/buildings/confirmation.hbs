@@ -1,0 +1,11 @@
+<section class="fbls-stack" aria-label="Последствия действия">
+  {{#if name}}<p><strong>{{name}}</strong></p>{{/if}}
+  {{#each details}}
+    <section>
+      <h3>{{label}}</h3>
+      <ul>{{#each items}}<li>{{this}}</li>{{/each}}</ul>
+    </section>
+  {{/each}}
+  {{#if deleting}}<p>Чертёж исчезнет из каталога.</p>{{/if}}
+  {{#if blocked}}<p class="fbls-callout warning">{{blocked}}</p>{{/if}}
+</section>

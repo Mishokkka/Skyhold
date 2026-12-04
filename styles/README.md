@@ -8,6 +8,7 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `skyhold-late-ui.css` — manifest-loaded index for current owners, theme isolation and main bridges.
 - `skyhold-secondary.css` — lazy index for market, tenday, mass combat, random events, route graph and ship windows.
 - `skyhold-template-browser.css` — lazy index for the building template browser and template editor.
+- `skyhold-buildings-v74.css` — lazy index for the v74 building cards, instance window and blueprint browser.
 
 ## File Ownership
 
@@ -58,6 +59,7 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `parts/mass-combat/*` — mass combat base, details, interactions, dialogs, tag editor and chat summaries.
 - `parts/skyhold-random-events.css` & `skyhold-random-event-dialogs.css` — random-event list and companion dialogs.
 - `template-browser/*` — blueprint browser (`base`, `catalog`, `card`, `tools`; shares render-scroll keys).
+- `parts/buildings-v74/*` — v74 card layout and editor form geometry.
 - `parts/ui-review*.css` — GM UI comparison/review window only (`ui-review.css`, `ui-review-comparisons.css`, `ui-review-editor.css`, `ui-review-ships.css`); inert fixtures never bind production persistence.
 
 ## Rules & Checks

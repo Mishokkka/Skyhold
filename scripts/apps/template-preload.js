@@ -66,6 +66,19 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
   bankWindow: Object.freeze([
     template("parts/save-status.hbs")
   ]),
+  buildingsV74: Object.freeze([
+    template("buildings/tab-cards.hbs"),
+    template("buildings/building-window.hbs"),
+    template("buildings/template-browser.hbs"),
+    template("buildings/blueprint-passport.hbs"),
+    template("buildings/template-editor.hbs"),
+    template("buildings/fields.hbs"),
+    template("buildings/metrics.hbs"),
+    template("buildings/production.hbs"),
+    template("buildings/command-controls.hbs"),
+    template("buildings/confirmation.hbs"),
+    template("buildings/notice.hbs")
+  ]),
   uiReview: Object.freeze([
     template("ship-app.hbs"),
     template("parts/ui-review-ships.hbs"),

@@ -2,7 +2,8 @@ import { MODULE_ID } from "../data/constants.js";
 
 const STYLE_PATHS = Object.freeze({
   secondary: `modules/${MODULE_ID}/styles/skyhold-secondary.css`,
-  templateBrowser: `modules/${MODULE_ID}/styles/skyhold-template-browser.css`
+  templateBrowser: `modules/${MODULE_ID}/styles/skyhold-template-browser.css`,
+  buildingsV74: `modules/${MODULE_ID}/styles/skyhold-buildings-v74.css`
 });
 
 const pendingStyles = new Map();
