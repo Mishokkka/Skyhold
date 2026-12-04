@@ -1,0 +1,220 @@
+import { MODULE_ID } from "../../data/constants.js";
+import { foundryDialogV2 } from "../../integrations/foundry-runtime.js";
+import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
+import { bindTabNavigation } from "../common/tab-navigation.js";
+import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
+import { ensureSkyholdStylesheet } from "../lazy-styles.js";
+import { ensureSkyholdTemplateGroup } from "../template-preload.js";
+import { parseBuildingFields } from "../domains/building/edit-fields-v74.js";
+import { describeBuildingPreview } from "../domains/building/preview-model-v74.js";
+import { createBuildingCommandClient } from "./command-client.js";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+export const buildingTemplate = (name) => `modules/${MODULE_ID}/templates/buildings/${name}.hbs`;
+
+export async function prepareBuildingAssets() {
+  await Promise.all([ensureSkyholdTemplateGroup("buildingsV74"), ensureSkyholdStylesheet("buildingsV74")]);
+}
+
+export async function confirmBuildingCommand(preview, command) {
+  const context = describeBuildingPreview(preview, command);
+  const content = globalThis.Handlebars.partials[buildingTemplate("confirmation")](context);
+  const Dialog = foundryDialogV2();
+  const config = { window: { title: context.title }, classes: ["fbl-skyhold"], modal: true, rejectClose: false, content };
+  if (context.blocked) {
+    await Dialog.prompt({ ...config, ok: { label: "Закрыть" } });
+    return false;
+  }
+  return Dialog.confirm({ ...config, yes: { label: "Подтвердить" }, no: { label: "Вернуться" } });
+}
+
+const readControl = (control) => control.type === "checkbox" ? control.checked : control.value;
+const escape = (value) => String(value).replace(/["\\]/g, "\\$&");
+
+export function readBuildingForm(form, paths) {
+  const controls = Array.from(form.elements).filter((control) =>
+    control.dataset.v74Type && !control.disabled && (!paths || paths.has(control.name)));
+  return parseBuildingFields(controls.map((control) =>
+    ({ path: control.name, type: control.dataset.v74Type, value: readControl(control) })));
+}
+
+export function buildingControlCommand({ commandType: type, commandAction: action, operationId, batchId, mode, buildingId }, { crewId, herdDiscard } = {}) {
+  const args = { ...(operationId ? { operationId } : {}), ...(batchId ? { batchId } : {}), ...(mode ? { mode } : {}) };
+  if (type === "construction" && action === "roll") args.crewId = crewId;
+  if (type === "demolition" && herdDiscard) args.herdDisposition = "discard";
+  return { type, action, buildingId, args };
+}
+
+export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["fbl-skyhold", "fbls-buildings-v74"],
+    position: { width: 720, height: 680 },
+    window: { resizable: true }
+  };
+
+  constructor({ holdingId, ports, returnTo }, options) {
+    super(options);
+    this.holdingId = holdingId;
+    this.ports = ports;
+    this.returnToParent = returnTo;
+    this.drafts = new Map();
+    this.scroll = new Map();
+    this.client = createBuildingCommandClient({
+      dispatch: ports.dispatch, confirm: ports.confirm ?? confirmBuildingCommand, user: () => this.snapshot?.user,
+      refresh: async () => { await this.render(); return this.snapshot?.revision; },
+      notify: (notice) => { this.notice = notice; }
+    });
+  }
+
+  async _preRender(context, options) {
+    await prepareBuildingAssets();
+    await super._preRender(context, options);
+  }
+
+  async _prepareContext(options) {
+    const root = this.element;
+    const scroll = root?.querySelector?.("[data-v74-scroll]");
+    if (scroll && this.renderedView) this.scroll.set(this.renderedView, scroll.scrollTop);
+    const active = root?.ownerDocument?.activeElement;
+    if (!this.pendingFocus && active && root.contains(active)) this.pendingFocus = this.focusDescriptor(active);
+    const context = await super._prepareContext(options);
+    this.snapshot = await this.ports.readState({ holdingId: this.holdingId });
+    return { ...context, notice: this.notice };
+  }
+
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    const root = this.element;
+    const controller = bindDelegatedActions(this, root, {
+      "v74-command": "onControlCommand", "v74-retry": "onRetry", "v74-submit": "onSubmitButton", ...this.actions
+    });
+    if (!controller) return;
+    bindTabNavigation(this, root, { signal: controller.signal });
+    root.addEventListener("input", (event) => this.onFieldInput(event), { signal: controller.signal });
+    root.addEventListener("change", (event) => this.onFieldInput(event), { signal: controller.signal });
+    root.addEventListener("submit", (event) => this.onFormSubmit(event), { signal: controller.signal });
+    root.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target.matches?.("[data-v74-search]") && !event.isComposing) {
+        event.preventDefault();
+        event.target.form.querySelector('[data-action="v74-submit"]')?.click();
+      }
+    }, { signal: controller.signal });
+    this.renderedView = this.viewKey;
+    const scroll = root.querySelector("[data-v74-scroll]");
+    if (scroll) scroll.scrollTop = this.scroll.get(this.viewKey) ?? 0;
+    this.restoreDrafts(root);
+    this._applicationFocusReturn = this.pendingFocus;
+    this.pendingFocus = null;
+    const descriptor = this._applicationFocusReturn;
+    if (descriptor && (root.contains(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
+      restoreApplicationFocus(this, { root });
+    } else this._applicationFocusReturn = null;
+  }
+
+  onFieldInput(event) {
+    const control = event.target;
+    const form = control.closest?.("[data-v74-form]");
+    if (!form || !control.dataset.v74Type) return;
+    const key = form.dataset.v74Form;
+    if (!this.drafts.has(key)) this.drafts.set(key, new Map());
+    this.drafts.get(key).set(control.name, readControl(control));
+    if (form.dataset.v74Submit === "mode") this.syncModeLimit(form);
+  }
+
+  restoreDrafts(root) {
+    for (const form of root.querySelectorAll("[data-v74-form]")) {
+      const draft = this.drafts.get(form.dataset.v74Form);
+      for (const control of form.elements) {
+        if (!control.dataset.v74Type || !draft?.has(control.name)) continue;
+        if (control.type === "checkbox") control.checked = draft.get(control.name);
+        else control.value = draft.get(control.name);
+      }
+      if (form.dataset.v74Submit === "mode") this.syncModeLimit(form);
+    }
+  }
+
+  syncModeLimit(form) {
+    const limit = form.elements.namedItem("runLimit");
+    const mode = form.elements.namedItem("mode");
+    if (!limit || !mode) return;
+    const usesLimit = mode.value === "runLimit";
+    limit.disabled = !usesLimit;
+    const label = limit.closest?.("label");
+    if (label) label.hidden = !usesLimit;
+  }
+
+  async onFormSubmit(event) {
+    const form = event.target;
+    if (!form.matches?.("[data-v74-submit]")) return;
+    event.preventDefault();
+    if (this.client.busy) return;
+    try {
+      await this.submitBuildingForm(form, event.submitter ?? form.querySelector('[data-action="v74-submit"]'));
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && !(error instanceof TypeError)) throw error;
+      this.notice = { tone: "error", message: "Проверьте формат введённых данных.", canRetry: this.client.canRetry };
+      await this.render();
+    }
+  }
+
+  onSubmitButton(event) {
+    const button = event.currentTarget;
+    if (button.form?.reportValidity() === false) return;
+    return this.onFormSubmit({ target: button.form, submitter: button, preventDefault: () => event.preventDefault() });
+  }
+
+  async runBuildingCommand(intent, button, { formKey, onCommitted } = {}) {
+    if (this.client.busy || this.client.canRetry) return null;
+    const { buildingId, ...command } = intent;
+    const submitted = formKey ? new Map(this.drafts.get(formKey)) : null;
+    const result = await this.client.run({
+      ...command, expectedRevision: this.snapshot.revision,
+      ...(command.type === "gm-template-modify" ? {} : { holdingId: this.holdingId }),
+      ...(buildingId ? { buildingId } : {})
+    }, { button, onCommitted: (receipt) => {
+      if (submitted) {
+        const draft = this.drafts.get(formKey);
+        for (const [path, value] of submitted) if (draft?.get(path) === value) draft.delete(path);
+        if (!draft?.size) this.drafts.delete(formKey);
+      }
+      onCommitted?.(receipt);
+    } });
+    if (!result) await this.render();
+    return result;
+  }
+
+  async onRetry(event) {
+    if (this.client.busy || !this.client.canRetry) return;
+    const result = await this.client.retry({ button: event.currentTarget });
+    if (!result) await this.render();
+  }
+
+  focusDescriptor(target) {
+    const focus = rememberApplicationFocusReturn(this, target);
+    if (!focus) return null;
+    const form = target.closest?.("[data-v74-form]");
+    if (form && target.name) focus.selector = `[data-v74-form="${escape(form.dataset.v74Form)}"] [name="${escape(target.name)}"]`;
+    else if (target.dataset?.fblsTabValue) focus.selector = `[data-fbls-tab-value="${escape(target.dataset.fblsTabValue)}"]`;
+    else if (target.dataset?.functionId) focus.selector = `[data-action="v74-workforce"][data-function-id="${escape(target.dataset.functionId)}"]`;
+    return focus;
+  }
+
+  returnAfter(target, restoreView = () => {}) {
+    const focus = this.focusDescriptor(target);
+    const view = this.viewKey;
+    const scroll = this.element?.querySelector("[data-v74-scroll]")?.scrollTop ?? 0;
+    return async () => {
+      restoreView();
+      this.scroll.set(view, scroll);
+      this.renderedView = null;
+      this.pendingFocus = focus;
+      return this.render({ force: true, focus: true });
+    };
+  }
+
+  async _onClose(options) {
+    unbindDelegatedActions(this);
+    await super._onClose(options);
+    await this.returnToParent?.();
+  }
+}

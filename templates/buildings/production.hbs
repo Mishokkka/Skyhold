@@ -1,0 +1,47 @@
+{{#each sections}}
+  <section class="fbls-stack">
+    <h3 class="fbls-section-heading">{{title}}</h3>
+    {{#each rows}}
+      <article class="fbls-v74-card fbls-stack">
+        <header class="fbls-card-header"><h4>{{title}}</h4></header>
+        {{#with target}}
+          {{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
+          <button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
+            title="Открыть план труда" aria-label="План труда: {{label}}">План труда</button>
+        {{/with}}
+        {{#if harvestWarning}}<p class="fbls-callout warning">{{harvestWarning}}</p>{{/if}}
+        {{#if mode}}
+          <form class="fbls-toolbar" data-v74-form="{{modeKey}}" data-operation-id="{{id}}" data-v74-submit="mode">
+            {{> "modules/fbl-skyhold/templates/buildings/fields.hbs" fields=mode}}
+            <button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Применить режим работы" {{#if ../../notice.canRetry}}disabled{{/if}}>Применить режим</button>
+          </form>
+        {{/if}}
+        {{#if fields}}
+          <form class="fbls-stack" data-v74-form="{{formKey}}" data-operation-id="{{id}}" data-v74-submit="configure">
+            <div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}</div>
+            <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить настройки работы"
+              {{#if ../../notice.canRetry}}disabled{{/if}}>Сохранить настройки</button></div>
+          </form>
+        {{/if}}
+        {{#each batches}}
+          <div class="fbls-cluster">
+            <strong>{{label}}</strong><span>{{progress}}</span>
+            {{#if canCancel}}
+              <button type="button" class="fbls-button-role danger" data-action="v74-command" data-command-type="production"
+                data-command-action="cancelCraftBatch" data-operation-id="{{../id}}" data-batch-id="{{id}}"
+                title="Прервать {{label}}" {{#if ../../../notice.canRetry}}disabled{{/if}}>Прервать партию</button>
+            {{/if}}
+          </div>
+        {{/each}}
+        <div class="fbls-action-group">
+          {{#if canDrain}}<button type="button" class="fbls-button-role" data-action="v74-command" data-command-type="production"
+            data-command-action="setCraftMode" data-operation-id="{{id}}" data-mode="drainOnly" title="Доделать начатые партии"
+            {{#if ../../notice.canRetry}}disabled{{/if}}>Доделать</button>{{/if}}
+          {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" blocked=../../notice.canRetry}}
+        </div>
+      </article>
+    {{/each}}
+  </section>
+{{else}}
+  <p class="fbls-empty-state">Нет производственных работ.</p>
+{{/each}}

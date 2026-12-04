@@ -1,0 +1,61 @@
+<section class="fbls-v74-window fbls-stack" aria-label="Здание">
+  {{> "modules/fbl-skyhold/templates/buildings/notice.hbs"}}
+  {{#if unavailable}}
+    <p class="fbls-callout warning">Здание недоступно.</p>
+  {{else}}
+    <header class="fbls-card-header">
+      {{#if img}}<img class="fbls-v74-building-icon" src="{{img}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
+      <h2>{{name}}</h2>
+      <span class="fbls-chip">{{card.status.label}}</span>
+    </header>
+    <nav class="fbls-toolbar" data-fbls-tablist="building" aria-label="Разделы здания">
+      {{#each tabs}}
+        <button type="button" class="fbls-subnav-tab {{#if selected}}active{{/if}}" data-action="v74-tab" data-fbls-tab-value="{{id}}"
+          aria-selected="{{#if selected}}true{{else}}false{{/if}}" title="{{label}}">{{label}}</button>
+      {{/each}}
+    </nav>
+    <div class="fbls-v74-scroll fbls-stack" data-v74-scroll data-fbls-tab-panel="building">
+      {{#if overview}}
+        {{#if description}}<p>{{description}}</p>{{/if}}
+        {{#if notes}}<p>{{notes}}</p>{{/if}}
+        {{#if card.idleReason}}<p class="fbls-callout info">{{card.idleReason}}</p>{{/if}}
+        {{#each card.targets}}
+          <section class="fbls-v74-card">
+            <h3>{{label}}</h3>
+            {{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
+            <button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
+              title="Открыть план труда" aria-label="План труда: {{label}}">План труда</button>
+          </section>
+        {{/each}}
+        {{#if canDescribe}}
+          <form class="fbls-stack" data-v74-form="instance" data-v74-submit="instance">
+            {{#each fields}}<div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}</div>{{/each}}
+            <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить описание"
+              {{#if notice.canRetry}}disabled{{/if}}>Сохранить описание</button></div>
+          </form>
+        {{/if}}
+        <div class="fbls-action-group">
+          {{#if uniqueKind}}<button type="button" class="fbls-button-role" data-action="v74-unique"
+            title="Открыть особое окно здания">Особое окно</button>{{/if}}
+          {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=actions buildingId=card.buildingId blocked=notice.canRetry}}
+        </div>
+        {{#if canDiscardHerd}}
+          <label class="fbls-choice-card"><input type="checkbox" data-v74-herd-discard {{#if herdDiscard}}checked{{/if}}> При сносе вывести стадо из владения</label>
+        {{/if}}
+      {{else if production}}
+        {{> "modules/fbl-skyhold/templates/buildings/production.hbs"}}
+      {{else if rules}}
+        <form class="fbls-stack" data-v74-form="instance" data-v74-submit="instance">
+          {{#each fields}}
+            <fieldset class="fbls-v74-field-grid">
+              <legend>{{title}}</legend>
+              {{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}
+            </fieldset>
+          {{/each}}
+          <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить правки здания"
+            {{#if notice.canRetry}}disabled{{/if}}>Сохранить правки здания</button></div>
+        </form>
+      {{/if}}
+    </div>
+  {{/if}}
+</section>

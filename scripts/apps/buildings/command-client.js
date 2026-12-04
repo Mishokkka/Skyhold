@@ -1,0 +1,98 @@
+import { COMMAND_ERROR } from "../../data/command-result.js";
+import { makeId } from "../../utils/id.js";
+
+const previewActions = new Set([
+  "demolition.demolish", "construction.cancel", "production.cancelCraftBatch",
+  "production.cancelAllCraftBatches", "gm-template-modify.delete", "gm-building-modify.patch"
+]);
+const unknownMessage = "Результат действия неизвестен. Проверьте текущее состояние перед повторной отправкой.";
+const conflictMessage = "Данные изменились. Проверьте обновлённые сведения и введённые поля.";
+
+function failureMessage(error, user) {
+  if (error.code === COMMAND_ERROR.CONFLICT) return (user?.isGM && error.message) || conflictMessage;
+  if (error.code === COMMAND_ERROR.FORBIDDEN) return "Действие недоступно. Обновите окно или обратитесь к ГМу.";
+  if (user?.isGM && error.code === COMMAND_ERROR.INVALID && error.message) return error.message;
+  return "Не удалось выполнить действие. Проверьте введённые данные.";
+}
+
+export function createBuildingCommandClient({ dispatch, refresh, confirm, notify = () => {}, user, newId = () => makeId("building-action") }) {
+  let busy = false;
+  let replay;
+
+  async function send(command) {
+    const result = await dispatch(structuredClone(command));
+    if (!result?.ok) throw Object.assign(new Error(result?.message), { code: result?.code });
+    return result;
+  }
+
+  async function execute(intent, request, stage, button, retrying = false) {
+    busy = true;
+    if (button) button.disabled = true;
+    try {
+      let refreshed = false;
+      while (true) {
+        let result;
+        try {
+          result = await send(request);
+        } catch (error) {
+          if (error.code === COMMAND_ERROR.OUTCOME_UNKNOWN) {
+            replay = { intent, request, stage };
+            notify({ tone: "warning", message: unknownMessage, canRetry: true });
+            return null;
+          }
+          if (error.code === COMMAND_ERROR.CONFLICT && !refreshed) {
+            refreshed = true;
+            notify({ tone: "warning", message: conflictMessage });
+            const revision = await refresh();
+            if (!retrying && intent.preview && Number.isSafeInteger(revision)) {
+              intent.command = { ...intent.command, expectedRevision: revision };
+              request = { ...intent.command, preview: true };
+              stage = "preview";
+              continue;
+            }
+            return null;
+          }
+          notify({ tone: "error", message: failureMessage(error, user?.()) });
+          return null;
+        }
+        if (stage === "preview") {
+          if (!result.preview || typeof result.token !== "string" || !result.token) {
+            notify({ tone: "error", message: "Не удалось подготовить предпросмотр." });
+            return null;
+          }
+          if (result.requiresConfirmation && !await confirm(result.preview, intent.command)) return null;
+          request = { ...intent.command, confirmed: true, token: result.token };
+          stage = "commit";
+          continue;
+        }
+        intent.onCommitted?.(result);
+        notify({ tone: "info", message: "Изменения сохранены." });
+        await refresh();
+        return result;
+      }
+    } finally {
+      busy = false;
+      if (button) button.disabled = false;
+    }
+  }
+
+  return {
+    get busy() { return busy; },
+    get canRetry() { return Boolean(replay); },
+    run(command, { button, onCommitted } = {}) {
+      if (busy || replay) return Promise.resolve(null);
+      const { type, action } = command;
+      const operationId = newId();
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(operationId)) throw new TypeError("Invalid building command id");
+      const preview = previewActions.has(`${type}.${action}`);
+      const intent = { command: { ...structuredClone(command), operationId }, preview, onCommitted };
+      return execute(intent, preview ? { ...intent.command, preview: true } : intent.command, preview ? "preview" : "commit", button);
+    },
+    retry({ button } = {}) {
+      if (busy || !replay) return Promise.resolve(null);
+      const { intent, request, stage } = replay;
+      replay = null;
+      return execute(intent, request, stage, button, true);
+    }
+  };
+}

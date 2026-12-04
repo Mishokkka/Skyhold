@@ -60,6 +60,7 @@
     "production:v74-stage1:check": "node scripts/dev/production-v74-stage1-check.mjs",
     "production:v74:stage2:check": "node scripts/dev/production-v74-stage2-check.mjs",
     "production:v74:stage3a:check": "node scripts/dev/production-v74-stage3a-check.mjs",
+    "production:v74:stage3b:check": "node scripts/dev/production-v74-stage3b-check.mjs",
     "suite:storage": "node scripts/dev/suites/storage.mjs",
     "suite:combat": "node scripts/dev/suites/combat.mjs",
     "suite:ui": "node scripts/dev/suites/ui-contract.mjs",
@@ -70,6 +71,7 @@
     "docs:check": "node scripts/dev/documentation-check.mjs && node scripts/dev/build-building-catalog-reference.mjs --check && node scripts/dev/build-resource-catalog-reference.mjs --check && node scripts/dev/building-development-reachability-check.mjs"
   },
   "devDependencies": {
-    "eslint": "^9.29.0"
+    "eslint": "^9.29.0",
+    "handlebars": "^4.7.10"
   }
 }

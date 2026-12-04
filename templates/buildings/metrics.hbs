@@ -1,0 +1,11 @@
+<div class="fbls-v74-metrics">
+  <dl>
+    <div><dt>Запланировано</dt><dd>{{plannedUnits}}</dd></div>
+    <div><dt>Выделено QD</dt><dd>{{allocatedQd}}</dd></div>
+    <div><dt>Сработало</dt><dd>{{#if worked}}Да{{else if hasLastResult}}Нет{{else}}—{{/if}}</dd></div>
+    <div><dt>Не хватает</dt><dd>{{missingQd}} QD</dd></div>
+  </dl>
+  {{#if activity}}<p>{{activity}}</p>{{/if}}
+  {{#if nextDeadline}}<p>{{nextDeadline.label}} · QD {{nextDeadline.qd}}</p>{{/if}}
+  {{#if idleReason}}<p>{{idleReason}}</p>{{/if}}
+</div>

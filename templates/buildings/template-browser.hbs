@@ -1,0 +1,35 @@
+<section class="fbls-v74-window fbls-stack" aria-label="Чертежи зданий">
+  {{> "modules/fbl-skyhold/templates/buildings/notice.hbs"}}
+  {{#if unavailable}}
+    <p class="fbls-callout warning">Каталог недоступен.</p>
+  {{else if catalogView}}
+    <form class="fbls-toolbar" data-v74-form="blueprint-search" data-v74-submit="search">
+      <label class="fbls-field"><span>Поиск</span><input type="search" class="fbls-control" name="query" data-v74-search value="{{query}}" aria-label="Поиск по названию"></label>
+      <label class="fbls-field"><span>Доступность</span><select name="filter" class="fbls-control" aria-label="Доступность">
+        {{#each filters}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select></label>
+      <button type="button" class="fbls-button-role" data-action="v74-submit" title="Найти чертежи">Найти</button>
+      {{#if isGM}}<button type="button" class="fbls-button-role primary" data-action="v74-create-template"
+        title="Создать чертёж" {{#if notice.canRetry}}disabled{{/if}}>Создать чертёж</button>{{/if}}
+    </form>
+    <div class="fbls-stack fbls-v74-scroll" data-v74-scroll>
+      {{#each templates}}
+        <article class="fbls-v74-card fbls-card-header">
+          <i class="{{icon}}" aria-hidden="true"></i>
+          <h3>{{name}}</h3><span class="fbls-chip">{{status}}</span>
+          <button type="button" class="fbls-button-role" data-action="v74-passport" data-id="{{id}}"
+            title="Открыть паспорт: {{name}}">Паспорт</button>
+        </article>
+      {{else}}<p class="fbls-empty-state">Чертежей по этим условиям нет.</p>{{/each}}
+    </div>
+  {{else}}
+    <div class="fbls-toolbar"><button type="button" class="fbls-button-role" data-action="v74-back" title="Вернуться назад">Назад</button></div>
+    <div class="fbls-v74-scroll fbls-stack" data-v74-scroll>
+      {{#if editorView}}
+        {{> "modules/fbl-skyhold/templates/buildings/template-editor.hbs" editor notice=notice}}
+      {{else}}
+        {{> "modules/fbl-skyhold/templates/buildings/blueprint-passport.hbs" passport notice=notice}}
+      {{/if}}
+    </div>
+  {{/if}}
+</section>

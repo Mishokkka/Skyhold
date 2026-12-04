@@ -1,0 +1,32 @@
+<section class="fbls-stack fbls-v74-buildings" aria-label="Здания">
+  <div class="fbls-toolbar">
+    <button type="button" class="fbls-button-role" data-action="v74-open-catalog" title="Открыть каталог чертежей">
+      <i class="fa-solid fa-drafting-compass" aria-hidden="true"></i> Чертежи
+    </button>
+  </div>
+  {{> "modules/fbl-skyhold/templates/buildings/notice.hbs"}}
+  <div class="fbls-v74-card-grid">
+    {{#each cards}}
+      <article class="fbls-v74-card fbls-stack" data-v74-card="{{buildingId}}">
+        <header class="fbls-card-header">
+          {{#if img}}<img class="fbls-v74-building-icon" src="{{img}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
+          <h3>{{name}}</h3>
+          <button type="button" class="fbls-button-role" data-action="v74-open-building" data-building-id="{{buildingId}}" title="Открыть здание">Открыть</button>
+        </header>
+        <div class="fbls-cluster">{{#each badges}}<span class="fbls-chip">{{this}}</span>{{/each}}</div>
+        {{#if notes}}<p>{{notes}}</p>{{/if}}
+        {{#if idleReason}}<p>{{idleReason}}</p>{{/if}}
+        {{#each targets}}<section><h4>{{label}}</h4>{{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}</section>{{/each}}
+        <div class="fbls-action-group">
+          {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=actions buildingId=buildingId blocked=../notice.canRetry}}
+          {{#if moveUp}}<button type="button" class="fbls-button-role" data-action="v74-move-up" data-building-id="{{buildingId}}"
+            title="Выше в списке" aria-label="Выше в списке" {{#if ../notice.canRetry}}disabled{{/if}}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>{{/if}}
+          {{#if moveDown}}<button type="button" class="fbls-button-role" data-action="v74-move-down" data-building-id="{{buildingId}}"
+            title="Ниже в списке" aria-label="Ниже в списке" {{#if ../notice.canRetry}}disabled{{/if}}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>{{/if}}
+        </div>
+      </article>
+    {{else}}
+      <p class="fbls-empty-state">Пока нет зданий.</p>
+    {{/each}}
+  </div>
+</section>

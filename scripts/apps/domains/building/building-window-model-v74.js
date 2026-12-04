@@ -1,0 +1,94 @@
+import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
+import { isAvailableProductionStorageRoom } from "../../../engines/production/building-queries.js";
+import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
+import { buildingFieldPolicy } from "../building-commands/field-policy.js";
+import { describeBuildingCardV74 } from "./card-model-v74.js";
+import { buildingField, choices, describeInstanceFields } from "./edit-fields-v74.js";
+import { presentBuildingActions } from "./tab-model-v74.js";
+
+export const PRODUCTION_SECTIONS = Object.freeze({
+  craft: "Рецепты и партии", agriculture: "Поле и урожай", livestock: "Стадо и уход", service: "Услуги и доход"
+});
+const modes = choices([["continuous", "Работает постоянно"], ["runLimit", "Сделать ещё N партий"],
+  ["drainOnly", "Доделать начатые и остановиться"], ["paused", "На паузе"]]);
+const craftMode = (op) => !op.enabled || (op.runLimit === 0 && !op.drainOnly) ? "paused"
+  : op.drainOnly ? "drainOnly" : op.runLimit == null ? "continuous" : "runLimit";
+
+export function visibleBuildingProduction(holding, building, user) {
+  return buildingProductionOperations(building).filter((op) =>
+    canReadWorkTarget(holding, { sourceId: building.id, functionId: productionOperationFunctionId(op), visibility: op.visibility }, user));
+}
+
+export function describeProductionSections(operations, map) {
+  return Object.entries(PRODUCTION_SECTIONS).flatMap(([kind, title]) => {
+    const rows = operations.filter((op) => op.kind === kind).map(map);
+    return rows.length ? [{ kind, title, rows }] : [];
+  });
+}
+
+function productionFields(holding, operation, user, policy) {
+  return (policy?.operation[operation.kind] ?? []).flatMap((key) => {
+    if (operation.kind === "craft" && ["enabled", "runLimit", "drainOnly"].includes(key)) return [];
+    if (key === "orders") return policy.livestockOrders.map((order) => buildingField(`orders.${order}`, operation.orders[order]));
+    if (key === "preferredRoomId") return [buildingField(key, operation.preferredRoomId, { options: choices([
+      ["outdoors", "Под открытым небом"],
+      ...(holding.buildings?.list ?? []).filter((row) => isAvailableProductionStorageRoom(holding, row, user))
+        .map((row) => [row.id, row.name])
+    ]) })];
+    if (key === "cropId") return [buildingField(key, operation.cropId, { disabled: operation.phase !== "empty",
+      options: choices(operation.crops.map((row) => [row.id, row.name || "Культура"])) })];
+    if (key === "recipeId") {
+      const recipes = (operation.allowedRecipes ?? [operation.recipe]).filter((row) => row.id && (user?.isGM || row.visibility !== "gm"));
+      return recipes.length ? [buildingField(key, operation.recipeId, { options: choices(recipes.map((row, index) => [row.id, row.name || `Рецепт ${index + 1}`])) })] : [];
+    }
+    return [buildingField(key, operation[key])];
+  });
+}
+
+function productionRow(holding, operation, user, policy, target, bundleQd) {
+  const id = operation.id;
+  const craft = operation.kind === "craft";
+  const actionList = target?.actions ?? [];
+  const handles = new Set(actionList.map(({ action }) => action));
+  const batches = craft ? operation.activeBatches.map((batch, index) => ({ id: batch.batchId, label: `Партия ${index + 1}`,
+    progress: `${batch.workQdDone} / ${batch.recipeSnapshot.workQdTotal} QD`, canCancel: handles.has("cancelCraftBatch") })) : [];
+  const harvestQd = target?.nextDeadline?.kind === "harvest"
+    ? target.nextDeadline.qd - (holding.gm?.calendaria?.lastQd ?? 0) : null;
+  return {
+    id, title: target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
+    fields: productionFields(holding, operation, user, policy), formKey: `settings:${id}`, modeKey: `mode:${id}`,
+    mode: craft && handles.has("setCraftMode")
+      ? [buildingField("mode", craftMode(operation), { label: "Режим работы", options: modes }),
+        buildingField("runLimit", operation.runLimit || 1, { kind: "whole", label: "Сколько ещё партий" })] : null,
+    modeUsesLimit: craft && craftMode(operation) === "runLimit",
+    actions: presentBuildingActions(actionList.filter(({ action }) => action === "startSowing" || action === "cancelAllCraftBatches")),
+    canDrain: batches.length > 0 && handles.has("setCraftMode") && craftMode(operation) !== "drainOnly",
+    harvestWarning: harvestQd !== null && harvestQd < bundleQd
+      ? `Окно уборки закроется через ${Math.max(0, harvestQd)} QD, до конца расчёта на ${bundleQd} QD.` : ""
+  };
+}
+
+export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview") {
+  const { holding, user, workTargets, lastReport, bundleQd = 80 } = snapshot;
+  const building = holding?.buildings?.list?.find((row) => row.id === buildingId);
+  const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport });
+  if (!card) return { unavailable: true };
+  const policy = buildingFieldPolicy(holding, user);
+  const operations = visibleBuildingProduction(holding, building, user);
+  const targets = new Map(card.targets.map((target) => [target.functionId, target]));
+  const allowedTabs = [["overview", "Описание"], ["production", "Производство"]];
+  if (policy?.gmInstance) allowedTabs.push(["rules", "Настройки ГМа"]);
+  const selected = allowedTabs.some(([id]) => id === tab) ? tab : "overview";
+  return {
+    card, name: card.name, icon: building.icon || "fa-solid fa-house", img: building.img, notes: building.notes, description: building.description,
+    tabs: allowedTabs.map(([id, label]) => ({ id, label, selected: selected === id })), tab: selected,
+    overview: selected === "overview", production: selected === "production", rules: selected === "rules",
+    sections: describeProductionSections(operations, (op) =>
+      productionRow(holding, op, user, policy, targets.get(productionOperationFunctionId(op)), bundleQd)),
+    fields: describeInstanceFields(building, policy), editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
+    canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind: inferBuildingSpecialKind(building),
+    actions: presentBuildingActions(card.actions),
+    canDiscardHerd: operations.some((op) => op.kind === "livestock" && (op.herd.adults || op.herd.young.length)),
+    crewId: card.actions.some(({ action }) => action === "roll") ? building.constructionCrewId : undefined
+  };
+}
