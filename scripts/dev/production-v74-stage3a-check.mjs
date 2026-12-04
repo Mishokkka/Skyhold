@@ -16,6 +16,7 @@ import { BUILDING_CATALOG_V74, instantiateBuildingV74 } from "../data/v74/buildi
 import { LAPUTA_IMPORT, RESTORATION_SETTLEMENT_PRESET, MAGNIFIC_PRESET } from "../data/v74/presets.js";
 import { personnelOfficeCashback } from "../engines/economy/personnel-office.js";
 import { prepareConstructionCrewV74 } from "../engines/production/construction.js";
+import { stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { planProductionLabor } from "../engines/production/labor.js";
 import { stepCraftOperation } from "../engines/production/craft.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
@@ -974,6 +975,54 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const activeCard = describeBuildingCardV74(repairOwner, activeDamaged, users.gm);
   assert.equal(pausedCard.actions.some(({ type, action }) => type === "construction" && action === "startRepair"), false);
   assert.equal(activeCard.actions.some(({ type, action }) => type === "construction" && action === "startRepair"), true);
+
+  // CodeRabbit PR #37 regression checks:
+  // 1. Disabling functions.storage on a non-empty warehouse is rejected with CONFLICT
+  await assert.rejects(
+    cellarTest.run(cellarTest.command("gm-building-modify", "patch", cellar.id, { functions: { storage: false } }), "gm"),
+    conflict,
+    "non-empty warehouse cannot have functions.storage disabled"
+  );
+
+  // 2. Deleting a catalog template still referenced by another template is rejected with CONFLICT
+  const baseTpl = { id: "base-tpl", name: "Основа", production: { version: 2, operations: [] } };
+  const depTpl = { id: "dep-tpl", name: "Зависимый", requiredBuildingIds: ["base-tpl"], production: { version: 2, operations: [] } };
+  const catTest = fixture(holding([]), { buildings: [baseTpl, depTpl], resources: [] });
+  const { holdingId: _h, ...delBase } = catTest.command("gm-template-modify", "delete", null, { templateId: "base-tpl" });
+  await assert.rejects(catTest.run(delBase, "gm"), conflict, "template with incoming requiredBuildingIds cannot be deleted");
+
+  // 3. GM reorder replay returns saved receipt even after one of the reordered buildings is deleted
+  const gmReorderOwner = holding([building("r-a"), building("r-b")]);
+  const gmReorderTest = fixture(gmReorderOwner);
+  const gmReorderCmd = gmReorderTest.command("instance-edit", "reorder", null, { buildingIds: ["r-b", "r-a"] });
+  const gmReorderReceipt = await gmReorderTest.run(gmReorderCmd, "gm");
+  gmReorderTest.owner.buildings.list.shift(); // delete r-b
+  assert.deepEqual(await gmReorderTest.run(gmReorderCmd, "gm"), gmReorderReceipt);
+
+  // 4. Passive growth (agriculture) and passive aging (craft) do not report missingQd
+  const passiveCrop = { id: "wheat", resourceId: "grain", outputQty: 4, sowingSeasons: ["spring"],
+    sowingWorkQd: 2, growingQd: 20, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 5 };
+  const passiveBld = building("passive-bld", [
+    { id: "field", kind: "agriculture", minQd: 4, crops: [passiveCrop], phase: "growing", phaseProgressQd: 5 },
+    craft("cheese", { minQd: 4, activeBatches: [{ batchId: "cheese:1:1", startedAtQd: 0, workQdDone: 4, finishedAtQd: 4,
+      recipeSnapshot: { outputs: [{ resourceId: "planks", qty: 1 }], workQdTotal: 4, agingQd: 20, shelfLifeQd: null },
+      inputReceipt: { refundableInputs: [], fuelConsumedOnStart: [] } }] })
+  ]);
+  const passiveCard = describeBuildingCardV74(holding([passiveBld]), passiveBld, users.player);
+  assert.equal(passiveCard.targets[0].missingQd, 0, "growing field does not need labor");
+  assert.equal(passiveCard.targets[0].idleReason, "");
+  assert.equal(passiveCard.targets[1].missingQd, 0, "aging craft batch does not need labor");
+
+  // 5. Empty field with autoSow: false emits no spurious season/harvestLimit blockedReason
+  const idleFieldBld = building("idle-field", [{ id: "field", kind: "agriculture", crops: [passiveCrop], phase: "empty", autoSow: false }]);
+  const idleFieldOp = idleFieldBld.production.operations[0];
+  const offSeasonStep = stepAgricultureOperation(holding([idleFieldBld]), idleFieldBld, idleFieldOp,
+    { seasonId: "winter", workQd: 2 }, { storeOutput: () => [] });
+  assert.equal(offSeasonStep.blockedReason, undefined, "empty field without autoSow must not warn about season");
+  idleFieldOp.harvestsThisYear = 1;
+  const limitStep = stepAgricultureOperation(holding([idleFieldBld]), idleFieldBld, idleFieldOp,
+    { seasonId: "spring", workQd: 2 }, { storeOutput: () => [] });
+  assert.equal(limitStep.blockedReason, undefined, "empty field without autoSow must not warn about harvestLimit");
 }
 
 console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");

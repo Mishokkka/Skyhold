@@ -72,7 +72,9 @@ export function createBuildingOperationExecutor({ transaction = worldTransaction
           requireAccess(holding, user, command.type);
           if (command.buildingId) requireTarget(holding, user, command.buildingId);
           building = holding.buildings.list.find((row) => row.id === command.buildingId);
-          if (command.type === "instance-edit" && command.action === "reorder") reorder = readBuildingReorder({ command, holding, user });
+          if (!user.isGM && command.type === "instance-edit" && command.action === "reorder") {
+            reorder = readBuildingReorder({ command, holding, user });
+          }
         }
         const catalogOperations = draft.meta.catalogOperations ?? [];
         const prior = catalog ? catalogOperations.find((row) => row.operationId === command.operationId)

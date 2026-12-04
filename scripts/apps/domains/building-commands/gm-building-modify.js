@@ -93,7 +93,9 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
   const nextBuilding = { ...building, ...patch };
   const nextHolding = { ...holding, buildings: { ...holding.buildings,
     list: holding.buildings.list.map((row) => row === building ? nextBuilding : row) } };
-  checkCapacity(holding, building, nextBuilding, args, "storage", () => minimumStorageCapacityV74(nextHolding, building.id));
+  const storageRemoved = Boolean(building.functions?.storage && !nextBuilding.functions?.storage);
+  checkCapacity(holding, building, nextBuilding, args, "storage",
+    () => minimumStorageCapacityV74(storageRemoved ? holding : nextHolding, building.id));
   checkCapacity(holding, building, nextBuilding, args, "housing", () => (holding.people?.list ?? [])
     .filter((person) => isResidentInPopulation(person, holding) && residentLivesInBuilding(person, building)).length);
   const previous = building.production;

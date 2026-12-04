@@ -164,7 +164,10 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const last = lastByTarget.get(functionId);
       const plannedUnits = productionPreparationGoal(planned, buildingId, functionId);
       const allocatedQd = allocated.get(functionId) ?? 0;
-      const missingQd = Math.max(0, Math.max(target.minQd, requiredWorkQd(operation, plannedUnits)) - allocatedQd);
+      const workNeededQd = requiredWorkQd(operation, plannedUnits);
+      const passiveStage = (operation?.kind === "agriculture" && operation.phase === "growing")
+        || (operation?.kind === "craft" && operation.activeBatches.length > 0 && workNeededQd === 0);
+      const missingQd = passiveStage ? 0 : Math.max(0, Math.max(target.minQd, workNeededQd) - allocatedQd);
       const running = activeWork(operation);
       const scheduled = !running && target.available && (plannedUnits > 0 || allocatedQd > 0);
       return [{

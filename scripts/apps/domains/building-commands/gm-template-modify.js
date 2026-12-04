@@ -21,6 +21,15 @@ function validatedTemplate(template, catalog) {
   return buildings[0];
 }
 
+function hasIncomingTemplateReference(rows, templateId) {
+  return rows.some((row) => row.id !== templateId && (
+    ["requiredBuildingIds", "requiredAnyBuildingIds", "upgradesFromTemplateIds"]
+      .some((field) => Array.isArray(row[field]) && row[field].includes(templateId))
+    || (row.production?.operations ?? []).some((op) =>
+      [...(op?.prerequisites ?? []), ...(op?.prerequisitesAny ?? [])].some((req) => req?.buildingId === templateId))
+  ));
+}
+
 export function gmTemplateModifyCommand({ command, draft, user }) {
   if (!user?.isGM) unavailable();
   const { action, args } = command;
@@ -45,6 +54,9 @@ export function gmTemplateModifyCommand({ command, draft, user }) {
   }
   const template = rows[index];
   if (action === "delete") {
+    if (hasIncomingTemplateReference(rows, templateId)) {
+      reject("На этот чертёж ссылаются другие чертежи каталога.", COMMAND_ERROR.CONFLICT);
+    }
     const prompt = confirmation(command, { templateId, name: template.name });
     if (prompt) return prompt;
     rows.splice(index, 1);

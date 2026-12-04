@@ -106,10 +106,10 @@ export function stepAgricultureOperation(holding, building, op, {
     return result;
   }
   if (!working) return result;
+  if (op.phase === "empty" && !op.autoSow) return result;
   if (!crop.sowingSeasons.includes(seasonId)) return { ...result, blockedReason: "season" };
   if (op.harvestsThisYear >= crop.annualHarvestLimit) return { ...result, blockedReason: "harvestLimit" };
   if (op.phase === "empty" || (op.phase === "sowing" && !op.seedsPaid && !op.phaseProgressQd)) {
-    if (op.phase === "empty" && !op.autoSow) return result;
     if (!workQd && crop.sowingWorkQd) return result;
     if (!startAgricultureSowing(holding, op, crop, { excludedLotIds })) return { ...result, blockedReason: "seeds" };
   }
