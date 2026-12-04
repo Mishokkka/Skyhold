@@ -1,0 +1,62 @@
+import { canReadHolding } from "../../../data/access-guard.js";
+
+const description = Object.freeze(["notes", "description", "icon", "img"]);
+const instance = Object.freeze(["name", ...description, "operations"]);
+const gmInstance = Object.freeze([
+  ...instance, "visibility", "audioTrack", "contents", "constructionCrewId", "repeatSettlementEffects",
+  "lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty", "materialCosts", "repair",
+  "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper", "bonuses", "requirements",
+  "requiredBuildingIds", "requiredAnyBuildingIds", "prerequisiteModes", "defense", "storage", "housing",
+  "functions", "activation", "workerProfile", "workerAdmissionOverrideIds", "special", "labor"
+]);
+const development = Object.freeze({ food: "number", technology: "number", culture: "number", war: "number" });
+const gmSections = Object.freeze({
+  bonuses: development,
+  requirements: development,
+  repair: Object.freeze({ active: "boolean", fromCondition: "condition", progress: "whole", target: "whole", startedAt: "string" }),
+  defense: Object.freeze({ base: "number", perStep: "number", workerStep: "nonnegative", combatTag: "text" }),
+  storage: Object.freeze({ profileId: "string", profileLabel: "string", preservationMultiplier: "positive",
+    shelfLifeMultiplier: "positive", capacity: "whole", security: "nonnegative", quality: "nonnegative",
+    autoReceive: "boolean", profilePerishableFood: "boolean", profileRequiresStaff: "boolean",
+    profileCapacityMultiplier: "capacityMultiplier", profileResourceIds: "idList",
+    profileCategoryTags: "idList", profileMarketTags: "idList" }),
+  housing: Object.freeze({ capacity: "whole", comfort: "number", staffedComfort: "number", quality: "nonnegative", notes: "string" }),
+  functions: Object.freeze({ production: "boolean", income: "boolean", defense: "boolean", housing: "boolean",
+    storage: "boolean", culture: "boolean", medical: "boolean" }),
+  activation: Object.freeze({ minWorkers: "whole", minOperationalQd: "whole", requiresMeaningfulResult: "boolean",
+    anyWorkingFunction: "boolean", harmWhileOperational: "boolean" }),
+  labor: Object.freeze({ capacityQd: "nullableWhole" }),
+  special: Object.freeze({ kind: "text", data: "record" })
+});
+
+const operation = Object.freeze({
+  craft: Object.freeze(["enabled", "preferredRoomId", "recipeId", "runLimit", "drainOnly"]),
+  agriculture: Object.freeze(["enabled", "preferredRoomId", "cropId", "autoSow"]),
+  livestock: Object.freeze(["enabled", "preferredRoomId", "orders", "feedingMode", "feedPriority"]),
+  service: Object.freeze(["enabled"])
+});
+const productionActions = Object.freeze({
+  craft: Object.freeze(["configure", "setCraftMode", "cancelCraftBatch", "cancelAllCraftBatches"]),
+  agriculture: Object.freeze(["configure", "startSowing"]),
+  livestock: Object.freeze(["configure"]),
+  service: Object.freeze(["configure"])
+});
+const playerOrders = Object.freeze(["slaughterQty", "shearQty"]);
+const commonActions = [Object.freeze({ type: "instance-edit", actions: Object.freeze(["patch", "reorder"]) }),
+  Object.freeze({ type: "construction", actions: Object.freeze(["plan", "cancel", "roll"]) }),
+  Object.freeze({ type: "demolition", actions: Object.freeze(["demolish"]) })];
+
+export const BUILDING_FIELD_POLICY = Object.freeze({
+  player: Object.freeze({ instance, operation, productionActions, livestockOrders: playerOrders,
+    actions: Object.freeze(commonActions) }),
+  gm: Object.freeze({ instance, gmInstance, gmSections, operation, productionActions,
+    livestockOrders: Object.freeze([...playerOrders, "slaughterBreedingMales"]),
+    actions: Object.freeze([...commonActions, Object.freeze({ type: "construction", actions: Object.freeze(["startRepair"]) }),
+      Object.freeze({ type: "gm-building-modify", actions: Object.freeze(["patch"]) })]) })
+});
+
+export function buildingFieldPolicy(holding, user) {
+  if (!user || !canReadHolding(holding, user)) return null;
+  if (user.isGM) return BUILDING_FIELD_POLICY.gm;
+  return holding.gm?.playersCanEditBuildings === true ? BUILDING_FIELD_POLICY.player : null;
+}

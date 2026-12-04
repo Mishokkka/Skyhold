@@ -1,20 +1,48 @@
-import { exactFields, requireBuilding, reject } from "./contract.js";
+import { canReadWorkTarget } from "../../../data/access-guard.js";
+import { exactFields, requireBuilding, reject, unavailable } from "./contract.js";
+import { buildingFieldPolicy } from "./field-policy.js";
 import { applyOperationSettings } from "./production.js";
 import { renameBuilding } from "./resident-links.js";
 
-const descriptionFields = ["notes", "description", "icon", "img"];
+export function readBuildingReorder({ command, holding, user }) {
+  if (command.buildingId) reject("Перестановка относится ко всему владению.");
+  const { buildingIds } = exactFields(command.args, ["buildingIds"]);
+  if (!Array.isArray(buildingIds)) reject("Ожидался порядок карточек зданий.");
+  const visible = new Map();
+  for (const [index, row] of holding.buildings.list.entries()) {
+    if (!canReadWorkTarget(holding, { sourceId: row.id, visibility: row.visibility }, user)) continue;
+    if (visible.has(row.id)) reject("ID здания повторяется.");
+    visible.set(row.id, { row, index });
+  }
+  if (buildingIds.some((id) => !visible.has(id))) unavailable();
+  return { buildingIds, visible };
+}
+
+function reorderBuildings(holding, { buildingIds, visible }) {
+  if (buildingIds.length !== visible.size || new Set(buildingIds).size !== visible.size) {
+    reject("Укажите каждое доступное здание один раз.");
+  }
+  const ordered = buildingIds.values();
+  const list = [...holding.buildings.list];
+  for (const { index } of visible.values()) list[index] = visible.get(ordered.next().value).row;
+  holding.buildings.list = list;
+  return { result: { buildingIds: [...buildingIds] } };
+}
 
 export function instanceEditCommand(context) {
-  const { command, holding, building } = context;
+  const { command, holding, building, user } = context;
+  const policy = buildingFieldPolicy(holding, user);
+  if (!policy) unavailable();
+  if (command.action === "reorder") return reorderBuildings(holding, context.reorder ?? readBuildingReorder(context));
   requireBuilding(building);
   if (command.action !== "patch") reject("Недопустимое действие здания.");
-  const args = exactFields(command.args, ["name", ...descriptionFields, "operations"]);
+  const args = exactFields(command.args, policy.instance);
   const targets = [];
   if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
-  for (const field of descriptionFields) {
-    if (!Object.hasOwn(args, field)) continue;
-    if (typeof args[field] !== "string") reject("Недопустимое описание здания.");
-    building[field] = args[field];
+  for (const [field, value] of Object.entries(args)) {
+    if (field === "name" || field === "operations") continue;
+    if (typeof value !== "string") reject("Недопустимое описание здания.");
+    building[field] = value;
   }
   if (Object.hasOwn(args, "operations")) {
     if (!Array.isArray(args.operations)) reject("Недопустимые настройки операций.");

@@ -1,9 +1,29 @@
-import { productionOperationFunctionId } from "../../data/access-guard.js";
+import { buildingOperationalState } from "../../core/building-state.js";
+import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingLaborCapacityQd, buildingMinOperationalQd } from "../../data/labor-model.js";
-import { buildingProductionOperations, buildingProductionStatus, canReadWorkTarget, canonicalFunctionProviders,
-  SHELL_WORK_FUNCTIONS } from "./building-queries.js";
+
+export const SHELL_WORK_FUNCTIONS = Object.freeze(["defense", "storage", "housing", "medical", "culture"]);
 
 const whole = (value, fallback = 0) => Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+
+export function canonicalFunctionProviders(building) {
+  const providers = new Map();
+  for (const operation of buildingProductionOperations(building)) {
+    if (operation.kind !== "service") continue;
+    for (const fn of new Set(operation.fulfillsFunctions ?? [])) {
+      if (providers.has(fn)) throw new TypeError(`Duplicate provider for building function ${fn}.`);
+      providers.set(fn, operation);
+    }
+  }
+  return providers;
+}
+
+export function buildingProductionStatus(holding, building) {
+  const state = buildingOperationalState(building);
+  const mothballed = holding?.finance?.buildingStates?.[building.id]?.mothballed === true;
+  return { ...state, mothballed, operational: state.operational && !mothballed,
+    blockedReason: mothballed ? "mothballed" : state.operational ? "" : state.repairActive ? "repairActive" : state.value };
+}
 
 export function describeBuildingWorkTargets(holding, building, { user, baseNormalQd, allowMedicalOvertime = true } = {}) {
   if (!building?.id) return [];

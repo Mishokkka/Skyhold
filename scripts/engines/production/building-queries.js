@@ -1,33 +1,13 @@
-import { buildingOperationalState } from "../../core/building-state.js";
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingMinOperationalQd } from "../../data/labor-model.js";
 import { completedTendayIndex } from "../economy/building-service.js";
+import { buildingProductionStatus, canonicalFunctionProviders } from "./work-targets.js";
 
 export { buildingProductionOperations, canReadWorkTarget };
-
-export const SHELL_WORK_FUNCTIONS = Object.freeze(["defense", "storage", "housing", "medical", "culture"]);
-
-export function canonicalFunctionProviders(building) {
-  const providers = new Map();
-  for (const operation of buildingProductionOperations(building)) {
-    if (operation.kind !== "service") continue;
-    for (const fn of new Set(operation.fulfillsFunctions ?? [])) {
-      if (providers.has(fn)) throw new Error(`Duplicate provider for building function ${fn}.`);
-      providers.set(fn, operation);
-    }
-  }
-  return providers;
-}
+export { buildingProductionStatus, canonicalFunctionProviders, SHELL_WORK_FUNCTIONS } from "./work-targets.js";
 
 export function resolveCanonicalFunctionProvider(building, canonicalFn) {
   return canonicalFunctionProviders(building).get(canonicalFn) ?? null;
-}
-
-export function buildingProductionStatus(holding, building) {
-  const state = buildingOperationalState(building);
-  const mothballed = holding?.finance?.buildingStates?.[building.id]?.mothballed === true;
-  return { ...state, mothballed, operational: state.operational && !mothballed,
-    blockedReason: mothballed ? "mothballed" : state.operational ? "" : state.repairActive ? "repairActive" : state.value };
 }
 
 export function buildingHasProduction(building) {

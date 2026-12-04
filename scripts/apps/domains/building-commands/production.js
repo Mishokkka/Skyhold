@@ -9,21 +9,17 @@ import { normalizeLivestockOperation } from "../../../engines/production/livesto
 import { choice, text, whole } from "../../../engines/production/operation-fields.js";
 import { storeProductionOutput } from "../../../engines/production/storage.js";
 import { confirmation, exactFields, reject, requireBuilding, requireTarget, unavailable } from "./contract.js";
+import { buildingFieldPolicy } from "./field-policy.js";
 
-const editable = {
-  craft: ["recipeId", "runLimit", "drainOnly"],
-  agriculture: ["cropId", "autoSow"],
-  livestock: ["orders", "feedingMode", "feedPriority"],
-  service: []
-};
 const boolean = (value) => choice(value, [true, false], "flag");
 
 export function applyOperationSettings({ holding, building, user }, operationId, patch) {
+  const policy = buildingFieldPolicy(holding, user);
   const op = building.production.operations.find((row) => row.id === operationId);
-  if (!op) unavailable();
+  if (!policy || !op) unavailable();
   const target = { sourceId: building.id, functionId: productionOperationFunctionId(op) };
   requireTarget(holding, user, target.sourceId, target.functionId);
-  exactFields(patch, ["enabled", ...(op.kind === "service" ? [] : ["preferredRoomId"]), ...editable[op.kind]]);
+  exactFields(patch, policy.operation[op.kind]);
   const targets = [target];
   if (Object.hasOwn(patch, "preferredRoomId")) {
     const roomId = text(patch.preferredRoomId, "preferredRoomId");
@@ -50,7 +46,7 @@ export function applyOperationSettings({ holding, building, user }, operationId,
     if (Object.hasOwn(patch, "autoSow")) op.autoSow = boolean(patch.autoSow);
   } else if (op.kind === "livestock") {
     if (Object.hasOwn(patch, "orders")) {
-      exactFields(patch.orders, ["slaughterQty", "shearQty", ...(user.isGM ? ["slaughterBreedingMales"] : [])]);
+      exactFields(patch.orders, policy.livestockOrders);
       for (const [field, value] of Object.entries(patch.orders)) whole(value, field);
     }
     for (const [field, choices] of [["feedingMode", ["seasonal", "stored"]], ["feedPriority", ["adults", "young"]]]) {
@@ -70,6 +66,8 @@ export function applyOperationSettings({ holding, building, user }, operationId,
 
 export function productionCommand(context) {
   const { command, holding, building, user, seasonAtQd = productionSeasonAtQd } = context;
+  const policy = buildingFieldPolicy(holding, user);
+  if (!policy) unavailable();
   requireBuilding(building);
   const args = command.args;
   const fields = ["operationId"];
@@ -81,15 +79,16 @@ export function productionCommand(context) {
   if (!op) unavailable();
   const target = { sourceId: building.id, functionId: productionOperationFunctionId(op) };
   requireTarget(holding, user, target.sourceId, target.functionId);
+  if (!policy.productionActions[op.kind].includes(command.action)) reject("Недопустимое действие операции.");
   const targets = [target];
   const currentQd = holding.gm?.calendaria?.lastQd ?? 0;
-  if (command.action === "setCraftMode" && op.kind === "craft") {
+  if (command.action === "setCraftMode") {
     exactFields(args, [...fields, "mode", "runLimit"]);
     const mode = choice(args.mode, ["continuous", "runLimit", "drainOnly", "paused"], "mode");
     if (mode !== "runLimit" && Object.hasOwn(args, "runLimit")) reject("Лимит задаётся только для ограниченного выпуска.");
     Object.assign(op, { enabled: mode !== "paused", drainOnly: mode === "drainOnly",
       runLimit: mode === "runLimit" ? whole(args.runLimit, "runLimit", 1) : null });
-  } else if (command.action === "startSowing" && op.kind === "agriculture") {
+  } else if (command.action === "startSowing") {
     exactFields(args, fields);
     const crop = op.crops.find((row) => row.id === op.cropId);
     const { seasonId, yearKey } = seasonAtQd(currentQd);
@@ -106,7 +105,7 @@ export function productionCommand(context) {
       return true;
     } });
     if (!started) reject("На складе не хватает доступных семян.");
-  } else if (["cancelCraftBatch", "cancelAllCraftBatches"].includes(command.action) && op.kind === "craft") {
+  } else {
     const single = command.action === "cancelCraftBatch";
     exactFields(args, single ? [...fields, "batchId"] : fields);
     const active = op.activeBatches.filter((batch) => !single || batch.batchId === args.batchId);
@@ -131,6 +130,6 @@ export function productionCommand(context) {
     appendStorageLogEntries(holding, returned.refunds.map((refund) => ({ ...refund, ...target,
       visibility: building.visibility === "gm" || op.visibility === "gm" ? "gm" : "public",
       kind: "production", source: "Возврат из партии", operationId: command.operationId })));
-  } else reject("Недопустимое действие операции.");
+  }
   return { targets };
 }

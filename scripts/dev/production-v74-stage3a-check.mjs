@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
+import { buildingShellPatch } from "../apps/domains/building-commands/building-shell-patch.js";
+import { describeBuildingCardV74 } from "../apps/domains/building/card-model-v74.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
+import { canReadWorkTarget } from "../data/access-guard.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
+import { SETTING_CATALOG, SETTING_DATA, SETTING_HOLDINGS, SETTING_META } from "../data/constants.js";
 import { LABOR_WITHDRAWAL_UNAVAILABLE } from "../data/labor-mutations.js";
-import { normalizeHoldingsPartition } from "../data/normalizers.js";
+import { normalizeHoldingsPartition, normalizeSkyholdData } from "../data/normalizers.js";
 import { appendHoldingOperation } from "../data/operations.js";
+import { createSkyholdSplitStorage } from "../data/split-storage.js";
+import { makeStorageCommitMeta } from "../data/storage-commit.js";
+import { BUILDING_CATALOG_V74, instantiateBuildingV74 } from "../data/v74/building-catalog.js";
+import { LAPUTA_IMPORT, RESTORATION_SETTLEMENT_PRESET, MAGNIFIC_PRESET } from "../data/v74/presets.js";
 import { personnelOfficeCashback } from "../engines/economy/personnel-office.js";
 import { prepareConstructionCrewV74 } from "../engines/production/construction.js";
+import { stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { planProductionLabor } from "../engines/production/labor.js";
 import { stepCraftOperation } from "../engines/production/craft.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
@@ -13,8 +24,10 @@ import { normalizeBuildingProduction } from "../engines/production/operations.js
 import { projectStorageLogV74 } from "../engines/production/projection.js";
 import { minimumStorageCapacityV74 } from "../engines/production/storage.js";
 import { prepareSingleTendayV74, prepareTendaysV74 } from "../engines/production/tenday-v74.js";
+import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
 
-const users = { gm: { id: "gm", isGM: true }, player: { id: "player", isGM: false }, other: { id: "other", isGM: false } };
+const users = { gm: { id: "gm", isGM: true }, gm2: { id: "gm2", isGM: true },
+  player: { id: "player", isGM: false }, other: { id: "other", isGM: false } };
 const expected = (code) => ({ code });
 const forbidden = { code: COMMAND_ERROR.FORBIDDEN, message: LABOR_WITHDRAWAL_UNAVAILABLE };
 const conflict = expected(COMMAND_ERROR.CONFLICT);
@@ -36,7 +49,7 @@ const holding = (list = [], people = [], resources = [], moneyCopper = 0) => ({ 
   gm: { calendaria: { lastQd: 0 }, playersCanEditBuildings: true }, buildings: { list }, people: { list: people },
   storage: { resources, items: [], log: [], moneyCopper }, workforcePlan: { locks: [], productionGoals: [] } });
 function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6)) {
-  let data = { meta: { revision: 10 }, holdings: [owner], ...(catalog ? { catalog } : {}) };
+  let data = { meta: { revision: 10 }, holdings: [owner], ...(catalog ? { catalog: structuredClone(catalog) } : {}) };
   let writes = 0;
   let nextError;
   let id = 0;
@@ -44,19 +57,22 @@ function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6)) {
   const execute = createBuildingOperationExecutor({ userById: (sender) => users[sender], rollDice,
     whisper: (...args) => { whispers.push(args); }, transaction: async (update, options) => {
       assert.equal(options.localAuthority, true);
-      assert.equal(options.scope, "holdings");
+      assert.ok(["holdings", "catalog"].includes(options.scope));
       const draft = structuredClone(data);
       let skipped = false;
       const result = await update(draft, { skip: (value) => { skipped = true; return value; } });
       if (!skipped) {
         if (nextError) throw nextError;
+        if (options.scope === "catalog") assert.deepEqual(draft.holdings, data.holdings);
+        else assert.deepEqual(draft.catalog, data.catalog);
         draft.meta.revision++;
         data = draft;
         writes++;
       }
       return result;
     } });
-  return { get owner() { return data.holdings[0]; }, get writes() { return writes; }, whispers,
+  return { get owner() { return data.holdings[0]; }, get catalog() { return data.catalog; },
+    get meta() { return data.meta; }, get writes() { return writes; }, whispers,
     failWith(error) { nextError = error; },
     command(type, action, buildingId, args = {}, fields = {}) {
       return { type, action, ...(buildingId ? { buildingId } : {}), args, operationId: `action-${++id}`,
@@ -549,4 +565,464 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
   assert.equal(operation(penTest, pen.id, "goats").orders.slaughterQty, 2);
 }
 
-console.log("Production v74 stage 3A: five command contracts and eleven audit/review regressions passed.");
+const profile = (minimum) => ({ source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum }]] } });
+
+{
+  const place = building("complete-shell", [service("visits")], { functions: { storage: true, housing: true } });
+  const test = fixture(holding([place]));
+  const patch = {
+    name: "Дом совета", notes: "Заметки", description: "Описание", icon: "fa-solid fa-house", img: "house.webp",
+    operations: [service("guests")], visibility: "gm", audioTrack: "song.ogg",
+    contents: [{ id: "banner", name: "Знамя", qty: 1, capacity: 2, notes: "В зале" }],
+    constructionCrewId: "crew", repeatSettlementEffects: true, lifecycle: "disabled", condition: "damaged",
+    buildProgress: 2, buildTarget: 6, buildDifficulty: 3, materialCosts: [{ resourceId: "wood", qty: 1 }],
+    repair: { active: false, fromCondition: "damaged", progress: 1, target: 3, startedAt: "date" },
+    baseUpkeepMonthlyCopper: 3, operatingUpkeepMonthlyCopper: 2, wageDailyCopper: 1, bonuses: { food: 1 },
+    requirements: { war: 2 }, requiredBuildingIds: ["well"], requiredAnyBuildingIds: ["wall"],
+    prerequisiteModes: { well: "construction", wall: "service" }, defense: { base: 2, workerStep: 1 },
+    storage: { profileId: "food", preservationMultiplier: 2, capacity: 40 }, housing: { capacity: 5, quality: 2, comfort: 1 },
+    functions: { defense: true, storage: true, housing: true }, activation: { minOperationalQd: 2, anyWorkingFunction: true },
+    workerProfile: profile(2), workerAdmissionOverrideIds: ["worker"], special: { kind: "fasti-shop", data: { custom: true } },
+    labor: { capacityQd: 80 }
+  };
+  assert.deepEqual(Object.keys(patch).sort(), [...BUILDING_FIELD_POLICY.gm.gmInstance].sort());
+  const edit = (args, fields) => test.command("gm-building-modify", "patch", place.id, args, fields);
+  await assert.rejects(test.run(edit(patch)), forbidden);
+  await assert.rejects(test.run(edit({ storage: { capacity: -1 } }), "gm"), invalid);
+  await assert.rejects(test.run(edit({ templateId: "replacement" }), "gm"), invalid);
+  await test.run(edit(patch), "gm");
+  const changed = test.owner.buildings.list[0];
+  for (const [field, value] of Object.entries(patch)) {
+    if (field === "operations") assert.deepEqual(changed.production, normalizeBuildingProduction({ production: { version: 2, operations: value } }));
+    else if (field === "workerProfile") assert.deepEqual(changed.workerProfile.admission.clauses, value.admission.clauses);
+    else if (field === "labor") assert.deepEqual(changed.labor, { version: 2, ...value });
+    else assert.deepEqual(changed[field], value, field);
+  }
+}
+
+for (const patch of [{ lifecycle: "disabled" }, { condition: "destroyed" }, { repair: { active: true, target: 3, fromCondition: "damaged" } },
+  { functions: { defense: false } }, { labor: { capacityQd: 0 } }]) {
+  const place = building("post", [], { functions: { defense: true } });
+  const allocation = work(place.id, "defense", 2);
+  const owner = holding([place], [person("guard", { workAllocations: [allocation] })]);
+  owner.workforcePlan.productionGoals = [{ sourceId: place.id, functionId: "defense", preparedUnits: 1 }];
+  const test = fixture(owner);
+  const request = test.command("gm-building-modify", "patch", place.id, patch);
+  const preview = await test.run({ ...request, preview: true }, "gm");
+  assert.equal(preview.requiresConfirmation, true);
+  assert.deepEqual(preview.preview.labor[0].removedAllocations, [allocation]);
+  assert.equal(preview.preview.labor[0].removedGoals.length, 1);
+  assert.deepEqual(await test.run({ ...request, confirmed: true }, "gm"), preview);
+  await assert.rejects(test.run({ ...request, confirmed: true, token: "stale" }, "gm"), conflict);
+  assert.equal(test.writes, 0);
+  assert.deepEqual(test.owner, owner);
+  await test.run(confirm(request, preview), "gm");
+  assert.deepEqual(test.owner.people.list[0].workAllocations, []);
+  assert.deepEqual(test.owner.workforcePlan.productionGoals, []);
+}
+
+for (const target of ["building", "operation", "override"]) {
+  const sourceId = "shop";
+  const functionId = "service:help";
+  const place = building(sourceId, [service("help")],
+    target === "override" ? { workerProfile: profile(4), workerAdmissionOverrideIds: ["rookie"] } : {});
+  const owner = holding([place], [person("rookie", { attributes: { strength: 2 }, workAllocations: [work(sourceId, functionId, 2)] }),
+    person("expert", { attributes: { strength: 5 }, workAllocations: [work(sourceId, functionId, 2)] })]);
+  owner.workforcePlan.locks = ["rookie", "expert"].map((personId) => ({ personId, sourceId, functionId }));
+  owner.workforcePlan.productionGoals = [{ sourceId, functionId, preparedUnits: 3 }];
+  const test = fixture(owner);
+  const patch = { building: { workerProfile: profile(4) }, operation: { operations: [service("help", { admissionProfile: profile(4) })] },
+    override: { workerAdmissionOverrideIds: [] } }[target];
+  const request = test.command("gm-building-modify", "patch", sourceId, patch);
+  const prompt = await test.run(request, "gm");
+  assert.equal(prompt.requiresConfirmation, true);
+  assert.deepEqual(prompt.preview.labor[0].personIds, ["rookie"]);
+  assert.deepEqual(prompt.preview.labor[0].removedLocks.map((row) => row.personId), ["rookie"]);
+  assert.deepEqual(prompt.preview.labor[0].removedGoals, []);
+  assert.deepEqual(test.owner, owner);
+  const applied = await test.run(confirm(request, prompt), "gm");
+  assert.deepEqual(await test.run(confirm(request, prompt), "gm"), applied);
+  assert.deepEqual(test.owner.people.list.map((row) => row.workAllocations.length), [0, 1]);
+  assert.deepEqual(test.owner.workforcePlan.locks.map((row) => row.personId), ["expert"]);
+  assert.equal(test.owner.workforcePlan.productionGoals.length, 1);
+}
+
+{
+  const owner = holding(["a", "secret", "b", "vault", "c"].map((id) =>
+    building(id, [], { visibility: ["secret", "vault"].includes(id) ? "gm" : "public" })));
+  const test = fixture(owner);
+  const reorder = (buildingIds, fields) => test.command("instance-edit", "reorder", null, { buildingIds }, fields);
+  const order = () => test.owner.buildings.list.map(({ id }) => id);
+  for (const id of ["secret", "absent"]) await assert.rejects(test.run(reorder(["a", "b", id])), forbidden);
+  await assert.rejects(test.run(reorder(["a", "b", "secret"], { expectedRevision: 9 })), forbidden);
+  await assert.rejects(test.run(reorder(["a", "b", "b"])), invalid);
+  const request = reorder(["c", "a", "b"]);
+  const result = await test.run(request);
+  assert.deepEqual(result.buildingIds, ["c", "a", "b"]);
+  assert.deepEqual(order(), ["c", "secret", "a", "vault", "b"]);
+  assert.deepEqual(await test.run(request), result);
+  await assert.rejects(test.run({ ...request, args: { buildingIds: ["c", "b", "a"] } }), conflict);
+  await assert.rejects(test.run(request, "other"), conflict);
+  test.owner.buildings.list[2].visibility = "gm";
+  await assert.rejects(test.run(request), forbidden);
+  test.owner.buildings.list[2].visibility = "public";
+  const removed = test.owner.buildings.list.pop();
+  await assert.rejects(test.run(request), forbidden);
+  test.owner.buildings.list.push(removed);
+  test.owner.gm.playersCanEditBuildings = false;
+  await assert.rejects(test.run(reorder(["c", "a", "b"])), forbidden);
+  const gmOrder = ["vault", "b", "c", "a", "secret"];
+  const gmRequest = reorder(gmOrder);
+  const gmResult = await test.run(gmRequest, "gm");
+  assert.deepEqual(await test.run(gmRequest, "gm"), gmResult);
+  assert.deepEqual(order(), gmOrder);
+  assert.equal(test.writes, 2);
+}
+
+{
+  const owner = holding([building("untouched")]);
+  const test = fixture(owner, { buildings: [building("other-template")], resources: [] });
+  const issue = (action, args, fields = {}) => {
+    const { holdingId: _holdingId, ...command } = test.command("gm-template-modify", action, null, args, fields);
+    return command;
+  };
+  const template = { id: "plan", name: "Новый чертёж", production: { version: 2, operations: [service("hall")] } };
+  const create = issue("create", { template });
+  for (const action of ["create", "patch", "delete", "toggleUnlock"]) await assert.rejects(test.run(issue(action, {})), forbidden);
+  await assert.rejects(test.run(issue("create", { template }, { expectedRevision: 9 }), "gm"), conflict);
+  for (const legacy of ["productionLines", "income", "agriculture", "livestock"]) {
+    await assert.rejects(test.run(issue("create", { template: { ...template, [legacy]: {} } }), "gm"), /устаревшие поля/);
+  }
+  const duplicateOps = [service("same"), service("same")];
+  const duplicateFunctions = [service("same", { fulfillsFunctions: ["income"] }), service("other", { fulfillsFunctions: ["income"] })];
+  for (const operations of [duplicateOps, duplicateFunctions, [service("same", { fulfillsFunctions: ["income", "income"] })]]) {
+    const bad = { ...template, production: { version: 2, operations } };
+    await assert.rejects(test.run(issue("create", { template: bad }), "gm"), invalid);
+  }
+  assert.equal(test.writes, 0);
+  const created = await test.run(create, "gm");
+  assert.deepEqual(await test.run(create, "gm"), created);
+  await assert.rejects(test.run(create, "gm2"), conflict);
+  await assert.rejects(test.run({ ...create, args: { template: { ...template, name: "Другое" } } }, "gm"), conflict);
+  await assert.rejects(test.run(issue("create", { template }), "gm"), conflict);
+  await assert.rejects(test.run(issue("patch", { templateId: template.id, patch: { productionLines: [] } }), "gm"), invalid);
+  const edits = issue("patch", { templateId: template.id, patch: { name: "Приёмная", requiredBuildingIds: ["other-template"] } });
+  const patched = await test.run(edits, "gm");
+  assert.deepEqual(await test.run(edits, "gm"), patched);
+  const access = issue("toggleUnlock", { templateId: template.id, unlocked: false, visibility: "gm" });
+  const toggled = await test.run(access, "gm");
+  assert.deepEqual(await test.run(access, "gm"), toggled);
+  assert.deepEqual(test.catalog.buildings.at(-1), {
+    ...template, name: "Приёмная", unlocked: false, visibility: "gm", requiredBuildingIds: ["other-template"],
+    production: normalizeBuildingProduction(template)
+  });
+  const remove = issue("delete", { templateId: template.id });
+  const prompt = await test.run({ ...remove, preview: true }, "gm");
+  assert.equal(prompt.requiresConfirmation, true);
+  assert.deepEqual(prompt.preview, { templateId: template.id, name: "Приёмная" });
+  assert.deepEqual(await test.run({ ...remove, confirmed: true }, "gm"), prompt);
+  await assert.rejects(test.run({ ...remove, confirmed: true, token: "old" }, "gm"), conflict);
+  assert.equal(test.writes, 3);
+  const deleted = await test.run(confirm(remove, prompt), "gm");
+  assert.deepEqual(await test.run(confirm(remove, prompt), "gm"), deleted);
+  assert.deepEqual(test.catalog.buildings.map(({ id }) => id), ["other-template"]);
+  assert.deepEqual(test.owner, owner);
+  assert.equal(test.writes, 4);
+  assert.equal(test.meta.catalogOperations.length, 4);
+  test.meta.catalogOperations = Array.from({ length: 250 }, (_, index) => ({ operationId: `older-${index}` }));
+  await test.run(issue("create", { template }), "gm");
+  assert.equal(test.meta.catalogOperations.length, 250);
+  assert.equal(test.meta.catalogOperations[0].operationId, "older-1");
+  test.failWith(Object.assign(new Error("private diagnostic"), { partialCommit: true }));
+  await assert.rejects(test.run(issue("toggleUnlock", { templateId: template.id, visibility: "gm" }), "gm"), expected(COMMAND_ERROR.OUTCOME_UNKNOWN));
+  assert.equal(test.whispers.length, 1);
+  const [whisperHolding, message, options] = test.whispers[0];
+  assert.equal(whisperHolding, undefined);
+  assert.match(message.content, /каталога/);
+  assert.deepEqual(options, { gmOnly: true });
+
+  const liveExecutor = createBuildingOperationExecutor({ userById: (id) => users[id] });
+  await assert.rejects(liveExecutor(create, { senderId: "gm", remote: true }), forbidden);
+}
+
+{
+  const root = normalizeSkyholdData();
+  root.catalog.buildings = [];
+  root.meta = makeStorageCommitMeta(root.meta, { writeId: "before-catalog-edit", holdings: root.holdings, catalog: root.catalog, complete: true });
+  const settingsRows = new Map([[SETTING_META, root.meta], [SETTING_CATALOG, root.catalog], [SETTING_HOLDINGS, root.holdings], [SETTING_DATA, root]]);
+  const written = [];
+  const settings = {
+    get: (_moduleId, key) => structuredClone(settingsRows.get(key)),
+    set: async (_moduleId, key, value) => {
+      written.push(key);
+      settingsRows.set(key, JSON.parse(JSON.stringify(value)));
+      return settingsRows.get(key);
+    }
+  };
+  const executor = (storage) => createBuildingOperationExecutor({
+    userById: (id) => users[id],
+    transaction: async (update, { scope }) => {
+      const draft = storage.getData();
+      let skipped = false;
+      const result = await update(draft, { skip: (value) => { skipped = true; return value; } });
+      if (!skipped) {
+        draft.meta.revision = result.revision;
+        // The Stage 3C normalizer will supply this already validated v74 partition.
+        await storage.persistData(draft, { scope, normalized: true });
+      }
+      return result;
+    }
+  });
+  const request = { operationId: "durable-catalog-edit", type: "gm-template-modify", action: "create", expectedRevision: root.meta.revision,
+    args: { template: { id: "blueprint", name: "Чертёж", production: { version: 2, operations: [service("host")] } } } };
+  const gm = { remote: true, senderId: "gm" };
+  const created = await executor(createSkyholdSplitStorage({ settings }))(request, gm);
+  assert.deepEqual(written, [SETTING_DATA, SETTING_META, SETTING_CATALOG, SETTING_META]);
+  assert.deepEqual(settingsRows.get(SETTING_HOLDINGS), root.holdings);
+  assert.equal(settingsRows.get(SETTING_CATALOG).buildings[0].production.version, 2);
+  assert.equal(settingsRows.get(SETTING_META).catalogOperations[0].operationId, request.operationId);
+  assert.deepEqual(await executor(createSkyholdSplitStorage({ settings }))(request, gm), created);
+  assert.equal(written.length, 4);
+}
+
+{
+  const recipe = { ...craft("saw").recipe, id: "approved" };
+  const crop = { id: "grain", resourceId: "grain", outputQty: 3, sowingSeasons: ["spring"], sowingWorkQd: 2,
+    growingQd: 15, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 5 };
+  const place = building("workshop", [craft("saw", { allowedRecipes: [recipe] }),
+    { id: "field", kind: "agriculture", crops: [crop] },
+    { id: "pen", kind: "livestock", speciesId: "goats", herd: { adults: 2, breedingMales: 1 } }, service("desk")]);
+  const fixtures = {
+    craft: { id: "saw", values: { enabled: false, preferredRoomId: "outdoors", recipeId: "approved", runLimit: 3, drainOnly: true } },
+    agriculture: { id: "field", values: { enabled: false, preferredRoomId: "outdoors", cropId: "grain", autoSow: true } },
+    livestock: { id: "pen", values: { enabled: false, preferredRoomId: "outdoors", orders: { slaughterQty: 1, shearQty: 0 },
+      feedingMode: "stored", feedPriority: "young" } },
+    service: { id: "desk", values: { enabled: false } }
+  };
+  const fields = { name: "Имя", notes: "Заметки", description: "Описание", icon: "fa-solid fa-tools", img: "shop.webp",
+    operations: [{ operationId: "desk", patch: { enabled: false } }] };
+  const extraInstanceFields = ["id", "templateId", "visibility", "special", "serviceState", "production",
+    ...BUILDING_FIELD_POLICY.gm.gmInstance.filter((field) => !BUILDING_FIELD_POLICY.player.instance.includes(field))];
+  for (const role of ["player", "gm"]) {
+    const policy = BUILDING_FIELD_POLICY[role];
+    const test = fixture(holding([structuredClone(place)]));
+    const edit = (args) => test.run(test.command("instance-edit", "patch", place.id, args), role);
+    assert.deepEqual(Object.keys(fields).sort(), [...policy.instance].sort());
+    await edit(fields);
+    assert.equal(test.owner.buildings.list[0].name, fields.name);
+    for (const field of extraInstanceFields) await assert.rejects(edit({ [field]: "forbidden" }), invalid, field);
+    for (const [kind, { id, values }] of Object.entries(fixtures)) {
+      const patch = (value) => test.run(test.command("production", "configure", place.id, { operationId: id, patch: value }), role);
+      assert.deepEqual(Object.keys(values).sort(), [...policy.operation[kind]].sort());
+      await patch(values);
+      const saved = operation(test, place.id, id);
+      for (const [field, value] of Object.entries(values)) {
+        if (field !== "orders") assert.deepEqual(saved[field], value, `${kind}.${field}`);
+      }
+      for (const field of ["id", "kind", "visibility", "activeBatches", "herd", "phase", "phaseProgressQd", "recipe",
+        "admissionProfile", "finance", "fulfillsFunctions", "revenueMode"]) await assert.rejects(patch({ [field]: true }), invalid);
+      if (kind === "livestock") {
+        const orders = { ...values.orders, ...(role === "gm" ? { slaughterBreedingMales: 1 } : {}) };
+        assert.deepEqual(Object.keys(orders).sort(), [...policy.livestockOrders].sort());
+        await patch({ orders });
+        if (role === "player") await assert.rejects(patch({ orders: { slaughterBreedingMales: 1 } }), invalid);
+      }
+    }
+  }
+}
+
+for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Restoration: RESTORATION_SETTLEMENT_PRESET, Magnific: MAGNIFIC_PRESET })) {
+  const simulate = (owner) => prepareTendaysV74({ data: { holdings: [owner], meta: {} }, holdingId: owner.id, qd: 40, operationId: name });
+  let run = await simulate(preset);
+  assert.ok(run.ok, name);
+  if (!preset.buildings.list.length) {
+    assert.deepEqual(run.preparedHolding.buildings.list, []);
+    assert.deepEqual(run.report.production.operations, []);
+    const owner = structuredClone(preset);
+    owner.buildings.list.push(instantiateBuildingV74(name === "Restoration" ? "inn" : "apothecary",
+      { id: `${name}-fixture`, lifecycle: "active", condition: "intact" }));
+    run = await simulate(owner);
+    assert.ok(run.ok, name);
+  }
+  const owner = run.preparedHolding;
+  const allTargets = owner.buildings.list.flatMap((place) => describeBuildingWorkTargets(owner, place));
+  const reportTargets = run.report.production.operations;
+  assert.ok(reportTargets.length > 0, name);
+  let described = 0;
+  for (const place of owner.buildings.list) {
+    const gm = describeBuildingCardV74(owner, place, users.gm, { workTargets: allTargets, lastReport: run.report });
+    const player = describeBuildingCardV74(owner, place, users.player, { lastReport: run.report });
+    assert.equal(gm.name, place.name);
+    if (place.visibility === "gm") assert.equal(player, null);
+    else {
+      assert.ok(player);
+      for (const target of player.targets) assert.ok(canReadWorkTarget(owner, { ...target, sourceId: place.id }, users.player));
+    }
+    for (const row of reportTargets.filter((target) => target.sourceId === place.id)) {
+      const cardTarget = gm.targets.find(({ functionId }) => functionId === row.functionId);
+      assert.equal(cardTarget?.workedQd, row.workQd, `${name} ${place.id} ${row.functionId}`);
+      assert.equal(typeof cardTarget.worked, "boolean");
+      assert.ok(cardTarget.label);
+      described++;
+    }
+  }
+  assert.equal(described, reportTargets.length, name);
+}
+
+{
+  const slow = craft("slow", { recipe: { ...craft("slow").recipe, inputs: [], fuel: [], agingQd: 100 } });
+  const place = building("public-workshop", [slow, service("public-desk"),
+    service("secret-deal", { label: "PRIVATE-NAME", visibility: "gm", fulfillsFunctions: ["income"] })],
+  { functions: { income: true, production: true }, wageDailyCopper: 0 });
+  const hidden = building("hidden-building", [], { visibility: "gm" });
+  const owner = holding([place, hidden], [
+    person("visible-worker", { volunteerLabor: true, workAllocations: [work(place.id, "craft:slow", 4), work(place.id, "service:public-desk", 1),
+      work(place.id, "service:secret-deal", 2)] }),
+    person("hidden-worker", { visibility: "gm", volunteerLabor: true, workAllocations: [work(place.id, "service:public-desk", 3)] })
+  ]);
+  owner.workforcePlan.productionGoals = [
+    { sourceId: place.id, functionId: "service:public-desk", preparedUnits: 999, visibility: "gm" },
+    { sourceId: place.id, functionId: "service:secret-deal", preparedUnits: 777, visibility: "gm" },
+    { sourceId: place.id, functionId: "service:public-desk", preparedUnits: 2, visibility: "public" }
+  ];
+  const run = await prepareTendaysV74({ data: { holdings: [owner], meta: {} }, holdingId: owner.id, qd: 80, operationId: "card-visibility" });
+  assert.ok(run.ok);
+  const current = run.preparedHolding;
+  const updated = current.buildings.list[0];
+  const before = structuredClone(current);
+  const last = structuredClone(run.report);
+  const options = { lastReport: run.report, workTargets: describeBuildingWorkTargets(current, updated) };
+  const gm = describeBuildingCardV74(current, updated, users.gm, options);
+  const player = describeBuildingCardV74(current, updated, users.player, options);
+  assert.equal(describeBuildingCardV74(current, current.buildings.list[1], users.player), null);
+  assert.equal(describeBuildingCardV74({ ...current, visibility: "gm" }, updated, users.player), null);
+  assert.equal(gm.targets.length, 3);
+  assert.equal(player.targets.length, 2);
+  assert.ok(gm.badges.includes("Доход"));
+  assert.ok(!player.badges.includes("Доход"));
+  assert.doesNotMatch(JSON.stringify(player), /PRIVATE-NAME|secret-deal|hidden-worker|777|999/);
+  const [craftRow, serviceRow] = player.targets;
+  assert.equal(craftRow.activity, "Выполняется сейчас");
+  assert.equal(craftRow.worked, true);
+  assert.equal(craftRow.nextDeadline.qd, Math.min(...updated.production.operations[0].activeBatches
+    .map((batch) => batch.finishedAtQd + batch.recipeSnapshot.agingQd)));
+  assert.equal(serviceRow.activity, "В плане на десятник");
+  assert.equal(serviceRow.plannedUnits, 2);
+  assert.equal(serviceRow.allocatedQd, 1);
+  assert.equal(serviceRow.missingQd, 1);
+  assert.equal(serviceRow.idleReason, "Не хватает 1 QD");
+  assert.ok(player.actions.some(({ type, action }) => type === "instance-edit" && action === "reorder"));
+  assert.ok(gm.actions.some(({ type }) => type === "gm-building-modify"));
+  assert.ok(player.actions.every(({ type }) => type !== "gm-building-modify"));
+  assert.ok(craftRow.actions.some(({ action }) => action === "cancelCraftBatch"));
+  assert.deepEqual(structuredClone(current), before);
+  assert.deepEqual(run.report, last);
+  current.gm.playersCanEditBuildings = false;
+  const readOnly = describeBuildingCardV74(current, updated, users.player, options);
+  assert.deepEqual(readOnly.actions, []);
+  assert.ok(readOnly.targets.every(({ actions }) => !actions.length));
+  const staleReport = { production: { operations: [{ ...run.report.production.operations[0], visibility: "gm", workQd: 666 }] } };
+  assert.equal(describeBuildingCardV74(current, updated, users.player, { lastReport: staleReport }).targets[0].workedQd, null);
+}
+
+{
+  const pending = [new URL("../apps/domains/building/card-model-v74.js", import.meta.url)];
+  const seen = new Set();
+  while (pending.length) {
+    const file = pending.pop();
+    if (seen.has(file.href)) continue;
+    seen.add(file.href);
+    assert.doesNotMatch(file.pathname, /\/(?:tenday-v74|cycle|craft|livestock|agriculture|building-operation-executor)\.js$/);
+    const source = readFileSync(file, "utf8");
+    const imports = source.matchAll(/(?:import|export)\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g);
+    pending.push(...[...imports].map(([, specifier]) => specifier).filter((specifier) => specifier.startsWith("."))
+      .map((specifier) => new URL(specifier, file)));
+  }
+}
+
+{
+  // Stage 3A+ orchestrator audit regressions:
+  // 1. All 126 catalog templates' GM-editable fields (including negative/zero buildDifficulty, full storage & activation) pass buildingShellPatch
+  const gmKeys = new Set(BUILDING_FIELD_POLICY.gm.gmInstance);
+  for (const tpl of BUILDING_CATALOG_V74) {
+    for (const [key, value] of Object.entries(tpl)) {
+      if (!gmKeys.has(key) || key === "operations" || key === "name" || value === undefined) continue;
+      const input = key === "labor" ? { capacityQd: value.capacityQd ?? null } : structuredClone(value);
+      buildingShellPatch(tpl, { [key]: input }, BUILDING_FIELD_POLICY.gm.gmSections);
+    }
+  }
+  assert.equal(buildingShellPatch({}, { buildDifficulty: -3 }, BUILDING_FIELD_POLICY.gm.gmSections).buildDifficulty, -3);
+  assert.equal(buildingShellPatch({}, { buildDifficulty: 0 }, BUILDING_FIELD_POLICY.gm.gmSections).buildDifficulty, 0);
+
+  // 2. Raising storage.profileCapacityMultiplier re-checks minimum storage capacity against nextBuilding
+  const cellar = building("specialized-cellar", [], {
+    functions: { storage: true },
+    storage: { capacity: 12, profileResourceIds: ["wood"], profileCapacityMultiplier: 0.5 }
+  });
+  const cellarOwner = holding([cellar], [], [stock("timber", "wood", 20, cellar.id)]);
+  const cellarTest = fixture(cellarOwner);
+  await assert.rejects(
+    cellarTest.run(cellarTest.command("gm-building-modify", "patch", cellar.id, { storage: { profileCapacityMultiplier: 1 } }), "gm"),
+    conflict,
+    "tightening effective storage load via profileCapacityMultiplier must enforce capacity"
+  );
+
+  // 3. startRepair card action requires lifecycle === "active" (matches construction.js)
+  const pausedDamaged = building("paused-damaged", [], { lifecycle: "disabled", condition: "damaged" });
+  const activeDamaged = building("active-damaged", [], { lifecycle: "active", condition: "damaged" });
+  const repairOwner = holding([pausedDamaged, activeDamaged]);
+  const pausedCard = describeBuildingCardV74(repairOwner, pausedDamaged, users.gm);
+  const activeCard = describeBuildingCardV74(repairOwner, activeDamaged, users.gm);
+  assert.equal(pausedCard.actions.some(({ type, action }) => type === "construction" && action === "startRepair"), false);
+  assert.equal(activeCard.actions.some(({ type, action }) => type === "construction" && action === "startRepair"), true);
+
+  // CodeRabbit PR #37 regression checks:
+  // 1. Disabling functions.storage on a non-empty warehouse is rejected with CONFLICT
+  await assert.rejects(
+    cellarTest.run(cellarTest.command("gm-building-modify", "patch", cellar.id, { functions: { storage: false } }), "gm"),
+    conflict,
+    "non-empty warehouse cannot have functions.storage disabled"
+  );
+
+  // 2. Deleting a catalog template still referenced by another template is rejected with CONFLICT
+  const baseTpl = { id: "base-tpl", name: "Основа", production: { version: 2, operations: [] } };
+  const depTpl = { id: "dep-tpl", name: "Зависимый", requiredBuildingIds: ["base-tpl"], production: { version: 2, operations: [] } };
+  const catTest = fixture(holding([]), { buildings: [baseTpl, depTpl], resources: [] });
+  const { holdingId: _h, ...delBase } = catTest.command("gm-template-modify", "delete", null, { templateId: "base-tpl" });
+  await assert.rejects(catTest.run(delBase, "gm"), conflict, "template with incoming requiredBuildingIds cannot be deleted");
+
+  // 3. GM reorder replay returns saved receipt even after one of the reordered buildings is deleted
+  const gmReorderOwner = holding([building("r-a"), building("r-b")]);
+  const gmReorderTest = fixture(gmReorderOwner);
+  const gmReorderCmd = gmReorderTest.command("instance-edit", "reorder", null, { buildingIds: ["r-b", "r-a"] });
+  const gmReorderReceipt = await gmReorderTest.run(gmReorderCmd, "gm");
+  gmReorderTest.owner.buildings.list.shift(); // delete r-b
+  assert.deepEqual(await gmReorderTest.run(gmReorderCmd, "gm"), gmReorderReceipt);
+
+  // 4. Passive growth (agriculture) and passive aging (craft) do not report missingQd
+  const passiveCrop = { id: "wheat", resourceId: "grain", outputQty: 4, sowingSeasons: ["spring"],
+    sowingWorkQd: 2, growingQd: 20, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 5 };
+  const passiveBld = building("passive-bld", [
+    { id: "field", kind: "agriculture", minQd: 4, crops: [passiveCrop], phase: "growing", phaseProgressQd: 5 },
+    craft("cheese", { minQd: 4, activeBatches: [{ batchId: "cheese:1:1", startedAtQd: 0, workQdDone: 4, finishedAtQd: 4,
+      recipeSnapshot: { outputs: [{ resourceId: "planks", qty: 1 }], workQdTotal: 4, agingQd: 20, shelfLifeQd: null },
+      inputReceipt: { refundableInputs: [], fuelConsumedOnStart: [] } }] })
+  ]);
+  const passiveCard = describeBuildingCardV74(holding([passiveBld]), passiveBld, users.player);
+  assert.equal(passiveCard.targets[0].missingQd, 0, "growing field does not need labor");
+  assert.equal(passiveCard.targets[0].idleReason, "");
+  assert.equal(passiveCard.targets[1].missingQd, 0, "aging craft batch does not need labor");
+
+  // 5. Empty field with autoSow: false emits no spurious season/harvestLimit blockedReason
+  const idleFieldBld = building("idle-field", [{ id: "field", kind: "agriculture", crops: [passiveCrop], phase: "empty", autoSow: false }]);
+  const idleFieldOp = idleFieldBld.production.operations[0];
+  const offSeasonStep = stepAgricultureOperation(holding([idleFieldBld]), idleFieldBld, idleFieldOp,
+    { seasonId: "winter", workQd: 2 }, { storeOutput: () => [] });
+  assert.equal(offSeasonStep.blockedReason, undefined, "empty field without autoSow must not warn about season");
+  idleFieldOp.harvestsThisYear = 1;
+  const limitStep = stepAgricultureOperation(holding([idleFieldBld]), idleFieldBld, idleFieldOp,
+    { seasonId: "spring", workQd: 2 }, { storeOutput: () => [] });
+  assert.equal(limitStep.blockedReason, undefined, "empty field without autoSow must not warn about harvestLimit");
+}
+
+console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");
