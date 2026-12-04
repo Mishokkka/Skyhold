@@ -233,7 +233,7 @@ function checkCraft() {
   assert.deepEqual(placements.map((row) => [row.resourceId, row.qty, row.roomId]), [["flour", 3, "outdoors"]]);
   const gmPlacements = [];
   const gmReady = advanceCraftOperation(aged.holding, building, aged.operation, { currentQd: 9, workQd: 9 }, {
-    ...deps, user: undefined, storeOutput: (_draft, row, qty) => { gmPlacements.push([row.resourceId, qty, row.roomId]); return [{ roomId: row.roomId, qty }]; }
+    ...deps, user: { isGM: true }, storeOutput: (_draft, row, qty) => { gmPlacements.push([row.resourceId, qty, row.roomId]); return [{ roomId: row.roomId, qty }]; }
   });
   assert.deepEqual(gmReady.completed, [batch.batchId]);
   assert.deepEqual(gmPlacements, [["flour", 3, room.id]]);

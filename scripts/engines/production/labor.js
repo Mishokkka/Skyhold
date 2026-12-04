@@ -4,6 +4,7 @@ import { normalizeWorkAllocation, workAllocationTargetKey } from "../../data/wor
 import { financeObligationBlockers } from "../economy/finance-obligations.js";
 import { workerAdmission } from "../workers/building-qualification.js";
 import { describeBuildingWorkTargets } from "./work-targets.js";
+import { constructionWageAssignmentsV74 } from "./construction.js";
 
 export const productionTargetKey = ({ sourceId, functionId }) => workAllocationTargetKey(sourceId, functionId);
 
@@ -26,8 +27,17 @@ export function planProductionLabor(holding, options = {}) {
   ]);
   const targetQd = new Map();
   const workers = [];
+  const constructionWorkers = [];
+  const construction = constructionWageAssignmentsV74(holding, { baseNormalQd });
   for (const person of holding.people?.list ?? []) {
     if (residentLaborUnavailableReason(holding, person) || excludedWorkers.has(String(person.id))) continue;
+    const worker = { id: person.id, name: person.name, recipientKind: "resident", wageOverrideCopper: person.wageDailyOverrideCopper,
+      volunteer: person.volunteerLabor === true, volunteerReason: String(person.volunteerReason ?? ""), gmPriority: person.financePriority };
+    if (construction.has(person.id)) {
+      const assignment = construction.get(person.id);
+      if (assignment.normalQd > 0) constructionWorkers.push({ ...worker, assignments: [assignment] });
+      continue;
+    }
     const assignments = [];
     const budget = residentLaborCapacity(person, baseNormalQd);
     let normal = budget.normalQd;
@@ -60,18 +70,9 @@ export function planProductionLabor(holding, options = {}) {
       if (normalQd || overtimeQd) assignments.push({ ...assignment, normalQd, overtimeQd,
         dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode });
     }
-    if (assignments.length) workers.push({
-      id: person.id,
-      name: person.name,
-      recipientKind: "resident",
-      wageOverrideCopper: person.wageDailyOverrideCopper,
-      volunteer: person.volunteerLabor === true,
-      volunteerReason: String(person.volunteerReason ?? ""),
-      gmPriority: person.financePriority,
-      assignments
-    });
+    if (assignments.length) workers.push({ ...worker, assignments });
   }
-  return { targets, workers };
+  return { targets, workers, constructionWorkers };
 }
 
 export function buildProductionWorkSchedule(workers) {

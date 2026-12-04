@@ -42,7 +42,7 @@ const worker = (id, sourceId, functionId, normalQd, options = {}) => ({ id, age:
 const holding = (buildings, people, resources = [], moneyCopper = 0) => ({ id: "test", name: "Fixture", visibility: "public",
   buildings: { list: buildings }, people: { list: people }, storage: { resources, moneyCopper }, gm: { calendaria: { lastQd: 0 } } });
 const qty = (owner, id) => owner.storage.resources.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
-const run = (owner, qd = 40, deps, meta = {}) => prepareTendaysV74({ data: { holdings: [owner], meta }, holdingId: owner.id, qd, operationId: "test" }, deps);
+const run = (owner, qd = 40, deps, meta = {}, operationId = "test") => prepareTendaysV74({ data: { holdings: [owner], meta }, holdingId: owner.id, qd, operationId }, deps);
 const service = (id, extra = {}) => ({ id, kind: "service", minQd: 2, revenueMode: "fixed", fixedIncomeCopper: 3, ...extra });
 const livestock = (id, extra = {}) => ({ id, kind: "livestock", speciesId: "goats", herd: { adults: 2 }, ...extra });
 const constructionDependencies = {
@@ -334,7 +334,7 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   assert.deepEqual(reserved, reservedBefore);
   assert.equal(applySettlementBattleDamage(draft, {}, 4, {}, { random: () => 0 }).damaged.length, 1);
   assert.equal(building.condition, "heavilyDamaged");
-  const damaged = await run(draft);
+  const damaged = await run(draft, 40, undefined, {}, "damaged");
   assert.equal(damaged.report.production.operations[0].workQd, 0);
   assert.equal(damaged.report.production.operations[2].caredDays, 0);
   assert.ok(damaged.report.production.operations[2].warnings.some((warning) => warning.includes("стадом")));
@@ -342,7 +342,7 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   const damagedBuilding = repairDraft.buildings.list[0];
   startBuildingRepair(damagedBuilding, 1);
   assignFixtureCrew(repairDraft, damagedBuilding);
-  const restored = await run(repairDraft, 80, { constructionDependencies });
+  const restored = await run(repairDraft, 80, { constructionDependencies }, {}, "restored");
   assert.equal(restored.report.construction.completed, 1);
   assert.equal(restored.report.production.periods[0].operations[0].workQd, 0);
   assert.equal(restored.report.production.periods[1].operations[0].completed.length, 1);

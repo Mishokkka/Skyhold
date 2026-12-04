@@ -404,8 +404,8 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       // Report the same outcome that a reload will see. A failed final marker
       // must not trigger Actor compensation when both target partitions exist.
       let persisted;
-      const uncertain = () => Object.assign(new Error("Не удалось подтвердить исход записи настроек.", { cause: error }),
-        { code: COMMAND_ERROR.OUTCOME_UNKNOWN });
+      const uncertain = (partialCommit = false) => Object.assign(new Error("Не удалось подтвердить исход записи настроек.", { cause: error }),
+        { code: COMMAND_ERROR.OUTCOME_UNKNOWN, ...(partialCommit ? { partialCommit } : {}) });
       try { persisted = readPersistedState(); }
       catch (_readError) { throw uncertain(); }
       const { data: durable } = persisted;
@@ -417,7 +417,11 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
         const observedRevision = toNumber(durable.meta?.revision, 0);
         // A partition write can reach Foundry without acknowledging the caller.
         // A fallback snapshot is not evidence that this attempt rolled back.
-        if (observedRevision > previousRevision || persisted.unverified) throw uncertain();
+        if (observedRevision > previousRevision || persisted.unverified) {
+          const holdingsApplied = persistedPartitionHashes.holdings === nextHashes.holdings;
+          const catalogApplied = persistedPartitionHashes.catalog === nextHashes.catalog;
+          throw uncertain(holdingsApplied !== catalogApplied && (holdingsDirty && holdingsApplied || catalogDirty && catalogApplied));
+        }
         throw error;
       }
       next.meta = durable.meta;

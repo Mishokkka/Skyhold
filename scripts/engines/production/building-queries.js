@@ -51,6 +51,14 @@ export function hasOperationalBuildingFunction(holding, building, fn) {
   return Boolean(building && exactFunction(building, fn)?.enabled && buildingProductionStatus(holding, building).operational);
 }
 
+export function isAvailableProductionStorageRoom(holding, room, user) {
+  if (!hasOperationalBuildingFunction(holding, room, "storage")) return false;
+  if (user === undefined) return true;
+  const provider = resolveCanonicalFunctionProvider(room, "storage");
+  return canReadWorkTarget(holding, { sourceId: room.id }, user) && (!provider
+    || canReadWorkTarget(holding, { sourceId: room.id, functionId: productionOperationFunctionId(provider) }, user));
+}
+
 export function hasConfirmedWorkedFunction(holding, building, fn, { periodKey, minQd } = {}) {
   if (!building) return false;
   const target = exactFunction(building, fn);

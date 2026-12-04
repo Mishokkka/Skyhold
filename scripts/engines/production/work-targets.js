@@ -29,7 +29,7 @@ export function describeBuildingWorkTargets(holding, building, { user, baseNorma
       scheduleMode: kind === "livestock" || config.scheduleMode === "daily-4qd" ? "daily-4qd" : "tenday",
       fulfillsFunctions: fulfills,
       visibility: building.visibility === "gm" || config.visibility === "gm" ? "gm" : "public",
-      available: !blockedReason, blockedReason,
+      enabled: config.enabled !== false, available: !blockedReason, blockedReason,
       finance: {
         dailyRateCopper: whole(config.finance?.dailyRateCopper ?? config.dailyRateCopper, whole(building.wageDailyCopper)),
         operatingUpkeepCopper: whole(config.finance?.operatingUpkeepCopper ?? config.operatingUpkeepCopper),

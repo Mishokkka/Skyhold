@@ -45,6 +45,9 @@ export function normalizeStorageLogRow(row) {
     source: String(row.source ?? ""),
     note: String(row.note ?? row.reason ?? ""),
     period: String(row.period ?? ""),
-    operationId: String(row.operationId ?? "")
+    operationId: String(row.operationId ?? ""),
+    ...(Object.hasOwn(row, "sourceId") ? { sourceId: String(row.sourceId ?? "") } : {}),
+    ...(Object.hasOwn(row, "functionId") ? { functionId: String(row.functionId ?? "") } : {}),
+    ...(Object.hasOwn(row, "visibility") ? { visibility: row.visibility === "gm" ? "gm" : "public" } : {})
   };
 }
