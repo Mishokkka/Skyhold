@@ -270,6 +270,37 @@ export function checkContentPackCharacterization() {
   assert.equal(replaceData.catalog.eventRegions[0].contentSource, pack.source, "resolved conflict must retain source metadata for future upgrades");
   assert.equal(replaceData.catalog.eventRegions[0].marketProfile, "aerial", "resolved region conflict must retain market metadata");
 
+  const poultryData = dataFixture();
+  const poultryPack = {
+    schema: CONTENT_PACK_SCHEMA,
+    formatVersion: 1,
+    id: "poultry-cohort-idempotency",
+    source: "poultry-pack",
+    version: 1,
+    content: {
+      buildings: [{
+        id: "poultry-coop",
+        name: "Птичник",
+        labor: { version: 2, capacityQd: 10 },
+        production: {
+          version: 2,
+          operations: [{
+            id: "coop",
+            kind: "livestock",
+            speciesId: "poultry",
+            herd: {
+              adults: 2,
+              young: ["a", "a+", "a+0", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"].map((id) => ({ id, qty: 1, ageQd: 0 }))
+            }
+          }]
+        }
+      }]
+    }
+  };
+  const poultryPlan = planContentPackImport({ data: poultryData, holdingId: "holding-1", rawPack: poultryPack });
+  const poultryApplied = applyContentPackImport({ data: poultryData, plan: poultryPlan });
+  assert.equal(poultryApplied.ok, true, "idempotent livestock cohort normalization must allow Preview -> Apply without hash drift");
+
   const importer = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const template = readFileSync(path.join(root, "templates/content-pack-importer.hbs"), "utf8");
   assert.match(importer, /planContentPackImport\(/, "importer must build a preview before apply");
