@@ -1,0 +1,499 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
+import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
+import { createBuildingCommandClient } from "../apps/buildings/command-client.js";
+import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
+import { describeBuildingWindowV74 } from "../apps/domains/building/building-window-model-v74.js";
+import { parseBuildingFields } from "../apps/domains/building/edit-fields-v74.js";
+import { describeBuildingPreview } from "../apps/domains/building/preview-model-v74.js";
+import { describeBuildingsTabV74 } from "../apps/domains/building/tab-model-v74.js";
+import { describeBlueprintPassportV74, describeTemplateBrowserV74, describeTemplateEditorV74 } from "../apps/domains/building/template-model-v74.js";
+import { skyholdTemplatePaths } from "../apps/template-preload.js";
+import { COMMAND_ERROR } from "../data/command-result.js";
+import { BUILDING_CATALOG_V74, instantiateBuildingV74 } from "../data/v74/building-catalog.js";
+import { LAPUTA_IMPORT, MAGNIFIC_PRESET, RESTORATION_SETTLEMENT_PRESET } from "../data/v74/presets.js";
+import { normalizeBuildingProduction } from "../engines/production/operations.js";
+import { prepareTendaysV74 } from "../engines/production/tenday-v74.js";
+
+const gm = { id: "gm", isGM: true }, player = { id: "player", isGM: false };
+const forbiddenJargon = /операци[яиюй]|runLimit|drainOnly|functionId|fulfillsFunctions|sourceId/i;
+const hidden = /PRIVATE-OP|PRIVATE-RECIPE|PRIVATE-SITE|PRIVATE-PLAN/;
+const renderer = Handlebars.create();
+const templatePath = (name) => `modules/fbl-skyhold/templates/buildings/${name}.hbs`;
+for (const path of skyholdTemplatePaths("buildingsV74")) {
+  const file = new URL(`../../${path.replace("modules/fbl-skyhold/", "")}`, import.meta.url);
+  renderer.registerPartial(path, renderer.compile(readFileSync(file, "utf8")));
+}
+const render = (name, context) => renderer.partials[templatePath(name)](context);
+function assertPlayerHtml(html) {
+  const labels = [...html.matchAll(/\s(?:title|aria-label|alt|placeholder)="([^"]*)"/g)].map(([, value]) => value);
+  const inputs = [...html.matchAll(/<input\b[^>]*\svalue="([^"]*)"[^>]*>/g)].map(([, value]) => value);
+  const visible = [html.replace(/<[^>]*>/g, ""), ...labels, ...inputs].join("\n");
+  assert.equal(visible.match(forbiddenJargon), null);
+  assert.doesNotMatch(html, hidden);
+  assert.doesNotMatch(html, /data-action="v74-(?:create-template|edit-template|unlock|delete-template)"|data-fbls-tab-value="rules"/);
+}
+
+for (const [label, preset, qd] of [["Лапута", LAPUTA_IMPORT.holding, 80], ["Восстановление", RESTORATION_SETTLEMENT_PRESET, 40],
+  ["Магнифик", MAGNIFIC_PRESET, 40]]) {
+  const holding = structuredClone(preset);
+  holding.gm.playersCanEditBuildings = true;
+  if (!holding.buildings.list.length) holding.buildings.list.push(instantiateBuildingV74("inn", { id: "inn-fixture" }));
+  const result = await prepareTendaysV74({ data: { holdings: [holding], meta: {} }, holdingId: holding.id, qd, operationId: `test-${qd}` });
+  assert.ok(result.ok, label);
+  const base = { holding: result.preparedHolding, lastReport: result.report, revision: 1, catalog: { buildings: BUILDING_CATALOG_V74 } };
+  for (const user of [player, gm]) {
+    const snapshot = { ...base, user };
+    const tab = describeBuildingsTabV74(snapshot);
+    assert.ok(tab.cards.length, label);
+    const cards = render("tab-cards", tab);
+    assert.match(cards, /Запланировано|Пока нет/);
+    const browser = describeTemplateBrowserV74(snapshot);
+    if (user.isGM) assert.equal(browser.templates.length, 126);
+    const browserHtml = render("template-browser", { ...browser, catalogView: true });
+    const passportHtml = render("blueprint-passport", describeBlueprintPassportV74(snapshot, "inn"));
+    assert.match(passportHtml, /QD/);
+    if (!user.isGM) {
+      assertPlayerHtml(cards);
+      assertPlayerHtml(browserHtml);
+      assertPlayerHtml(passportHtml);
+    }
+    for (const card of tab.cards) {
+      for (const panel of ["overview", "production", "rules"]) {
+        const html = render("building-window", describeBuildingWindowV74(snapshot, card.buildingId, panel));
+        if (!user.isGM) assertPlayerHtml(html);
+      }
+    }
+  }
+}
+
+const recipe = { id: "public-choice", name: "Доски", workQdTotal: 4, inputs: [], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }] };
+const refundableInputs = [{ resourceId: "wood", name: "Древесина", qty: 2, lotId: "stock", sourceRoomId: "outdoors", originalAgeQd: 0 }];
+const fuelConsumedOnStart = [{ resourceId: "fuel-solid", qty: 1, lotId: "fuel", sourceRoomId: "outdoors", originalAgeQd: 0 }];
+const crop = structuredClone(LAPUTA_IMPORT.holding.buildings.list.find((row) => row.production.operations.some((op) => op.kind === "agriculture"))
+  .production.operations.find((op) => op.kind === "agriculture").crops[0]);
+crop.expiryRule = "qd";
+crop.readyExpiryQd = 12;
+const visibleOps = [
+  { id: "work", kind: "craft", label: "Столярные работы", recipe, recipeId: recipe.id,
+    allowedRecipes: [recipe, { ...recipe, id: "PRIVATE-RECIPE", name: "PRIVATE-RECIPE", visibility: "gm" }],
+    activeBatches: [{ batchId: "batch-one", startedAtQd: 0, recipeSnapshot: recipe,
+      workQdDone: 2, inputReceipt: { refundableInputs, fuelConsumedOnStart } }] },
+  { id: "field", kind: "agriculture", label: "Сад", crops: [crop], cropId: crop.id, phase: "ready", readyAgeQd: 3 },
+  { id: "herd", kind: "livestock", label: "Козы", speciesId: "goats", herd: { adults: 2, breedingMales: 1 } },
+  { id: "desk", kind: "service", label: "Приёмная", revenueMode: "none", minQd: 2 }
+];
+const secretOp = { id: "PRIVATE-OP", kind: "service", label: "PRIVATE-OP", visibility: "gm", revenueMode: "none" };
+function shell(id, fields = {}, operations = []) {
+  const row = { id, name: id, lifecycle: "active", condition: "intact", visibility: "public", labor: { version: 2, capacityQd: 100 },
+    production: { version: 2, operations }, ...fields };
+  row.production = normalizeBuildingProduction(row);
+  return row;
+}
+const shop = shell("shop", { name: "Мастерская", functions: { production: true, storage: true, housing: true, defense: true },
+  storage: { capacity: 100 }, housing: { capacity: 10 } }, [...visibleOps, secretOp]);
+const visiblePlan = shell("public-plan", { name: "Сложный чертёж" }, [...visibleOps, secretOp]);
+const hiddenPlan = shell("secret-plan", { name: "PRIVATE-PLAN", visibility: "gm" });
+const initialHolding = { id: "holding", name: "Двор", visibility: "public", gm: { playersCanEditBuildings: true, calendaria: { lastQd: 0 } },
+  buildings: { list: [shop, shell("secret-site", { name: "PRIVATE-SITE", visibility: "gm", templateId: visiblePlan.id }), shell("yard")] },
+  workforcePlan: { locks: [], productionGoals: [] }, storage: { resources: [], items: [], log: [], moneyCopper: 0 }, people: { list: [] } };
+
+function harness(user = player, holding = initialHolding) {
+  let state = structuredClone({ holdings: [holding], meta: { revision: 10 }, catalog: { buildings: [visiblePlan, hiddenPlan, shell("closed", { unlocked: false })] } });
+  let writes = 0;
+  const dispatch = createBuildingOperationExecutor({
+    userById: (id) => id === user.id ? user : null,
+    transaction: async (update) => {
+      const draft = structuredClone(state);
+      let skip = false;
+      const result = await update(draft, { skip: (value) => { skip = true; return value; } });
+      if (!skip) { draft.meta.revision++; state = draft; writes++; }
+      return result;
+    }
+  });
+  return {
+    readState: () => structuredClone({ holding: state.holdings[0], catalog: state.catalog, revision: state.meta.revision, user }),
+    dispatch: (command) => dispatch(command, { senderId: user.id, remote: true }),
+    revise: () => { state.meta.revision++; },
+    get writes() { return writes; }
+  };
+}
+const intent = (type, action, args = {}, buildingId) => ({ type, action, args, ...(buildingId ? { buildingId } : {}) });
+const shopIntent = (type, action, args = {}) => intent(type, action, args, shop.id);
+const paths = (fields) => fields.map(({ path }) => path).sort();
+const send = (test, client, command, options) => client.run({ ...command, expectedRevision: test.readState().revision,
+  holdingId: initialHolding.id }, options);
+const toEntry = (path, type, value) => ({ path, type, value: type === "record" ? JSON.stringify(value)
+  : type === "idList" ? value.join(", ") : type === "boolean" ? value : String(value ?? "") });
+
+{
+  const playerSnapshot = harness().readState();
+  const gmSnapshot = harness(gm).readState();
+  const playerWindow = describeBuildingWindowV74(playerSnapshot, shop.id, "production");
+  const playerHtml = render("building-window", playerWindow);
+  const gmHtml = render("building-window", describeBuildingWindowV74(gmSnapshot, shop.id, "production"));
+  for (const section of ["Рецепты и партии", "Поле и урожай", "Стадо и уход", "Услуги и доход"]) assert.match(playerHtml, new RegExp(section));
+  assert.match(playerHtml, /Окно уборки закроется через 9 QD.*80 QD/);
+  assert.match(playerHtml, /Работает постоянно.*Сделать ещё N партий.*Доделать начатые и остановиться.*На паузе/s);
+  assert.match(playerHtml, /Прервать партию/);
+  assert.match(playerHtml, /Прервать все/);
+  assert.match(gmHtml, /PRIVATE-OP/);
+  assertPlayerHtml(playerHtml);
+  assertPlayerHtml(render("building-window", describeBuildingWindowV74(playerSnapshot, "secret-site")));
+  const cards = render("tab-cards", describeBuildingsTabV74(playerSnapshot));
+  assertPlayerHtml(cards);
+  assert.match(cards, /data-action="v74-move-down"/);
+  assert.match(render("tab-cards", describeBuildingsTabV74(gmSnapshot)), /PRIVATE-SITE/);
+  const passport = describeBlueprintPassportV74(playerSnapshot, visiblePlan.id);
+  assert.equal(passport.sections.length, 4);
+  assertPlayerHtml(render("blueprint-passport", passport));
+  assertPlayerHtml(render("blueprint-passport", describeBlueprintPassportV74(playerSnapshot, hiddenPlan.id)));
+  assertPlayerHtml(render("template-editor", describeTemplateEditorV74(playerSnapshot, visiblePlan.id)));
+  assert.match(render("template-editor", describeTemplateEditorV74(gmSnapshot, visiblePlan.id)), /Параметры чертежа/);
+  assert.equal(describeTemplateBrowserV74(playerSnapshot, { filter: "built" }).templates.length, 0);
+  assert.deepEqual(describeTemplateBrowserV74(gmSnapshot, { filter: "hidden" }).templates.map(({ id }) => id), [hiddenPlan.id]);
+  assert.deepEqual(describeTemplateBrowserV74(playerSnapshot, { filter: "locked" }).templates.map(({ id }) => id), ["closed"]);
+}
+
+for (const user of [player, gm]) {
+  const owner = structuredClone(initialHolding);
+  owner.buildings.list[0].production.operations.find(({ kind }) => kind === "agriculture").phase = "empty";
+  const test = harness(user, owner);
+  const policy = BUILDING_FIELD_POLICY[user.isGM ? "gm" : "player"];
+  const model = describeBuildingWindowV74(test.readState(), shop.id, user.isGM ? "rules" : "overview");
+  const controls = model.fields.flatMap(({ fields }) => fields);
+  const expected = (policy.gmInstance ?? policy.instance.filter((field) => field !== "operations")).flatMap((field) =>
+    policy.gmSections?.[field] ? Object.keys(policy.gmSections[field]).map((key) => `${field}.${key}`) : [field]);
+  assert.deepEqual(paths(controls), expected.sort());
+  const html = render("building-window", model);
+  for (const path of expected) assert.ok(html.includes(`name="${path}"`), path);
+  if (user.isGM) assert.equal((html.replaceAll("&#x3D;", "=").match(/0 = безлимит/g) ?? []).length, 2);
+  const fixtures = {
+    name: "Новое название", icon: "fa-solid fa-hammer", img: "", notes: "Заметки", description: "Описание",
+    visibility: "public", lifecycle: "active", condition: "intact", "repair.fromCondition": "intact",
+    operations: owner.buildings.list[0].production.operations, "functions.storage": true, "functions.housing": true,
+    "storage.profileCapacityMultiplier": 0.9, "storage.preservationMultiplier": 2, "storage.shelfLifeMultiplier": 2,
+    buildDifficulty: -1, buildTarget: 1, workerProfile: null
+  };
+  const patch = parseBuildingFields(controls.map(({ path, type }) => toEntry(path, type, Object.hasOwn(fixtures, path) ? fixtures[path]
+    : type === "record" ? (["contents", "materialCosts"].includes(path) ? [] : {})
+    : type === "idList" ? [] : type === "boolean" ? false : type === "text" ? "default" : type === "whole" ? 1
+      : type === "nullableWhole" ? 100 : type === "string" ? "" : 1)));
+  const client = createBuildingCommandClient({ ...test, refresh: () => test.readState().revision,
+    confirm: () => true, user: () => user, notify: ({ tone, message }) => assert.notEqual(tone, "error", message) });
+  assert.ok((await send(test, client, shopIntent(model.editType, "patch", patch)))?.ok);
+  assert.equal(test.readState().holding.buildings.list[0].name, fixtures.name);
+  if (user.isGM) assert.equal(test.readState().holding.buildings.list[0].buildDifficulty, -1);
+  const production = describeBuildingWindowV74(test.readState(), shop.id, "production");
+  const settings = { preferredRoomId: "outdoors", recipeId: recipe.id, cropId: crop.id, enabled: true, autoSow: false,
+    "orders.slaughterQty": 1, "orders.shearQty": 0, "orders.slaughterBreedingMales": 1, feedingMode: "stored", feedPriority: "young" };
+  for (const section of production.sections) {
+    for (const row of section.rows) {
+      const fields = policy.operation[section.kind].flatMap((field) => field === "orders" ? policy.livestockOrders.map((order) => `orders.${order}`) : [field]);
+      assert.deepEqual(paths(row.fields), fields.filter((field) => !row.mode || !["enabled", "runLimit", "drainOnly"].includes(field)).sort());
+      const patch = parseBuildingFields(row.fields.filter(({ disabled }) => !disabled).map(({ path, type }) => toEntry(path, type, settings[path])));
+      assert.ok((await send(test, client, shopIntent("production", "configure", { operationId: row.id, patch })))?.ok);
+      if (row.mode) {
+        for (const mode of ["continuous", "runLimit", "drainOnly", "paused"]) {
+          assert.ok((await send(test, client, shopIntent("production", "setCraftMode", { operationId: row.id, mode,
+            ...(mode === "runLimit" ? { runLimit: 2 } : {}) })))?.ok);
+        }
+      }
+    }
+  }
+}
+
+{
+  const test = harness();
+  const calls = [], prompts = [];
+  let allow;
+  const gate = new Promise((resolve) => { allow = resolve; });
+  const button = {};
+  const client = createBuildingCommandClient({
+    dispatch: async (command) => { calls.push(command); if (calls.length === 1) await gate; return test.dispatch(command); },
+    refresh: () => test.readState().revision, confirm: (preview, command) => {
+      prompts.push(render("confirmation", describeBuildingPreview(preview, command)));
+      return true;
+    }
+  });
+  const cancel = shopIntent("production", "cancelCraftBatch", { operationId: "work", batchId: "batch-one" });
+  const pending = send(test, client, cancel, { button });
+  assert.equal(button.disabled, true);
+  assert.equal(await send(test, client, cancel), null);
+  assert.equal(calls.length, 1);
+  allow();
+  const result = await pending;
+  assert.equal(button.disabled, false);
+  assert.ok(result.ok);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].operationId, /^[A-Za-z0-9_-]{1,128}$/);
+  assert.equal(calls[0].operationId, calls[1].operationId);
+  assert.equal(calls[0].preview, true);
+  assert.equal(calls[1].confirmed, true);
+  assert.deepEqual(calls[0].args, calls[1].args);
+  assert.ok(calls[1].token);
+  assert.match(prompts[0], /Дерево|Древесина/);
+  assert.match(prompts[0], /— 2/);
+  assert.match(prompts[0], /Потрачено топлива.*1/s);
+  assert.match(prompts[0], /Уже вложено труда.*2 QD/s);
+  assertPlayerHtml(prompts[0]);
+  assert.ok((await send(test, client, intent("demolition", "demolish", {}, "yard"))).ok);
+  assert.notEqual(calls[2].operationId, calls[0].operationId);
+  assert.equal(test.readState().holding.buildings.list.some(({ id }) => id === "yard"), false);
+}
+
+{
+  const test = harness(gm);
+  const commands = [];
+  const notices = [];
+  let confirmed = 0;
+  let unknown = false;
+  const client = createBuildingCommandClient({
+    dispatch: async (command) => {
+      commands.push(command);
+      if (command.confirmed && !confirmed++) test.revise();
+      const result = await test.dispatch(command);
+      if (unknown) { unknown = false; throw Object.assign(new Error("OUTCOME_UNKNOWN"), { code: COMMAND_ERROR.OUTCOME_UNKNOWN }); }
+      return result;
+    },
+    refresh: () => test.readState().revision, confirm: () => true, user: () => gm, notify: (notice) => notices.push(notice)
+  });
+  assert.ok((await send(test, client, intent("gm-template-modify", "delete", { templateId: "closed" }))).ok);
+  assert.deepEqual(commands.map(({ preview, confirmed }) => [Boolean(preview), Boolean(confirmed)]), [[true, false], [false, true], [true, false], [false, true]]);
+  assert.equal(new Set(commands.map(({ operationId }) => operationId)).size, 1);
+  assert.equal(commands[2].expectedRevision, 11);
+  const patch = intent("gm-template-modify", "patch", { templateId: visiblePlan.id, patch: { name: "Уточнённый чертёж" } });
+  unknown = true;
+  assert.equal(await send(test, client, patch), null);
+  assert.equal(commands.length, 5);
+  assert.equal(client.canRetry, true, notices.at(-1)?.message);
+  assert.match(notices.at(-1).message, /Результат действия неизвестен/);
+  assert.doesNotMatch(notices.at(-1).message, /OUTCOME_UNKNOWN|operationId/i);
+  assert.equal(await send(test, client, patch), null);
+  assert.equal(commands.length, 5);
+  assert.ok((await client.retry()).ok);
+  assert.deepEqual(commands.at(-1), commands.at(-2));
+  assert.equal(test.writes, 2);
+}
+
+{
+  const owner = structuredClone(initialHolding);
+  owner.people.list.push({ id: "worker", name: "Работник", age: 30, homeBuildingId: "yard", workAllocations: [
+    { sourceId: "shop", functionId: "service:desk", id: "visit", normalQd: 2 }
+  ] });
+  const test = harness(gm, owner);
+  const previews = [];
+  const calls = [];
+  const client = createBuildingCommandClient({
+    dispatch: (request) => { calls.push(request); return test.dispatch(request); },
+    refresh: () => test.readState().revision,
+    confirm: (preview, command) => { previews.push(render("confirmation", describeBuildingPreview(preview, command))); return true; }
+  });
+  assert.ok((await send(test, client, shopIntent("gm-building-modify", "patch", { lifecycle: "disabled" }))).ok);
+  assert.match(previews[0], /Снимутся назначения на 2 QD/);
+  assert.deepEqual(test.readState().holding.people.list[0].workAllocations, []);
+  assert.ok((await send(test, client, intent("demolition", "demolish", {}, "yard"))).ok);
+  assert.match(previews[1], /Потребуется расселить жителей — 1/);
+  for (const index of [0, 2]) {
+    assert.equal(calls[index].preview, true);
+    assert.ok(calls[index + 1].confirmed && calls[index + 1].token);
+    assert.deepEqual(calls[index].args, calls[index + 1].args);
+  }
+}
+
+class FixtureApplication {
+  async _preRender() {}
+  async _prepareContext() { return {}; }
+  _onRender() {}
+  async _onClose() {}
+  async render(options = {}) {
+    this.context = await this._prepareContext(options);
+    await this._preRender(this.context, options);
+    this.html = renderer.partials[this.constructor.PARTS.content.template](this.context);
+    if (this.nextRoot) this.element = this.nextRoot();
+    await this._onRender(this.context, options);
+    return this;
+  }
+}
+globalThis.Handlebars = renderer;
+globalThis.foundry = { applications: { api: { ApplicationV2: FixtureApplication, HandlebarsApplicationMixin: (Base) => Base },
+  handlebars: { loadTemplates: async (paths) => paths } } };
+const { BuildingWindowV74 } = await import("../apps/buildings/building-window.js");
+const { TemplateBrowserV74 } = await import("../apps/buildings/template-browser-v74.js");
+const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
+
+{
+  const test = harness();
+  const listeners = new Map();
+  const root = { addEventListener: (type, listener) => listeners.set(type, listener), contains: () => true };
+  let rendered;
+  const updated = new Promise((resolve) => { rendered = resolve; });
+  const unbind = await bindBuildingsTabV74({}, root, { ...test, snapshot: test.readState(),
+    render: (model) => rendered(render("tab-cards", model)) });
+  const button = { dataset: { action: "v74-move-down", buildingId: shop.id }, closest: () => button };
+  listeners.get("click")({ type: "click", target: button });
+  assertPlayerHtml(await updated);
+  assert.deepEqual(test.readState().holding.buildings.list.map(({ id }) => id), ["yard", "secret-site", shop.id]);
+  unbind();
+}
+
+{
+  const test = harness();
+  let planner;
+  const fields = { notes: { name: "notes", type: "textarea", value: "", dataset: { v74Type: "string" } } };
+  const form = { dataset: { v74Form: "instance", v74Submit: "instance" }, elements: [fields.notes] };
+  const app = new BuildingWindowV74({ holdingId: initialHolding.id, buildingId: shop.id, ports: {
+    ...test, openWorkforcePlanner: (options) => { planner = options; }, confirm: () => true
+  } });
+  const focusEvents = [];
+  let active;
+  const scroll = { scrollTop: 0 };
+  app.nextRoot = () => {
+    fields.notes.value = test.readState().holding.buildings.list[0].notes ?? "";
+    return {
+      ownerDocument: { get activeElement() { return active; } },
+      contains: (element) => active === element && element?.isConnected,
+      addEventListener() {},
+      querySelector: (selector) => selector === "[data-v74-scroll]" ? scroll : { focus: () => focusEvents.push(selector) },
+      querySelectorAll: (selector) => selector === "[data-v74-form]" && app.tab === "overview" ? [form] : []
+    };
+  };
+  await app.render();
+  fields.notes.value = "Несохранённая идея";
+  fields.notes.closest = () => form;
+  app.onFieldInput({ target: fields.notes });
+  test.revise();
+  await app.submitBuildingForm(form, {});
+  assert.equal(test.writes, 0);
+  assert.equal(fields.notes.value, "Несохранённая идея");
+  assert.match(app.html, /Данные изменились/);
+  const tab = { dataset: { fblsTabValue: "production" }, getAttribute() {}, closest() {} };
+  await app.onTab({ currentTarget: tab });
+  assert.equal(app.tab, "production");
+  assert.match(app.html, /Рецепты и партии/);
+  const target = { dataset: { functionId: "craft:work" }, getAttribute() {}, closest() {}, isConnected: false };
+  scroll.scrollTop = 73;
+  app.onWorkforce({ currentTarget: target });
+  assert.deepEqual({ ...planner, returnTo: undefined }, { holdingId: initialHolding.id, sourceId: shop.id, functionId: "craft:work", returnTo: undefined });
+  app.tab = "overview";
+  await app.render();
+  active = null;
+  await planner.returnTo();
+  assert.equal(app.tab, "production");
+  assert.equal(scroll.scrollTop, 73);
+  assert.ok(focusEvents.some((selector) => selector.includes('data-function-id="craft:work"')));
+}
+
+{
+  const test = harness();
+  const wire = [];
+  let timedOut = false;
+  const app = new BuildingWindowV74({ holdingId: initialHolding.id, buildingId: "yard", ports: {
+    ...test, confirm: () => true,
+    dispatch: async (request) => {
+      wire.push(request);
+      const result = await test.dispatch(request);
+      if (request.confirmed && !timedOut) {
+        timedOut = true;
+        throw Object.assign(new Error(), { code: COMMAND_ERROR.OUTCOME_UNKNOWN });
+      }
+      return result;
+    }
+  } });
+  await app.render();
+  await app.onControlCommand({ currentTarget: { dataset: { commandType: "demolition", commandAction: "demolish" } } });
+  assert.match(app.html, /Здание недоступно/);
+  assert.match(app.html, /Результат действия неизвестен/);
+  assert.match(app.html, /data-action="v74-retry"/);
+  assert.equal(wire.length, 2);
+  await app.onRetry({ currentTarget: {} });
+  assert.deepEqual(wire[1], wire[2]);
+  assert.doesNotMatch(app.html, /data-action="v74-retry"/);
+  assert.equal(test.writes, 1);
+}
+
+{
+  const test = harness(gm);
+  const app = new TemplateBrowserV74({ holdingId: initialHolding.id, ports: { ...test, confirm: () => true } });
+  await app.render();
+  assert.match(app.html, /Создать чертёж/);
+  await app.onCreate({ currentTarget: {} });
+  assert.match(app.html, /Новый чертёж/);
+  const id = "fresh";
+  const values = { id, name: "Новый чертёж", description: "Описание", mechanics: JSON.stringify({ production: { version: 2, operations: [] } }) };
+  const form = { dataset: { v74Form: "template:new", v74Submit: "template" }, elements: Object.entries(values).map(([name, value]) =>
+    ({ name, value, dataset: { v74Type: name === "mechanics" ? "record" : "string" } })) };
+  assert.ok((await app.submitBuildingForm(form, {}))?.ok);
+  assert.match(app.html, /Править чертёж/);
+  assert.equal(app.templateId, id);
+  await app.onPlan({ currentTarget: {} });
+  assert.ok(test.readState().holding.buildings.list.some((row) => row.templateId === id && row.lifecycle === "planned"));
+  await app.onUnlock({ currentTarget: { dataset: { unlocked: "false" } } });
+  assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).unlocked, false);
+  assert.equal(app.passport.canPlan, false);
+  const visibility = { dataset: { v74Form: `template-visibility:${id}`, v74Submit: "visibility" },
+    elements: [{ name: "visibility", value: "gm", dataset: { v74Type: "string" } }] };
+  await app.submitBuildingForm(visibility, {});
+  assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).visibility, "gm");
+  await app.onEdit({ currentTarget: {} });
+  const rename = { dataset: { v74Form: `template:${id}`, v74Submit: "template" } };
+  rename.elements = [{ name: "name", value: "Правленый чертёж", dataset: { v74Type: "string" }, closest: () => rename }];
+  app.onFieldInput({ target: rename.elements[0] });
+  await app.submitBuildingForm(rename, {});
+  assert.equal(app.passport.name, "Правленый чертёж");
+  await app.onDelete({ currentTarget: {} });
+  assert.equal(test.readState().catalog.buildings.some((row) => row.id === id), false);
+
+  // Orchestrator audit checks: localized GM labels, catalog commands omit holdingId
+  const gmUser = { id: "gm", isGM: true };
+  const gmModel = describeBuildingWindowV74({ ...test.readState(), user: gmUser }, test.readState().holding.buildings.list[0].id, "rules");
+  const allGmFields = gmModel.fields.flatMap((group) => group.fields);
+  assert.ok(allGmFields.length > 30);
+  for (const field of allGmFields) assert.notEqual(field.label, field.path, `Missing Russian label for ${field.path}`);
+  const dispatchedCatalog = [];
+  const catalogOnly = new TemplateBrowserV74({
+    holdingId: "",
+    ports: {
+      readState: () => ({ ...test.readState(), user: gmUser }),
+      dispatch: async (cmd) => { dispatchedCatalog.push(cmd); return { ok: true, templateId: "cat-only", revision: 1 }; },
+      confirm: async () => true
+    }
+  });
+  await catalogOnly.render();
+  await catalogOnly.catalogCommand("toggleUnlock", { templateId: "cat-only", unlocked: false }, {});
+  assert.equal(Object.hasOwn(dispatchedCatalog[0], "holdingId"), false, "gm-template-modify must not send holdingId");
+
+  // CodeRabbit PR #38 regression checks:
+  // 1. Demolition preview displays consumedFuelQty summed across preview.craft
+  const demolitionPreview = describeBuildingPreview(
+    { buildingName: "Кузница", craft: [{ consumedFuelQty: 2 }, { consumedFuelQty: 3 }] },
+    { type: "demolition", action: "demolish", args: {} }
+  );
+  assert.ok(demolitionPreview.details.some((group) => group.items.includes("Потрачено топлива — 5")));
+
+  // 2. Focus is not stolen when activeElement moved to a connected control outside the window during async render
+  let stolenFocus = false;
+  const chatInput = { isConnected: true };
+  const body = {};
+  const insideButton = { focus() { stolenFocus = true; } };
+  const fakeRoot = {
+    ownerDocument: { activeElement: chatInput, body, documentElement: {} },
+    contains: (node) => node === insideButton,
+    querySelector: () => insideButton,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+  catalogOnly.element = fakeRoot;
+  catalogOnly.pendingFocus = { element: insideButton, selector: "button" };
+  await catalogOnly._onRender({}, {});
+  assert.equal(stolenFocus, false, "must not steal focus from another window");
+  assert.equal(catalogOnly._applicationFocusReturn, null);
+  // Explicit return with focus: true still restores focus
+  catalogOnly.pendingFocus = { element: insideButton, selector: "button" };
+  await catalogOnly._onRender({}, { focus: true });
+  assert.equal(stolenFocus, true, "explicit return with focus:true must restore focus");
+}
+
+console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

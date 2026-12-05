@@ -1,0 +1,18 @@
+{{#each fields}}
+  <label class="fbls-field{{#if multiline}} fbls-field-wide{{/if}}">
+    <span>{{label}}</span>
+    {{#if select}}
+      <select class="fbls-control" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" {{#if disabled}}disabled{{/if}}>
+        {{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+    {{else if checkbox}}
+      <input type="checkbox" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" {{#if checkboxValue}}checked{{/if}}>
+    {{else if multiline}}
+      <textarea class="fbls-control" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" rows="3">{{value}}</textarea>
+    {{else}}
+      <input class="fbls-control" type="{{inputType}}" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" value="{{value}}"
+        {{#if numeric}}step="{{step}}"{{/if}} {{#if minZero}}min="0"{{/if}}>
+    {{/if}}
+    {{#if hint}}<small>{{hint}}</small>{{/if}}
+  </label>
+{{/each}}

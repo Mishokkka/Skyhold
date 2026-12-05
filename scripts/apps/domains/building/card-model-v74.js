@@ -67,9 +67,9 @@ function nextDeadline(operation, currentQd, available) {
     const crop = operation.crops.find((row) => row.id === operation.cropId);
     if (operation.phase === "growing") return { qd: currentQd + crop.growingQd - operation.phaseProgressQd, label: "Урожай созреет" };
     if (["ready", "harvesting"].includes(operation.phase)) {
-      if (crop.expiryRule === "qd") return { qd: currentQd + crop.readyExpiryQd - operation.readyAgeQd, label: "Срок уборки" };
+      if (crop.expiryRule === "qd") return { kind: "harvest", qd: currentQd + crop.readyExpiryQd - operation.readyAgeQd, label: "Срок уборки" };
       if (crop.expiryRule === "season-end" && /^\d+$/.test(operation.readySeasonKey ?? "")) {
-        return { qd: (Number(operation.readySeasonKey) + 1) * 240, label: "Срок уборки" };
+        return { kind: "harvest", qd: (Number(operation.readySeasonKey) + 1) * 240, label: "Срок уборки" };
       }
     }
   }
@@ -174,7 +174,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
         functionId, label: target.label === functionId ? labels[target.kind] ?? "Работа" : target.label || labels[target.kind],
         plannedUnits, allocatedQd, worked: last ? Boolean(last.workQd || last.completed?.length
           || last.completedCount || last.harvestedQty || last.caredDays || last.ready && operation?.revenueMode !== "internal-demand") : null,
-        workedQd: last?.workQd ?? null, missingQd,
+        workedQd: last?.workQd ?? null, hasLastResult: Boolean(last), missingQd,
         activity: activityLabel(operation, target, scheduled),
         nextDeadline: nextDeadline(operation, currentQd, target.available && (running || scheduled)),
         idleReason: idleReason(target, operation, last, missingQd, allocatedQd), actions: targetActions(policy, operation, target)

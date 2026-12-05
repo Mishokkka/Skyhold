@@ -1,0 +1,41 @@
+{{#if unavailable}}
+  <p class="fbls-callout warning">Чертёж недоступен.</p>
+{{else}}
+  <header class="fbls-card-header">
+    <i class="{{icon}}" aria-hidden="true"></i><h2>{{name}}</h2>
+    <span class="fbls-chip">{{labor}}</span>
+  </header>
+  {{#if description}}<p>{{description}}</p>{{/if}}
+  {{#each sections}}
+    <section class="fbls-v74-card fbls-stack">
+      <h3>{{title}}</h3>
+      {{#each rows}}
+        <div class="fbls-cluster">{{#if title}}<strong>{{title}}</strong>{{/if}}<span>{{work}}</span>{{#if detail}}<span>{{detail}}</span>{{/if}}</div>
+      {{/each}}
+    </section>
+  {{else}}
+    <p class="fbls-empty-state">Производственных работ нет.</p>
+  {{/each}}
+  <div class="fbls-action-group">
+    {{#if canPlan}}<button type="button" class="fbls-button-role primary" data-action="v74-plan"
+      title="Запланировать стройку" {{#if notice.canRetry}}disabled{{/if}}>Запланировать стройку</button>{{/if}}
+    {{#if uniqueBuildingId}}<button type="button" class="fbls-button-role" data-action="v74-template-unique" data-building-id="{{uniqueBuildingId}}"
+      title="Открыть особое окно здания">Особое окно</button>{{/if}}
+    {{#if isGM}}
+      <button type="button" class="fbls-button-role" data-action="v74-edit-template" title="Править чертёж" {{#if notice.canRetry}}disabled{{/if}}>Править чертёж</button>
+      <button type="button" class="fbls-button-role" data-action="v74-unlock" data-unlocked="{{unlockNext}}" title="{{unlockLabel}}"
+        {{#if notice.canRetry}}disabled{{/if}}>{{unlockLabel}}</button>
+      <button type="button" class="fbls-button-role danger" data-action="v74-delete-template" title="Удалить чертёж"
+        {{#if notice.canRetry}}disabled{{/if}}>Удалить чертёж</button>
+    {{/if}}
+  </div>
+  {{#if isGM}}
+    <form class="fbls-toolbar" data-v74-form="template-visibility:{{id}}" data-v74-submit="visibility">
+      {{#with visibility}}<label class="fbls-field"><span>{{label}}</span>
+        <select name="{{path}}" class="fbls-control" data-v74-type="{{type}}" aria-label="{{label}}">
+          {{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select></label>{{/with}}
+      <button type="button" class="fbls-button-role" data-action="v74-submit" title="Сохранить видимость" {{#if notice.canRetry}}disabled{{/if}}>Сохранить видимость</button>
+    </form>
+  {{/if}}
+{{/if}}

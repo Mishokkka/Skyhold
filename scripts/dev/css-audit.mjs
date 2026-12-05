@@ -13,7 +13,7 @@ const ALLOWED_DUPLICATE_SELECTORS = new Set([
   ".fbl-skyhold-template-browser"
 ]);
 const FOUNDRY_BRIDGE = "styles/parts/skyhold-foundry-bridge.css";
-const LAZY_CSS_ENTRIES = ["styles/skyhold-secondary.css", "styles/skyhold-template-browser.css"];
+const LAZY_CSS_ENTRIES = ["styles/skyhold-secondary.css", "styles/skyhold-template-browser.css", "styles/skyhold-buildings-v74.css"];
 
 function walk(dir, predicate = () => true, output = []) {
   for (const entry of readdirSync(dir)) {

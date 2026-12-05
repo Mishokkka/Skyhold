@@ -105,11 +105,32 @@ for (const modulePath of lazyModules) {
   assert.equal(staticJs.has(path.join(root, modulePath)), false, `${modulePath} must remain outside the startup import graph`);
 }
 
+const heavyProductionV74 = new Set(["tenday-v74", "cycle", "craft", "livestock", "agriculture"]
+  .map((name) => `scripts/engines/production/${name}.js`));
+const buildingCardsV74 = ["tab-model-v74", "card-model-v74"].map((name) => path.join(root, `scripts/apps/domains/building/${name}.js`));
+function checkV74StartupBoundary(files) {
+  for (const file of files) {
+    const relative = normalize(file);
+    assert.ok(!relative.startsWith("scripts/apps/buildings/") && !heavyProductionV74.has(relative),
+      `${relative} must remain outside the lightweight building and startup graphs`);
+  }
+}
+checkV74StartupBoundary(staticJs);
+checkV74StartupBoundary(reachable(buildingCardsV74, staticJsImports));
+for (const file of reachable([jsEntry], allJsImports)) {
+  assert.ok(!normalize(file).startsWith("scripts/apps/buildings/"), `${normalize(file)} must remain disconnected from the v73 runtime`);
+}
+for (const file of runtimeJs.filter((candidate) => normalize(candidate).startsWith("scripts/apps/buildings/"))) {
+  assert.ok(allJsImports(file).every((dependency) => !["scripts/apps/building-operation-executor.js", "scripts/data/store.js"].includes(normalize(dependency))),
+    `${normalize(file)} must receive its write port by dependency injection`);
+}
+
 const manifestCssEntries = manifest.styles.map((file) => path.join(root, file));
 const startupCss = reachable(manifestCssEntries, cssImports);
 const lazyCss = [
   "styles/skyhold-secondary.css",
-  "styles/skyhold-template-browser.css"
+  "styles/skyhold-template-browser.css",
+  "styles/skyhold-buildings-v74.css"
 ].map((file) => path.join(root, file));
 for (const file of lazyCss) {
   assert.equal(startupCss.has(file), false, `${normalize(file)} must remain outside the manifest CSS graph`);

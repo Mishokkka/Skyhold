@@ -1,0 +1,10 @@
+{{#if unavailable}}
+  <p class="fbls-callout warning">Правка чертежа недоступна.</p>
+{{else}}
+  <form class="fbls-stack" data-v74-form="{{formKey}}" data-v74-submit="template">
+    <h2>{{#if creating}}Новый чертёж{{else}}Правка чертежа{{/if}}</h2>
+    <div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}</div>
+    <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить чертёж"
+      {{#if notice.canRetry}}disabled{{/if}}>Сохранить чертёж</button></div>
+  </form>
+{{/if}}

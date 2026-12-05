@@ -1,3 +1,4 @@
+import { resourceLabel } from "../../../core/resources.js";
 import { productionOperationFunctionId } from "../../../data/access-guard.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { appendStorageLogEntries } from "../../../data/storage-log.js";
@@ -121,13 +122,19 @@ export function productionCommand(context) {
       requireTarget(holding, user, refund.roomId);
       if (refund.roomId !== "outdoors") targets.push({ sourceId: refund.roomId });
     }
-    const returned = { cancelled: cancellation.cancelled, refunds: cancellation.refunds, discardedQty: cancellation.discardedQty,
-      consumedFuelQty: active.reduce((sum, batch) => sum + batch.inputReceipt.fuelConsumedOnStart.reduce((qty, lot) => qty + lot.qty, 0), 0) };
+    const inputs = active.flatMap((batch) => batch.inputReceipt.refundableInputs);
+    const refunds = cancellation.refunds.map((row) => {
+      const names = new Set(inputs.filter((lot) => lot.resourceId === row.resourceId && lot.name).map((lot) => lot.name));
+      return { ...row, name: names.size === 1 ? [...names][0] : resourceLabel({ resourceId: row.resourceId }) };
+    });
+    const returned = { cancelled: cancellation.cancelled, refunds, discardedQty: cancellation.discardedQty,
+      consumedFuelQty: active.reduce((sum, batch) => sum + batch.inputReceipt.fuelConsumedOnStart.reduce((qty, lot) => qty + lot.qty, 0), 0),
+      spentWorkQd: active.reduce((sum, batch) => sum + batch.workQdDone, 0) };
     const prompt = confirmation(command, returned);
     if (prompt) return prompt;
     holding.storage = cancellation.holding.storage;
     op.activeBatches = cancellation.operation.activeBatches;
-    appendStorageLogEntries(holding, returned.refunds.map((refund) => ({ ...refund, ...target,
+    appendStorageLogEntries(holding, cancellation.refunds.map((refund) => ({ ...refund, ...target,
       visibility: building.visibility === "gm" || op.visibility === "gm" ? "gm" : "public",
       kind: "production", source: "Возврат из партии", operationId: command.operationId })));
   }
