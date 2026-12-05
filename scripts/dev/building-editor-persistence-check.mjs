@@ -12,7 +12,7 @@ import { SETTING_CATALOG, SETTING_HOLDINGS } from "../data/constants.js";
 import { SaveStatus } from "../apps/common/save-status.js";
 import { PendingFieldSavesMixin } from "../apps/common/pending-field-saves.js";
 import { buildingPickerValues } from "../apps/domains/building-editor-pickers.js";
-import { assertProductionIdentityUnchanged, createProductionTiming } from "../engines/economy/production-timing.js";
+import { assertProductionIdentityUnchanged } from "../engines/economy/production-timing.js";
 import { validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { workforceIssueMessage } from "../data/workforce-plan.js";
 import { uncollectibleProductionLine } from "../data/labor-model.js";
@@ -90,56 +90,66 @@ for (const template of [true, false]) {
   assert.equal(read().name, "Edited name", "text edit must survive reopening storage");
   await editor._onFieldChange({ preventDefault() {}, currentTarget: { dataset: { field: `${base}.service.leisure.capacity`, type: "number" }, value: "37" } });
   assert.equal(read().service.leisure.capacity, 37, "nested numeric edit must survive normalization and reload");
+  await editor._updateMutableBuilding(({ building }) => {
+    building.activation = { minWorkers: 2, minOperationalQd: 7, requiresMeaningfulResult: true };
+    building.repeatSettlementEffects = true;
+    building.labor.capacityQd = 17;
+  });
+  assert.deepEqual(read().activation, { minWorkers: 2, minOperationalQd: 7, requiresMeaningfulResult: true });
+  assert.equal(read().repeatSettlementEffects, true);
+  assert.deepEqual(read().labor, { version: 2, capacityQd: 17 });
   await editor._onBuildingStringListChange({ preventDefault() {}, currentTarget: { dataset: { buildingStringListField: `${base}.service.coveredBuildingIds` }, value: "a, b, a" } });
   assert.deepEqual(read().service.coveredBuildingIds, ["a", "b"]);
   await editor._updateMutableBuilding(({ building }) => { building.materialCosts.push({ resourceId: "wood", qty: 13 }); });
   assert.ok(read().materialCosts.some((row) => row.resourceId === "wood" && row.qty === 13), "structural edits must persist too");
   await editor._updateMutableBuilding(({ building }) => {
-    building.productionLines.push({ id: "wait-test", source: "workers", resourceId: "stone", workQd: 1, outputQty: 2, waitDays: 2.5, repeat: false });
+    building.production.operations.push({ id: "wait-test", kind: "craft", runLimit: 1,
+      recipe: { outputs: [{ resourceId: "stone", qty: 2 }], workQdTotal: 4, agingQd: 10 } });
   });
-  assert.equal(read().productionLines.find((line) => line.id === "wait-test").waitDays, 2.5);
-  assert.equal(read().productionLines.find((line) => line.id === "wait-test").repeat, false);
+  const craft = (building) => building.production.operations.find((operation) => operation.id === "wait-test");
+  assert.equal(craft(read()).recipe.agingQd, 10);
+  assert.equal(craft(read()).runLimit, 1);
   if (!template) {
     await editor._updateMutableBuilding(({ building }) => {
-      const line = building.productionLines.find((row) => row.id === "wait-test");
-      const timing = { ...createProductionTiming(line, "stone", "Камень"), phase: "waiting", elapsedQd: 2 };
-      Object.assign(line, { workInputsReserved: true, workReservedOutputQty: 2, workProgressUnits: 10_000,
-        workReservedInputs: { version: 1, entries: [], timing } });
+      craft(building).activeBatches.push({ batchId: "funded", startedAtQd: 0, finishedAtQd: 4, workQdDone: 4,
+        recipeSnapshot: { outputs: [{ resourceId: "stone", qty: 2 }], workQdTotal: 4, agingQd: 10 },
+        inputReceipt: { refundableInputs: [], fuelConsumedOnStart: [] } });
     });
-    const before = read().productionLines.find((line) => line.id === "wait-test");
-    assert.equal(before.workProgressUnits, 10_000, "Completed labor and waiting must survive split storage reload");
-    const writeCount = writes.length;
-    await assert.rejects(editor._updateMutableBuilding(({ building }) => {
-      building.productionLines.find((line) => line.id === "wait-test").resourceId = "iron";
-    }), /источник и ресурс/);
-    assert.equal(writes.length, writeCount, "Identity change of a funded batch cannot write any partition");
+    const [before] = craft(read()).activeBatches;
+    assert.equal(before.workQdDone, 4, "Completed labor must survive split storage reload");
+    assert.equal(before.recipeSnapshot.agingQd, 10, "The paid batch retains its original waiting time");
     await editor._updateMutableBuilding(({ building }) => {
-      building.productionLines.find((line) => line.id === "wait-test").waitDays = 30;
+      Object.assign(craft(building).recipe, { agingQd: 120, outputs: [{ resourceId: "iron", qty: 2 }] });
     });
-    const after = read().productionLines.find((line) => line.id === "wait-test");
-    assert.equal(after.waitDays, 30);
-    assert.deepEqual(after.workReservedInputs, before.workReservedInputs, "Next recipe edits must preserve funded batch timing");
+    const after = craft(read());
+    assert.equal(after.recipe.agingQd, 120);
+    assert.equal(after.recipe.outputs[0].resourceId, "iron");
+    assert.deepEqual(after.activeBatches, [before], "Next recipe edits must preserve paid batch identity, receipt and timing");
   }
-  await editor._updateMutableBuilding(({ building }) => { building.serviceProjects = [{ id: "picker-project", title: "Выбор участников", participantIds: ["external"] }]; });
+  await editor._updateMutableBuilding(({ building }) => {
+    building.production.operations.push({ id: "picker-service", kind: "service", revenueMode: "internal-demand",
+      demandProfile: { allowedTags: ["custom-tag"] } });
+  });
   const pickerEvent = (relativePath, selected) => ({ preventDefault() {}, currentTarget: {
     dataset: {}, value: selected.at(-1), checked: true, closest: () => ({
       dataset: { buildingListPicker: `${base}.${relativePath}` }, querySelectorAll: () => selected.map(value => ({ value })),
       querySelector: selector => selector === "[data-building-list-search]" ? { value: "ру" } : { scrollTop: 24 }
     })
   } });
-  await editor._onBuildingStringListChange(pickerEvent("serviceProjects.0.participantIds", ["external", "runa"]));
-  assert.deepEqual(read().serviceProjects[0].participantIds, ["external", "runa"], "picker participants, including saved unknown IDs, must survive storage reload");
-  await editor._onBuildingStringListChange(pickerEvent("income.trade.allowedTags", ["food.raw", "custom-tag"]));
-  assert.deepEqual(read().income.trade.allowedTags, ["food.raw", "custom-tag"], "catalog and custom category selections must survive normalization and reload");
+  await editor._onBuildingStringListChange(pickerEvent("service.coveredBuildingIds", ["external", "runa"]));
+  assert.deepEqual(read().service.coveredBuildingIds, ["external", "runa"], "picker selections, including saved unknown IDs, must survive storage reload");
+  const serviceIndex = read().production.operations.findIndex((operation) => operation.id === "picker-service");
+  await editor._onBuildingStringListChange(pickerEvent(`production.operations.${serviceIndex}.demandProfile.allowedTags`, ["food.raw", "custom-tag"]));
+  assert.deepEqual(read().production.operations[serviceIndex].demandProfile.allowedTags, ["food.raw", "custom-tag"], "catalog and custom category selections must survive normalization and reload");
   assert.ok(writes.includes(template ? SETTING_CATALOG : SETTING_HOLDINGS));
   assert.ok(!writes.includes(template ? SETTING_HOLDINGS : SETTING_CATALOG), "editing must not write the other partition");
   editor._canEditBuilding = () => false;
   writes.length = 0;
   await editor._onFieldChange({ preventDefault() {}, currentTarget: { dataset: { field: `${base}.name` }, value: "Forbidden" } });
-  await editor._onBuildingStringListChange(pickerEvent("serviceProjects.0.participantIds", ["forbidden"]));
+  await editor._onBuildingStringListChange(pickerEvent("service.coveredBuildingIds", ["forbidden"]));
   assert.equal(writes.length, 0, "read-only editors must not write");
   assert.equal(read().name, "Edited name");
-  assert.deepEqual(read().serviceProjects[0].participantIds, ["external", "runa"], "read-only picker attempts cannot mutate project participation");
+  assert.deepEqual(read().service.coveredBuildingIds, ["external", "runa"], "read-only picker attempts cannot mutate service coverage");
 }
 
 // A stale allocation in one building must not lock all editors in the settlement.
@@ -147,10 +157,10 @@ const damaged = reload();
 damaged.holdings[0].buildings.list.push({
   id: "broken-employer", name: "Broken employer", constructionStatus: "built", workersMin: 0, workersMax: 1,
   labor: { version: 2, capacityQd: 18 }, wageDailyCopper: 12,
-  functions: { production: true }, productionLines: []
+  functions: { housing: false }
 });
 damaged.holdings[0].people.list.push({ id: "stale-worker", name: "Stale worker", age: 30,
-  workAllocations: [{ id: "stale-work", sourceId: "broken-employer", functionId: "production:deleted", normalQd: 4 }] });
+  workAllocations: [{ id: "stale-work", sourceId: "broken-employer", functionId: "housing", normalQd: 4 }] });
 await storage.persistData(damaged);
 const editor = new Editor();
 editor._saveStatus = new SaveStatus();
@@ -168,12 +178,12 @@ let writeCount = writes.length;
 await assert.rejects(editor._updateMutableBuilding(({ building }) => { building.labor.capacityQd = 3; }), /4\/3 QD/);
 assert.equal(writes.length, writeCount, "An old broken reference cannot authorize a new capacity violation");
 await editor._updateMutableBuilding(({ building }) => {
-  building.productionLines.push({ id: "deleted", active: true, source: "workers", resourceId: "wood", outputQty: 1, workQd: 1 });
+  building.functions.housing = true;
 });
 assert.equal(validateHoldingWorkAllocations(reload().holdings[0]).ok, true);
 writeCount = writes.length;
-await assert.rejects(editor._updateMutableBuilding(({ building }) => { building.productionLines = []; }), /недоступна/);
-assert.equal(writes.length, writeCount, "Deleting a restored assigned line is a new error and cannot persist");
+await assert.rejects(editor._updateMutableBuilding(({ building }) => { building.functions.housing = false; }), /недоступна/);
+assert.equal(writes.length, writeCount, "Removing a restored assigned target is a new error and cannot persist");
 
 editor.requestRender = () => {};
 const capacityEvent = { preventDefault() {}, currentTarget: { dataset: { buildingLaborField: "capacityQd" }, value: "0" } };

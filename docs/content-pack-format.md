@@ -1,6 +1,6 @@
 # Формат Content Pack (`fbl-skyhold.content-pack`, v1)
 
-JSON-файл для контролируемого импорта данных мира через **GM → Content packs** (нормализация → Preview с проверкой ревизии → подтверждение → запись `content-import` в timeline). Чтение файла мир не меняет; миграция каталога зданий и переход труда выполняются отдельно ([migrations.md](migrations.md)).
+JSON-файл для контролируемого импорта данных мира через **GM → Content packs** (нормализация → Preview с проверкой ревизии → подтверждение → запись `content-import` в timeline). Чтение файла мир не меняет. Импорт не обновляет формат мира и не запускает миграции ([migrations.md](migrations.md)).
 
 ## Манифест и конфликты
 
@@ -71,7 +71,7 @@ JSON-файл для контролируемого импорта данных 
 - **`content.regions`:** узел событий и рыночной карты: `id`/`value`, `label`, `aliases`, `countryId`, `marketEnabled`, `marketSizeId`, `marketSpecialtyIds`, `marketConditionId` (пустой наследует страну), `marketTags`, `marketLandmassId`, `marketAirshipOnly`, `marketTransportModes`, `marketLinks: [{ regionId, routeId?, distanceKm, modes, ursCost?, seasonalModifiers? }]`, `marketMapX/Y`, локальные факторы (`marketPriceFactor`, `marketAvailabilityFactor`, `marketDeliveryFactor`, `marketTimeFactor`, `marketRiskFactor`, `marketExportFactor`, `marketImportFactor`, `marketTaxRate`, `marketNotes`). Локальная пошлина складывается с государственной, факторы перемножаются.
 - **`content.marketRouteMap`:** одиночный объект карты (`background`, `backgroundOpacity`, `worldWidth/Height`, `centerX/Y`, `zoom`, `nodeMode`, `kmPerPixel`, `calibration`) с защитой по `source`/`version`.
 - **`content.resources`:** канонические целые `basePriceCopper` и `loadPoints` (4 pts = 1 нагрузка), `categoryTag`, `noAutoConsume`, `shelfLifeQd`, `foodEdible` (только готовые рационы), `foodType`, `id`, `label`, `unit` (немонетарная нормализуется в «ед.»), `icon`, `category`, `aliases`, `marketTags`, `useInProduction`, `useInConstruction`, `notes`. При legacy-импорте первый элемент `materialGroups` становится `categoryTag`, остальные — `marketTags`.
-- **`content.buildings`:** нормализуются по контракту шаблонов (минимум `id`, `name`, `type`, `status`).
+- **`content.buildings`:** шаблоны каталога `v21` с `id`, `name`, `type`, `status` и `production: { version: 2, operations: [...] }`. Пустой список операций допустим. Шаблоны без `production.version: 2` или с устаревшими полями (например, `productionLines`, `agriculture`, `livestock`, `income`, `serviceProjects`) отклоняются и на Preview, и на Apply. Паки без зданий не требуют `production`.
 - **`content.events.general` / `external`:** `id`, `weight`, `title`, `text`, `visibility`, `effects` (`resource`, `money`, `development`, `modifier`).
 - **`content.doctrines`:** `id`, `name`, `description`, `tags` (импорт в боевой каталог работает; выбор и боевое применение в массовом бою — [проект](mechanics-expansion-roadmap.md)).
 

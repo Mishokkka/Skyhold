@@ -1,3 +1,4 @@
+import { SKYHOLD_SCHEMA_VERSION } from "../../data/schema-version.js";
 import {
   DEFAULT_BUILDING_TEMPLATES,
   DEPRECATED_TEMPLATE_IDS,
@@ -375,6 +376,7 @@ export function planBuildingCatalogMigration({
   createdAt = new Date().toISOString(),
   replaceCatalog = false
 } = {}) {
+  invariant(SKYHOLD_SCHEMA_VERSION < 74, "catalog-migration-retired", "Миграция прежнего каталога зданий недоступна с v74.");
   invariant(currentData && typeof currentData === "object", "source-data", "Данные мира для Preview отсутствуют.");
   invariant(text(operationId), "operation-id", "Preview миграции требует operationId.");
   const source = rootDependency(currentData);
@@ -519,6 +521,7 @@ function completeMigrationPreview({ source, targetData, targetVersion, operation
 }
 
 export function applyBuildingCatalogMigration({ currentData = {}, plan = null, operationId = "" } = {}) {
+  invariant(SKYHOLD_SCHEMA_VERSION < 74, "catalog-migration-retired", "Миграция прежнего каталога зданий недоступна с v74.");
   invariant(plan && typeof plan === "object", "plan-missing", "Preview миграции отсутствует.");
   const normalizedOperationId = text(operationId || plan.operationId);
   invariant(normalizedOperationId && normalizedOperationId === text(plan.operationId), "operation-mismatch", "operationId не совпадает с Preview.");

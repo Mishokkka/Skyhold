@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
+import { DECLARATIVE_BUILDING_TEMPLATES } from "../data/building-template-source.js";
+import { assertSupportedWorldData } from "../data/storage-format.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
 import { BUILDING_CATALOG_V74, instantiateBuildingV74, LEGACY_BUILDING_FIELDS } from "../data/v74/building-catalog.js";
 import { LAPUTA_IMPORT, RESTORATION_SETTLEMENT_PRESET, MAGNIFIC_PRESET } from "../data/v74/presets.js";
@@ -60,13 +62,17 @@ function assignFixtureCrew(owner, building) {
   building.constructionCrewId = "crew";
 }
 
-assert.equal(SKYHOLD_SCHEMA_VERSION, 73);
-assert.equal(TEMPLATE_CATALOG_VERSION, 20);
+assert.equal(SKYHOLD_SCHEMA_VERSION, 74);
+assert.equal(TEMPLATE_CATALOG_VERSION, 21);
+assert.throws(() => assertSupportedWorldData({ meta: { schemaVersion: 73, templateCatalogVersion: 20, sharedMarkets: { enabled: true } },
+  holdings: [], catalog: {} }), { code: "unsupported-world-data" });
 assert.equal(BUILDING_CATALOG_V74.length, 126);
-assert.deepEqual(BUILDING_CATALOG_V74.map((row) => row.id), DEFAULT_BUILDING_TEMPLATES.map((row) => row.id));
+assert.equal(BUILDING_CATALOG_V74, DEFAULT_BUILDING_TEMPLATES);
+assert.deepEqual(BUILDING_CATALOG_V74.map((row) => row.id), DECLARATIVE_BUILDING_TEMPLATES.map((row) => row.id));
 assert.equal(new Set(BUILDING_CATALOG_V74.map((row) => row.id)).size, 126);
 for (const [index, template] of BUILDING_CATALOG_V74.entries()) {
-  const original = DEFAULT_BUILDING_TEMPLATES[index];
+  const original = DECLARATIVE_BUILDING_TEMPLATES[index];
+  assert.equal(template.templateVersion, TEMPLATE_CATALOG_VERSION);
   for (const field of ["requiredBuildingIds", "requiredAnyBuildingIds", "upgradesFromTemplateIds", "developmentStage", "primaryDev",
     "requirements", "materialCosts", "buildDifficulty", "workerProfile", "labor", "storage", "housing", "defense", "special"]) {
     assert.deepEqual(template[field], original[field], `${template.id}: ${field}`);
@@ -85,7 +91,7 @@ for (const unique of ["fasti-shop", "laputa-excavated-crypt"]) {
   assert.deepEqual(template.production.operations, []);
 }
 assert.ok(validateBuildingContentPackV74(pack(BUILDING_CATALOG_V74)).ok);
-assert.match(validateBuildingContentPackV74(pack(DEFAULT_BUILDING_TEMPLATES.slice(0, 1))).errors[0], /устаревшие поля.*v74/);
+assert.match(validateBuildingContentPackV74(pack(DECLARATIVE_BUILDING_TEMPLATES.slice(0, 1))).errors[0], /устаревшие поля.*v74/);
 assert.equal(validateBuildingContentPackV74(pack([solid("duplicates", [service("one", { fulfillsFunctions: ["income"] }),
   service("two", { fulfillsFunctions: ["income"] })])])).ok, false);
 assert.equal(validateBuildingContentPackV74(pack([solid("bad", [livestock("one", { herd: { adults: 1, breedingMales: 2 } })])])).ok, false);

@@ -51,6 +51,24 @@ export function checkContentPackCharacterization() {
   assert.equal(pack.content.marketEconomy.organizations[0].merchant.countryShares[0].sharePct, 35, "merchant presence must survive pack normalization");
   assert.equal(pack.content.doctrines[0].contentVersion, 2, "pack version must become the default entry version");
   assert.throws(() => normalizeContentPack({ schema: "other", id: "bad", source: "bad" }), /Unsupported content pack schema/, "foreign schemas must be rejected");
+  {
+    const oldBuilding = { ...versionTwo.content.buildings[0] };
+    delete oldBuilding.production;
+    const data = dataFixture();
+    const before = structuredClone(data);
+    const cleanPlan = planContentPackImport({ data, rawPack: versionTwo });
+    for (const [badBuilding, message] of [[oldBuilding, /production\.version: 2/],
+      [{ ...versionTwo.content.buildings[0], serviceProjects: [] }, /устаревшие поля serviceProjects/]]) {
+      const rawPack = { ...versionTwo, content: { ...versionTwo.content, buildings: [badBuilding] } };
+      assert.throws(() => planContentPackImport({ data, rawPack }), message);
+      const oldPlan = { ...cleanPlan, pack: { ...cleanPlan.pack, content: { ...cleanPlan.pack.content, buildings: [badBuilding] } } };
+      assert.match(applyContentPackImport({ data, plan: oldPlan }).message, message);
+      const changedPlan = structuredClone(cleanPlan);
+      changedPlan.changes.find((row) => row.kind === "buildings").incoming = badBuilding;
+      assert.equal(applyContentPackImport({ data, plan: changedPlan }).ok, false);
+      assert.deepEqual(data, before, "Rejected building imports cannot modify any content");
+    }
+  }
 
   const loreTemplatePath = path.join(root, "examples/content-packs/air-islands-trade-network-template.json");
   const loreTemplateRaw = JSON.parse(readFileSync(loreTemplatePath, "utf8"));

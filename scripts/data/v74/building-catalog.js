@@ -1,4 +1,6 @@
-import { DEFAULT_BUILDING_TEMPLATES } from "../building-templates.js";
+import { DECLARATIVE_BUILDING_TEMPLATES } from "../building-template-source.js";
+import { TEMPLATE_CATALOG_VERSION } from "../building-template-version.js";
+import { LEGACY_BUILDING_FIELDS } from "../building-legacy-fields.js";
 import { normalizeBuildingLabor } from "../labor-model.js";
 import { normalizeLivestockBuilding } from "../livestock.js";
 import { normalizeAgricultureState } from "../agriculture.js";
@@ -7,7 +9,7 @@ import { parseResourceCosts, resourceShelfLifeQd } from "../../core/resources.js
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 
 const MEDICAL_TEMPLATE_IDS = new Set(["lazaret", "hospital"]);
-export const LEGACY_BUILDING_FIELDS = Object.freeze(["productionLines", "agriculture", "livestock", "income"]);
+export { LEGACY_BUILDING_FIELDS };
 
 function fromCraft(line, finance, index) {
   const costs = parseResourceCosts(line.expenses || line.costsText);
@@ -76,6 +78,7 @@ function fromService(shell, income, finance) {
 
 export function convertBuildingToV74(building) {
   const { productionLines = [], agriculture, livestock, income, ...shell } = structuredClone(building);
+  for (const field of LEGACY_BUILDING_FIELDS) delete shell[field];
   shell.labor = normalizeBuildingLabor(shell.labor, shell);
   const finance = { dailyRateCopper: shell.wageDailyCopper ?? 0, operatingUpkeepCopper: 0 };
   const operations = productionLines.map((line, index) => fromCraft(line, finance, index));
@@ -88,7 +91,8 @@ export function convertBuildingToV74(building) {
   return result;
 }
 
-export const BUILDING_CATALOG_V74 = Object.freeze(DEFAULT_BUILDING_TEMPLATES.map(convertBuildingToV74));
+export const BUILDING_CATALOG_V74 = Object.freeze(DECLARATIVE_BUILDING_TEMPLATES.map((template) =>
+  convertBuildingToV74({ ...template, templateVersion: TEMPLATE_CATALOG_VERSION })));
 const byId = new Map(BUILDING_CATALOG_V74.map((template) => [template.id, template]));
 
 export function instantiateBuildingV74(templateId, overrides = {}) {

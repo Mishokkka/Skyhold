@@ -15,6 +15,7 @@
         "status": "planned",
         "workersMin": 0,
         "workersMax": 2,
+        "production": { "version": 2, "operations": [] },
         "labor": {
           "version": 2,
           "capacityQd": 36

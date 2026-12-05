@@ -69,8 +69,7 @@ const SkyholdAppActions = {
     "open-resource-catalog-editor": "_onOpenResourceCatalogEditor",
     "open-market-catalog-editor": "_onOpenMarketCatalogEditor",
     "open-content-pack-importer": "_onOpenContentPackImporter",
-    "open-ui-review": "_onOpenUiReview",
-    "open-building-catalog-migration": "_onOpenBuildingCatalogMigration"
+    "open-ui-review": "_onOpenUiReview"
   },
   publicClick: ["open-building-template-browser", "open-workforce-planner"]
 };
