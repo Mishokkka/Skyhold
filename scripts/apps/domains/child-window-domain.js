@@ -88,13 +88,5 @@ async _onOpenUiReview(event) {
   await Promise.all([ensureSkyholdStylesheet("secondary"), ensureSkyholdTemplateGroup("uiReview")]);
   const { SkyholdUiReviewApp } = await import("../ui-review-app.js");
   SkyholdUiReviewApp.open();
-},
-
-async _onOpenBuildingCatalogMigration(event) {
-  stopEvent(event);
-  if (!game.user?.isGM) return;
-  await ensureSkyholdStylesheet("secondary");
-  const { SkyholdBuildingCatalogMigration } = await import("../editors/building-catalog-migration.js");
-  new SkyholdBuildingCatalogMigration({ owner: this }).render({ force: true, focus: true });
 }
 };

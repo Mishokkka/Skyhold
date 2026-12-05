@@ -1,8 +1,6 @@
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../building-templates.js";
 import { DEFAULT_EVENT_REGION_OPTIONS } from "../random-events.js";
-import { LAPUTA_IMPORT } from "../presets/laputa.js";
-import { MAGNIFIC_PRESET } from "../presets/magnific.js";
-import { RESTORATION_SETTLEMENT_PRESET } from "../presets/restoration-settlement.js";
+import { LAPUTA_IMPORT, MAGNIFIC_PRESET, RESTORATION_SETTLEMENT_PRESET } from "../v74/presets.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../schema-version.js";
 import { DEFAULT_MARKET_ROUTE_MAP } from "../market/route-map.js";
 import { createDefaultMarketEconomy } from "../market/economy.js";

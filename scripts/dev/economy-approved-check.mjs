@@ -132,11 +132,13 @@ export function checkApprovedEconomy() {
     materialCosts: [{ resourceId: "money", qty: 80 }], materialsAllocated: true });
   assert.equal(prepaid.money, 0, "already prepaid money is not budgeted twice");
   assert.equal(prepaid.treasuryAfterMaterials, 100);
-  const migrated = planBuildingCatalogMigration({ currentData: data, operationId: "refresh-project", replaceCatalog: true }).targetData.holdings[0].buildings.list[0];
-  assert.equal(migrated.templateVersion, 20);
-  assert.deepEqual(migrated.constructionMaterials.spent.map(({ resourceId, qty }) => ({ resourceId, qty })), project.constructionMaterials.spent);
-  const refund = planConstructionCancellation({ holding: data.holdings[0], building: migrated, operationId: "cancel" });
-  assert.ok(refund.refund.reduce((sum, row) => sum + row.qty, 0) <= 20, "catalog migration cannot refund unpaid materials");
+  assert.throws(
+    () => planBuildingCatalogMigration({ currentData: data, operationId: "refresh-project", replaceCatalog: true }),
+    { code: "catalog-migration-retired" },
+    "legacy catalog migration stays retired in v74"
+  );
+  const refund = planConstructionCancellation({ holding: data.holdings[0], building: project, operationId: "cancel" });
+  assert.ok(refund.refund.reduce((sum, row) => sum + row.qty, 0) <= 20, "cancellation cannot refund unpaid materials");
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkApprovedEconomy();

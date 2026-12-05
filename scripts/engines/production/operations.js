@@ -1,9 +1,9 @@
 import { canonicalFunctionProviders } from "./building-queries.js";
-import { normalizeAgricultureOperation } from "./agriculture.js";
-import { normalizeCraftOperation } from "./craft.js";
-import { normalizeLivestockOperation } from "./livestock.js";
+import { normalizeAgricultureOperation } from "./agriculture-normalizer.js";
+import { normalizeCraftOperation } from "./craft-normalizer.js";
+import { normalizeLivestockOperation } from "./livestock-normalizer.js";
 import { list, whole } from "./operation-fields.js";
-import { normalizeServiceOperation } from "./service.js";
+import { normalizeServiceOperation } from "./service-normalizer.js";
 
 const normalizers = new Map(Object.entries({ craft: normalizeCraftOperation, agriculture: normalizeAgricultureOperation,
   livestock: normalizeLivestockOperation, service: normalizeServiceOperation }));

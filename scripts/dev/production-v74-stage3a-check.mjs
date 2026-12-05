@@ -742,7 +742,20 @@ for (const target of ["building", "operation", "override"]) {
   assert.deepEqual(options, { gmOnly: true });
 
   const liveExecutor = createBuildingOperationExecutor({ userById: (id) => users[id] });
-  await assert.rejects(liveExecutor(create, { senderId: "gm", remote: true }), forbidden);
+  const previousGame = globalThis.game;
+  const settingsAccesses = [];
+  try {
+    globalThis.game = { user: users.player, users: [{ ...users.gm, active: true }], settings: {
+      get: (_module, key) => settingsAccesses.push(["get", key]),
+      set: (_module, key) => settingsAccesses.push(["set", key])
+    } };
+    await assert.rejects(liveExecutor(create, { senderId: users.player.id, remote: true }), forbidden);
+    await assert.rejects(liveExecutor(create, { senderId: "gm", remote: true }), { code: "execution-failed" });
+    assert.deepEqual(settingsAccesses, [], "Even a GM request delivered to a player client must stop at the local authority boundary");
+  } finally {
+    if (previousGame === undefined) delete globalThis.game;
+    else globalThis.game = previousGame;
+  }
 }
 
 {

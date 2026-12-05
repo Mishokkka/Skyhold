@@ -45,14 +45,18 @@ export async function checkAuditRegressions() {
     const data = clone(DEFAULT_SKYHOLD_DATA);
     data.catalog.resources.push(resource);
     data.holdings[0].buildings.list.push({ id: "audit-building", name: "Audit workshop", type: "craft",
-      fuelAlternatives: [{ resourceId: resource.id, qty: 2 }],
-      serviceProjects: [{ id: "audit-project", resourceCosts: [{ resourceId: resource.id, qty: 3 }] }] });
+      production: { version: 2, operations: [
+        { id: "audit-craft", kind: "craft", recipe: { fuel: [{ resourceId: resource.id, qty: 2 }],
+          outputs: [{ resourceId: "planks", qty: 1 }], workQdTotal: 1 } },
+        { id: "audit-service", kind: "service", revenueMode: "none", consumables: [{ resourceId: resource.id, qty: 3 }] }
+      ] } });
     data.holdings[0].storage.resources.push({ id: "audit-stock", resourceId: resource.id, name: resource.label, qty: 4 });
     for (const scope of ["both", "holdings"]) {
       const normalized = prepareSkyholdCommit(data, { scope }).data;
       const building = normalized.holdings[0].buildings.list.find((row) => row.id === "audit-building");
-      assert.equal(building.fuelAlternatives[0].resourceId, resource.id, "draft and hidden resources must survive fuel normalization");
-      assert.equal(building.serviceProjects[0].resourceCosts[0].resourceId, resource.id, "new project costs must use the same draft catalog");
+      const [craft, service] = building.production.operations;
+      assert.deepEqual(craft.recipe.fuel, [{ resourceId: resource.id, qty: 2 }], "draft and hidden resources must survive fuel normalization");
+      assert.deepEqual(service.consumables, [{ resourceId: resource.id, qty: 3 }], "service costs must retain draft resource IDs");
       assert.equal(normalized.holdings[0].storage.resources.find((row) => row.id === "audit-stock").resourceId, resource.id);
     }
     assert.equal(normalizeResourceId(resource.id), "custom", "draft context must not leak to the world index");

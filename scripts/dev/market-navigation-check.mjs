@@ -4,6 +4,8 @@ import { SkyholdData } from "../data/store.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { UNSUPPORTED_WORLD_DATA } from "../data/storage-format.js";
+import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
+import { TEMPLATE_CATALOG_VERSION } from "../data/building-template-version.js";
 
 const renderedBanks = [], loadedTemplates = [];
 globalThis.foundry = { applications: { api: { ApplicationV2: class {
@@ -56,13 +58,13 @@ SkyholdBankApp.instances.clear(); SkyholdData.view = previousView;
 assert.equal(DEFAULT_SKYHOLD_DATA.meta.sharedMarkets.enabled, true, "Shared markets are enabled by default in new worlds");
 for (const invalidShared of [undefined, { enabled: false }]) {
   assert.throws(() => normalizeSkyholdData({
-    meta: { schemaVersion: 73, templateCatalogVersion: 20, ...(invalidShared ? { sharedMarkets: invalidShared } : {}) },
+    meta: { schemaVersion: SKYHOLD_SCHEMA_VERSION, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, ...(invalidShared ? { sharedMarkets: invalidShared } : {}) },
     catalog: {},
     holdings: [{ id: "village", special: {} }]
   }), { code: UNSUPPORTED_WORLD_DATA }, "Saves without enabled shared markets must be rejected explicitly");
 }
 const normalized = normalizeSkyholdData({
-  meta: { schemaVersion: 73, templateCatalogVersion: 20, sharedMarkets: { enabled: true } },
+  meta: { schemaVersion: SKYHOLD_SCHEMA_VERSION, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, sharedMarkets: { enabled: true } },
   catalog: {},
   holdings: [{ id: "village", special: {} }]
 });

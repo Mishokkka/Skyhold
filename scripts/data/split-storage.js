@@ -1,7 +1,7 @@
 import { SETTING_CATALOG, SETTING_DATA, SETTING_HOLDINGS, SETTING_META, MODULE_ID } from "./constants.js";
 import { DEFAULT_SKYHOLD_DATA } from "./defaults/default-skyhold-data.js";
 import { normalizeSkyholdData } from "./normalizers.js";
-import { assertSupportedWorldData } from "./storage-format.js";
+import { assertSupportedWorldData, assertSupportedWorldDataVersion } from "./storage-format.js";
 import { countSkyholdPerformance, measureSkyholdPerformance } from "./performance-observer.js";
 import { inspectStorageCommit, makeStorageCommitMeta, recoverStorageCommit, stableDataHash } from "./storage-commit.js";
 import { clone, makeId, toNumber } from "./utils.js";
@@ -153,8 +153,8 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
    * @param {object} [providedMeta] Already-read metadata to avoid another settings read.
    * @returns {object} Selected persisted root and, for forward recovery, the verified commit token.
    */
-  function selectPersistedState(providedMeta) {
-    const rawMeta = providedMeta ?? readSetting(SETTING_META);
+  function selectPersistedState(rawMeta) {
+    if (!isEmptySetting(rawMeta)) assertSupportedWorldDataVersion(rawMeta);
     const rawHoldings = readSetting(SETTING_HOLDINGS);
     const rawCatalog = readSetting(SETTING_CATALOG);
     let legacyRead;
@@ -189,6 +189,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       }
       if (splitRevision > 0) {
         warnCommitProblem(commitInspection, splitRevision, legacyRevision, "unrecoverable-split");
+        if (!isEmptySetting(legacy)) assertSupportedWorldData(legacy);
         throw new Error("FBL Skyhold | Данные разделённого хранилища повреждены и не имеют совместимого резерва.");
       }
     }
@@ -224,6 +225,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
         return { data: legacy, unverified: true };
       }
       warnCommitProblem(commitInspection, splitRevision, legacyRevision, "unrecoverable-split");
+      if (!isEmptySetting(legacy)) assertSupportedWorldData(legacy);
       throw new Error("FBL Skyhold | Данные разделённого хранилища повреждены и не имеют совместимого резерва.");
     }
 
@@ -246,13 +248,14 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   }
 
   function readPersistedState(providedMeta) {
-    const selected = selectPersistedState(providedMeta);
+    const selected = selectPersistedState(providedMeta ?? readSetting(SETTING_META));
     assertSupportedWorldData(selected.data);
     return selected;
   }
 
   function resolveData({ cloneResult = true } = {}) {
     const rawMeta = readSetting(SETTING_META);
+    if (!isEmptySetting(rawMeta)) assertSupportedWorldDataVersion(rawMeta);
     const rawRevision = Math.max(0, toNumber(rawMeta?.revision, 0));
     const rawCommitToken = completeCommitToken(rawMeta);
     if (cachedData && !cachedForwardToken && cachedRevision === rawRevision

@@ -7,7 +7,7 @@ import {
   LEISURE_BONUS_OVERRIDES
 } from "./fixtures/building-approved-development.mjs";
 import { normalizeSkyholdData, SKYHOLD_SCHEMA_VERSION } from "../data/normalizers.js";
-import { planBuildingCatalogMigration, applyBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
+import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 const keys = ["food", "technology", "culture", "war"];
 const v = (row) => keys.map((key) => row[key]).join("/");
@@ -89,19 +89,14 @@ export function checkApprovedBuildingDevelopment() {
     }]
   });
   const snapshot = structuredClone(source);
-  const plan = planBuildingCatalogMigration({ currentData: source, operationId: "restore-approved-development", replaceCatalog: true });
-  assert.deepEqual(plan.blockingIssues, []);
-  const applied = applyBuildingCatalogMigration({ currentData: source, plan });
-  assert.equal(applied.commitRequired, true);
+  assert.throws(() => planBuildingCatalogMigration({ currentData: source, operationId: "retired", replaceCatalog: true }),
+    { code: "catalog-migration-retired" });
   assert.deepEqual(source, snapshot);
-  for (const [id, , after] of APPROVED_BONUS_DECISIONS) {
-    assert.equal(v(applied.data.holdings[0].buildings.list.find((r) => r.templateId === id).bonuses), LEISURE_BONUS_OVERRIDES[id] ?? after, id);
+  for (const [id, before] of APPROVED_BONUS_DECISIONS) {
+    assert.equal(v(source.holdings[0].buildings.list.find((row) => row.templateId === id).bonuses), before, id);
   }
-  for (const [id, , after] of APPROVED_REQUIREMENT_DECISIONS) {
-    assert.equal(v(applied.data.holdings[0].buildings.list.find((r) => r.templateId === id).requirements), after, id);
+  for (const [id, before] of APPROVED_REQUIREMENT_DECISIONS) {
+    assert.equal(v(source.holdings[0].buildings.list.find((row) => row.templateId === id).requirements), before, id);
   }
-  assert.equal(
-    planBuildingCatalogMigration({ currentData: normalizeSkyholdData(applied.data), operationId: "repeat-approved", replaceCatalog: true }).hasChanges,
-    false
-  );
+  assert.deepEqual(normalizeSkyholdData(source), source);
 }

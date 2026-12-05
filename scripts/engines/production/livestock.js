@@ -1,47 +1,13 @@
 import { availableResourceBatchInventory } from "../../core/resource-batches.js";
 import { storageResourceId } from "../../core/resources.js";
-import { LIVESTOCK_SPECIES_IDS, livestockProfileForSpecies } from "../../data/livestock.js";
-import { AGRICULTURE_SEASONS } from "../../data/agriculture.js";
-import { normalizeStorageRoomId } from "../storage/capacity.js";
-import { livestockHeadcount, normalizeLivestockState, planLivestockTenday } from "../economy/livestock.js";
+import { livestockHeadcount, planLivestockTenday } from "../economy/livestock.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
 import { buildingProductionStatus } from "./building-queries.js";
 import { debitProductionInputs, productionOutputRoom, reserveProductionInputs } from "./craft.js";
-import { choice, list, operationFields, text, whole } from "./operation-fields.js";
+import { whole } from "./operation-fields.js";
+import { normalizeLivestockOperation } from "./livestock-normalizer.js";
 
-export function normalizeLivestockOperation(raw) {
-  const op = operationFields(raw, "livestock");
-  const speciesId = choice(raw.speciesId, LIVESTOCK_SPECIES_IDS, "speciesId");
-  const defaults = livestockProfileForSpecies(speciesId);
-  const profile = { ...structuredClone(defaults), ...op.profile, speciesId };
-  const positiveFields = new Set(["capacity", "headsPerFeedUnit", "feedUnitsPerHead", "offspringDenominator", "maturityQd",
-    "careWorkQdPerDay", "milkWorkQdPerHeadDay", "milkBatchWorkQdPerDay", "shearWorkQdPerHead", "shearBatchWorkQd", "slaughterWorkQdPerHead"]);
-  for (const [field, value] of Object.entries(defaults)) {
-    if (typeof value === "number") whole(profile[field], field, Number(positiveFields.has(field)));
-    if (typeof value === "boolean") choice(profile[field], [true, false], field);
-    if (field.endsWith("ResourceId")) text(profile[field], field);
-  }
-  profile.grazingSeasons = list(profile.grazingSeasons, "grazingSeasons").map((season) => choice(season, AGRICULTURE_SEASONS, "grazing season"));
-  const herd = raw.herd ?? {};
-  const adults = whole(herd.adults ?? 0, "adults");
-  if (whole(herd.breedingMales ?? 0, "breedingMales") > adults) throw new TypeError("Invalid breedingMales");
-  const young = list(herd.young ?? [], "young");
-  for (const cohort of young) {
-    whole(cohort.qty, "young qty", 1);
-    whole(cohort.ageQd ?? 0, "young ageQd");
-  }
-  const capacity = whole(profile.capacity, "capacity", 1);
-  if (capacity > 100_000 || adults > 100_000) throw new TypeError("Herd exceeds maximum head limit");
-  if (adults + young.reduce((sum, cohort) => sum + cohort.qty, 0) > capacity) {
-    throw new TypeError("Herd exceeds capacity");
-  }
-  const orders = Object.fromEntries(["slaughterQty", "slaughterBreedingMales", "shearQty"].map((field) => [field, whole(raw.orders?.[field] ?? 0, field)]));
-  if (orders.slaughterBreedingMales > orders.slaughterQty) throw new TypeError("Invalid slaughterBreedingMales");
-  return { ...op, speciesId, profile, herd: normalizeLivestockState({ ...herd, capacity: profile.capacity }, profile),
-    orders, scheduleMode: "daily-4qd", preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId),
-    feedingMode: choice(raw.feedingMode ?? "seasonal", ["seasonal", "stored"], "feedingMode"),
-    feedPriority: choice(raw.feedPriority ?? "adults", ["adults", "young"], "feedPriority") };
-}
+export { normalizeLivestockOperation };
 
 export function stepLivestockOperation(holding, building, op, {
   seasonId, seasonKey = seasonId, workQd = 0, careQd = workQd, excludedLotIds = new Set(), funded = true
