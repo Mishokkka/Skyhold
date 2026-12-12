@@ -135,16 +135,27 @@ _prepareLegacyTreasuryTotals(holding, workerContext = null) {
 _canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
   if (!holding) return null;
   const identity = financePeriodIdentity(holding, 40);
-  const hasLegacyBuilding = (holding.buildings?.list ?? []).some((building) => building?.production?.version !== 2);
+  const buildings = holding.buildings?.list ?? [];
+  const v74Buildings = buildings.filter((building) => building?.production?.version === 2);
+  const hasLegacyBuilding = v74Buildings.length < buildings.length;
   let inputs;
-  let laborPlan = null;
+  if (hasLegacyBuilding) {
+    if (typeof this._financePlanInputs !== "function") return null;
+    inputs = this._financePlanInputs(holding, 40, identity, { legacyBuildingsOnly: true });
+  }
   if (!hasLegacyBuilding) {
-    laborPlan = planProductionLabor(holding, { periodKey: identity.periodKey, periodIndex: identity.periodIndex });
-    inputs = buildProductionFinanceInputs(holding, laborPlan, identity);
-  } else if (typeof this._financePlanInputs === "function") {
-    inputs = this._financePlanInputs(holding, 40, identity);
-  } else {
-    return null;
+    inputs = buildProductionFinanceInputs(holding, planProductionLabor(holding, identity), identity);
+  } else if (v74Buildings.length) {
+    const labor = planProductionLabor(holding, identity);
+    const v74 = buildProductionFinanceInputs({ ...holding, buildings: { ...holding.buildings, list: v74Buildings } },
+      { targets: labor.targets, workers: labor.workers }, identity);
+    const workers = new Map(inputs.workers.map((worker) => [String(worker.id), worker]));
+    for (const worker of v74.workers) {
+      const id = String(worker.id);
+      const legacy = workers.get(id);
+      workers.set(id, legacy ? { ...legacy, assignments: [...legacy.assignments, ...worker.assignments] } : worker);
+    }
+    inputs = { ...inputs, buildings: [...inputs.buildings, ...v74.buildings], workers: [...workers.values()] };
   }
   const hiddenBuildings = hiddenBuildingIds(holding, !publicOnly);
   const hiddenPeople = new Set(publicOnly ? (holding.people?.list ?? []).filter((person) => person?.visibility === "gm")
@@ -216,14 +227,12 @@ _canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
     : null;
   const blockedWorkers = new Set(financeContext?.blockedWorkerIds ?? []);
   const plannedQdByTarget = new Map();
-  if (!hasLegacyBuilding) {
-    for (const worker of scopedWorkers) {
-      if (blockedWorkers.has(String(worker.id))) continue;
-      for (const assignment of worker.assignments ?? []) {
-        const key = productionTargetKey(assignment);
-        const qd = Math.max(0, Number(assignment.normalQd ?? 0) + Number(assignment.overtimeQd ?? 0));
-        if (qd > 0) plannedQdByTarget.set(key, (plannedQdByTarget.get(key) ?? 0) + qd);
-      }
+  for (const worker of scopedWorkers) {
+    if (blockedWorkers.has(String(worker.id))) continue;
+    for (const assignment of worker.assignments ?? []) {
+      const key = productionTargetKey(assignment);
+      const qd = Math.max(0, Number(assignment.normalQd ?? 0) + Number(assignment.overtimeQd ?? 0));
+      if (qd > 0) plannedQdByTarget.set(key, (plannedQdByTarget.get(key) ?? 0) + qd);
     }
   }
   const moneyBuildings = (viewHolding.buildings?.list ?? []).flatMap((building) => {

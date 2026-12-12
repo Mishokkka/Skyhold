@@ -159,6 +159,40 @@ try {
     }
     for (const isGM of [true, false]) {
       game.user = isGM ? gmUser : playerUser;
+      const operation = (id, label, visibility) => ({ id, kind: "service", label, enabled: true, visibility,
+        revenueMode: "none", finance: { dailyRateCopper: 4 } });
+      const holding = mergeHoldingDefaults({ id: "refresh-visibility", visibility: "public", gm: { playersCanEditBuildings: true },
+        people: { list: [{ id: "worker", name: "Работник", age: 30, visibility: "public", workAllocations: [
+          { id: "public-row", sourceId: "hall", functionId: "service:public", normalQd: 2, overtimeQd: 0 },
+          { id: "secret-row", sourceId: "hall", functionId: "service:secret", normalQd: 6, overtimeQd: 0 }
+        ] }] },
+        buildings: { list: [{ id: "hall", name: "Зал", visibility: "public", constructionStatus: "built", lifecycle: "active",
+          condition: "intact", labor: { version: 2, capacityQd: 36 }, production: { version: 2,
+            operations: [operation("public", "Общая служба", "public"), operation("secret", "Тайная служба", "gm")] } }] } });
+      const app = new SkyholdWorkforcePlanner({ holdingId: holding.id });
+      app.permissions = { isGM, canEditBuildings: true };
+      app._reset(holding, 7);
+      app.draft.edited.push("worker");
+      app.draft.allocations.worker.find((row) => row.id === "public-row").normalQd = 4;
+      const label = app._allocationText(app.initial.allocations.worker, buildWorkforceModel(holding, app.initial, app.service, { isGM }));
+      assert.equal(label, `Зал · Общая служба: 2 + 0 QD${isGM ? "; Зал · Тайная служба: 6 + 0 QD" : ""}`);
+
+      const fresh = structuredClone(holding);
+      fresh.people.list[0].workAllocations.find((row) => row.id === "secret-row").normalQd = 7;
+      if (!isGM) app.draft.allocations.worker = app.draft.allocations.worker.filter((row) => row.id !== "secret-row");
+      app.latest = { holding: fresh, revision: 8 };
+      app._model = buildWorkforceModel(fresh, app.draft, app.service, { isGM });
+      app._previewRefresh();
+      assert.deepEqual(app.preview.changes.map(({ task, before, after }) => [task, before, after]), [[
+        "Актуальные назначения → ваш черновик",
+        `Зал · Общая служба: 2 + 0 QD${isGM ? "; Зал · Тайная служба: 7 + 0 QD" : ""}`,
+        `Зал · Общая служба: 4 + 0 QD${isGM ? "; Зал · Тайная служба: 7 + 0 QD" : ""}`
+      ]]);
+      assert.deepEqual(app.preview.draft.allocations.worker.map(({ id, normalQd }) => [id, normalQd]), [["public-row", 4], ["secret-row", 7]],
+        "refresh preserves the latest GM-only shift even when the stale player draft has no copy");
+    }
+    for (const isGM of [true, false]) {
+      game.user = isGM ? gmUser : playerUser;
       const holding = mergeHoldingDefaults({ id: "guard", visibility: "public", gm: { playersCanEditBuildings: true },
         people: { list: [{ id: "worker-0", name: "Работник", age: 30, ageGroup: "Вз", visibility: "public",
           attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },

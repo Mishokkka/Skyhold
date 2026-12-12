@@ -318,7 +318,7 @@ _financeFunctionAllowed(financeContext = null, building = {}, functionId = "") {
     && !financeContext.operatingBlockedFunctionKeys?.has(this._financeFunctionKey(buildingId, functionId));
 },
 
-_financePlanInputs(holding, periodQd, identity) {
+_financePlanInputs(holding, periodQd, identity, { legacyBuildingsOnly = false } = {}) {
   const normalLaborBudget = normalLaborQdPerTenday(holding);
   const finance = holding?.finance ?? {};
   const oldBlockers = financeObligationBlockers({
@@ -338,6 +338,7 @@ _financePlanInputs(holding, periodQd, identity) {
 
   for (const building of holding?.buildings?.list ?? []) {
     const buildingId = String(building?.id ?? "");
+    if (legacyBuildingsOnly && building?.production?.version === 2) continue;
     if (!buildingId || this._buildingStatus(building).value !== "built") continue;
     buildingsById.set(buildingId, building);
     buildingsByAssignment.set(buildingId, building);

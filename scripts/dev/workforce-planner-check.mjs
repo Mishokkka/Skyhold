@@ -54,6 +54,26 @@ for (const isGM of [true, false]) {
   assert.ok(covered.skipped.some(reason => reason.includes("уже обеспечены")));
   assert.equal(operatingDraft.edited.length, 0, "proposal leaves the user's draft untouched");
 }
+{
+  const operating = fixture();
+  const building = operating.buildings.list[0];
+  const operation = (id, minQd) => ({ id, kind: "service", label: id, minQd, enabled: true, finance: { dailyRateCopper: 12 } });
+  building.production.operations = [operation("main", 12), operation("side", 4)];
+  delete building.activation;
+  operating.people.list[0].workAllocations = [{ id: "side-row", sourceId: building.id, functionId: "service:side", normalQd: 6, overtimeQd: 0 }];
+  const initial = createWorkforceDraft(operating, service);
+  for (const isGM of [true, false]) {
+    const model = buildWorkforceModel(operating, initial, service, { isGM });
+    const requirement = workforceBuildingRequirement(building, model.tasks);
+    assert.deepEqual([requirement.minQd, requirement.qd, requirement.scopeLabel], [12, 0, "main"],
+      "labor in the sibling operation does not count towards the building card threshold");
+    const filled = proposeWorkforceAssignments(operating, initial, service, { isGM, taskKeys: ["wood::service:main"], useBuildingMinimum: true });
+    assert.equal(filled.model.taskMap.get("wood::service:main").totalQd, 12);
+    const covered = proposeWorkforceAssignments(operating, initial, service, { isGM, taskKeys: ["wood::service:side"], useBuildingMinimum: true });
+    assert.equal(covered.changes.length, 0);
+    assert.ok(covered.skipped.some((reason) => reason.includes("уже обеспечены")), "the already staffed sibling uses its own 4 QD threshold");
+  }
+}
 const occupied = fixture(2); occupied.buildings.list.push({ ...clone(occupied.buildings.list[0]), id: "other" });
 const occupiedDraft = createWorkforceDraft(occupied, service);
 for (const p of occupied.people.list) setWorkforceAllocation(occupiedDraft, p.id, { ...task, sourceId: "other", key: "other::craft:logs" }, 18);

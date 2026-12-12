@@ -68,9 +68,15 @@ export function workforceOperationalMinimum(building, tasks, targetFunctionId = 
   if (!building) return null;
   const anyWorking = building?.activation?.anyWorkingFunction === true;
   const requested = String(targetFunctionId ?? "").trim();
-  const functionId = anyWorking ? "" : (requested ? workFunctionScope(requested) : buildingServiceFunctionId(building));
-  const relevant = tasks.filter((task) => task.assignable && workFunctionMatches(task.functionId, functionId));
-  const minQd = buildingMinOperationalQd(building);
+  const assignable = tasks.filter((task) => task.assignable);
+  const candidate = requested ? findV74Operation(building, requested) : buildingProductionOperations(building).find((op) =>
+    op.kind === "service" && op.enabled !== false && op.minQd > 0
+    && assignable.some((task) => task.functionId === productionOperationFunctionId(op)));
+  const operation = candidate?.minQd > 0 ? candidate : null;
+  const functionId = operation ? productionOperationFunctionId(operation)
+    : anyWorking ? "" : (requested ? workFunctionScope(requested) : buildingServiceFunctionId(building));
+  const relevant = assignable.filter((task) => operation ? task.functionId === functionId : workFunctionMatches(task.functionId, functionId));
+  const minQd = operation?.minQd ?? buildingMinOperationalQd(building);
   const qd = relevant.reduce((sum, task) => sum + Number(task.normalQd || 0) + Number(task.overtimeQd || 0), 0);
   return {
     minQd,

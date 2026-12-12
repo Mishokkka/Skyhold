@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../data/constants.js";
 import { requestWorkforceOperation, SkyholdData } from "../data/store.js";
-import { findReadableHoldingEntry, hiddenBuildingIds } from "../data/access-guard.js";
+import { canReadWorkTarget, findReadableHoldingEntry } from "../data/access-guard.js";
 import { allocationSourceId } from "../data/labor-primitives.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
@@ -215,8 +215,8 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         after: this._allocationText(this.draft.allocations[id], model) })) };
   }
   _allocationText(rows, model, holding = model.holding) {
-    const hidden = hiddenBuildingIds(holding, this.permissions.isGM);
-    return (rows ?? []).filter((row) => !hidden.has(allocationSourceId(row)) && (row.normalQd || row.overtimeQd)).map((row) => {
+    const isHiddenRow = (row) => !this.permissions.isGM && !canReadWorkTarget(holding, row, { isGM: false });
+    return (rows ?? []).filter((row) => !isHiddenRow(row) && (row.normalQd || row.overtimeQd)).map((row) => {
       const task = model.taskMap.get(workforceKey(row));
       return `${task ? `${task.name} · ${task.functionName}` : "Недоступное назначение"}: ${row.normalQd} + ${row.overtimeQd} QD`;
     }).join("; ") || "Нет назначений";
@@ -403,8 +403,8 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
   }
   _previewRefresh() {
     const { holding, revision } = this.latest, fresh = createWorkforceDraft(holding, this.service), draft = copy(fresh), changes = [];
-    const hidden = hiddenBuildingIds(holding, this.permissions.isGM);
-    const isPublicActive = (row) => !hidden.has(allocationSourceId(row)) && (Number(row?.normalQd || 0) > 0 || Number(row?.overtimeQd || 0) > 0);
+    const isHiddenRow = (row) => !this.permissions.isGM && !canReadWorkTarget(holding, row, { isGM: false });
+    const isPublicActive = (row) => !isHiddenRow(row) && (Number(row?.normalQd || 0) > 0 || Number(row?.overtimeQd || 0) > 0);
     const publicMap = (rows) => new Map((rows ?? []).filter(isPublicActive).map((row) => [workforceKey(row), row]));
     const rowSig = (row) => row
       ? JSON.stringify([allocationSourceId(row), String(row.functionId ?? ""), Number(row.normalQd || 0), Number(row.overtimeQd || 0)])
@@ -427,7 +427,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         if (draftRow) mergedPublic.set(key, freshRow ? { ...copy(freshRow), normalQd: draftRow.normalQd, overtimeQd: draftRow.overtimeQd } : copy(draftRow));
         else mergedPublic.delete(key);
       }
-      const nextRows = copy(mergePublicWorkAllocations(freshRows, [...mergedPublic.values()], hidden));
+      const nextRows = copy(mergePublicWorkAllocations(freshRows, [...mergedPublic.values()], isHiddenRow));
       draft.allocations[id] = nextRows;
       const mergedPublicRows = [...mergedPublic.values()];
       const freshPublicRows = [...freshPublic.values()];

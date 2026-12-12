@@ -30,6 +30,8 @@ import { availableResourceRowQuantity, beginResourceBatchPeriod, cancelResourceB
 import { stableDataHash } from "../data/storage-commit.js";
 import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
 import { normalizeLivestockOperation, stepLivestockOperation } from "../engines/production/livestock.js";
+import { normalizeServiceOperation, stepServiceOperation } from "../engines/production/service.js";
+import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
 
 const gm = { isGM: true }, player = { isGM: false };
 const pack = (buildings) => ({ schema: "fbl-skyhold.content-pack", formatVersion: 1, id: "v74-test", content: { buildings } });
@@ -143,6 +145,38 @@ assert.ok(LAPUTA_IMPORT.holding.buildings.list.every((building) => building.life
   assert.ok(hasConfirmedWorkedFunction(prepared.preparedHolding, host, "culture"));
   assert.equal(prepared.preparedHolding.storage.moneyCopper, 3);
   assert.deepEqual(prepared.report.production.operations[1].warnings, ["consumables"]);
+}
+
+{
+  const culture = normalizeServiceOperation(service("culture", { fulfillsFunctions: ["culture"], consumables: [{ resourceId: "wood", qty: 1 }] }));
+  const side = normalizeServiceOperation(service("side", { consumables: [{ resourceId: "medicines", qty: 1 }] }));
+  const school = solid("school", [culture, side], { functions: { culture: true } });
+  const teacher = { ...worker("teacher", "school", "service:culture", 2), traitsText: "Грамотный", attributes: { wits: 3 } };
+  const owner = holding([school], [teacher]);
+  const work = { periodKey: "tenday:1", workQd: 2, workerQd: { teacher: 2 } };
+  const stopped = (fnId) => buildingServiceBlockReasons(owner, school, fnId).reasons.some((reason) => reason.code === "service-stopped");
+  const education = () => EconomyEventDomain._schoolEducationContext.call({ _safeNumber: Number }, owner, work.periodKey);
+
+  assert.equal(stepServiceOperation(owner, school, side, work).blockedReason, "consumables");
+  assert.equal(stepServiceOperation(owner, school, culture, work).blockedReason, "consumables");
+  assert.deepEqual(Object.keys(school.serviceState.fuelBlockedByFunction).sort(), ["service:culture", "service:side"]);
+  assert.equal(stopped("service:culture"), true);
+  assert.equal(stopped("service:side"), true);
+
+  owner.storage.resources.push(stock("wood", 1));
+  assert.equal(stepServiceOperation(owner, school, culture, work).functionId, "service:culture");
+  assert.equal(stopped("service:culture"), false, "a successful retry in the same period clears its own consumable block");
+  assert.equal(stopped("service:side"), true, "the sibling service remains blocked");
+  assert.equal(school.serviceState.functionId, "service:side");
+  assert.deepEqual(education(), { active: true, teacherCount: 1, publicSchool: true }, "the sibling's failure does not stop school education");
+
+  owner.storage.resources.push(stock("medicines", 1));
+  assert.equal(stepServiceOperation(owner, school, side, work).functionId, "service:side");
+  for (const field of ["fuelBlockedByFunction", "fuelBlocked", "reason", "functionId"]) assert.ok(!Object.hasOwn(school.serviceState, field));
+  assert.equal(traceFunctionQd(school.serviceState, "service:culture"), 2);
+
+  assert.equal(stepServiceOperation(owner, school, culture, work).blockedReason, "consumables");
+  assert.equal(education().active, false, "the school's own consumable block suppresses education despite earlier work");
 }
 
 {

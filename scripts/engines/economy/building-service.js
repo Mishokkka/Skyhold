@@ -313,6 +313,15 @@ export function buildingConfirmedHarmActive(holding = {}, building = {}, functio
   return traceFunctionQd(building?.serviceState, functionId) > 0;
 }
 
+export function serviceFuelBlockReason(state, functionId) {
+  if (state?.fuelBlockedByFunction) {
+    return Object.hasOwn(state.fuelBlockedByFunction, functionId)
+      ? text(state.fuelBlockedByFunction[functionId]) || "функция остановлена" : "";
+  }
+  return state?.fuelBlocked === true && (!state.functionId || state.functionId === functionId)
+    ? text(state.reason) || "функция остановлена" : "";
+}
+
 export function buildingServiceBlockReasons(holding = {}, building = {}, functionIdArg = "", visited = new Set()) {
   if (visited.has(building)) return { active: false, reasons: [{ code: "dependency-cycle", text: "циклическая зависимость услуг" }] };
   const nextVisited = new Set(visited).add(building);
@@ -326,11 +335,8 @@ export function buildingServiceBlockReasons(holding = {}, building = {}, functio
   // serviceState is an execution trace, not a universal on/off switch. Old
   // saves can contain a stopped trace on passive monuments; only buildings
   // with an actual staffed/service activation contract may be blocked by it.
-  if (activeServiceContract
-    && (!building?.serviceState?.functionId || building?.serviceState?.functionId === functionId)
-    && building?.serviceState?.fuelBlocked === true) {
-    reasons.push({ code: "service-stopped", text: text(building?.serviceState?.reason) || "функция остановлена" });
-  }
+  const fuelBlockReason = activeServiceContract && serviceFuelBlockReason(building?.serviceState, functionId);
+  if (fuelBlockReason) reasons.push({ code: "service-stopped", text: fuelBlockReason });
   const dependencies = dependencyState(holding, building, nextVisited, functionId);
   if (!dependencies.met) reasons.push({
     code: "dependency-missing",

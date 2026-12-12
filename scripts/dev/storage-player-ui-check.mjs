@@ -763,6 +763,19 @@ for (const isGM of [true, false]) {
   assert.equal(playerTotals.upkeepMonth, 45, "player Treasury upkeep excludes hidden GM operation inside public building");
   assert.equal(gmTotals.incomeTenDay, 50);
   assert.equal(playerTotals.incomeTenDay, 0, "player Treasury fixed income excludes hidden GM operation inside public building");
+
+  const withLegacy = structuredClone(mixed);
+  withLegacy.buildings.list.push({ id: "legacy-mill", name: "Legacy Mill", visibility: "public", constructionStatus: "built",
+    lifecycle: "active", condition: "intact", labor: { version: 2, capacityQd: 36 }, baseUpkeepMonthlyCopper: 12,
+    functions: { production: true }, productionLines: [{ id: "grind", active: true, source: "workers", workQd: 2,
+      resourceId: "flour", outputQty: 1, wageDailyCopper: 11, operatingUpkeepMonthlyCopper: 6 }] });
+  withLegacy.people.list[0].workAllocations.push({ id: "legacy-shift", sourceId: "legacy-mill", functionId: "production:grind", normalQd: 2, overtimeQd: 0 });
+  const bothGM = treasuryService._prepareTotals(withLegacy, null, { publicOnly: false });
+  const bothPlayer = treasuryService._prepareTotals(withLegacy, null, { publicOnly: true });
+  assert.deepEqual([bothGM.incomeTenDay, bothPlayer.incomeTenDay], [50, 0], "mixed holdings keep the staffed v74 income GM-only");
+  assert.deepEqual([bothGM.salaryTenDay, bothPlayer.salaryTenDay], [91, 31], "one worker earns both rates, scoped by operation visibility");
+  assert.deepEqual([bothGM.upkeepMonth, bothPlayer.upkeepMonth], [108, 63], "mixed holdings keep upkeep for both building versions");
+  assert.deepEqual(bothGM.financeProjection.paidWorkerIds, ["miller"], "the shared worker is not recorded twice");
 }
 
 const staffing = mergeHoldingDefaults({

@@ -1,4 +1,4 @@
-import { buildingServiceBlockReasons } from "../economy/building-service.js";
+import { buildingServiceBlockReasons, serviceFuelBlockReason } from "../economy/building-service.js";
 import { buildingProductionStatus, hasOperationalBuildingFunction } from "./building-queries.js";
 import { debitProductionInputs, reserveProductionInputs } from "./craft.js";
 import { normalizeServiceOperation } from "./service-normalizer.js";
@@ -32,11 +32,15 @@ export function stepServiceOperation(holding, building, op, { workQd, workerQd =
       activeWorkerIdsByFunction: {},
       meaningfulResultByFunction: {}
     };
+    const reason = "не хватает расходников активной услуги";
+    const previousReason = existing.functionId && serviceFuelBlockReason(existing, existing.functionId);
+    const blocked = existing.fuelBlockedByFunction ?? (previousReason ? { [existing.functionId]: previousReason } : {});
     building.serviceState = {
       ...existing,
       functionId: op.functionId,
       fuelBlocked: true,
-      reason: "не хватает расходников активной услуги"
+      reason,
+      fuelBlockedByFunction: { ...blocked, [op.functionId]: reason }
     };
     return { blockedReason: "consumables" };
   }
@@ -53,6 +57,20 @@ export function recordServiceWork(building, result, periodKey) {
     workedQdByWorkerAndFunction: {}, activeWorkerIdsByFunction: {}, meaningfulResultByFunction: {} };
   const state = building.serviceState;
   const { functionId, workQd } = result;
+  if (state.fuelBlockedByFunction || serviceFuelBlockReason(state, functionId)) {
+    delete state.fuelBlockedByFunction?.[functionId];
+    const remaining = Object.keys(state.fuelBlockedByFunction ?? {});
+    if (remaining.length) {
+      if (!remaining.includes(state.functionId)) state.functionId = remaining.at(-1);
+      state.fuelBlocked = true;
+      state.reason = state.fuelBlockedByFunction[state.functionId];
+    } else {
+      delete state.fuelBlockedByFunction;
+      delete state.fuelBlocked;
+      delete state.functionId;
+      delete state.reason;
+    }
+  }
   const workers = Object.entries(result.workerQd);
   state.workedQdByFunction[functionId] = workQd;
   state.activeWorkerIdsByFunction[functionId] = workers.map(([id]) => id);
