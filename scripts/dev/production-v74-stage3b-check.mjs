@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
 import { createBuildingCommandClient } from "../apps/buildings/command-client.js";
+import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
 import { describeBuildingWindowV74 } from "../apps/domains/building/building-window-model-v74.js";
 import { parseBuildingFields } from "../apps/domains/building/edit-fields-v74.js";
@@ -566,6 +567,27 @@ for (const user of [player, gm]) {
   });
   await rollClient.run({ type: "construction", action: "roll", holdingId: "holding", buildingId: "shop", expectedRevision: 1, args: { crewId: "crew-pub" } });
   assert.match(rollNotice.message, /3к6.*\[6, 2, 6\].*1 → 3\/4/);
+
+  // 5. Buildings tab top crew card (busyLines) hides GM-only crews and GM-only projects from players
+  const crewHost = {
+    ...AssignmentDomain,
+    _safeNumber: (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d),
+    _workerType: () => "Строитель",
+    _attributeSummary: () => "",
+    _constructionMoraleModifier: () => ({ value: 0, reason: "" }),
+    _traitBadges: () => []
+  };
+  const crewCardHolding = structuredClone(uiOwner);
+  crewCardHolding.buildings.list.push(
+    shell("gm-proj", { name: "Секретный бункер", visibility: "gm", lifecycle: "planned", constructionCrewId: "crew-pub" })
+  );
+  const playerCrewCard = crewHost._constructionCrew(crewCardHolding, null, { user: player });
+  assert.deepEqual(playerCrewCard.busyLines.map((row) => row.id), ["crew-pub"], "player crew card must exclude crews with GM-only members");
+  assert.equal(playerCrewCard.busyLines[0].label, "свободна", "player crew card must not leak GM-only project name");
+  assert.equal(playerCrewCard.busyLines[0].busy, false);
+  const gmCrewCard = crewHost._constructionCrew(crewCardHolding, null, { user: gm });
+  assert.deepEqual(gmCrewCard.busyLines.map((row) => row.id), ["crew-pub", "crew-gm"], "GM sees all crews in crew card");
+  assert.match(gmCrewCard.busyLines[0].label, /Секретный бункер/, "GM sees assigned GM-only project in crew card");
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

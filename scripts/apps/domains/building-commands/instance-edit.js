@@ -1,4 +1,4 @@
-import { canReadResident, canReadWorkTarget } from "../../../data/access-guard.js";
+import { canReadConstructionCrew, canReadWorkTarget } from "../../../data/access-guard.js";
 import { exactFields, requireBuilding, reject, unavailable } from "./contract.js";
 import { buildingFieldPolicy } from "./field-policy.js";
 import { applyOperationSettings } from "./production.js";
@@ -33,10 +33,9 @@ export function validateConstructionCrewId(holding, crewId, user) {
   if (typeof crewId !== "string") reject("Недопустимая стройбригада.");
   if (!crewId) return { crewId: "", residentIds: [] };
   const rawCrew = (holding.constructionCrews ?? []).find((row) => String(row?.id ?? "") === crewId);
-  if (!rawCrew || (!user?.isGM && rawCrew.visibility === "gm")) unavailable();
+  if (!rawCrew || !canReadConstructionCrew(holding, rawCrew, user)) unavailable();
   const ids = new Set([...(rawCrew.memberIds ?? []), ...(rawCrew.leaderId ? [rawCrew.leaderId] : [])]);
   const people = (holding.people?.list ?? []).filter((person) => ids.has(person.id));
-  if (!user?.isGM && people.some((person) => !canReadResident(person, user))) unavailable();
   return { crewId, residentIds: people.map((person) => person.id) };
 }
 

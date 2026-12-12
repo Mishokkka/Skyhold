@@ -49,6 +49,20 @@ export function canReadResident(person, user = globalThis.game?.user) {
   return Boolean(person && (user?.isGM || person.visibility !== "gm"));
 }
 
+export function canReadConstructionCrew(holding, crew, user = globalThis.game?.user) {
+  if (!crew || !canReadHolding(holding, user ?? {})) return false;
+  if (user?.isGM) return true;
+  if (crew.visibility === "gm") return false;
+  const ids = new Set([...(crew.memberIds ?? []), ...(crew.leaderId ? [crew.leaderId] : [])]
+    .map((id) => String(id ?? ""))
+    .filter(Boolean));
+  if (!ids.size) return true;
+  const people = holding?.people?.list ?? [];
+  return people
+    .filter((person) => ids.has(String(person?.id ?? "")))
+    .every((person) => canReadResident(person, user));
+}
+
 export function residentHasHiddenWork(holding, person, hidden = hiddenBuildingIds(holding)) {
   if (!person || hidden?.[GM_EMPTY_HIDDEN]) return false;
   if (hidden.size && [person.workAssignment, ...(person.workAllocations ?? []).map((row) => row?.sourceId)]

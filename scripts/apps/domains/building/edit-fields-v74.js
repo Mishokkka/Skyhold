@@ -1,4 +1,4 @@
-import { canReadResident } from "../../../data/access-guard.js";
+import { canReadConstructionCrew } from "../../../data/access-guard.js";
 
 const labels = Object.freeze({
   "audio.mode": "Режим звука", "audio.src": "Файл звука", "audio.playlistId": "Список воспроизведения",
@@ -92,14 +92,7 @@ const gmGroups = {
 };
 
 function crewOptions(holding, building, user) {
-  const people = holding?.people?.list ?? [];
-  const crews = (holding?.constructionCrews ?? []).filter((crew) => {
-    if (!crew?.id) return false;
-    if (user?.isGM) return true;
-    if (crew.visibility === "gm") return false;
-    const ids = new Set([...(crew.memberIds ?? []), ...(crew.leaderId ? [crew.leaderId] : [])]);
-    return people.filter((person) => ids.has(person.id)).every((person) => canReadResident(person, user));
-  });
+  const crews = (holding?.constructionCrews ?? []).filter((crew) => crew?.id && canReadConstructionCrew(holding, crew, user));
   const entries = [["", "Не назначена"], ...crews.map((crew, index) => [crew.id, crew.name || `Стройбригада ${index + 1}`])];
   if (user?.isGM && building?.constructionCrewId && !entries.some(([id]) => id === building.constructionCrewId)) {
     entries.push([building.constructionCrewId, `${building.constructionCrewId} (не найдена)`]);

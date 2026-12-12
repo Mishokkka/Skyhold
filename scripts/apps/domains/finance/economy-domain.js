@@ -1852,7 +1852,7 @@ _constructionDependencies({ rollDice = rollD6Pool, blockedWorkerIds = new Set() 
     buildingStatus: (building) => this._buildingStatus(building),
     buildingOperationalState,
     advanceBuildingProject,
-    constructionCrew: (holding, crewId) => this._constructionCrew(eligibleHolding(holding), crewId),
+    constructionCrew: (holding, crewId) => this._constructionCrew(eligibleHolding(holding), crewId, { user: { isGM: true } }),
     constructionAttemptGate: (args = {}) => constructionAttemptGate({ ...args, holding: eligibleHolding(args.holding) }),
     constructionPeriodForHolding,
     resolveConstructionAttempt: (args = {}) => resolveConstructionAttempt({ ...args, holding: eligibleHolding(args.holding) }),
