@@ -1,7 +1,7 @@
 import { productionOperationFunctionId } from "../../data/access-guard.js";
 import { findHoldingOperation } from "../../data/operations.js";
 import { prepareFinancePeriod } from "../economy/finance-period.js";
-import { financeObligationBlockers } from "../economy/finance-obligations.js";
+import { financeObligationBlockers, financeObligationOutstandingCopper, reconcileFinanceObligationOrphans } from "../economy/finance-obligations.js";
 import { personnelOfficeCashback } from "../economy/personnel-office.js";
 import { politicsTributeObligation } from "../politics/period.js";
 import { resolveCanonicalFunctionProvider } from "./building-queries.js";
@@ -12,8 +12,18 @@ export function hasProductionPeriodReceipt(holding, operationId) {
     run.operationId === `${operationId}:settlement`));
 }
 
-export function financeProductionPeriod(holding, labor, { periodKey, periodIndex, operationId }) {
-  const period = { periodKey, periodIndex, operationId };
+export function financeProductionPeriod(holding, labor, { periodKey, periodIndex, operationId, createdAt = "" }) {
+  const period = { periodKey, periodIndex, operationId, createdAt };
+  const reconciled = reconcileFinanceObligationOrphans({
+    finance: holding.finance,
+    recipientIdsByKind: {
+      resident: (holding.people?.list ?? []).map((person) => String(person?.id ?? "")).filter(Boolean),
+      building: (holding.buildings?.list ?? []).map((building) => String(building?.id ?? "")).filter(Boolean)
+    },
+    reconciledAt: createdAt,
+    operationId: `${operationId}:orphans`
+  });
+  holding.finance = reconciled.finance;
   const priorBlockers = financeObligationBlockers({ finance: holding.finance, currentPeriodKey: periodKey,
     currentPeriodIndex: periodIndex, includeCurrent: false });
   const activeTargetKeys = new Set();
@@ -83,12 +93,15 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   holding.finance = result.finance;
   holding.storage.moneyCopper = result.treasuryCopper;
   const payments = result.allocation.payments;
+  const currentOutstandingCopper = result.currentObligations.reduce((sum, row) => sum + financeObligationOutstandingCopper(row), 0);
   const reportedIds = new Set([
     ...result.currentObligations.map((row) => row.id),
     ...payments.map((row) => row.obligationId),
-    ...(result.allocation.skipped ?? []).map((row) => row.obligationId)
+    ...(result.allocation.skipped ?? []).map((row) => row.obligationId),
+    ...(reconciled.orphanedIds ?? [])
   ].filter(Boolean));
-  return { ...result, planning: result.planned, planned: result.currentObligations.length, payments,
+  return { ...result, planning: result.planned, planned: result.currentObligations.length, payments, currentOutstandingCopper,
+    orphanedIds: reconciled.orphanedIds ?? [],
     obligations: result.finance.obligations.filter((row) => reportedIds.has(row.id)), skippedTargets, skippedBuildings, skippedWorkers };
 }
 

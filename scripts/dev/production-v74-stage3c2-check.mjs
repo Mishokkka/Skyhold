@@ -49,7 +49,7 @@ function makeService(id, overrides = {}) {
     consumables: [],
     revenueMode: overrides.revenueMode ?? "fixed",
     fixedIncomeCopper: overrides.fixedIncomeCopper ?? 0,
-    demandProfile: {},
+    demandProfile: overrides.demandProfile ?? {},
     finance: { dailyRateCopper: 4, operatingUpkeepCopper: 2, ...(overrides.finance ?? {}) }
   };
 }
@@ -468,8 +468,91 @@ try {
       assert.equal(debtPrepared.ok, true, debtPrepared.message);
       assert.ok(debtPrepared.report.finance.obligations.some((row) => row.id.includes("public-clerk") && row.outstandingCopper === 10),
         "unpaid carried-over debt in allocation.skipped must remain listed in report.finance.obligations");
+      assert.ok(Array.isArray(debtPrepared.report.finance.upkeepSkipped), "report.finance exposes upkeepSkipped");
+      assert.ok(debtPrepared.report.treasury.lines.some((line) => line.includes("Обязательства:")),
+        "report.treasury.lines retains the obligation summary line");
     } finally {
       hDebt.restore();
+    }
+  }
+
+  // 5. Phase-A audit parity regressions:
+  //    (a) reconcileFinanceObligationOrphans marks debts of removed residents/buildings orphaned
+  //    (b) settleProductionDemand prunes sold-out items (no qty=0 ghosts)
+  //    (c) change-set.js reports v74 craftBatches & agriculture phase changes
+  //    (d) _projectTendayFood projects v74 food production
+  {
+    const raw = buildScenarioData({ moneyCopper: 0 });
+    const hData = raw.holdings[0];
+    hData.finance = {
+      obligations: [{
+        id: "finance-obligation:wage:resident:gone-worker:gone-worker:none:tenday%3A0",
+        kind: "wage", recipientKind: "resident", recipientId: "gone-worker", sourceId: "gone-worker",
+        periodKey: "tenday:0", periodIndex: 0, dueCopper: 15, paidCopper: 0, waivedCopper: 0, outstandingCopper: 15, status: "unpaid"
+      }]
+    };
+    hData.buildings.list.push(
+      {
+        id: "open-craft-shop", name: "Мастерская партий", lifecycle: "active", condition: "intact", visibility: "public",
+        labor: { version: 2, capacityQd: 40 }, functions: { production: true },
+        production: {
+          version: 2,
+          operations: [makeCraft("slow-craft", "wood", { recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 4, agingQd: 0, shelfLifeQd: null } })]
+        }
+      },
+      {
+        id: "item-stall", name: "Лавка предметов", lifecycle: "active", condition: "intact", visibility: "public",
+        labor: { version: 2, capacityQd: 40 }, functions: { income: true },
+        production: {
+          version: 2,
+          operations: [makeService("sell-items", {
+            label: "Продажа предметов", fulfillsFunctions: ["income"], minQd: 1, revenueMode: "internal-demand",
+            demandProfile: { throughputUnits: 10, demandSource: "market-flow", demandBudgetBaseCopper: 100, sourceIds: ["market-flow"] },
+            finance: { dailyRateCopper: 0, operatingUpkeepCopper: 0 }
+          })]
+        }
+      },
+      {
+        id: "bakery-food", name: "Пекарня", lifecycle: "active", condition: "intact", visibility: "public",
+        labor: { version: 2, capacityQd: 40 }, functions: { production: true },
+        production: {
+          version: 2,
+          operations: [makeCraft("bake-bread", "bread", { recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "bread", qty: 5 }], workQdTotal: 1, agingQd: 0, shelfLifeQd: 40 } })]
+        }
+      }
+    );
+    hData.people.list.push(
+      { id: "slow-crafter", name: "Ремесленник", age: 30, volunteerLabor: true,
+        workAllocations: [{ id: "sc1", sourceId: "open-craft-shop", functionId: "craft:slow-craft", normalQd: 2, overtimeQd: 0 }] },
+      { id: "item-seller", name: "Лавочник", age: 30, volunteerLabor: true,
+        workAllocations: [{ id: "is1", sourceId: "item-stall", functionId: "service:sell-items", normalQd: 2, overtimeQd: 0 }] },
+      { id: "baker-food", name: "Пекарь", age: 30, volunteerLabor: true,
+        workAllocations: [{ id: "bf1", sourceId: "bakery-food", functionId: "craft:bake-bread", normalQd: 2, overtimeQd: 0 }] }
+    );
+    hData.storage.items = [{
+      id: "sold-out-sword", name: "Меч", qty: 1, forSale: true, roomId: "outdoors",
+      itemData: { name: "Меч", system: { quantity: 1, cost: "10 C" } }
+    }];
+    const h = createLiveHarness(raw);
+    try {
+      const prepared = await h.prepare(40, "audit-parity-5");
+      assert.equal(prepared.ok, true, prepared.message);
+      // (a) Orphaned obligation reconciled
+      assert.ok(prepared.report.finance.orphanedIds.includes("finance-obligation:wage:resident:gone-worker:gone-worker:none:tenday%3A0"),
+        "debt of removed resident must be reconciled as orphaned");
+      assert.equal(prepared.preparedHolding.finance.obligations.find((o) => o.recipientId === "gone-worker")?.orphaned, true);
+      // (b) Sold-out item pruned from holding.storage.items
+      assert.equal(prepared.report.trade.sold, 1);
+      assert.equal(prepared.preparedHolding.storage.items.length, 0, "sold-out item must be removed instead of leaving a qty=0 ghost");
+      // (c) change-set.js reports v74 craftBatches change
+      const shopDiff = prepared.changeSet.buildings.find((row) => row.id === "open-craft-shop");
+      assert.ok(shopDiff?.changes?.some((c) => c.key === "craftBatches" && c.before === 0 && c.after === 1),
+        "change-set.js must surface v74 active craft batch changes");
+      // (d) _projectTendayFood includes v74 bakery output (200 existing meat + 10 fresh bread = 210)
+      const projected = await h.workflow._projectTendayFood(h.holding());
+      assert.equal(projected.available, 210, "_projectTendayFood must include v74 food production");
+    } finally {
+      h.restore();
     }
   }
 

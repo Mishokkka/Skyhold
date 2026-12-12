@@ -98,7 +98,7 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
   const startQd = holding.gm?.calendaria?.lastQd ?? 0;
   const endQd = startQd + 40;
   const periodIndex = Math.floor(startQd / 40) + 1, periodKey = `tenday:${periodIndex}`;
-  const period = { periodIndex, periodKey, operationId };
+  const period = { periodIndex, periodKey, operationId, createdAt: preparedAt };
   holding.storage ??= { moneyCopper: 0, resources: [] };
   holding.storage.resources ??= [];
   holding.storage.moneyCopper ??= 0;
@@ -198,7 +198,12 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
         { ...report.finance, rollDice: deps.rollConstructionDice }) });
 
       const ready = report.production.services.filter((row) => row.revenueMode === "internal-demand");
-      const trade = settleProductionDemand(holding, ready, { operationId, excludedLotIds, excludedItemIds });
+      const currentWages = (report.finance.currentObligations ?? []).filter((row) => row?.kind === "wage");
+      const wageDue = currentWages.reduce((sum, row) => sum + Math.max(0, Math.floor(Number(row?.dueCopper) || 0)), 0);
+      const wagePaid = currentWages.reduce((sum, row) => sum + Math.min(Math.max(0, Math.floor(Number(row?.dueCopper) || 0)), Math.max(0, Math.floor(Number(row?.paidCopper) || 0))), 0);
+      const wagePaymentRatio = wageDue > 0 ? Math.min(1, Math.max(0, wagePaid / wageDue)) : 1;
+      const satisfactionFactor = typeof deps.demandSatisfactionFactor === "function" ? deps.demandSatisfactionFactor(holding) : null;
+      const trade = settleProductionDemand(holding, ready, { operationId, excludedLotIds, excludedItemIds, wagePaymentRatio, satisfactionFactor });
       const sold = new Map(ready.map((row) => [productionTargetKey(row), row]));
       report.trade = { buyers: trade.buyers ?? 0, demandSources: ready.length, sold: trade.soldUnits,
         revenue: trade.revenueCopper, sales: [], purchases: [] };

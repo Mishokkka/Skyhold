@@ -74,7 +74,7 @@ import { financePeriodIdentity, plannedWorkerQd, prepareFinancePeriod } from "..
 import { appendEconomyLedger, economyLedgerTotals, normalizeEconomyLedger } from "../../../engines/economy/ledger.js";
 import { addCalendariaQd, getCalendariaSeasonSnapshot, getCalendariaSnapshot } from "../../../integrations/calendaria-bridge.js";
 import { clone } from "../../../data/utils.js";
-import { beginPerishableStoragePeriod, cancelPerishableStoragePeriod, expireProductionIngredients } from "../../../engines/economy/perishable-storage.js";
+import { expireProductionIngredients } from "../../../engines/economy/perishable-storage.js";
 import { politicsPeriodIndex } from "../../../engines/politics/rules.js";
 import { finishPoliticsPeriod, politicsTributeObligation, preparePoliticsPeriod, refreshPoliticsPeriodEffects } from "../../../engines/politics/period.js";
 import { politicsDecisionContext } from "../../politics-decision-context.js";
@@ -175,30 +175,11 @@ async _expectedLineOutputForCycle(line, context = {}) {
 
 async _projectTendayFood(holding) {
   const preview = clone(holding);
-  const report = { produced: [], consumed: [], skipped: [], formulas: [], work: [], ledger: [], income: [],
-    treasury: { spent: 0, deficit: 0, lines: [] } };
-  const operationId = "food-projection";
-  beginPerishableStoragePeriod(preview);
-  try {
-    const financeContext = this._prepareFinanceForQd(preview, 40, report, { operationId });
-    const workerContext = this._economyWorkerContext(preview, { financeContext });
-    this._runInstitutionConsumables(preview, 40, report, workerContext, financeContext);
-    const agriculture = this._runAgricultureForQd(preview, 40, report, { operationId, workerContext, financeContext });
-    if (!agriculture.ok) throw new Error(agriculture.message || "Не удалось рассчитать сельское хозяйство для прогноза пищи.");
-    await this._runProductionAndLivestockForQd(preview, 40, report, {
-      buildings: preview?.buildings?.list ?? [],
-      budgets: new Map(),
-      workerContext,
-      financeContext,
-      lineOutputForCycle: (line, context) => this._expectedLineOutputForCycle(line, context)
-    });
-  } finally {
-    cancelPerishableStoragePeriod(preview);
-  }
-  const available = (preview?.storage?.resources ?? [])
-    .filter((row) => this._isFoodResource(row))
-    .reduce((sum, row) => sum + availableResourceRowQuantity(row, preview), 0);
-  return { available, report };
+  const { runTendayCycleV74 } = await import("../../../engines/production/tenday-v74.js");
+  const result = await runTendayCycleV74({ holdings: [preview], meta: {}, catalog: {} }, preview,
+    { operationId: "food-projection" }, { advanceTransport: () => Object.assign([], { entries: [] }), blockOnShipFailure: false });
+  const available = Number(result?.report?.food?.availableBeforeConsumption) || 0;
+  return { available, report: result?.report ?? {} };
 },
 
 _tradeDependencies({ random = () => Math.random(), financeContext = null } = {}) {
@@ -1610,6 +1591,7 @@ async _runTendayCycleV74(data, holding, options) {
       snapshot.control = this._controlSummary?.(owner, snapshot.rawMorale) ?? null;
       report.morale = clone(snapshot);
     },
+    demandSatisfactionFactor: (owner) => this._internalDemandSatisfactionFactor?.(owner),
     finishWorldShips: (owner, world, endQd, report) => {
       worldShips?.advanceWorldShipEconomy(owner, endQd, report, appendEconomyLedger);
       worldShips?.refreshWorldShipHomeEconomy(world, owner, { report });
@@ -1618,9 +1600,13 @@ async _runTendayCycleV74(data, holding, options) {
   if (result.ok) {
     const { report } = result;
     const finance = report.finance;
-    report.finance = { periodKey: result.period.periodKey, planned: finance.planned, paidCopper: finance.paidCopper,
-      outstandingCopper: finance.outstandingCopper, obligations: finance.obligations, payments: finance.payments,
-      issues: finance.planning.issues ?? [], planningSkipped: finance.planning.skipped ?? [],
+    const currentOutstanding = finance.currentOutstandingCopper ?? 0;
+    report.treasury.lines.push(`Обязательства: оплачено ${this._formatCopperCurrency(finance.paidCopper)}, текущая недоплата ${this._formatCopperCurrency(currentOutstanding)}, общий остаток долга ${this._formatCopperCurrency(finance.outstandingCopper)}.`);
+    report.finance = { periodKey: result.period.periodKey, periodIndex: result.period.periodIndex, planned: finance.planned,
+      paidCopper: finance.paidCopper, currentOutstandingCopper: currentOutstanding, outstandingCopper: finance.outstandingCopper,
+      obligations: finance.obligations, payments: finance.payments, issues: finance.planning.issues ?? [],
+      planningSkipped: finance.planning.skipped ?? [], upkeepSkipped: finance.upkeep?.skipped ?? [],
+      orphanedIds: finance.orphanedIds ?? [],
       personnelOfficeCashbackCopper: finance.personnelOfficeCashbackCopper,
       personnelOfficeCashbackBaseCopper: finance.personnelOfficeCashbackBaseCopper,
       personnelOfficeCostCopper: finance.personnelOfficeCostCopper, personnelOfficeNetSavingCopper: finance.personnelOfficeNetSavingCopper };
