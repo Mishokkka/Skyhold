@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { makeHolding } from "./economy-characterization-check.mjs";
-import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { DEFAULT_NORMAL_LABOR_QD } from "../data/labor-budget.js";
 import { SkyholdData } from "../data/store.js";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
