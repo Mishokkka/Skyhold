@@ -24,9 +24,9 @@ export function applyOperationSettings({ holding, building, user }, operationId,
   const targets = [target];
   if (Object.hasOwn(patch, "preferredRoomId")) {
     const roomId = text(patch.preferredRoomId, "preferredRoomId");
-    if (productionOutputRoom(holding, roomId, { user }) !== roomId) unavailable();
+    if (roomId !== "auto" && productionOutputRoom(holding, roomId, { user }) !== roomId) unavailable();
     op.preferredRoomId = roomId;
-    if (roomId !== "outdoors") targets.push({ sourceId: roomId, storageRoom: true });
+    if (roomId !== "auto" && roomId !== "outdoors") targets.push({ sourceId: roomId, storageRoom: true });
   }
   if (Object.hasOwn(patch, "enabled")) op.enabled = boolean(patch.enabled);
   if (op.kind === "craft") {

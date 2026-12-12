@@ -1,3 +1,5 @@
+import { canReadResident } from "../../../data/access-guard.js";
+
 const labels = Object.freeze({
   "audio.mode": "Режим звука", "audio.src": "Файл звука", "audio.playlistId": "Список воспроизведения",
   "audio.soundId": "Звук", "audio.volume": "Громкость", "audio.loop": "Повторять",
@@ -79,17 +81,33 @@ export function buildingField(path, value, { kind, options = fieldChoices[path],
 }
 
 const gmGroups = {
-  public: { title: "Описание и доступ", fields: ["name", "notes", "description", "icon", "img", "visibility", "audioTrack"] },
+  public: { title: "Описание и доступ", fields: ["name", "notes", "description", "icon", "img", "visibility", "audioTrack", "audio"] },
   project: { title: "Строительство и ремонт", fields: ["lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty",
     "materialCosts", "constructionCrewId", "repair"] },
   finance: { title: "Финансы", fields: ["baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper"] },
   work: { title: "Работа и допуск", fields: ["labor", "operations", "activation", "workerProfile", "workerAdmissionOverrideIds"] },
-  site: { title: "Склад, жильё и оборона", fields: ["storage", "housing", "defense", "contents"] },
+  site: { title: "Склад, жильё, лечение и оборона", fields: ["storage", "housing", "medical", "defense", "contents"] },
   effects: { title: "Функции и требования", fields: ["bonuses", "requirements", "requiredBuildingIds", "requiredAnyBuildingIds",
     "prerequisiteModes", "functions", "repeatSettlementEffects", "special"] }
 };
 
-export function describeInstanceFields(building, policy) {
+function crewOptions(holding, building, user) {
+  const people = holding?.people?.list ?? [];
+  const crews = (holding?.constructionCrews ?? []).filter((crew) => {
+    if (!crew?.id) return false;
+    if (user?.isGM) return true;
+    if (crew.visibility === "gm") return false;
+    const ids = new Set([...(crew.memberIds ?? []), ...(crew.leaderId ? [crew.leaderId] : [])]);
+    return people.filter((person) => ids.has(person.id)).every((person) => canReadResident(person, user));
+  });
+  const entries = [["", "Не назначена"], ...crews.map((crew, index) => [crew.id, crew.name || `Стройбригада ${index + 1}`])];
+  if (user?.isGM && building?.constructionCrewId && !entries.some(([id]) => id === building.constructionCrewId)) {
+    entries.push([building.constructionCrewId, `${building.constructionCrewId} (не найдена)`]);
+  }
+  return choices(entries);
+}
+
+export function describeInstanceFields(building, policy, { holding, user } = {}) {
   const gm = Boolean(policy?.gmInstance);
   const allowed = policy?.gmInstance ?? policy?.instance ?? [];
   const fields = allowed.flatMap((field) => {
@@ -97,9 +115,15 @@ export function describeInstanceFields(building, policy) {
     if (policy.gmSections?.[field]) return Object.entries(policy.gmSections[field]).map(([key, kind]) => {
       const path = `${field}.${key}`;
       const value = building[field]?.[key];
-      const hint = key === "capacity" ? "0 = безлимит" : kind === "nullableWhole" ? "Пустое поле оставляет труд без общего предела." : "";
+      const inactiveNote = (field === "storage" && !building.functions?.storage) || (field === "housing" && !building.functions?.housing)
+        ? "Для сохранения включите соответствующую функцию здания." : "";
+      const baseHint = key === "capacity" ? "0 = безлимит" : kind === "nullableWhole" ? "Пустое поле оставляет труд без общего предела." : "";
+      const hint = [baseHint, inactiveNote].filter(Boolean).join(" ");
       return buildingField(path, value, { kind, hint });
     });
+    if (field === "constructionCrewId") {
+      return [buildingField(field, building.constructionCrewId ?? "", { options: crewOptions(holding, building, user) })];
+    }
     return [buildingField(field, field === "operations" ? building.production.operations : building[field])];
   });
   if (!gm) return [{ fields }];

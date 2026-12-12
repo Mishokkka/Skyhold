@@ -318,9 +318,16 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const stale = this._isStale(data);
     const phase = stale ? "stale" : this.phase;
     const rawReport = prepared?.report ?? {};
+    const canViewPolitics = currentHolding.gm?.playersCanViewPolitics !== false;
     const report = isGM ? { ...rawReport } : {
       ...projectTendayReportV74(currentHolding, rawReport, game.user),
-      work: (rawReport.work ?? []).filter((row) => !String(row).replace(/^Десятник \d+: /u, "").startsWith(SCHOOL_MILESTONE_REPORT_PREFIX))
+      work: (rawReport.work ?? []).filter((row) => {
+        const text = String(row).replace(/^Десятник \d+: /u, "");
+        if (text.startsWith(SCHOOL_MILESTONE_REPORT_PREFIX)) return false;
+        if (!canViewPolitics && text.startsWith("Политика:")) return false;
+        if (text.includes("создана подсказка для решения ГМа о кандидатах")) return false;
+        return true;
+      })
     };
     if (report.production && (rawReport.production || !isGM)) {
       for (const [key, rows] of Object.entries(tendayProductionReportRows(report))) report[key] = [...(report[key] ?? []), ...rows];

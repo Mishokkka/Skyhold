@@ -39,7 +39,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const resolvedTargetKey = targetKey || (sourceId && functionId ? workAllocationTargetKey(sourceId, functionId) : "");
     if (personId) { app.view = "people"; app.personId = personId; }
     if (resolvedTargetKey) { app.view = "tasks"; app.targetKey = resolvedTargetKey; }
-    if (returnTo !== undefined) app.returnTo = returnTo;
+    app.returnTo = typeof returnTo === "function" ? returnTo : null;
     app.render({ force: true, focus: true }).catch((error) => {
       if (isNew && this.instances.get(id) === app) this.instances.delete(id);
       console.error("FBL Skyhold | Failed to open workforce planner", error);

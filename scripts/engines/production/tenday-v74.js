@@ -227,7 +227,12 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
         recordServiceWork(holding.buildings.list.find((building) => building.id === row.sourceId), row.ready, periodKey);
       }
       const cashback = creditPersonnelOfficeV74(holding, report.finance, report.production.operations);
-      if (cashback.copper) appendEconomyLedger(report, { domain: "treasury", kind: "money", resourceId: "money", qty: cashback.copper, visibility: "gm" });
+      if (cashback.copper) {
+        appendEconomyLedger(report, {
+          domain: "treasury", kind: "money", resourceId: "money", qty: cashback.copper,
+          roomId: "treasury", source: "Бюро кадров", note: "Возврат части фонда оплаты труда", visibility: "gm"
+        });
+      }
       withSettledTendayIndex(holding, periodIndex, () => {
         const finalContext = context();
         delete finalContext.networkPaid;

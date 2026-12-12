@@ -12,6 +12,7 @@ import { buildingProductionStatus } from "../../../engines/production/building-q
 import { constructionDependenciesV74, constructionDebitLog } from "../../../engines/production/construction.js";
 import { normalizeBuildingProduction } from "../../../engines/production/operations.js";
 import { storeProductionOutput } from "../../../engines/production/storage.js";
+import { traitBadges } from "../../../generators/trait-definitions.js";
 import { confirmation, exactFields, reject, requireBuilding, requireTarget, unavailable } from "./contract.js";
 import { demolitionCommand } from "./demolition.js";
 
@@ -90,7 +91,44 @@ function cancelConstruction(context) {
   return { ...removed, targets: [...removed.targets, ...targets], result: { refund: plan.refund } };
 }
 
-function rollConstruction({ command, holding, building, user, rollDice }) {
+function builderRerollMonthKey(holding = {}, now = () => new Date()) {
+  const key = String(holding?.gm?.calendaria?.lastDateKey ?? "").trim();
+  const match = key.match(/^(-?\d+)\D+(\d+)/);
+  if (match) return `${match[1]}-${match[2]}`;
+  const date = now();
+  return `${date.getUTCFullYear()}-${date.getUTCMonth() + 1}`;
+}
+
+function applyBuilderReroll({ holding, crew, dicePool, firstRolls, rollDice, now = () => new Date() }) {
+  const leader = crew?.leader ?? null;
+  const hasBuilder = leader && traitBadges(leader?.traitsText ?? leader?.traits)
+    .some((trait) => String(trait?.name ?? "").trim().toLowerCase() === "builder");
+  if (!hasBuilder) return { rolls: firstRolls, used: false, note: "" };
+  const rawCrew = (holding?.constructionCrews ?? []).find((item) => String(item?.id ?? "") === String(crew?.id ?? "")) ?? null;
+  if (!rawCrew) return { rolls: firstRolls, used: false, note: "" };
+  const monthKey = builderRerollMonthKey(holding, now);
+  if (String(rawCrew.builderRerollMonth ?? "") === monthKey) {
+    return { rolls: firstRolls, used: false, note: `Builder уже использован в этом месяце (${monthKey}).` };
+  }
+  const secondRolls = rollDice(Math.max(1, dicePool));
+  const firstSuccesses = firstRolls.filter((value) => value >= 6).length;
+  const secondSuccesses = secondRolls.filter((value) => value >= 6).length;
+  rawCrew.builderRerollMonth = monthKey;
+  rawCrew.builderRerollLastLeaderId = String(leader.id ?? "");
+  rawCrew.builderRerollLastAt = now().toISOString();
+  if (secondSuccesses > firstSuccesses) {
+    return {
+      rolls: secondRolls, used: true,
+      note: `Builder: ${leader.name || "лидер"} перебросил кубы строительства за ${monthKey}. Было ${firstSuccesses}, стало ${secondSuccesses}.`
+    };
+  }
+  return {
+    rolls: firstRolls, used: true,
+    note: `Builder: ${leader.name || "лидер"} перебросил кубы строительства за ${monthKey}, но оставлен первый результат (${firstSuccesses} против ${secondSuccesses}).`
+  };
+}
+
+function rollConstruction({ command, holding, building, user, rollDice, now }) {
   const { crewId } = exactFields(command.args, ["crewId"]);
   const state = buildingProductionStatus(holding, building);
   if (typeof crewId !== "string" || building.constructionCrewId !== crewId
@@ -107,9 +145,13 @@ function rollConstruction({ command, holding, building, user, rollDice }) {
     .filter((row) => canReadWorkTarget(holding, { sourceId: row.id }, user)) } }, crewId)) unavailable();
   const targets = [];
   const dicePool = Math.max(1, crew.dice + toNumber(building.buildDifficulty));
-  const rolls = deps.rollDice(dicePool);
+  const firstRolls = deps.rollDice(dicePool);
+  const reroll = applyBuilderReroll({ holding, crew, dicePool, firstRolls, rollDice: deps.rollDice, now });
+  const rolls = reroll.rolls;
+  const rolledSuccesses = rolls.filter((die) => die >= 6).length;
+  const successes = rolledSuccesses + successBonus;
   const progress = deps.resolveConstructionAttempt({ holding, building, crewId, crew, period, operationId: command.operationId,
-    successes: rolls.filter((die) => die >= 6).length + successBonus, dependencies: { ...deps,
+    successes, dependencies: { ...deps,
       planStorageCosts(owner, costs) {
         const payment = deps.planStorageCosts(owner, costs);
         for (const cost of [...payment.costs, ...payment.missing]) {
@@ -123,8 +165,28 @@ function rollConstruction({ command, holding, building, user, rollDice }) {
     } });
   if (!progress.attempted) reject("Бросок строительства не применён.", COMMAND_ERROR.CONFLICT);
   building.status = progress.completed ? "Построено" : progress.kind === "repair" ? "Ремонтируется" : "Строится";
-  return { targets, residentIds: people.map((person) => person.id), result: { dicePool, rolls, successBonus,
-    oldProgress: progress.oldProgress, nextProgress: progress.nextProgress, target: progress.target, completed: progress.completed } };
+  return {
+    targets,
+    residentIds: people.map((person) => person.id),
+    chat: {
+      gmOnly: holding.visibility === "gm" || building.visibility === "gm",
+      holdingName: String(holding.name || "Владение"),
+      buildingName: String(building.name || "Постройка"),
+      crewName: String(crew.name || crew.names || "Стройбригада"),
+      dicePool, rolls, rolledSuccesses, successBonus, successes,
+      appliedStages: progress.appliedStages, requestedStages: progress.requestedStages,
+      oldProgress: progress.oldProgress, nextProgress: progress.nextProgress, target: progress.target,
+      completed: progress.completed, kind: progress.kind, missingText: String(progress.missingText || ""),
+      rerollNote: reroll.note
+    },
+    result: {
+      dicePool, rolls, successBonus,
+      oldProgress: progress.oldProgress, nextProgress: progress.nextProgress, target: progress.target,
+      completed: progress.completed, appliedStages: progress.appliedStages, requestedStages: progress.requestedStages,
+      ...(progress.missingText ? { missingText: String(progress.missingText) } : {}),
+      ...(reroll.note ? { rerollNote: reroll.note } : {})
+    }
+  };
 }
 
 export function constructionCommand(context) {

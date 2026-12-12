@@ -5,7 +5,9 @@ import { normalizeSkyholdData } from "../data/normalizers.js";
 import { createSkyholdSplitStorage } from "../data/split-storage.js";
 import { prepareSkyholdCommit } from "../data/commit-preparation.js";
 import { MODULE_ID, SETTING_DATA, SETTING_META, SETTING_HOLDINGS, SETTING_CATALOG } from "../data/constants.js";
+import { instantiateBuildingV74 } from "../data/v74/building-catalog.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
+import { registerSkyholdAppClass } from "../apps/registry.js";
 
 // Run the real unique-building registry, command executor and split persistence
 // with in-memory settings; this does not start Foundry or touch world data.
@@ -171,6 +173,25 @@ try {
   }, { senderId: playerUser.id, remote: true });
   assert.equal(playerRename.ok, true);
   assert.equal(SkyholdData.get().holdings[0].buildings.list.find(row => row.id === "audit-instance").name, "Player renamed");
+
+  // PR #39 audit regression: Lazaret medical worker assignment resolves v74 service:care via fulfillsFunctions
+  const lazaret = instantiateBuildingV74("lazaret", { id: "lazaret-1", lifecycle: "active", condition: "intact" });
+  const doctor = { id: "doc-1", name: "Лекарь", age: 30, visibility: "public", attributes: { wits: 4, empathy: 4 }, skills: { healing: 3 }, workAllocations: [] };
+  await SkyholdData.transaction((draft) => {
+    draft.holdings[0].buildings.list.push(lazaret);
+    draft.holdings[0].people.list.push(doctor);
+  }, { scope: "holdings", localAuthority: true });
+  const workforceCommands = [];
+  registerSkyholdAppClass({ instance: { _confirmAction: async () => true, rendered: false }, prototype: {} });
+  game.user = gmUser;
+  const lazaretApp = openUniqueBuilding({ holdingId: holding.id, buildingId: "lazaret-1", kind: "medical" });
+  assert.ok(lazaretApp instanceof SkyholdMedicalBuildingApp);
+  lazaretApp._executePlayerWorkforceCommand = async (command) => { workforceCommands.push(command); return true; };
+  await lazaretApp._onBuildingWorkerChange(event({ dataset: { buildingWorkerField: "medical" }, value: "doc-1" }));
+  assert.equal(workforceCommands.length, 1, "Lazaret medical assignment must resolve service:care target");
+  assert.equal(workforceCommands[0].functionId, "service:care");
+  assert.equal(workforceCommands[0].personId, "doc-1");
+  registerSkyholdAppClass(null);
 } finally {
   Object.assign(SkyholdData, original);
   Object.assign(globalThis, previous);

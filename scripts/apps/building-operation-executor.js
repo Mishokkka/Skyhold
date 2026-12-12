@@ -5,8 +5,11 @@ import { appendHoldingOperation, findHoldingOperation } from "../data/operations
 import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
 import { COMMAND_ERROR, commandError, commandFailure, commandSuccess } from "../data/command-result.js";
 import { canonicalSignatureV1 } from "../data/sha256.js";
+import { productionSeasonAtQd } from "../engines/production/agriculture.js";
 import { productionOutputRoom } from "../engines/production/craft.js";
-import { createHoldingChatMessage } from "../integrations/foundry-runtime.js";
+import { getCalendariaSeasonSnapshot, getCalendariaSnapshot } from "../integrations/calendaria-bridge.js";
+import { createHoldingChatMessage, foundryChatSpeaker } from "../integrations/foundry-runtime.js";
+import { escapeHtml } from "../utils/html.js";
 import { BuildingCommandRejection, exactFields, reject, requireAccess, requireTarget, unavailable } from "./domains/building-commands/contract.js";
 import { constructionCommand } from "./domains/building-commands/construction.js";
 import { productionCommand } from "./domains/building-commands/production.js";
@@ -53,10 +56,43 @@ function worldTransaction(updater, { reason, scope }) {
   return SkyholdData.transaction(updater, { reason, scope: scope === "catalog" ? "catalog" : "holdings", localAuthority: true });
 }
 
+function resolveHoldingSeasonAtQd(holding, currentQd) {
+  const calendar = holding?.gm?.calendaria ?? {};
+  const snapshot = getCalendariaSeasonSnapshot(calendar.lastDateTime ?? null, calendar.lastDateText ?? calendar.lastDateKey ?? "")
+    ?? getCalendariaSnapshot();
+  const seasonId = snapshot?.season?.key;
+  if (!seasonId) return productionSeasonAtQd(currentQd);
+  const yearKey = snapshot?.dateTime?.year ?? Math.floor((Number(currentQd) || 0) / 960);
+  return { seasonId, seasonKey: `${yearKey}:${seasonId}`, yearKey };
+}
+
+function hasFoundryChatApi() {
+  return Boolean(globalThis.foundry?.documents?.ChatMessage?.create);
+}
+
+function defaultPostChat(targetHolding, data, options) {
+  if (!hasFoundryChatApi()) return null;
+  const speaker = data.speaker ?? foundryChatSpeaker({ alias: targetHolding?.name || "Владение" });
+  return createHoldingChatMessage(targetHolding, { ...data, speaker }, options);
+}
+
+function formatConstructionChatCard(chat) {
+  const title = chat.kind === "repair" ? `Ремонт: ${chat.buildingName}` : `Строительство: ${chat.buildingName}`;
+  const bonusText = chat.successBonus > 0 ? ` (+${chat.successBonus} центр)` : "";
+  const lines = [
+    `<p><strong>Бригада:</strong> ${escapeHtml(chat.crewName)}</p>`,
+    `<p><strong>Бросок (${chat.dicePool}к6):</strong> ${chat.rolls.join(", ")} — успехов ${chat.successes}${bonusText}</p>`,
+    `<p><strong>Прогресс:</strong> ${chat.oldProgress} → ${chat.nextProgress}/${chat.target}${chat.completed ? " (Завершено)" : ""}</p>`
+  ];
+  if (chat.missingText) lines.push(`<p><strong>Не хватило материалов:</strong> ${escapeHtml(chat.missingText)}</p>`);
+  if (chat.rerollNote) lines.push(`<p><strong>Builder:</strong> ${escapeHtml(chat.rerollNote)}</p>`);
+  return `<div class="fbls-chat-card"><h3>${escapeHtml(title)}</h3>${lines.join("")}</div>`;
+}
+
 export function createBuildingOperationExecutor({ transaction = worldTransaction, userById = sender,
-  whisper = createHoldingChatMessage, rollDice } = {}) {
+  whisper = createHoldingChatMessage, postChat = defaultPostChat, rollDice, seasonAtQd, now } = {}) {
   return async function executeBuildingOperation(raw, { senderId, userId, remote = false } = {}) {
-    let command, holding, catalog, awaitingCommit = false;
+    let command, holding, catalog, awaitingCommit = false, committedChat = null;
     try {
       command = validateCommand(raw);
       const actualSender = remote ? senderId ?? userId : globalThis.game?.user?.id ?? senderId ?? userId;
@@ -65,7 +101,7 @@ export function createBuildingOperationExecutor({ transaction = worldTransaction
       catalog = scope === "catalog";
       if (catalog && !user?.isGM) unavailable();
       const signature = canonicalSignatureV1(command);
-      return await transaction((draft, { skip }) => {
+      const committed = await transaction((draft, { skip }) => {
         let building, reorder;
         if (!catalog) {
           holding = draft.holdings.find((row) => row.id === command.holdingId);
@@ -102,8 +138,9 @@ export function createBuildingOperationExecutor({ transaction = worldTransaction
         if (command.expectedRevision !== revision) reject(catalog ? "Каталог изменился. Обновите окно."
           : "Владение изменилось. Обновите окно.", COMMAND_ERROR.CONFLICT);
         if (command.buildingId && building?.production?.version !== 2) unavailable();
+        const resolveSeason = (qd) => (seasonAtQd ? seasonAtQd(qd, holding) : resolveHoldingSeasonAtQd(holding, qd));
         const handled = withResourceCatalog(draft.catalog?.resources,
-          () => handle({ command, holding, building, draft, user, rollDice, reorder }));
+          () => handle({ command, holding, building, draft, user, rollDice, reorder, seasonAtQd: resolveSeason, now }));
         if (handled.preview) return skip({ ...commandSuccess({ operationId: command.operationId, revision }), ...handled });
         if (command.preview) reject("У этого действия нет отдельного предпросмотра.");
         const result = { ...commandSuccess({ operationId: command.operationId, revision: revision + 1 }),
@@ -116,9 +153,22 @@ export function createBuildingOperationExecutor({ transaction = worldTransaction
             payload: { ...payload, visibility: user.isGM ? "gm" : "public",
               targets: handled.targets ?? [], residentIds: [...new Set(handled.residentIds ?? [])] } });
         }
+        committedChat = handled.chat ?? null;
         awaitingCommit = true;
         return result;
       }, { reason: "building-v74", scope, localAuthority: true });
+      if (committedChat && postChat && (postChat !== defaultPostChat || hasFoundryChatApi())) {
+        try {
+          const hasSpeakerApi = Boolean(globalThis.foundry?.documents?.ChatMessage?.getSpeaker);
+          await postChat(holding, {
+            speaker: hasSpeakerApi ? foundryChatSpeaker({ alias: committedChat.holdingName }) : { alias: committedChat.holdingName },
+            content: formatConstructionChatCard(committedChat)
+          }, { gmOnly: committedChat.gmOnly });
+        } catch (chatError) {
+          console.error("FBL Skyhold | Building operation chat card failed", chatError);
+        }
+      }
+      return committed;
     } catch (error) {
       const operationId = command?.operationId ?? "";
       if (awaitingCommit && error?.partialCommit === true) {

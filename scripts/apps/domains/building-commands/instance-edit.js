@@ -1,4 +1,4 @@
-import { canReadWorkTarget } from "../../../data/access-guard.js";
+import { canReadResident, canReadWorkTarget } from "../../../data/access-guard.js";
 import { exactFields, requireBuilding, reject, unavailable } from "./contract.js";
 import { buildingFieldPolicy } from "./field-policy.js";
 import { applyOperationSettings } from "./production.js";
@@ -29,6 +29,17 @@ function reorderBuildings(holding, { buildingIds, visible }) {
   return { result: { buildingIds: [...buildingIds] } };
 }
 
+export function validateConstructionCrewId(holding, crewId, user) {
+  if (typeof crewId !== "string") reject("Недопустимая стройбригада.");
+  if (!crewId) return { crewId: "", residentIds: [] };
+  const rawCrew = (holding.constructionCrews ?? []).find((row) => String(row?.id ?? "") === crewId);
+  if (!rawCrew || (!user?.isGM && rawCrew.visibility === "gm")) unavailable();
+  const ids = new Set([...(rawCrew.memberIds ?? []), ...(rawCrew.leaderId ? [rawCrew.leaderId] : [])]);
+  const people = (holding.people?.list ?? []).filter((person) => ids.has(person.id));
+  if (!user?.isGM && people.some((person) => !canReadResident(person, user))) unavailable();
+  return { crewId, residentIds: people.map((person) => person.id) };
+}
+
 export function instanceEditCommand(context) {
   const { command, holding, building, user } = context;
   const policy = buildingFieldPolicy(holding, user);
@@ -38,9 +49,15 @@ export function instanceEditCommand(context) {
   if (command.action !== "patch") reject("Недопустимое действие здания.");
   const args = exactFields(command.args, policy.instance);
   const targets = [];
+  const residentIds = [];
   if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
+  if (Object.hasOwn(args, "constructionCrewId")) {
+    const crew = validateConstructionCrewId(holding, args.constructionCrewId, user);
+    building.constructionCrewId = crew.crewId;
+    residentIds.push(...crew.residentIds);
+  }
   for (const [field, value] of Object.entries(args)) {
-    if (field === "name" || field === "operations") continue;
+    if (field === "name" || field === "operations" || field === "constructionCrewId") continue;
     if (typeof value !== "string") reject("Недопустимое описание здания.");
     building[field] = value;
   }
@@ -54,5 +71,5 @@ export function instanceEditCommand(context) {
       targets.push(...applyOperationSettings(context, operationId, patch));
     }
   }
-  return { targets };
+  return { targets, residentIds };
 }

@@ -310,6 +310,16 @@ try {
         await cleanApp.close({});
         assert.equal(cleanApp.rendered, false);
         assert.equal(viewReads, readsBeforeCleanClose, "closing a clean planner must not read world data");
+
+        // PR #39 audit regression: reopening planner without returnTo clears any stale returnTo callback
+        let staleReturnCalls = 0;
+        const withReturn = SkyholdWorkforcePlanner.open({ holdingId: holding.id, returnTo: () => { staleReturnCalls += 1; } });
+        assert.equal(typeof withReturn.returnTo, "function");
+        const reopened = SkyholdWorkforcePlanner.open({ holdingId: holding.id });
+        assert.equal(reopened, withReturn);
+        assert.equal(reopened.returnTo, null, "reopening planner without returnTo must clear stale returnTo");
+        await reopened.close({});
+        assert.equal(staleReturnCalls, 0);
       } finally {
         if (priorUi === undefined) delete globalThis.ui;
         else globalThis.ui = priorUi;

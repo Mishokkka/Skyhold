@@ -34,6 +34,9 @@ globalThis.foundry = {
 };
 
 const { SkyholdTendayApp } = await import("../apps/tenday-app.js");
+const { latestBuildingTendayReport, openBuilding, openTemplateBrowser } = await import("../apps/building-routes.js");
+const { BuildingWindowV74 } = await import("../apps/buildings/building-window.js");
+const { TemplateBrowserV74 } = await import("../apps/buildings/template-browser-v74.js");
 
 function makeService(id, overrides = {}) {
   return {
@@ -551,6 +554,58 @@ try {
       // (d) _projectTendayFood includes v74 bakery output (200 existing meat + 10 fresh bread = 210)
       const projected = await h.workflow._projectTendayFood(h.holding());
       assert.equal(projected.available, 210, "_projectTendayFood must include v74 food production");
+    } finally {
+      h.restore();
+    }
+  }
+
+  // 6. PR #39 audit regressions: building-routes lastReport hydration/projection, window deduplication, tenday-app work filtering
+  {
+    const h = createLiveHarness(buildScenarioData({ moneyCopper: 500 }));
+    try {
+      const p = await h.prepare(40, "audit-routes-6");
+      assert.equal(p.ok, true);
+      p.report.work.push("Политика: тайное влияние +1.", "Агентство Найма: за месяц создана подсказка для решения ГМа о кандидатах.");
+      const applied = await h.apply(p);
+      assert.equal(applied.ok, true);
+      const savedHolding = h.holding();
+      const gmLast = latestBuildingTendayReport(savedHolding, gmUser);
+      const playerLast = latestBuildingTendayReport(savedHolding, playerUser);
+      assert.ok(gmLast?.production?.operations?.some((row) => row.functionId === "service:black-ops"), "GM lastReport hydrates full tenday log");
+      assert.equal(playerLast?.production?.operations?.some((row) => row.functionId === "service:black-ops"), false,
+        "player lastReport hides GM-only operations");
+      assert.ok(playerLast?.production?.operations?.some((row) => row.functionId === "service:court"),
+        "player lastReport still receives visible operations");
+
+      // tenday-app player context filters GM politics (when disabled) & hiring-agency hints from report.work
+      savedHolding.gm.playersCanViewPolitics = false;
+      const opEntry = savedHolding.log.find((row) => row.operationId === "audit-routes-6");
+      const playerCtx = await h.renderHistory(opEntry, playerUser);
+      const playerText = JSON.stringify(playerCtx);
+      assert.equal(playerText.includes("тайное влияние"), false, "player tenday report must hide politics when playersCanViewPolitics is false");
+      assert.equal(playerText.includes("подсказка для решения ГМа"), false, "player tenday report must hide GM hiring-agency hint");
+
+      // Window deduplication for openBuilding & openTemplateBrowser
+      const origBldRender = BuildingWindowV74.prototype.render;
+      const origTplRender = TemplateBrowserV74.prototype.render;
+      let bldRenders = 0, tplRenders = 0;
+      BuildingWindowV74.prototype.render = async function () { bldRenders += 1; this.rendered = true; return this; };
+      TemplateBrowserV74.prototype.render = async function () { tplRenders += 1; this.rendered = true; return this; };
+      try {
+        const w1 = await openBuilding({ holdingId: savedHolding.id, buildingId: "public-hall", standard: true });
+        const w2 = await openBuilding({ holdingId: savedHolding.id, buildingId: "public-hall", standard: true });
+        assert.equal(w1, w2, "openBuilding must reuse already-open BuildingWindowV74 for same holding/building");
+        assert.equal(bldRenders, 2);
+        const t1 = await openTemplateBrowser({ holdingId: savedHolding.id });
+        const t2 = await openTemplateBrowser({ holdingId: savedHolding.id });
+        assert.equal(t1, t2, "openTemplateBrowser must reuse already-open TemplateBrowserV74 for same holding");
+        assert.equal(tplRenders, 2);
+        BuildingWindowV74.instances.delete(w1);
+        TemplateBrowserV74.instances.delete(t1);
+      } finally {
+        BuildingWindowV74.prototype.render = origBldRender;
+        TemplateBrowserV74.prototype.render = origTplRender;
+      }
     } finally {
       h.restore();
     }

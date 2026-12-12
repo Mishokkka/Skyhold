@@ -521,6 +521,51 @@ for (const user of [player, gm]) {
   catalogOnly.pendingFocus = { element: insideButton, selector: "button" };
   await catalogOnly._onRender({}, { focus: true });
   assert.equal(stolenFocus, true, "explicit return with focus:true must restore focus");
+
+  // PR #39 audit UI model regression checks:
+  // 1. constructionCrewId renders as a select dropdown hiding GM-only crews from players
+  const uiOwner = structuredClone(initialHolding);
+  uiOwner.people.list = [
+    { id: "pub-w", name: "Строитель", visibility: "public" },
+    { id: "gm-w", name: "Секретный мастер", visibility: "gm" }
+  ];
+  uiOwner.constructionCrews = [
+    { id: "crew-pub", name: "Общая бригада", leaderId: "pub-w", memberIds: [] },
+    { id: "crew-gm", name: "Секретная бригада", leaderId: "gm-w", memberIds: [] }
+  ];
+  uiOwner.buildings.list[0].production.operations[0].preferredRoomId = "auto";
+  const playerCrewModel = describeBuildingWindowV74({ holding: uiOwner, catalog: { buildings: [] }, revision: 1, user: player }, shop.id, "overview");
+  const playerCrewField = playerCrewModel.fields.flatMap(({ fields }) => fields).find((f) => f.path === "constructionCrewId");
+  assert.equal(playerCrewField.select, true, "constructionCrewId must render as a select dropdown");
+  assert.deepEqual(playerCrewField.options.map((o) => o.value), ["", "crew-pub"], "players must only see public crews");
+  const gmCrewModel = describeBuildingWindowV74({ holding: uiOwner, catalog: { buildings: [] }, revision: 1, user: gm }, shop.id, "rules");
+  const gmCrewField = gmCrewModel.fields.flatMap(({ fields }) => fields).find((f) => f.path === "constructionCrewId");
+  assert.deepEqual(gmCrewField.options.map((o) => o.value), ["", "crew-pub", "crew-gm"], "GM sees all crews in dropdown");
+  assert.equal(gmCrewModel.fields.some((group) => group.title === "Дополнительные поля"), false, "audio and medical must be grouped in GM form");
+
+  // 2. preferredRoomId select includes "auto" and selects it when active
+  const prodModel = describeBuildingWindowV74({ holding: uiOwner, catalog: { buildings: [] }, revision: 1, user: player }, shop.id, "production");
+  const roomField = prodModel.sections[0].rows[0].fields.find((f) => f.path === "preferredRoomId");
+  assert.equal(roomField.options[0].value, "auto");
+  assert.equal(roomField.options[0].selected, true);
+
+  // 3. Inactive storage/housing GM fields carry activation hint
+  const noStorageShop = shell("plain", { name: "Без склада", functions: { production: true, storage: false, housing: false } });
+  const hintHolding = { ...uiOwner, buildings: { list: [noStorageShop] } };
+  const hintModel = describeBuildingWindowV74({ holding: hintHolding, catalog: { buildings: [] }, revision: 1, user: gm }, noStorageShop.id, "rules");
+  const storageCapField = hintModel.fields.flatMap(({ fields }) => fields).find((f) => f.path === "storage.capacity");
+  assert.match(storageCapField.hint, /включите соответствующую функцию/);
+
+  // 4. command-client surfaces construction roll details in notice
+  let rollNotice = null;
+  const rollClient = createBuildingCommandClient({
+    dispatch: async () => ({ ok: true, dicePool: 3, rolls: [6, 2, 6], oldProgress: 1, nextProgress: 3, target: 4, completed: false }),
+    refresh: async () => 2,
+    confirm: async () => true,
+    notify: (entry) => { rollNotice = entry; }
+  });
+  await rollClient.run({ type: "construction", action: "roll", holdingId: "holding", buildingId: "shop", expectedRevision: 1, args: { crewId: "crew-pub" } });
+  assert.match(rollNotice.message, /3к6.*\[6, 2, 6\].*1 → 3\/4/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

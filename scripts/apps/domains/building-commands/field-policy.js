@@ -1,9 +1,9 @@
 import { canReadHolding } from "../../../data/access-guard.js";
 
 const description = Object.freeze(["notes", "description", "icon", "img"]);
-const instance = Object.freeze(["name", ...description, "operations"]);
+const instance = Object.freeze(["name", ...description, "constructionCrewId", "operations"]);
 const gmInstance = Object.freeze([
-  ...instance, "visibility", "audio", "medical", "audioTrack", "contents", "constructionCrewId", "repeatSettlementEffects",
+  ...instance, "visibility", "audio", "medical", "audioTrack", "contents", "repeatSettlementEffects",
   "lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty", "materialCosts", "repair",
   "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper", "bonuses", "requirements",
   "requiredBuildingIds", "requiredAnyBuildingIds", "prerequisiteModes", "defense", "storage", "housing",
@@ -28,7 +28,7 @@ const gmSections = Object.freeze({
   labor: Object.freeze({ capacityQd: "nullableWhole" }),
   medical: Object.freeze({ enabled: "boolean", patientsPerEfficiency: "nonnegative", maxPatients: "whole" }),
   audio: Object.freeze({ mode: "string", src: "string", playlistId: "string", soundId: "string", volume: "number", loop: "boolean" }),
-  special: Object.freeze({ kind: "text", data: "record" })
+  special: Object.freeze({ kind: "string", data: "record" })
 });
 
 const operation = Object.freeze({

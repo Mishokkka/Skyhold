@@ -1,8 +1,7 @@
 import { COMMAND_ERROR } from "../../data/command-result.js";
 import { SkyholdData, requestBuildingOperation, requestWorkforceOperation } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds } from "../../data/access-guard.js";
-import { allocationSourceId } from "../../data/labor-primitives.js";
+import { canReadResident, canReadWorkTarget, findReadableHoldingEntry } from "../../data/access-guard.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { droppedLocksForAllocationChange } from "../../data/labor-mutations.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
@@ -236,12 +235,15 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const currentPerson = (current.holding?.people?.list ?? []).find((row) => String(row?.id ?? "") === personId);
     if (!current.holding || !current.building || !canReadResident(currentPerson)) return;
     const removedRows = (currentPerson.workAllocations ?? [])
-      .filter((row) => String(row?.sourceId ?? "") === String(current.building.id));
+      .filter((row) => String(row?.sourceId ?? "") === String(current.building.id)
+        && canReadWorkTarget(current.holding, row, game.user));
+    if (!removedRows.length) return;
+    const removedSet = new Set(removedRows);
     const nextAllocations = (currentPerson.workAllocations ?? [])
-      .filter((row) => String(row?.sourceId ?? "") !== String(current.building.id));
+      .filter((row) => !removedSet.has(row));
     const dropped = droppedLocksForAllocationChange(current.holding, personId, nextAllocations, removedRows);
     if (dropped.length) {
-      if (!isGM && dropped.some((row) => row.visibility === "gm")) {
+      if (!isGM && dropped.some((row) => !canReadWorkTarget(current.holding, row, game.user))) {
         ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
         return;
       }
@@ -277,7 +279,8 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     event.preventDefault();
     const { openWorkforcePlanner } = await import("../lazy-apps.js");
     const { holding, building } = this._getMutableBuilding();
-    const target = holding && building && buildWorkAllocationTargets(holding).find((row) => row.sourceId === building.id);
+    const target = holding && building && buildWorkAllocationTargets(holding)
+      .find((row) => row.sourceId === building.id && canReadWorkTarget(holding, row, game.user));
     return openWorkforcePlanner({ holdingId: this.holdingId, sourceId: this.buildingId, functionId: target?.functionId,
       returnTo: () => this.requestRender() });
   }
@@ -354,9 +357,12 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const person = (current.holding?.people?.list ?? []).find((row) => String(row?.id ?? "") === personId);
     if (!current.holding || !current.building || !canReadResident(person)) return;
     const allTargets = buildWorkAllocationTargets(current.holding)
-      .filter((row) => row.sourceId === String(current.building.id) && row.available);
+      .filter((row) => row.sourceId === String(current.building.id) && row.available
+        && canReadWorkTarget(current.holding, row, game.user));
     const target = functionId
-      ? allTargets.find((row) => row.functionId === functionId || workFunctionMatches(row.functionId, functionId))
+      ? allTargets.find((row) => row.functionId === functionId
+        || workFunctionMatches(row.functionId, functionId)
+        || (Array.isArray(row.fulfillsFunctions) && row.fulfillsFunctions.includes(functionId)))
       : allTargets[0];
     if (!target) {
       ui.notifications?.warn?.("В здании нет доступной рабочей функции.");
@@ -392,8 +398,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const decision = await confirmBuildingWorkerAdmission({ manager, building: current.building, person });
     if (!decision.allowed) { this.requestRender(); return; }
     {
-      const hidden = hiddenBuildingIds(current.holding, isGM);
-      const visibleAllocations = (person.workAllocations ?? []).filter((row) => !hidden.has(allocationSourceId(row)));
+      const visibleAllocations = (person.workAllocations ?? []).filter((row) => canReadWorkTarget(current.holding, row, game.user));
       const freeNormal = Math.max(0, residentLaborCapacity(person, normalLaborQdPerTenday(current.holding)).normalQd
         - workAllocationTotals(visibleAllocations).normalQd);
       const cap = buildingLaborCapacityQd(current.building);

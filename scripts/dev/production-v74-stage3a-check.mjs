@@ -48,14 +48,19 @@ const craft = (id, extra = {}) => ({ id, kind: "craft", recipe: { inputs: [{ res
 const holding = (list = [], people = [], resources = [], moneyCopper = 0) => ({ id: "test", name: "Fixture", visibility: "public",
   gm: { calendaria: { lastQd: 0 }, playersCanEditBuildings: true }, buildings: { list }, people: { list: people },
   storage: { resources, items: [], log: [], moneyCopper }, workforcePlan: { locks: [], productionGoals: [] } });
-function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6)) {
+function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6), extra = {}) {
   let data = { meta: { revision: 10 }, holdings: [owner], ...(catalog ? { catalog: structuredClone(catalog) } : {}) };
   let writes = 0;
   let nextError;
   let id = 0;
   const whispers = [];
+  const chats = [];
   const execute = createBuildingOperationExecutor({ userById: (sender) => users[sender], rollDice,
-    whisper: (...args) => { whispers.push(args); }, transaction: async (update, options) => {
+    whisper: (...args) => { whispers.push(args); },
+    postChat: (...args) => { chats.push(args); },
+    ...(extra.seasonAtQd ? { seasonAtQd: extra.seasonAtQd } : {}),
+    ...(extra.now ? { now: extra.now } : {}),
+    transaction: async (update, options) => {
       assert.equal(options.localAuthority, true);
       assert.ok(["holdings", "catalog"].includes(options.scope));
       const draft = structuredClone(data);
@@ -72,7 +77,7 @@ function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6)) {
       return result;
     } });
   return { get owner() { return data.holdings[0]; }, get catalog() { return data.catalog; },
-    get meta() { return data.meta; }, get writes() { return writes; }, whispers,
+    get meta() { return data.meta; }, get writes() { return writes; }, whispers, chats,
     failWith(error) { nextError = error; },
     command(type, action, buildingId, args = {}, fields = {}) {
       return { type, action, ...(buildingId ? { buildingId } : {}), args, operationId: `action-${++id}`,
@@ -813,7 +818,7 @@ for (const target of ["building", "operation", "override"]) {
     service: { id: "desk", values: { enabled: false } }
   };
   const fields = { name: "Имя", notes: "Заметки", description: "Описание", icon: "fa-solid fa-tools", img: "shop.webp",
-    operations: [{ operationId: "desk", patch: { enabled: false } }] };
+    constructionCrewId: "", operations: [{ operationId: "desk", patch: { enabled: false } }] };
   const extraInstanceFields = ["id", "templateId", "visibility", "special", "serviceState", "production",
     ...BUILDING_FIELD_POLICY.gm.gmInstance.filter((field) => !BUILDING_FIELD_POLICY.player.instance.includes(field))];
   for (const role of ["player", "gm"]) {
@@ -1036,6 +1041,101 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const limitStep = stepAgricultureOperation(holding([idleFieldBld]), idleFieldBld, idleFieldOp,
     { seasonId: "spring", workQd: 2 }, { storeOutput: () => [] });
   assert.equal(limitStep.blockedReason, undefined, "empty field without autoSow must not warn about harvestLimit");
+
+  // PR #39 audit regression checks:
+  // A. Player can plan -> assign visible construction crew -> roll construction; hidden-member crew rejected
+  const crewOwner = holding([], [], [stock("logs", "wood", 20)], 100);
+  crewOwner.people.list.push(
+    person("lead", { name: "Бригадир", traitsText: "Лидер, Builder", attributes: { strength: 4, wits: 4 }, skills: { crafting: 3, lore: 2 } }),
+    person("hand", { name: "Плотник", attributes: { strength: 4 }, skills: { crafting: 2 } }),
+    person("hand2", { name: "Каменщик", attributes: { strength: 4 }, skills: { crafting: 2 } }),
+    person("ghost", { name: "Тайный строитель", visibility: "gm", attributes: { strength: 4 }, skills: { crafting: 2 } })
+  );
+  crewOwner.constructionCrews = [
+    { id: "pub-crew", name: "Первая бригада", leaderId: "lead", memberIds: ["hand", "hand2"] },
+    { id: "gm-crew", name: "Тайная бригада", leaderId: "ghost", memberIds: [] }
+  ];
+  crewOwner.gm.calendaria.lastDateKey = "1165-04-01";
+  let rollCall = 0;
+  const rollsSeq = [[1], [6, 6, 1], [1]];
+  const planTpl = { id: "shed", name: "Сарай", visibility: "public", buildTarget: 4, buildDifficulty: 0,
+    materialCosts: [{ resourceId: "wood", qty: 1 }], production: { version: 2, operations: [] } };
+  const crewTest = fixture(crewOwner, { buildings: [planTpl], resources: [] }, (count) => {
+    const picked = rollsSeq[rollCall++] ?? Array(count).fill(1);
+    return Array.from({ length: count }, (_, idx) => picked[idx] ?? picked.at(-1) ?? 1);
+  });
+  const planned = await crewTest.run(crewTest.command("construction", "plan", null, { templateId: "shed" }));
+  assert.ok(planned.buildingId);
+  await assert.rejects(
+    crewTest.run(crewTest.command("instance-edit", "patch", planned.buildingId, { constructionCrewId: "gm-crew" })),
+    forbidden,
+    "player must not assign a construction crew containing GM-only residents"
+  );
+  await crewTest.run(crewTest.command("instance-edit", "patch", planned.buildingId, { constructionCrewId: "pub-crew" }));
+  assert.equal(crewTest.owner.buildings.list[0].constructionCrewId, "pub-crew");
+  // B. Builder leader rerolls once per month and posts exactly one chat card (not on replay)
+  const rollCmd = crewTest.command("construction", "roll", planned.buildingId, { crewId: "pub-crew" });
+  const rollResult = await crewTest.run(rollCmd);
+  assert.equal(rollResult.nextProgress, 2, "Builder reroll must keep higher second roll (2 successes vs 0)");
+  assert.match(rollResult.rerollNote, /Builder/);
+  assert.equal(crewTest.owner.constructionCrews[0].builderRerollMonth, "1165-04");
+  assert.equal(crewTest.chats.length, 1, "committed construction roll posts one chat card");
+  assert.equal(crewTest.chats[0][2].gmOnly, false);
+  // Exact replay returns saved receipt without posting another chat card
+  assert.deepEqual(await crewTest.run(rollCmd), rollResult);
+  assert.equal(crewTest.chats.length, 1, "replay must not duplicate construction chat card");
+  // Second roll in same month (different tenday clock) does NOT reroll again
+  crewTest.owner.gm.calendaria.lastQd = 40;
+  const secondRoll = await crewTest.run(crewTest.command("construction", "roll", planned.buildingId, { crewId: "pub-crew" }));
+  assert.equal(secondRoll.nextProgress, 2, "second roll in same month must not trigger Builder reroll again");
+  assert.match(secondRoll.rerollNote, /уже использован/);
+
+  // C. preferredRoomId: "auto" accepted in production.configure
+  const autoShop = building("auto-shop", [craft("saw", { preferredRoomId: "outdoors" })]);
+  const autoTest = fixture(holding([autoShop]));
+  await autoTest.run(autoTest.command("production", "configure", autoShop.id, { operationId: "saw", patch: { preferredRoomId: "auto" } }));
+  assert.equal(operation(autoTest, autoShop.id, "saw").preferredRoomId, "auto");
+
+  // D. production.startSowing honors Calendaria season (lastDateText) over raw lastQd fallback
+  const seasonCrop = { id: "wheat", resourceId: "grain", outputQty: 4, sowingSeasons: ["spring"],
+    sowingWorkQd: 2, growingQd: 4, harvestWorkQd: 2, expiryRule: "never", seeds: [{ resourceId: "grain", qty: 1 }] };
+  const seasonFarm = building("season-farm", [{ id: "field", kind: "agriculture", crops: [seasonCrop], cropId: "wheat", phase: "empty" }]);
+  const winterQdHolding = holding([seasonFarm], [], [stock("seeds", "grain", 5)]);
+  winterQdHolding.gm.calendaria.lastQd = 720; // raw fallback would be winter
+  winterQdHolding.gm.calendaria.lastDateText = "Теплорост, 3 день";
+  const seasonTest = fixture(winterQdHolding);
+  await seasonTest.run(seasonTest.command("production", "startSowing", seasonFarm.id, { operationId: "field" }));
+  assert.equal(operation(seasonTest, seasonFarm.id, "field").phase, "sowing", "startSowing must honor Calendaria spring month even when lastQd is 720");
+  const springQdWinterCalendaria = holding([structuredClone(seasonFarm)], [], [stock("seeds", "grain", 5)]);
+  springQdWinterCalendaria.gm.calendaria.lastQd = 0; // raw fallback would be spring
+  springQdWinterCalendaria.gm.calendaria.lastDateText = "Хладорост, 3 день";
+  const winterCalTest = fixture(springQdWinterCalendaria);
+  await assert.rejects(
+    winterCalTest.run(winterCalTest.command("production", "startSowing", seasonFarm.id, { operationId: "field" })),
+    invalid,
+    "startSowing must reject when Calendaria month is winter even if lastQd is 0"
+  );
+
+  // E. GM special.kind can be cleared back to empty string -> special: null
+  const specBld = building("spec-bld", [], { special: { kind: "fasti-shop", data: { a: 1 } } });
+  const specTest = fixture(holding([specBld]));
+  await specTest.run(specTest.command("gm-building-modify", "patch", specBld.id, { special: { kind: "", data: {} } }), "gm");
+  assert.equal(specTest.owner.buildings.list[0].special, null, "empty special.kind must clear building.special to null");
+
+  // F. Personnel-office cashback ledger row carries roomId, source, note and visibility: "gm"
+  const poOffice = building("office-meta", [service("hire", { fulfillsFunctions: ["income"], minQd: 1, finance: { dailyRateCopper: 1, operatingUpkeepCopper: 0 } })],
+    { templateId: "personnel-office", baseUpkeepMonthlyCopper: 0, operatingUpkeepMonthlyCopper: 0 });
+  const poExt = building("ext-meta", [service("work", { finance: { dailyRateCopper: 20, operatingUpkeepCopper: 0 } })]);
+  const poOwner = holding([poOffice, poExt], [
+    { id: "clerk-m", name: "clerk", age: 30, workAllocations: [{ id: "m1", sourceId: poOffice.id, functionId: "service:hire", normalQd: 2 }] },
+    { id: "labor-m", name: "labor", age: 30, workAllocations: [{ id: "m2", sourceId: poExt.id, functionId: "service:work", normalQd: 20 }] }
+  ], [stock("food-m", "preserved-meat", 40)], 500);
+  const poRes = await runTenday(poOwner);
+  const cashbackRow = poRes.report.ledger.find((row) => row.domain === "treasury" && row.source === "Бюро кадров");
+  assert.ok(cashbackRow, "personnel-office cashback must emit ledger row with source metadata");
+  assert.equal(cashbackRow.roomId, "treasury");
+  assert.equal(cashbackRow.visibility, "gm");
+  assert.ok(cashbackRow.note.length > 0);
 }
 
 console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");
