@@ -759,7 +759,8 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   crewOwner.special = { ships: { list: [{ id: "ship-1", name: "Skiff", status: "docked", crewResidentIds: ["sailor"] }] } };
   const crewRes = await run(crewOwner);
   assert.equal(crewRes.report.trade.sold, 1, "only the 1 non-crew resident contributes 10 copper (buying 1 wood, not 2)");
-  assert.equal(economyLedgerTotals(crewRes.report.ledger).resourcesOut, 1, "resource sale records negative inventory ledger row");
+  assert.equal(economyLedgerTotals(crewRes.report.ledger.filter((row) => row.domain === "trade")).resourcesOut, 1, "resource sale records negative inventory ledger row");
+  assert.equal(economyLedgerTotals(crewRes.report.ledger.filter((row) => row.domain === "food")).resourcesOut, 10, "food consumption records negative inventory ledger row");
 
   // 6. Labor excludes worker with old wage debt BEFORE consuming maxQd so worker B gets the slot
   const capShop = solid("cap-shop", [service("job", { maxQd: 2, minQd: 2, finance: { dailyRateCopper: 5, operatingUpkeepCopper: 0 } })]);

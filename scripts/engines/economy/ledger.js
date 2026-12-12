@@ -39,6 +39,7 @@ export function normalizeEconomyLedgerEntry(row = {}, index = 0) {
   const resourceId = shortText(row?.resourceId, 160);
   if (resourceId === "money") kind = "money";
   const qty = Math.trunc(finiteNumber(row?.qty, 0));
+  const functionId = shortText(row?.functionId, 200);
   return {
     id: shortText(row?.id, 200) || `ledger-${index + 1}`,
     domain,
@@ -50,6 +51,8 @@ export function normalizeEconomyLedgerEntry(row = {}, index = 0) {
     unit: shortText(row?.unit, 80) || (kind === "money" ? "ММ" : "ед."),
     roomId: shortText(row?.roomId ?? row?.storageRoomId, 160),
     sourceId: shortText(row?.sourceId, 200),
+    ...(functionId ? { functionId } : {}),
+    ...(["gm", "public"].includes(row?.visibility) ? { visibility: row.visibility } : {}),
     source: shortText(row?.source, 300),
     targetId: shortText(row?.targetId, 200),
     target: shortText(row?.target, 300),
@@ -117,6 +120,8 @@ export function economyLedgerStorageRows(rows = [], { operationId = "", period =
       qty: entry.qty,
       roomId: entry.roomId,
       sourceId: entry.sourceId,
+      ...(entry.functionId ? { functionId: entry.functionId } : {}),
+      ...(entry.visibility ? { visibility: entry.visibility } : {}),
       source: entry.source || entry.domain,
       note: entry.note,
       period: String(period ?? ""),

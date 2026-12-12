@@ -121,6 +121,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
       batch = { batchId, startedAtQd: reservationQd, recipeSnapshot: recipeSnapshot(operation.recipe),
         inputReceipt: reservation.receipt, workQdDone: 0, finishedAtQd: null };
       debitProductionInputs(reservation.debits);
+      deps.onConsume?.(reservation.receipt);
       if (operation.runLimit !== null) operation.runLimit--;
       usedIds.add(batchId);
       operation.activeBatches.push(batch);

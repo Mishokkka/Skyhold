@@ -9,10 +9,11 @@ export function productionSeasonAtQd(qd) {
   return { seasonId: AGRICULTURE_SEASONS[season % 4], seasonKey: String(season), yearKey: Math.floor(season / 4) };
 }
 
-export function startAgricultureSowing(holding, op, crop, { excludedLotIds, acceptPayment = () => true } = {}) {
+export function startAgricultureSowing(holding, op, crop, { excludedLotIds, acceptPayment = () => true, onConsume } = {}) {
   const payment = reserveProductionInputs(holding, { inputs: crop.seeds, fuel: [] }, excludedLotIds);
   if (!payment || !acceptPayment(payment)) return false;
   debitProductionInputs(payment.debits);
+  onConsume?.(payment.receipt);
   Object.assign(op, { phase: "sowing", phaseProgressQd: 0, seedsPaid: true });
   return true;
 }
@@ -72,7 +73,7 @@ export function stepAgricultureOperation(holding, building, op, {
   if (op.harvestsThisYear >= crop.annualHarvestLimit) return { ...result, blockedReason: "harvestLimit" };
   if (op.phase === "empty" || (op.phase === "sowing" && !op.seedsPaid && !op.phaseProgressQd)) {
     if (!workQd && crop.sowingWorkQd) return result;
-    if (!startAgricultureSowing(holding, op, crop, { excludedLotIds })) return { ...result, blockedReason: "seeds" };
+    if (!startAgricultureSowing(holding, op, crop, { excludedLotIds, onConsume: deps.onConsume })) return { ...result, blockedReason: "seeds" };
   }
   result.workQdUsed = Math.min(workQd, Math.max(0, crop.sowingWorkQd - op.phaseProgressQd));
   op.phaseProgressQd += result.workQdUsed;

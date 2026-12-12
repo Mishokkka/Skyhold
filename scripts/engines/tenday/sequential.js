@@ -15,6 +15,11 @@ export function combineTendayReports(periods, dependencies = {}) {
   const reports = periods.map((period) => period.report);
   const combined = clone(reports.at(-1));
   if (reports.some((report) => report.notices)) combined.notices = [...new Set(reports.flatMap((report) => report.notices ?? []))];
+  const productionPeriods = reports.flatMap((report) => report.production ? [report.production] : []);
+  if (productionPeriods.length) combined.production = {
+    ...Object.fromEntries(["operations", "services", "inputs", "outputs"].map((key) => [key, productionPeriods.flatMap((period) => period[key] ?? [])])),
+    periods: productionPeriods
+  };
   for (const key of ARRAYS) combined[key] = reports.flatMap((report) => report[key] ?? []);
   combined.work = reports.flatMap((report, index) => (report.work ?? []).map((row) => `Десятник ${index + 1}: ${row}`));
   for (const [domain, keys] of Object.entries(SUMS)) {

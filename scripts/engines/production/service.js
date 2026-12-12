@@ -14,7 +14,7 @@ function prerequisiteMet(holding, { buildingId, functionId, mode }) {
   });
 }
 
-export function stepServiceOperation(holding, building, op, { workQd, workerQd = {}, funded = true, excludedLotIds, periodKey }) {
+export function stepServiceOperation(holding, building, op, { workQd, workerQd = {}, funded = true, excludedLotIds, periodKey }, deps = {}) {
   if (!funded) return { blockedReason: "unfunded" };
   if (!op.enabled || !buildingProductionStatus(holding, building).operational) return { blockedReason: "unavailable" };
   if (workQd < op.minQd) return { blockedReason: "insufficientWork" };
@@ -26,6 +26,7 @@ export function stepServiceOperation(holding, building, op, { workQd, workerQd =
   const payment = reserveProductionInputs(holding, { inputs: op.consumables, fuel: [] }, excludedLotIds);
   if (!payment) return { blockedReason: "consumables" };
   debitProductionInputs(payment.debits);
+  deps.onConsume?.(payment.receipt);
   const result = { sourceId: building.id, functionId: op.functionId, operationId: op.id, revenueMode: op.revenueMode,
     workQd, workerQd, fixedIncomeCopper: op.fixedIncomeCopper, demandProfile: op.demandProfile };
   if (op.revenueMode !== "internal-demand") recordServiceWork(building, result, periodKey);

@@ -548,14 +548,21 @@ export async function checkFinanceRuntimeCharacterization() {
         wageDailyCopper: "5",
         baseUpkeepMonthlyCopper: "2",
         operatingUpkeepMonthlyCopper: "4",
-        productionLines: [{
-          id: "canonical-line",
-          active: true,
-          source: "workers",
-          wageDailyCopper: "6",
-          operatingUpkeepMonthlyCopper: "3"
-        }],
-        income: { wageDailyCopper: "8", operatingUpkeepMonthlyCopper: "9" }
+        production: {
+          version: 2,
+          operations: [
+            {
+              id: "canonical-line", kind: "craft", enabled: true, visibility: "public",
+              recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1, agingQd: 0, shelfLifeQd: null },
+              finance: { dailyRateCopper: 6, operatingUpkeepCopper: 3 }, runLimit: null, drainOnly: false, activeBatches: [], preferredRoomId: "outdoors"
+            },
+            {
+              id: "canonical-income", kind: "service", enabled: true, visibility: "public",
+              fulfillsFunctions: ["income"], minQd: 1, revenueMode: "fixed", fixedIncomeCopper: 5,
+              finance: { dailyRateCopper: 8, operatingUpkeepCopper: 9 }
+            }
+          ]
+        }
       },
       {
         id: "legacy-upkeep-only",
@@ -583,10 +590,11 @@ export async function checkFinanceRuntimeCharacterization() {
     assert.equal(building.wageDailyCopper, 5);
     assert.equal(building.baseUpkeepMonthlyCopper, 2);
     assert.equal(building.operatingUpkeepMonthlyCopper, 4);
-    assert.equal(building.productionLines[0].wageDailyCopper, 6);
-    assert.equal(building.productionLines[0].operatingUpkeepMonthlyCopper, 3);
-    assert.equal(building.income.wageDailyCopper, 8);
-    assert.equal(building.income.operatingUpkeepMonthlyCopper, 9);
+    assert.equal(building.productionLines, undefined);
+    assert.equal(building.production.operations[0].finance.dailyRateCopper, 6);
+    assert.equal(building.production.operations[0].finance.operatingUpkeepCopper, 3);
+    assert.equal(building.production.operations[1].finance.dailyRateCopper, 8);
+    assert.equal(building.production.operations[1].finance.operatingUpkeepCopper, 9);
     assert.equal(normalized.buildings.list.find((row) => row.id === "legacy-upkeep-only").baseUpkeepMonthlyCopper, 0, "legacy upkeep must not be reinterpreted as a monthly exact obligation");
     assert.equal(normalized.finance.buildingStates["canonical-building"].upkeepAccrual.base.remainderThirds, 2);
     assert.equal(normalized.finance.buildingStates["canonical-building"].upkeepAccrual.operating["production:canonical-line"].remainderThirds, 1);
@@ -614,10 +622,14 @@ export async function checkFinanceRuntimeCharacterization() {
   assert.ok(runSource.indexOf("_prepareFinanceForQd") < runSource.indexOf("_runProductionAndLivestockForQd"));
   assert.doesNotMatch(runSource, /_runTreasuryCostsForQd/, "the legacy treasury pass must stay disconnected from runtime to prevent double payment");
 
+  const tendayV74Source = readFileSync(path.join(root, "scripts/engines/production/tenday-v74.js"), "utf8");
+  assert.ok(tendayV74Source.indexOf("transport(world, holding, endQd") < tendayV74Source.indexOf("financeProductionPeriod("), "v74 live cycle resolves transport before finance");
+  assert.ok(tendayV74Source.indexOf("financeProductionPeriod(") < tendayV74Source.indexOf("runProductionCycleV74("), "v74 live cycle resolves finance before production");
+
   const eventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/economy-events.js"), "utf8");
   const preparationSource = readFileSync(path.join(root, "scripts/workflows/tenday/prepare-single.js"), "utf8");
-  assert.match(eventsSource, /runEconomy: this\._runEconomyForQd\.bind\(this\)/, "The preview workflow uses the runtime economy runner");
-  assert.match(preparationSource, /deps\.runEconomy\(previewHolding, periodQd, \{ operationId, createdAt: preparedAt, data: executionData \}\)/, "Preview binds finance to its operation id and supplies the catalog snapshot with isolated shared transport state");
+  assert.match(eventsSource, /runCycle: this\._runTendayCycleV74\.bind\(this\)/, "The preview workflow uses the live v74 cycle runner");
+  assert.match(preparationSource, /deps\.runCycle\(executionData, previewHolding, \{ operationId, preparedAt \}\)/, "Preview runs the live v74 cycle with isolated shared transport state");
   assert.match(preparationSource, /transportV2: sharedTransportDraft/, "Shared transport mutations stay in the preview draft until Apply");
 
   const tendayAppSource = readFileSync(path.join(root, "scripts/apps/tenday-app.js"), "utf8");

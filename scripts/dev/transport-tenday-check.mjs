@@ -238,33 +238,86 @@ assert.deepEqual(await splitTendays(true), await splitTendays(false), "a sequent
 
 {
   const f = food({ lifetime: 1000 });
+  const mill = {
+    id: "mill-d1", name: "Мельница", lifecycle: "active", condition: "intact", visibility: "public",
+    labor: { version: 2, capacityQd: 40 }, functions: { production: true },
+    production: {
+      version: 2,
+      operations: [{
+        id: "grind", kind: "craft", enabled: true, visibility: "public",
+        recipe: { inputs: [{ resourceId: "grain", qty: 2 }], fuel: [], outputs: [{ resourceId: "animal-feed", qty: 10 }], workQdTotal: 1, agingQd: 0, shelfLifeQd: null },
+        finance: { dailyRateCopper: 0, operatingUpkeepCopper: 0 }, runLimit: null, drainOnly: false, activeBatches: [], preferredRoomId: "outdoors"
+      }]
+    }
+  };
+  const pen = {
+    id: "pen-d1", name: "Загон", lifecycle: "active", condition: "intact", visibility: "public",
+    labor: { version: 2, capacityQd: 40 }, functions: { production: true },
+    production: {
+      version: 2,
+      operations: [{
+        id: "goats", kind: "livestock", speciesId: "goats", enabled: true, visibility: "public",
+        feedingMode: "stored", herd: { adults: 2, young: [] }, finance: { dailyRateCopper: 0, operatingUpkeepCopper: 0 }
+      }]
+    }
+  };
   f.data.holdings[0] = normalizeHoldingsPartition([
-    { ...f.holding, people: { list: [{ id: "consumer", name: "Consumer", age: 30 }] } }
+    {
+      ...f.holding,
+      buildings: { list: [mill, pen] },
+      people: {
+        list: [
+          { id: "consumer", name: "Consumer", age: 30, volunteerLabor: true,
+            workAllocations: [{ id: "m-work", sourceId: "mill-d1", functionId: "craft:grind", normalQd: 2, overtimeQd: 0 }] },
+          { id: "herder", name: "Herder", age: 30, volunteerLabor: true,
+            workAllocations: [{ id: "p-work", sourceId: "pen-d1", functionId: "livestock:goats", normalQd: 10, overtimeQd: 0 }] }
+        ]
+      }
+    }
   ], f.data.catalog)[0];
   f.holding = f.data.holdings[0];
-  f.data.catalog.resources.push({ id: "bread", label: "Bread", foodEdible: true, foodType: "grain", shelfLifeQd: 120,
-    loadPoints: 4, basePriceCopper: 5 });
-  const supplies = { ...feeder, id: "tenday-supplies", from: "a", to: "home", capacity: 80000 };
-  const cargo = ["bread", "wood"].map(id => ({ lotId: id, resourceId: id, name: id, qty: 10, unitLoad: 4000, unitCopper: 5,
-    ageQd: 0, shelfLifeQd: id === "bread" ? 120 : 0 }));
+  f.holding.finance = {
+    obligations: [{
+      id: "prior-upkeep", kind: "building-base-upkeep", recipientKind: "building", recipientId: "mill-d1", sourceId: "mill-d1",
+      periodKey: "tenday:0", periodIndex: 0, dueCopper: 50, paidCopper: 0, waivedCopper: 0, status: "unpaid"
+    }]
+  };
+  f.data.catalog.resources.push(
+    { id: "bread", label: "Bread", foodEdible: true, foodType: "grain", shelfLifeQd: 120, loadPoints: 4, basePriceCopper: 5 },
+    { id: "grain", label: "Grain", category: "food.raw", shelfLifeQd: 1440, loadPoints: 1, basePriceCopper: 2 },
+    { id: "animal-feed", label: "Feed", category: "materials", shelfLifeQd: 0, loadPoints: 1, basePriceCopper: 2 }
+  );
+  const supplies = { ...feeder, id: "tenday-supplies", from: "a", to: "home", capacity: 120000 };
+  const cargo = [
+    { lotId: "bread", resourceId: "bread", name: "bread", qty: 20, unitLoad: 4000, unitCopper: 5, ageQd: 0, shelfLifeQd: 120 },
+    { lotId: "grain", resourceId: "grain", name: "grain", qty: 4, unitLoad: 1000, unitCopper: 2, ageQd: 0, shelfLifeQd: 1440 },
+    { lotId: "feed", resourceId: "animal-feed", name: "animal-feed", qty: 2, unitLoad: 1000, unitCopper: 2, ageQd: 0, shelfLifeQd: 0 }
+  ];
   bookTransportOrder({ state: f.data.meta.transportV2, holding: f.holding, services: [supplies],
     plan: planTransportChain({ cargo, services: [supplies], runs: f.data.meta.transportV2.runs }), id: "period-supplies",
     direction: "inbound", commercial: { targetRoomId: "outdoors" } });
-  const h = harness(f.data), finance = h.workflow._prepareFinanceForQd, production = h.workflow._runProductionAndLivestockForQd;
-  let financeCash = 0, productionWood = 0;
-  h.workflow._prepareFinanceForQd = function(holding, ...args) { financeCash = holding.storage.moneyCopper; return finance.call(this, holding, ...args); };
-  h.workflow._runProductionAndLivestockForQd = function(holding, ...args) {
-    productionWood = holding.storage.resources.filter(row => row.resourceId === "wood").reduce((sum, row) => sum + row.qty, 0);
-    return production.call(this, holding, ...args);
-  };
-  const cash = h.holding().storage.moneyCopper;
+  f.holding.storage.moneyCopper = 0;
+  const h = harness(f.data);
   let prepared = await h.prepare();
   while (prepared.transportReview) { await h.decide(prepared); prepared = await h.prepare(); }
-  assert.equal(financeCash, cash + 50, "the successful sale is available before household financing");
-  assert.equal(productionWood, 10, "incoming raw materials are available to the actual production phase");
-  assert.equal(prepared.report.food.eaten, 10, "arriving bread feeds this tenday, including an incident resolved before Apply");
+  assert.equal(prepared.report.finance.paidCopper, 50, "the successful sale (+50) is available before household financing");
+  assert.equal(prepared.report.food.eaten, 20, "arriving bread feeds this tenday, including an incident resolved before Apply");
   assert.equal(prepared.report.food.hungryResidentDays, 0);
+  const p1Mill = prepared.report.production.operations.find((row) => row.sourceId === "mill-d1");
+  const p1Pen = prepared.report.production.operations.find((row) => row.sourceId === "pen-d1");
+  assert.equal(p1Mill.completed.length, 0, "D1: grain arriving at startQd+4 is deferred from period 1 craft");
+  assert.equal(p1Pen.feedConsumed, 0, "D1: direct feed arriving at startQd+4 is deferred from period 1 livestock");
+  assert.ok(prepared.report.notices.some((text) => text.includes("со следующего десятника")), "D1 notice is reported");
   await h.apply(prepared);
+
+  // Period 2: deferred grain -> mill -> animal-feed -> herd chain and direct feed both execute on live adapter.
+  const second = await h.prepare();
+  assert.equal(second.ok, true);
+  const p2Mill = second.report.production.operations.find((row) => row.sourceId === "mill-d1");
+  const p2Pen = second.report.production.operations.find((row) => row.sourceId === "pen-d1");
+  assert.ok(p2Mill.completed.length >= 1, "D1: grain arriving in period 1 is milled in period 2");
+  assert.ok(p2Pen.feedConsumed > 0, "D1: direct and milled feed supply the herd in period 2");
+  await h.apply(second);
 }
 {
   const f = food({ lifetime: 100 }), prior = f.holding.special.transportV2.orders[0];

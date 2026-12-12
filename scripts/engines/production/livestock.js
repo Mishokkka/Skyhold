@@ -28,6 +28,7 @@ export function stepLivestockOperation(holding, building, op, {
     const payment = reserveProductionInputs(holding, { inputs: [{ resourceId, qty: plan.feeding.feedConsumed }], fuel: [] }, excluded);
     if (!payment) throw new Error("Livestock feed plan no longer matches FIFO stock");
     debitProductionInputs(payment.debits);
+    deps.onConsume?.(payment.receipt);
   }
   const user = deps.user ?? { isGM: building.visibility === "gm" || op.visibility === "gm" };
   for (const { resourceId: outputId, qty } of plan.resourceChanges) {

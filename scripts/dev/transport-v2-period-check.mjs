@@ -50,11 +50,10 @@ bookTransportOrder({ state: world.data.meta.transportV2, holding: world.holding,
   id: "period-item", direction: "inbound", commercial: { targetRoomId: "outdoors" } });
 const before = structuredClone(world.data);
 const workflow = new SkyholdWorkflowService();
-const demandPhases = [], runDemand = workflow._runInternalDemandForQd;
-workflow._runInternalDemandForQd = function(draft, ...args) {
-  demandPhases.push({ clockQd: draft.gm.calendaria.lastQd, candidates: this._internalDemandCandidates(draft) });
-  return runDemand.call(this, draft, ...args);
-};
+const candidatesAt = (draft, lastQd) => workflow._internalDemandCandidates({
+  ...draft,
+  gm: { ...(draft.gm ?? {}), calendaria: { ...(draft.gm?.calendaria ?? {}), lastQd } }
+});
 const prepared = await workflow._prepareTendayOperation({ holdingId: world.holding.id, dataView: world.data,
   operationId: "period-preview", preparedAt: "2026-10-26T00:00:00.000Z" });
 assert.equal(prepared.ok, true, prepared.message);
@@ -64,7 +63,7 @@ assert.equal(prepared.preparedHolding.storage.resources.find((row) => row.resour
   "arrival during a period includes subsequent warehouse age, exactly once");
 assert.equal(prepared.preparedHolding.storage.log.filter((row) => row.kind === "transport-purchase").length, 2,
   "the period ledger must not duplicate the transport storage log");
-assert.equal(demandPhases[0].candidates.reduce((sum, row) => sum + row.qty, 0), 2,
+assert.equal(candidatesAt(prepared.preparedHolding, 0).reduce((sum, row) => sum + row.qty, 0), 2,
   "actual period calculation can sell the existing stock, but neither imported resources nor Items");
 assert.equal(prepared.preparedHolding.storage.items[0].internalDemandAvailableFromQd, 40);
 assert.equal(prepared.preparedSharedTransport.clockQd, 40);
@@ -89,7 +88,7 @@ assert.deepEqual(committed, after);
 const next = await workflow._prepareTendayOperation({ holdingId: world.holding.id, dataView: committed,
   operationId: "next-preview", pendingEventsCollected: true });
 assert.equal(next.ok, true, next.message);
-assert.equal(demandPhases.at(-1).candidates.reduce((sum, row) => sum + row.qty, 0), 13,
+assert.equal(candidatesAt(next.preparedHolding, 40).reduce((sum, row) => sum + row.qty, 0), 13,
   "the next actual period admits both imported resources and the imported Item");
 committed.meta.transportV2.clockQd++;
 assert.equal((await workflow._applyPreparedTendayOperation(next)).stale, true, "a changed shared transport clock invalidates a prepared period");

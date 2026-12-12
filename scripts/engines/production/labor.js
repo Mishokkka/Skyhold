@@ -32,6 +32,7 @@ export function planProductionLabor(holding, options = {}) {
   for (const person of holding.people?.list ?? []) {
     if (residentLaborUnavailableReason(holding, person) || excludedWorkers.has(String(person.id))) continue;
     const worker = { id: person.id, name: person.name, recipientKind: "resident", wageOverrideCopper: person.wageDailyOverrideCopper,
+      visibility: person.visibility === "gm" ? "gm" : "public",
       volunteer: person.volunteerLabor === true, volunteerReason: String(person.volunteerReason ?? ""), gmPriority: person.financePriority };
     if (construction.has(person.id)) {
       const assignment = construction.get(person.id);
@@ -68,7 +69,7 @@ export function planProductionLabor(holding, options = {}) {
       const overtimeQd = target.overtimeAllowed ? allocate(candidate, Math.min(overtime, assignment.overtimeQd)) : 0;
       overtime -= overtimeQd;
       if (normalQd || overtimeQd) assignments.push({ ...assignment, normalQd, overtimeQd,
-        dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode });
+        dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode, visibility: target.visibility });
     }
     if (assignments.length) workers.push({ ...worker, assignments });
   }

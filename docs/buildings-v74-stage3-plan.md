@@ -134,7 +134,7 @@
 1. `work-allocations.js` (ставки и OT) → `describeBuildingWorkTargets`; обновить `scripts/apps/domains/workforce-planner.js` **и** `workforce-task-state.js`; сверить `workforce-plan-executor.js`, `workforce-socket.js`, `workforce-plan.js`, `labor-mutations.js`. `WorkforcePlannerApp.open` принимает `{ sourceId, functionId, returnTo }` и обновляет цель и возврат даже у уже открытого окна.
 2. Перевести реальные чтения legacy-полей в `politics-decision-context.js`, `settlement/control.js`, `mass-combat/targets.js`, `random-events.js`, `building/rows-domain.js`.
    В `politics-decision-context.js` исключить двойное начисление культуры от службы и старой функции.
-3. `scripts/apps/domains/finance/storage-domain.js`: вызвать `projectStorageLogV74` до обрезки до 80 строк, группировки, названий и итогов; учитывать `(sourceId, functionId, visibility)` даже после сноса скрытого здания.
+3. `scripts/apps/domains/finance/storage-domain.js`: вызвать `projectStorageLogV74` до обрезки до 80 строк, группировки, названий и итогов; учитывать `(sourceId, functionId, visibility)` даже после сноса скрытого здания. В `scripts/apps/domains/finance/treasury-domain.js` заменить старый финансовый адаптер и дотянуть проекцию/итоги с учётом скрытых функций публичных зданий.
 4. **Обновление тестов на 3В-3:** `workforce:check`, `workers:check`, `events:check`, `suite:combat`, `suite:economy`.
 
 ### Подшаг 3В-4 — Маршруты UI, сокет команд, уникальные окна и удаление старого guard

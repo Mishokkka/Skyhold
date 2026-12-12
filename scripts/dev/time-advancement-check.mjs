@@ -18,18 +18,19 @@ function laborRuntimeFixture({ count = 1, capacityQd = 36 } = {}) {
     id: `worker-${index}`, name: `Worker ${index}`, age: 30,
     workAssignment: "",
     workAllocations: capacityQd > 0
-      ? [{ id: `w-${index}`, sourceId: "workshop", functionId: "production:main", normalQd: 18, overtimeQd: 0 }]
+      ? [{ id: `w-${index}`, sourceId: "workshop", functionId: "craft:main", normalQd: 18, overtimeQd: 0 }]
       : []
   }));
-  const line = (id, resourceId, wageDailyCopper) => ({
-    id, source: "workers", resourceId, outputQty: 1, workQd: 1, wageDailyCopper, active: true
+  const craftOp = (id, resourceId, dailyRateCopper) => ({
+    id, kind: "craft", enabled: true, visibility: "public",
+    recipe: { inputs: [], fuel: [], outputs: [{ resourceId, qty: 1 }], workQdTotal: 1, agingQd: 0, shelfLifeQd: null },
+    finance: { dailyRateCopper, operatingUpkeepCopper: 0 }, runLimit: null, drainOnly: false, activeBatches: [], preferredRoomId: "outdoors"
   });
   holding.buildings.list = [{
     id: "workshop", name: "Workshop", constructionStatus: "built", lifecycle: "active", condition: "intact",
     labor: { version: 2, capacityQd }, wageDailyCopper: 12,
-    workersMin: 0, workersMax: count,
     functions: { production: true },
-    productionLines: [line("main", "wood", 12), line("reserve", "stone", 12)]
+    production: { version: 2, operations: [craftOp("main", "wood", 12), craftOp("reserve", "stone", 12)] }
   }];
   holding.workforcePlan = { version: 2, locks: [], productionGoals: [] };
   const harness = createEconomyHarness();
@@ -160,10 +161,10 @@ async function checkCalendarPeriods() {
   const data = dataFor(makeHolding());
   const starts = [];
   const app = owner();
-  const run = app._runEconomyForQd;
-  app._runEconomyForQd = function (holding, ...args) {
+  const run = app._runTendayCycleV74;
+  app._runTendayCycleV74 = function (worldData, holding, ...args) {
     starts.push(structuredClone(holding.gm.calendaria.lastDateTime));
-    return run.call(this, holding, ...args);
+    return run.call(this, worldData, holding, ...args);
   };
   const initial = await prepare(app, data, 120);
   assert.equal(initial.ok, true, initial.message);
@@ -287,10 +288,10 @@ async function checkFailedBatch() {
   const data = dataFor(makeHolding());
   const before = stableDataHash(data);
   const app = owner();
-  const run = app._runEconomyForQd;
-  app._runEconomyForQd = function (holding, ...args) {
+  const run = app._runTendayCycleV74;
+  app._runTendayCycleV74 = function (worldData, holding, ...args) {
     if (holding.gm.calendaria.lastQd === 40) throw new Error("second period failure");
-    return run.call(this, holding, ...args);
+    return run.call(this, worldData, holding, ...args);
   };
   await assert.rejects(prepare(app, data, 120), /second period failure/);
   assert.equal(stableDataHash(data), before, "a later failure cannot commit an earlier period of the batch");

@@ -469,7 +469,9 @@ export function planCurrentFinanceObligations({
         normalQd: wage.normalQd,
         overtimeQd: wage.overtimeQd,
         halfCopperUnits: wage.halfCopperUnits,
-        assignments: wage.assignments
+        assignments: wage.assignments,
+        ...((worker?.visibility === "gm" || (Array.isArray(worker?.assignments) && worker.assignments.some((row) => row?.visibility === "gm")))
+          ? { visibility: "gm" } : {})
       }
     }));
   }
