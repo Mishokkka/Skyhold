@@ -20,7 +20,7 @@ function fromCraft(line, finance, index) {
     finance: { ...finance, dailyRateCopper: line.wageDailyCopper ?? finance.dailyRateCopper,
       operatingUpkeepCopper: Math.ceil((line.operatingUpkeepMonthlyCopper ?? 0) / 3) },
     recipe: { inputs: costs.filter((row) => !fuel(row)), fuel: costs.filter(fuel),
-      outputs: [{ resourceId: line.resourceId, name: line.resource, qty: line.batchStartQty ?? line.outputQty }],
+      outputs: [{ resourceId: line.resourceId, name: line.resource, qty: line.outputQty }],
       workQdTotal: line.workQd, agingQd: (line.waitDays ?? 0) * 4, shelfLifeQd: resourceShelfLifeQd(line.resourceId) } };
 }
 

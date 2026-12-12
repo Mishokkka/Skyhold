@@ -1,7 +1,7 @@
 import { advanceBuildingProject, buildingOperationalState } from "../../core/building-state.js";
 import { rollD6Pool, splitList } from "../../core/helpers.js";
 import { resourceMatchesMaterialGroup } from "../../core/material-groups.js";
-import { availableResourceBatchInventory } from "../../core/resource-batches.js";
+import { availableResourceBatchInventory, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { isStorageMoneyResource, resourceDef, storageResourceId } from "../../core/resources.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
 import { DEFAULT_NORMAL_LABOR_QD, holdingNormalLaborQd, residentLaborCapacity } from "../../data/labor-budget.js";
@@ -21,7 +21,6 @@ import { constructionContributionDetail, normalizeConstructionDiceRules } from "
 import { constructionLeaderCoordinationBonus, constructionLeaderQualification, CONSTRUCTION_LEADER_WAGE_DAILY_COPPER,
   CONSTRUCTION_WORKER_WAGE_DAILY_COPPER } from "../workers/construction-leadership.js";
 import { appendEconomyLedger } from "../economy/ledger.js";
-import { debitProductionInputs } from "./craft.js";
 
 const labelKey = (name) => String(name ?? "").trim().toLowerCase();
 const broadTypes = { "все с сил": "strength", "все с лов": "agility", "все с раз": "wits", "все с эмп": "empathy" };
@@ -127,7 +126,11 @@ export function constructionDependenciesV74(holding, { rollDice = rollD6Pool, sk
           owner.storage.moneyCopper -= cost.qty;
         }
       }
-      debitProductionInputs(debits);
+      for (const [row, amounts] of debits) {
+        row.batches = resourceBatchInventory(row, { compact: false })
+          .map((lot) => ({ ...lot, qty: lot.qty - (amounts.get(lot.id) ?? 0) })).filter((lot) => lot.qty > 0);
+        row.qty = resourceBatchTotal(row.batches);
+      }
     },
     constructionSuccessBonus: constructionCenterSuccessBonus,
     appendLedger: (report, entry) => appendEconomyLedger(report, { ...entry, sourceId: entry.targetId,

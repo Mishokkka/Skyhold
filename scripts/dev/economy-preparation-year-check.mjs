@@ -6,7 +6,7 @@ import { buildingDevelopmentRoute as preparationRoute } from "./building-develop
 // These fixed economic scenarios characterize worlds before the explicit labor transition.
 // Hybrid staffing and actual tenday execution are covered by the hybrid-labor suite.
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
-import { allResourceDefs, parseResourceCosts } from "../core/resources.js";
+import { allResourceDefs } from "../core/resources.js";
 import { addResourceBatches, beginResourceBatchPeriod, finishResourceBatchPeriod, takeResourceBatches } from "../core/resource-batches.js";
 import { planAgriculturePlot } from "../engines/economy/agriculture.js";
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
@@ -28,6 +28,15 @@ const price = (id) => {
   return resources.get(id).basePriceCopper;
 };
 const round = (value) => Math.round(value * 100) / 100;
+const craftOps = (building) => (building?.production?.operations ?? []).filter((op) => op?.kind === "craft");
+const craftLine = (op) => op ? {
+  id: op.id,
+  resourceId: op.recipe?.outputs?.[0]?.resourceId ?? "",
+  outputQty: op.recipe?.outputs?.[0]?.qty ?? 0,
+  workQd: op.recipe?.workQdTotal ?? 1,
+  inputs: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
+} : null;
+const agCrops = (building) => (building?.production?.operations ?? []).find((op) => op?.kind === "agriculture")?.crops ?? [];
 
 export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extraTargetIds = [] } = {}) {
   const targetIds = ["well", "common-house", "barn", "watch-post", "grain-field", "mill", "bakery", "tool-workshop", "market", ...extraTargetIds];
@@ -53,7 +62,7 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
   add("grain", 2400, 480);
   const initialStockValue = 2400 * price("grain");
   const fields = buildings.filter((entry) => entry.templateId === "grain-field");
-  const crop = byId.get("grain-field").agriculture.crops.find((entry) => entry.resourceId === "grain");
+  const crop = agCrops(byId.get("grain-field")).find((entry) => entry.resourceId === "grain");
   const fieldStates = new Map(fields.map((entry) => [entry.id, {}]));
   const periods = [];
   let cumulativeCash = 0;
@@ -65,13 +74,13 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
   const storageCapacity = buildings.filter((entry) => entry.functions?.storage)
     .reduce((sum, entry) => sum + (entry.storage?.capacity ?? 0), 0);
   const basePerPeriod = buildings.reduce((sum, entry) => sum + entry.baseUpkeepMonthlyCopper / 3, 0);
-  const toolLine = byId.get("tool-workshop").productionLines.find((entry) => entry.resourceId === "tools-simple");
-  const toolInputs = parseResourceCosts(toolLine.expenses);
+  const toolLine = craftLine(craftOps(byId.get("tool-workshop")).find((entry) => entry.recipe?.outputs?.[0]?.resourceId === "tools-simple"));
+  const toolInputs = toolLine.inputs;
   const toolInputCost = toolInputs.reduce((sum, entry) => sum + entry.qty * price(entry.resourceId), 0);
-  const mill = byId.get("mill").productionLines.find((entry) => entry.resourceId === "flour");
-  const bakery = byId.get("bakery").productionLines.find((entry) => entry.resourceId === "bread");
-  const millInputs = parseResourceCosts(mill.expenses);
-  const bakeryInputs = parseResourceCosts(bakery.expenses);
+  const mill = craftLine(craftOps(byId.get("mill")).find((entry) => entry.recipe?.outputs?.[0]?.resourceId === "flour"));
+  const bakery = craftLine(craftOps(byId.get("bakery")).find((entry) => entry.recipe?.outputs?.[0]?.resourceId === "bread"));
+  const millInputs = mill.inputs;
+  const bakeryInputs = bakery.inputs;
   const grainPerMillCycle = millInputs.find((entry) => entry.resourceId === "grain")?.qty;
   const flourPerBakeryCycle = bakeryInputs.find((entry) => entry.resourceId === "flour")?.qty;
   assert.ok(millInputs.length === 1 && grainPerMillCycle === mill.outputQty, "The year model requires the current 1:1 grain/flour recipe");
@@ -218,11 +227,11 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
 
 export function preparationProductionTradePlan({ distanceKm, imported, buildingId, lineId, qd, salePriceFactor = 1, includeBaseUpkeep = true, includeOperatingUpkeep = true }) {
   const building = byId.get(buildingId);
-  const line = building.productionLines.find((entry) => entry.id === lineId);
+  const line = craftLine(craftOps(building).find((entry) => entry.id === lineId));
   assert.ok(line && qd >= line.workQd);
   const cycles = Math.floor(qd / line.workQd);
   const qty = cycles * line.outputQty;
-  const inputs = parseResourceCosts(line.expenses).map((entry) => ({ ...entry, qty: entry.qty * cycles }));
+  const inputs = line.inputs.map((entry) => ({ ...entry, qty: entry.qty * cycles }));
   const holding = { id: "industrial-plan", type: "sky-island", overview: { region: "home" }, gm: { modifiers: { marketConnectionsLevel: 9 } }, storage: { moneyCopper: Number.MAX_SAFE_INTEGER } };
   const regions = [
     { value: "home", marketLandmassId: "test", marketTransportModes: ["airship"], marketLinks: [{ regionId: "market", distanceKm, ursCost: 1, modes: ["airship"] }] },
@@ -256,7 +265,7 @@ export function preparationProductionTradePlan({ distanceKm, imported, buildingI
 
 function industrialPlan(distanceKm, utilization, imported) {
   const building = byId.get("steelworks");
-  const line = building.productionLines.find((entry) => entry.resourceId === "steel");
+  const line = craftLine(craftOps(building).find((entry) => entry.recipe?.outputs?.[0]?.resourceId === "steel"));
   const baseQd = building.labor?.capacityQd || 1080;
   return { ...preparationProductionTradePlan({ distanceKm, imported, buildingId: building.id, lineId: line.id, qd: Math.floor(baseQd * utilization) }), utilization };
 }

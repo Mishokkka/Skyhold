@@ -87,7 +87,8 @@ function hasHiddenDroppedLock(holding, dropped = []) {
   const people = new Map((holding?.people?.list ?? []).map((row) => [text(row?.id), row]));
   return dropped.some((row) => row?.visibility === "gm"
     || buildings.get(text(row?.sourceId))?.visibility === "gm"
-    || people.get(text(row?.personId))?.visibility === "gm");
+    || people.get(text(row?.personId))?.visibility === "gm"
+    || !canReadWorkTarget(holding, row, { isGM: false }));
 }
 
 function pruneDroppedLocks(beforeHolding, draft, personId, options = {}) {

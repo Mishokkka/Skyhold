@@ -1,5 +1,6 @@
 import { politicsAvailability } from "../data/politics-availability.js";
 import { buildingServiceBlockReasons } from "../engines/economy/building-service.js";
+import { hasOperationalBuildingFunction } from "../engines/production/building-queries.js";
 import { buildingOperationalState } from "../core/building-state.js";
 import { politicsEffects, politicsPeriodIndex } from "../engines/politics/rules.js";
 import { settlementControlSummary } from "../engines/settlement/control.js";
@@ -19,9 +20,12 @@ export function politicsDecisionContext(holding = {}, manager = null, { data = n
     const state = buildingOperationalState(building);
     return ["planned", "building"].includes(state.lifecycle) && Boolean(building.constructionCrewId);
   });
-  const productionActive = activeBuildings.some((building) =>
-    manager?._buildingFunctions?.(building)?.production === true
-    && (building.productionLines ?? []).some((line) => line.active !== false));
+  const productionActive = activeBuildings.some((building) => (
+    building?.production?.version === 2
+      ? hasOperationalBuildingFunction(holding, building, "production")
+      : (manager?._buildingFunctions?.(building)?.production === true
+        && (building.productionLines ?? []).some((line) => line.active !== false))
+  ));
   const lastNetworkPaid = Number(holding?.politics?.lastNetworkPaidPeriodIndex) || 0;
   const networkPaid = lastNetworkPaid > 0
     && lastNetworkPaid >= politicsPeriodIndex(holding?.gm?.calendaria?.lastQd) - 1;

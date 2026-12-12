@@ -23,6 +23,7 @@ import { storageEffectiveRowLoad, storageProfileLoadMultiplier } from "../../../
 import { indexStorageRows, resolveStorageRow, resolveStorageRows } from "../../../engines/storage/row-identity.js";
 import { resourceMatchesMaterialGroup } from "../../../core/material-groups.js";
 import { economyLedgerStorageRows } from "../../../engines/economy/ledger.js";
+import { projectStorageLogV74 } from "../../../engines/production/projection.js";
 import { FinanceStorageContextDomain } from "./storage/context-domain.js";
 import { FinanceStorageItemDocumentDomain } from "./storage/item-document-domain.js";
 import { composeDomainGroup } from "../compose-domain.js";
@@ -74,10 +75,10 @@ function isStorageMoveLog(row) {
     || (row.kind === "note" && row.source === "Пакетное перемещение");
 }
 
-function publicStorageLog(holding, log, roomsById, hiddenRooms) {
+function publicStorageLog(holding, log, roomsById, hiddenRooms, sourceLog = log) {
   const roomId = normalizeStorageRoomId;
   const hiddenRoom = (id) => hiddenRooms.has(roomId(id));
-  const movementRows = log.filter(isStorageMoveLog);
+  const movementRows = sourceLog.filter(isStorageMoveLog);
   const movementIds = new Set(movementRows.map((row) => row.operationId).filter(Boolean));
   const hiddenMoves = new Set(movementRows.filter((row) => row.operationId && hiddenRoom(row.roomId)).map((row) => row.operationId));
   const receipts = new Map();
@@ -148,11 +149,12 @@ _storageLogRows(holding, roomsArg = null) {
     if (!roomLabelCache.has(id)) roomLabelCache.set(id, this._storageRoomLabelFromRooms(rooms, id));
     return roomLabelCache.get(id);
   };
-  const log = Array.isArray(holding?.storage?.log) ? holding.storage.log : [];
+  const rawLog = Array.isArray(holding?.storage?.log) ? holding.storage.log : [];
   const isGM = Boolean(globalThis.game?.user?.isGM);
   const hiddenRooms = hiddenStorageRoomIds(holding, isGM);
   const visibleRooms = new Map(rooms.filter((room) => !hiddenRooms.has(room.id)).map((room) => [room.id, room.label]));
-  const visibleLog = isGM ? log : publicStorageLog(holding, log, visibleRooms, hiddenRooms);
+  const projectedLog = projectStorageLogV74(holding, { isGM });
+  const visibleLog = isGM ? projectedLog : publicStorageLog(holding, projectedLog, visibleRooms, hiddenRooms, rawLog);
   const rows = visibleLog.slice(-80).reverse();
   const sources = marketLogSources(holding, rows);
   const visibility = createMarketVisibility(this._contextData, { isGM });
@@ -182,7 +184,8 @@ _storageLogRows(holding, roomsArg = null) {
         source = visibility.marketLabel(market);
       } else if (row.source && !String(row.kind).startsWith("market-")
         && !MANUAL_STORAGE_LOG_KINDS.has(row.kind) && !PUBLIC_STORAGE_SOURCES.has(row.source)) {
-        const buildingId = tendaySources.get(sourceKey(row, id));
+        const directBuildingId = String(row.sourceId ?? "").trim();
+        const buildingId = directBuildingId || tendaySources.get(sourceKey(row, id));
         source = publicBuildingNames.get(buildingId) || "Источник недоступен";
       }
     }

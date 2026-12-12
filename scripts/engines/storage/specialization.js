@@ -1,8 +1,10 @@
 import { resourceDef, resourceShelfLifeQd, storageResourceId } from "../../core/resources.js";
 import { effectiveShelfLifeQd, isPerishableFoodDefinition } from "../../core/perishable-food.js";
 import { buildingOperationalState } from "../../core/building-state.js";
+import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
 import { financeBuildingFunctionBlockState } from "../economy/finance-obligations.js";
 import { buildingServiceBlockReasons } from "../economy/building-service.js";
+import { resolveCanonicalFunctionProvider } from "../production/building-queries.js";
 
 function normalizedList(value) {
   return (Array.isArray(value) ? value : String(value ?? "").split(/[,;\n]/))
@@ -39,18 +41,30 @@ export function storageProfileMatches(storage = {}, resource = {}) {
   return false;
 }
 
+function storageServiceFunctionId(building = {}) {
+  if (building?.production?.version === 2) {
+    const provider = resolveCanonicalFunctionProvider(building, "storage")
+      ?? (building?.storage?.profileRequiresStaff === true
+        ? buildingProductionOperations(building).find((op) => op.kind === "service")
+        : null);
+    if (provider) return productionOperationFunctionId(provider);
+  }
+  return "storage";
+}
+
 export function storageProfileEffectFactor(holding = {}, building = {}) {
   if (!buildingOperationalState(building).operational) return 0;
+  const functionId = storageServiceFunctionId(building);
   const block = financeBuildingFunctionBlockState({
     finance: holding?.finance,
     buildingId: String(building?.id ?? ""),
-    functionId: "storage"
+    functionId
   });
   if (block.blocked) return 0;
 
   const storage = building?.storage ?? {};
   if (storage.profileRequiresStaff === true) {
-    const status = buildingServiceBlockReasons(holding, building, "storage");
+    const status = buildingServiceBlockReasons(holding, building, functionId);
     return status.active && (status.workforce?.qd ?? 0) > 0 ? status.laborFactor : 0;
   }
   return 1;

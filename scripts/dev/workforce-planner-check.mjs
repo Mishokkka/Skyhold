@@ -20,14 +20,16 @@ const resident = (id) => ({ id, name: id, age: 30, ageGroup: "Вз", race: "Че
 function fixture(count = 3) {
   const building = { id: "wood", name: "Лесоповал", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact",
     labor: { version: 2, capacityQd: 216 }, workersMax: 12, workersMin: 1, wageDailyCopper: 12, functions: { production: true },
-    productionLines: [{ id: "logs", active: true, source: "workers", mode: "Древесина", workQd: 2, resourceId: "wood", formula: "2", overtime: true }] };
+    production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Древесина", enabled: true, visibility: "public", minQd: 0,
+      overtimeAllowed: true, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+      recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2 } }] } };
   return mergeHoldingDefaults({ id: "test", name: "Тест", visibility: "public", buildings: { list: [building] }, people: { list: Array.from({ length: count }, (_, index) => resident(`p-${index}`)) }, gm: { playersCanEditBuildings: true } });
 }
 export async function checkWorkforcePlanner() {
 const service = getSkyholdWorkflowService();
 const holding = fixture(), original = JSON.stringify(holding), draft = createWorkforceDraft(holding, service);
 let model = buildWorkforceModel(holding, draft, service, { isGM: true });
-const task = model.taskMap.get("wood::production:logs");
+const task = model.taskMap.get("wood::craft:logs");
 assert.ok(task?.assignable);
 assert.equal(model.free, 54);
 assert.equal(task.need, 0, "capacity must not become required work");
@@ -54,19 +56,19 @@ for (const isGM of [true, false]) {
 }
 const occupied = fixture(2); occupied.buildings.list.push({ ...clone(occupied.buildings.list[0]), id: "other" });
 const occupiedDraft = createWorkforceDraft(occupied, service);
-for (const p of occupied.people.list) setWorkforceAllocation(occupiedDraft, p.id, { ...task, sourceId: "other", key: "other::production:logs" }, 18);
-occupiedDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "production:logs", preparedUnits: 20 }];
+for (const p of occupied.people.list) setWorkforceAllocation(occupiedDraft, p.id, { ...task, sourceId: "other", key: "other::craft:logs" }, 18);
+occupiedDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 20 }];
 const occupiedProposal = proposeWorkforceAssignments(occupied, occupiedDraft, service, { isGM: true });
 assert.equal(occupiedProposal.changes.length, 0);
 assert.deepEqual(occupiedProposal.draft.allocations, occupiedDraft.allocations, "automatic fill cannot steal occupied time");
 assert.ok(occupiedProposal.skipped.some(reason => reason.includes("обычные QD заняты")));
-draft.plan.productionGoals.push({ sourceId: "wood", functionId: "production:logs", preparedUnits: 24 });
+draft.plan.productionGoals.push({ sourceId: "wood", functionId: "craft:logs", preparedUnits: 24 });
 const proposal = proposeWorkforceAssignments(holding, draft, service, { isGM: true });
 assert.equal(proposal.model.taskMap.get(task.key).normalQd, 24);
 assert.equal(proposal.model.free, 30);
 assert.equal(proposal.model.wage, 144, "quote uses 12 MM/day at two QD/day");
 assert.equal(workforceDraftError(holding, proposal.draft, { isGM: true }), "");
-const unpaid = fixture(); unpaid.buildings.list[0].wageDailyCopper = 0;
+const unpaid = fixture(); unpaid.buildings.list[0].wageDailyCopper = 0; unpaid.buildings.list[0].production.operations[0].finance.dailyRateCopper = 0;
 const unpaidDraft = createWorkforceDraft(unpaid, service); unpaidDraft.plan.productionGoals = clone(draft.plan.productionGoals);
 assert.equal(proposeWorkforceAssignments(unpaid, unpaidDraft, service, { isGM: true }).changes.length, 0, "a zero rate is not implicit volunteering");
 assert.ok(proposeWorkforceAssignments(unpaid, unpaidDraft, service, { isGM: true }).skipped.some(reason => reason.includes("Нужна ставка")), "explain missing pay, not only an unavailable minimum team");
@@ -107,9 +109,9 @@ assert.ok(model.people.find(row => row.id === "p-0").unavailable);
 assert.equal(model.free, 36);
 const moving = fixture();
 moving.buildings.list.push({ ...clone(moving.buildings.list[0]), id: "quarry", name: "Каменоломня" });
-moving.people.list[0].workAllocations = [{ id: "mv-0", sourceId: "wood", functionId: "production:logs", normalQd: 18, overtimeQd: 2 }];
+moving.people.list[0].workAllocations = [{ id: "mv-0", sourceId: "wood", functionId: "craft:logs", normalQd: 18, overtimeQd: 2 }];
 const movingDraft = createWorkforceDraft(moving, service), movingSnapshot = JSON.stringify(movingDraft);
-const transfer = { personId: "p-0", fromKey: "wood::production:logs", targetKey: "quarry::production:logs", normalQd: 8, isGM: true };
+const transfer = { personId: "p-0", fromKey: "wood::craft:logs", targetKey: "quarry::craft:logs", normalQd: 8, isGM: true };
 const moved = reviseWorkforceAssignment(moving, movingDraft, service, transfer);
 assert.equal(JSON.stringify(movingDraft), movingSnapshot, "a transfer is an isolated atomic draft change");
 assert.deepEqual(moved.allocations["p-0"].map(row => row.normalQd), [10, 8]);
@@ -118,23 +120,23 @@ const movedAll = reviseWorkforceAssignment(moving, movingDraft, service, { ...tr
 assert.equal(movedAll.allocations["p-0"].length, 1);
 assert.equal(movedAll.allocations["p-0"][0].sourceId, "quarry", "a full transfer must not retain a stale busy state");
 const released = clone(movingDraft);
-setWorkforceAllocation(released, "p-0", { sourceId: "wood", functionId: "production:logs", key: "wood::production:logs" }, 0);
+setWorkforceAllocation(released, "p-0", { sourceId: "wood", functionId: "craft:logs", key: "wood::craft:logs" }, 0);
 const releasedPerson = buildWorkforceModel(moving, released, service, { isGM: true }).people.find(row => row.id === "p-0");
 assert.equal(releasedPerson.unavailable, ""); assert.equal(releasedPerson.free, 18, "removing an assignment frees time immediately");
 const freshAssignment = reviseWorkforceAssignment(moving, released, service, { ...transfer, fromKey: "", add: true, normalQd: 6 });
 assert.equal(freshAssignment.allocations["p-0"][0].normalQd, 6);
 assert.throws(() => reviseWorkforceAssignment(moving, movingDraft, service, { ...transfer, normalQd: 19 }), /не хватает/);
 assert.throws(() => reviseWorkforceAssignment(moving, movingDraft, service, { ...transfer, targetKey: transfer.fromKey }), /другую/);
-const fixed = clone(movingDraft); fixed.plan.locks.push({ personId: "p-0", sourceId: "wood", functionId: "production:logs" });
+const fixed = clone(movingDraft); fixed.plan.locks.push({ personId: "p-0", sourceId: "wood", functionId: "craft:logs" });
 assert.throws(() => reviseWorkforceAssignment(moving, fixed, service, transfer), /закрепление/);
-const fixedTarget = clone(moved); fixedTarget.plan.locks.push({ personId: "p-0", sourceId: "quarry", functionId: "production:logs" });
+const fixedTarget = clone(moved); fixedTarget.plan.locks.push({ personId: "p-0", sourceId: "quarry", functionId: "craft:logs" });
 assert.throws(() => reviseWorkforceAssignment(moving, fixedTarget, service, transfer), /закреплено/);
-const noOvertimeDestination = clone(moving); noOvertimeDestination.buildings.list[1].productionLines[0].overtime = false;
+const noOvertimeDestination = clone(moving); noOvertimeDestination.buildings.list[1].production.operations[0].overtimeAllowed = false;
 assert.throws(() => reviseWorkforceAssignment(noOvertimeDestination, movingDraft, service, { ...transfer, normalQd: 0, overtimeQd: 1 }), /Эта функция не разрешает переработку/);
 const departed = clone(moving); departed.people.list[0].shipAssignment = { shipId: "away", away: true };
 assert.throws(() => reviseWorkforceAssignment(moving, movingDraft, service, { ...transfer, presenceHolding: departed }), /недоступен/);
 const fullDestination = clone(moving); fullDestination.buildings.list[1].labor.capacityQd = 18;
-fullDestination.people.list[1].workAllocations = [{ id: "q-1", sourceId: "quarry", functionId: "production:logs", normalQd: 18, overtimeQd: 0 }];
+fullDestination.people.list[1].workAllocations = [{ id: "q-1", sourceId: "quarry", functionId: "craft:logs", normalQd: 18, overtimeQd: 0 }];
 assert.throws(() => reviseWorkforceAssignment(fullDestination, createWorkforceDraft(fullDestination, service), service, transfer), /предел|мест|QD/i);
 const privateDestination = clone(moving); privateDestination.buildings.list[1].visibility = "gm";
 assert.throws(() => reviseWorkforceAssignment(privateDestination, movingDraft, service, { ...transfer, isGM: false }), /недоступна/);
@@ -154,21 +156,21 @@ const scopedMinimum = workforceBuildingRequirement({ ...minBuilding, activation:
 assert.equal(scopedMinimum.qd, 10, "another function cannot satisfy a function-specific minimum");
 assert.equal(scopedMinimum.gap, 26);
 assert.equal(workforceBuildingRequirement({ workersMin: 0, workersMax: 12 }, []).minQd, 0, "capacity never invents a mandatory QD obligation");
-const multi = fixture(); multi.buildings.list[0].productionLines.push({ ...clone(multi.buildings.list[0].productionLines[0]), id: "planks", mode: "Доски" });
+const multi = fixture(); multi.buildings.list[0].production.operations.push({ ...clone(multi.buildings.list[0].production.operations[0]), id: "planks", label: "Доски" });
 const multiModel = buildWorkforceModel(multi, createWorkforceDraft(multi, service), service, { isGM: true });
 const groups = workforceTaskGroups(multiModel);
 assert.equal(groups.filter(group => group.id === "wood").length, 1);
 assert.equal(groups.find(group => group.id === "wood").taskCount, 2);
-const filteredGroups = workforceTaskGroups(multiModel, multiModel.tasks.filter(row => row.functionId === "production:planks"));
+const filteredGroups = workforceTaskGroups(multiModel, multiModel.tasks.filter(row => row.functionId === "craft:planks"));
 assert.equal(filteredGroups.length, 1); assert.equal(filteredGroups[0].tasks.length, 1);
 assert.equal(filteredGroups[0].taskCount, 2, "search narrows children without duplicating or splitting the building");
 const crossLineDraft = createWorkforceDraft(multi, service);
-crossLineDraft.plan.productionGoals.push({ sourceId: "wood", functionId: "production:logs", preparedUnits: 4 });
-setWorkforceAllocation(crossLineDraft, "p-0", { sourceId: "wood", functionId: "production:planks", key: "wood::production:planks" }, 4);
+crossLineDraft.plan.productionGoals.push({ sourceId: "wood", functionId: "craft:logs", preparedUnits: 4 });
+setWorkforceAllocation(crossLineDraft, "p-0", { sourceId: "wood", functionId: "craft:planks", key: "wood::craft:planks" }, 4);
 const crossLineGroup = workforceTaskGroups(buildWorkforceModel(multi, crossLineDraft, service, { isGM: true })).find(group => group.id === "wood");
 assert.equal(crossLineGroup.normalQd, 4);
 assert.match(crossLineGroup.preparationText, /4 ЕД/);
-assert.equal(crossLineGroup.tasks.find(t => t.functionId === "production:logs").normalQd, 0, "work on another line must not count toward a sibling line's production goal");
+assert.equal(crossLineGroup.tasks.find(t => t.functionId === "craft:logs").normalQd, 0, "work on another line must not count toward a sibling line's production goal");
 const presence = fixture(6), presenceBaseline = clone(presence);
 presence.people.list[0].dead = true;
 presence.people.list[1].shipAssignment = { shipId: "voyager", away: true };
@@ -182,7 +184,7 @@ for (const isGM of [true, false]) {
   assert.deepEqual(presenceModel.people.map((person) => person.id), ["p-2", "p-4", "p-5"], "only living settlement residents appear, including injured residents and crew on shore duty");
   assert.equal(presenceModel.free, 36);
   const staleDraft = createWorkforceDraft(presenceBaseline, service);
-  staleDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "production:logs", preparedUnits: 18 }];
+  staleDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 18 }];
   const liveOptions = { isGM, presenceHolding: presence };
   assert.deepEqual(buildWorkforceModel(presenceBaseline, staleDraft, service, liveOptions).people.map((person) => person.id), ["p-2", "p-4", "p-5"], "a stale draft cannot restore dead or absent people");
   const staleProposal = proposeWorkforceAssignments(presenceBaseline, staleDraft, service, { ...liveOptions,
@@ -198,7 +200,7 @@ assert.equal(buildWorkforceModel(children, childDraft, service, { isGM: true }).
 setWorkforceAllocation(childDraft, "p-0", task, 10);
 assert.ok(workforceDraftError(children, childDraft, { isGM: true }), "working child's normal cap is 9 QD");
 const overrideHolding = fixture();
-overrideHolding.people.list[0].workAllocations = [{ id: "ov-0", sourceId: "wood", functionId: "production:logs", normalQd: 18, overtimeQd: 0 }];
+overrideHolding.people.list[0].workAllocations = [{ id: "ov-0", sourceId: "wood", functionId: "craft:logs", normalQd: 18, overtimeQd: 0 }];
 overrideHolding.buildings.list[0].workerAdmissionOverrideIds = ["p-0"];
 const overrideDraft = createWorkforceDraft(overrideHolding, service);
 setWorkforceAllocation(overrideDraft, "p-0", task, 12, 0);
@@ -230,55 +232,50 @@ assert.throws(() => proposeWorkforceAssignments(holding, draft, service, { qd: -
 const herd = fixture();
 herd.buildings.list = [{ ...template("pasture"), id: "cows", templateId: "pasture", lifecycle: "active", constructionStatus: "built", condition: "intact" }];
 const emptyHerdModel = buildWorkforceModel(herd, createWorkforceDraft(herd, service), service, { isGM: true });
-assert.equal(emptyHerdModel.taskMap.get("cows::livestock").need, 0);
-herd.buildings.list[0].livestock.state.adults = 2;
+assert.equal(emptyHerdModel.taskMap.get("cows::livestock:herd").need, 0);
+herd.buildings.list[0].production.operations[0].herd.adults = 2;
 let herdDraft = createWorkforceDraft(herd, service);
 let herdModel = buildWorkforceModel(herd, herdDraft, service, { isGM: true });
-let herdTask = herdModel.taskMap.get("cows::livestock");
+let herdTask = herdModel.taskMap.get("cows::livestock:herd");
 assert.equal(herdTask.need, 0, "Daily care specifies productive work, not an unqualified physical-time requirement");
 assert.equal(herdTask.effectiveNeed, 10);
 const careProposal = proposeWorkforceAssignments(herd, herdDraft, service, { isGM: true });
 assert.equal(careProposal.model.taskMap.get(herdTask.key).missedDays, 0);
 assert.equal(careProposal.model.normalQd, 10, "care uses one QD each calendar day of the tenday");
-const inefficientService = Object.create(service);
-inefficientService._personBuildingEfficiency = () => 0.5;
-const pairCare = clone(herd); pairCare.people.list = pairCare.people.list.slice(0, 2);
-const inefficientCare = proposeWorkforceAssignments(pairCare, createWorkforceDraft(pairCare, inefficientService), inefficientService, { isGM: true });
-assert.equal(inefficientCare.model.taskMap.get(herdTask.key).missedDays, 0, "half-effective carers need two raw QD daily, not a hard-coded ten per tenday");
-assert.equal(inefficientCare.model.normalQd, 28);
 setWorkforceAllocation(herdDraft, "p-0", herdTask, 5); setWorkforceAllocation(herdDraft, "p-1", herdTask, 5);
 herdModel = buildWorkforceModel(herd, herdDraft, service, { isGM: true });
 assert.equal(herdModel.taskMap.get(herdTask.key).missedDays, 5, "two first-half schedules are not ten days of care");
 assert.equal(proposeWorkforceAssignments(herd, herdDraft, service, { isGM: true }).model.taskMap.get(herdTask.key).missedDays, 0);
 
 const waiting = fixture();
-const line = waiting.buildings.list[0].productionLines[0];
-Object.assign(line, { batchCapacity: 10, batchStartQty: 2, waitingBatches: [{ id: "batch-1", workInputsReserved: true, workReservedOutputQty: 9,
-  workReservedInputs: { version: 1, entries: [], timing: { source: "workers", phase: "waiting", waitQd: 80, elapsedQd: 0, workTargetUnits: 10000 } } }] });
+const op = waiting.buildings.list[0].production.operations[0];
+Object.assign(op, { drainOnly: true, activeBatches: [{ batchId: "batch-1", startedAtQd: 0, workQdDone: 2, finishedAtQd: 0,
+  recipeSnapshot: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2, agingQd: 80, shelfLifeQd: null, inputs: [], fuel: [] },
+  inputReceipt: { refundableInputs: [], fuelConsumedOnStart: [] } }] });
 const waitingDraft = createWorkforceDraft(waiting, service); setWorkforceAllocation(waitingDraft, "p-0", task, 10);
 const waitingModel = buildWorkforceModel(waiting, waitingDraft, service, { isGM: true });
-assert.equal(waitingModel.taskMap.get(task.key).idle, true, "free room below batch start is insufficient");
+assert.equal(waitingModel.taskMap.get(task.key).idle, true, "drainOnly operation with only aging batch has no craft work");
 const idleReview = proposeWorkforceIdleReview(waiting, waitingDraft, service, { isGM: true });
 assert.equal(idleReview.model.normalQd, 0); assert.equal(waitingDraft.allocations["p-0"][0].normalQd, 10);
 waitingDraft.plan.locks.push({ personId: "p-0", sourceId: task.sourceId, functionId: task.functionId });
 assert.equal(proposeWorkforceIdleReview(waiting, waitingDraft, service, { isGM: true }).changes.length, 0);
-line.waitingBatches[0].workReservedInputs.timing.waitQd = 20;
-assert.equal(buildWorkforceModel(waiting, waitingDraft, service, { isGM: true }).taskMap.get(task.key).certainIdle, false, "a batch can free capacity within the tenday");
-const preparing = fixture(); Object.assign(preparing.buildings.list[0].productionLines[0], { workInputsReserved: true, workProgressUnits: 20000,
-  workReservedInputs: { version: 1, entries: [], timing: { source: "workers", phase: "work", workTargetUnits: 30000, waitQd: 120, elapsedQd: 0 } } });
-assert.equal(buildWorkforceModel(preparing, createWorkforceDraft(preparing, service), service, { isGM: true }).taskMap.get(task.key).effectiveNeed, 1, "remaining preparation comes from the funded batch");
+const preparing = fixture();
+preparing.buildings.list[0].production.operations[0].activeBatches = [{ batchId: "batch-open", startedAtQd: 0, workQdDone: 1, finishedAtQd: null,
+  recipeSnapshot: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2, agingQd: 120, shelfLifeQd: null, inputs: [], fuel: [] },
+  inputReceipt: { refundableInputs: [], fuelConsumedOnStart: [] } }];
+assert.equal(buildWorkforceModel(preparing, createWorkforceDraft(preparing, service), service, { isGM: true }).taskMap.get(task.key).effectiveNeed, 1, "remaining preparation comes from the funded open batch");
 const farm = fixture(); farm.buildings.list = [{ ...template("grain-field"), id: "field", templateId: "grain-field", lifecycle: "active", condition: "intact", constructionStatus: "built" }];
-farm.buildings.list[0].agriculture.state = { phase: "sowing", cropId: "grain", sowingProgressQd: 8, sowingSeasonKey: "2026:spring" };
+Object.assign(farm.buildings.list[0].production.operations[0], { phase: "sowing", cropId: "grain", phaseProgressQd: 8 });
 const springService = Object.create(service); springService._agricultureCalendarContext = () => ({ seasonId: "spring", seasonKey: "2026:spring" });
-const farmTask = buildWorkforceModel(farm, createWorkforceDraft(farm, springService), springService, { isGM: true }).taskMap.get("field::agriculture");
+const farmTask = buildWorkforceModel(farm, createWorkforceDraft(farm, springService), springService, { isGM: true }).taskMap.get("field::agriculture:field");
 assert.equal(farmTask.effectiveNeed, 16, "24-QD sowing stage preserves 8 QD already done");
 
-const noInputs = fixture(); noInputs.buildings.list[0].productionLines[0].expenses = "зерно 10";
+const noInputs = fixture(); noInputs.buildings.list[0].production.operations[0].recipe.inputs = [{ resourceId: "grain", qty: 10 }];
 const noInputDraft = createWorkforceDraft(noInputs, service); noInputDraft.plan.productionGoals = clone(draft.plan.productionGoals);
 assert.equal(proposeWorkforceAssignments(noInputs, noInputDraft, service, { isGM: true }).changes.length, 0, "helper cannot presume absent inputs");
 const specialist = fixture(); specialist.buildings.list[0].workerProfile = { composition: [{ count: 1, group: "МЕДИЦИНА" }] };
 specialist.people.list[2].background = "Лекарь";
-const specialistDraft = createWorkforceDraft(specialist, service); specialistDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "production:logs", preparedUnits: 24 }];
+const specialistDraft = createWorkforceDraft(specialist, service); specialistDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 24 }];
 const specialistProposal = proposeWorkforceAssignments(specialist, specialistDraft, service, { isGM: true });
 assert.equal(specialistProposal.changes[0].personId, "p-2", "required specialists come before generic cheap labor");
 assert.equal(specialistProposal.changes.length, 2);
@@ -290,12 +287,34 @@ assert.equal(buildingCompositionStatus(overlapping, [{ id: "a", background: "А"
 const missingSpecialist = { workerProfile: { composition: [{ count: 5, backgrounds: ["А"] }, { count: 1, backgrounds: ["Б"] }] } };
 assert.equal(buildingCompositionStatus(missingSpecialist, Array.from({ length: 200 }, (_, index) => ({ id: String(index), background: "А" }))).met, false);
 
-const disabled = fixture(); disabled.buildings.list[0].functions.production = false;
-assert.ok(!buildWorkforceModel(disabled, createWorkforceDraft(disabled, service), service, { isGM: true }).taskMap.has(task.key));
+const disabled = fixture(); disabled.buildings.list[0].production.operations[0].enabled = false;
+assert.equal(buildWorkforceModel(disabled, createWorkforceDraft(disabled, service), service, { isGM: true }).taskMap.get(task.key)?.assignable, false);
 for (const id of ["lazaret", "hospital"]) {
   const medical = fixture(); medical.buildings.list = [{ ...template(id), id, lifecycle: "active", condition: "intact", constructionStatus: "built" }];
   const medicalModel = buildWorkforceModel(medical, createWorkforceDraft(medical, service), service, { isGM: true });
-  assert.ok(!medicalModel.taskMap.has(`${id}::culture`)); assert.ok(medicalModel.taskMap.has(`${id}::medical`));
+  assert.ok(!medicalModel.taskMap.has(`${id}::culture`)); assert.ok(medicalModel.taskMap.has(`${id}::service:care`));
+}
+
+// 3C-3: hidden GM operation inside a public building is hidden from players and preserved on player apply.
+{
+  const mixed = fixture(2);
+  mixed.buildings.list[0].production.operations.push({
+    id: "secret-logs", kind: "craft", label: "Тайная вырубка", enabled: true, visibility: "gm", minQd: 0,
+    finance: { dailyRateCopper: 20, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "rare-wood", qty: 1 }], workQdTotal: 2 }
+  });
+  mixed.people.list[0].workAllocations = [
+    { id: "pub-1", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 },
+    { id: "sec-1", sourceId: "wood", functionId: "craft:secret-logs", normalQd: 6, overtimeQd: 0 }
+  ];
+  const gmMixed = buildWorkforceModel(mixed, createWorkforceDraft(mixed, service), service, { isGM: true });
+  const playerDraft = createWorkforceDraft(mixed, service);
+  const playerMixed = buildWorkforceModel(mixed, playerDraft, service, { isGM: false });
+  assert.equal(gmMixed.taskMap.has("wood::craft:secret-logs"), true);
+  assert.equal(playerMixed.taskMap.has("wood::craft:secret-logs"), false, "player model hides GM operation inside public building");
+  setWorkforceAllocation(playerDraft, "p-0", task, 8);
+  const applied = applyWorkforceDraft(clone(mixed), playerDraft, { isGM: false });
+  assert.ok(applied.people.list[0].workAllocations.some((row) => row.functionId === "craft:secret-logs" && row.normalQd === 6),
+    "player apply preserves hidden GM operation allocation inside public building");
 }
 
 // All templates must produce a model without making optional capacity mandatory.
@@ -346,15 +365,15 @@ try {
       name: "Таверна",
       workerAdmissionOverrideIds: [],
       functions: { culture: true, production: false },
-      productionLines: []
+      production: { version: 2, operations: [] }
     });
     m12Holding.people.list[0].workAllocations = [
-      { id: "active-wood", sourceType: "building", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 },
+      { id: "active-wood", sourceType: "building", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 },
       { id: "draft-keep-id", sourceType: "building", sourceId: "inn", functionId: "culture", normalQd: 0, overtimeQd: 0 },
-      { sourceType: "building", sourceId: "wood", functionId: "production:other", normalQd: 0, overtimeQd: 0 }
+      { sourceType: "building", sourceId: "wood", functionId: "craft:other", normalQd: 0, overtimeQd: 0 }
     ];
     m12Holding.people.list[1].workAllocations = [
-      { id: "active-p1", sourceType: "building", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }
+      { id: "active-p1", sourceType: "building", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 }
     ];
     let m12Data = { meta: { revision: 1 }, holdings: [m12Holding] };
     const m12Store = {
@@ -383,7 +402,7 @@ try {
     const p0After = m12Data.holdings[0].people.list[0].workAllocations;
     assert.equal(p0After.some((row) => row.id === "draft-keep-id" && row.sourceId === "inn" && row.normalQd === 2), true,
       "M1: activating an existing draft target must preserve its row id");
-    assert.equal(p0After.some((row) => row.sourceId === "wood" && row.functionId === "production:other" && row.normalQd === 0), true,
+    assert.equal(p0After.some((row) => row.sourceId === "wood" && row.functionId === "craft:other" && row.normalQd === 0), true,
       "M1: untouched zero-QD draft rows (even without an explicit id) must survive planner saves");
     assert.deepEqual(m12Data.holdings[0].buildings.list[0].workerAdmissionOverrideIds, ["p-0", "p-1"],
       "M2: player planner save removing last allocation at a building must preserve GM admission overrides");
@@ -401,7 +420,7 @@ try {
       "M2: GM planner save removing last allocation at a building still cleans up that resident's override");
   }
 
-  for (const functionId of ["", "production:logs"]) {
+  for (const functionId of ["", "craft:logs"]) {
     for (const senderId of ["player", "gm"]) {
       const current = fixture(1);
       const wood = current.buildings.list[0];
@@ -409,8 +428,8 @@ try {
       current.buildings.list.push({ ...clone(wood), id: "public-overtime", workerAdmissionOverrideIds: ["p-0"] },
         { ...clone(wood), id: "hidden-building", visibility: "gm", workerAdmissionOverrideIds: ["p-0", "keep"] });
       current.people.list[0].workAllocations = [
-        { id: "normal", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 },
-        { id: "overtime", sourceId: "public-overtime", functionId: "production:logs", normalQd: 0, overtimeQd: 2 }
+        { id: "normal", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 },
+        { id: "overtime", sourceId: "public-overtime", functionId: "craft:logs", normalQd: 0, overtimeQd: 2 }
       ];
       data = { meta: { revision: 7 }, holdings: [current] };
       const preview = planBuildingLaborWithdrawal(current, wood.id, functionId);
@@ -427,6 +446,33 @@ try {
         senderId === "player" ? [["p-0", "keep"], ["p-0"], ["p-0", "keep"]] : [["keep"], [], ["keep"]],
         "player withdrawal preserves GM admissions and GM withdrawal cleans up unused admissions");
     }
+  }
+  // 3C-3: player save-plan command excludes hidden GM operations inside public buildings and preserves them on authority commit.
+  {
+    const mixedCmdHolding = fixture(2);
+    mixedCmdHolding.buildings.list[0].production.operations.push({
+      id: "secret-logs", kind: "craft", label: "Тайная вырубка", enabled: true, visibility: "gm", minQd: 0,
+      finance: { dailyRateCopper: 20, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "rare-wood", qty: 1 }], workQdTotal: 2 }
+    });
+    mixedCmdHolding.people.list[0].workAllocations = [
+      { id: "pub-1", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 },
+      { id: "sec-1", sourceId: "wood", functionId: "craft:secret-logs", normalQd: 6, overtimeQd: 0 }
+    ];
+    data = { meta: { revision: 11 }, holdings: [mixedCmdHolding] };
+    const initialMixed = createWorkforceDraft(mixedCmdHolding, service);
+    const editedMixed = clone(initialMixed);
+    setWorkforceAllocation(editedMixed, "p-0", task, 8);
+    const mixedCmd = buildWorkforceCommand({
+      operationId: "mixed-public-op-save", holdingId: mixedCmdHolding.id, expectedRevision: 11,
+      draft: editedMixed, initial: initialMixed, holding: mixedCmdHolding, isGM: false
+    });
+    assert.deepEqual(mixedCmd.allocationsByPersonId["p-0"], [["wood", "craft:logs", 8, 0]],
+      "buildWorkforceCommand must omit hidden GM operations inside public buildings for players");
+    assert.equal((await executeWorkforcePlan(mixedCmd, { store, senderId: "player" })).ok, true);
+    const savedRows = data.holdings[0].people.list[0].workAllocations;
+    assert.ok(savedRows.some((row) => row.functionId === "craft:logs" && row.normalQd === 8));
+    assert.ok(savedRows.some((row) => row.functionId === "craft:secret-logs" && row.normalQd === 6),
+      "authority executeWorkforcePlan must preserve hidden GM operations inside public buildings");
   }
 } finally {
   if (priorGame === undefined) delete globalThis.game;

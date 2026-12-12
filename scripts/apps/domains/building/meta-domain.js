@@ -92,13 +92,16 @@ _buildingFunctions(building) {
   const hasExplicit = (key) => Object.prototype.hasOwnProperty.call(functions, key);
   const explicit = (key, fallback) => hasExplicit(key) ? Boolean(functions[key]) : Boolean(fallback);
   const religious = Boolean(building?.religion?.religious) || Boolean(building?.religious);
-  const text = [building?.type, building?.name, building?.effect, building?.productionResource, building?.production, building?.notes, building?.religion?.faith, building?.religion?.customFaith, building?.religion?.notes]
+  const legacyProductionText = typeof building?.production === "string" ? building.production : "";
+  const text = [building?.type, building?.name, building?.effect, building?.productionResource, legacyProductionText, building?.notes, building?.religion?.faith, building?.religion?.customFaith, building?.religion?.notes]
     .map((value) => String(value ?? "").toLowerCase())
     .join(" ");
-  const hasProduction = Array.isArray(building?.productionLines) && building.productionLines.length > 0;
+  const hasProduction = building?.production?.version === 2
+    ? (building.production.operations ?? []).some((op) => op?.kind !== "service")
+    : Array.isArray(building?.productionLines) && building.productionLines.length > 0;
   return {
     production: explicit("production", hasProduction || String(building?.productionResource ?? "").trim() || /производ|кузн|ферм|сад|шахт|рудник|лесоповал|пастбищ|мастерск/.test(text)),
-    income: explicit("income", this._isMoneyResource(`${building?.productionResource ?? ""} ${building?.production ?? ""}`) || this._safeNumber(building?.income?.base, 0) || this._safeNumber(building?.income?.perWorker, 0)),
+    income: explicit("income", this._isMoneyResource(`${building?.productionResource ?? ""} ${legacyProductionText}`) || this._safeNumber(building?.income?.base, 0) || this._safeNumber(building?.income?.perWorker, 0)),
     defense: explicit("defense", this._safeNumber(building?.defense?.base, 0) || this._safeNumber(building?.defense?.perStep, 0) || /стен|башн|гарнизон|оборон|форт|дозор|арсенал|воен|казарм/.test(text)),
     housing: explicit("housing", /дом|жиль|казарм|барак|палаточ|общежит|кают/.test(text)),
     storage: explicit("storage", /склад|хранил|амбар|кладов/.test(text)),

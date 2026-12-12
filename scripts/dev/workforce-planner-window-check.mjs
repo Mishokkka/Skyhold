@@ -66,10 +66,17 @@ try {
       await app.render({ force: true });
       assert.deepEqual(app.bounds, { left: 180, top: 120, width: 920, height: 600 }, "rerender must preserve a user's frame");
       SkyholdWorkforcePlanner.instances.set("demo", app);
-      assert.equal(SkyholdWorkforcePlanner.open({ holdingId: "demo" }), app);
+      let returnedCount = 0;
+      const firstReturn = () => { returnedCount += 10; };
+      const secondReturn = () => { returnedCount += 1; };
+      assert.equal(SkyholdWorkforcePlanner.open({ holdingId: "demo", sourceId: "wood", functionId: "craft:logs", returnTo: firstReturn }), app);
+      assert.equal(app.targetKey, "wood::craft:logs");
+      assert.equal(SkyholdWorkforcePlanner.open({ holdingId: "demo", sourceId: "mill", functionId: "craft:flour", returnTo: secondReturn }), app);
+      assert.equal(app.targetKey, "mill::craft:flour", "re-opening an open planner must update its target from sourceId/functionId");
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(app.bounds.width, 920, "opening an existing window must preserve its resized width");
       await app.close({});
+      assert.equal(returnedCount, 1, "closing must invoke the updated returnTo callback once");
       assert.equal(app._windowFrameSyncHandler, null, "close must release frame observation");
       assert.equal(SkyholdWorkforcePlanner.instances.has("demo"), false);
       frames.splice(0).forEach(callback => callback());
@@ -125,14 +132,15 @@ try {
           attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 } }] },
         buildings: { list: [{ id: "wood", name: "Лесоповал", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact",
           labor: { version: 2, capacityQd: 36 }, workersMax: 2, workersMin: 1, wageDailyCopper: 12, functions: { production: true },
-          productionLines: [{ id: "logs", active: true, source: "workers", workQd: 2, resourceId: "wood", formula: "2" }] }] } });
+          production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Древесина", enabled: true, visibility: "public", minQd: 0,
+            finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2 } }] } }] } });
       activeHolding = holding;
       const app = new SkyholdWorkforcePlanner({ holdingId: holding.id });
       app.permissions = { isGM, canEditBuildings: true };
       app.planningOptions = { isGM };
       app.requestRender = () => {};
       app._reset(holding, 7);
-      app.draft.plan.productionGoals.push({ sourceId: "wood", functionId: "production:logs", preparedUnits: 4 });
+      app.draft.plan.productionGoals.push({ sourceId: "wood", functionId: "craft:logs", preparedUnits: 4 });
       app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
       const draftBefore = structuredClone(app.draft), holdingBefore = structuredClone(holding), savesBefore = saves;
       const action = (name) => app._action({ preventDefault() {} }, { dataset: { action: `workforce-${name}` } });
@@ -154,25 +162,27 @@ try {
       const holding = mergeHoldingDefaults({ id: "guard", visibility: "public", gm: { playersCanEditBuildings: true },
         people: { list: [{ id: "worker-0", name: "Работник", age: 30, ageGroup: "Вз", visibility: "public",
           attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
-          workAllocations: [{ id: "w0", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }] }] },
+          workAllocations: [{ id: "w0", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 }] }] },
         buildings: { list: [{ id: "wood", name: "Лесоповал", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact",
           labor: { version: 2, capacityQd: 36 }, workersMax: 2, workersMin: 1, wageDailyCopper: 12, functions: { production: true },
-          productionLines: [{ id: "logs", active: true, source: "workers", workQd: 2, resourceId: "wood", formula: "2", overtime: true }] }] } });
+          production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Древесина", enabled: true, visibility: "public", minQd: 0,
+            overtimeAllowed: true, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+            recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2 } }] } }] } });
       activeHolding = holding;
       const app = new SkyholdWorkforcePlanner({ holdingId: holding.id });
       app.permissions = { isGM, canEditBuildings: true }; app.planningOptions = { isGM };
       app.requestRender = () => {}; app._reset(holding, 8); app.latest = { holding, revision: 8 };
-      app.targetKey = "wood::production:logs";
+      app.targetKey = "wood::craft:logs";
       app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
       await app._onRender({}, {});
-      const field = { dataset: { workforceField: "qd", personId: "worker-0", key: "wood::production:logs" },
+      const field = { dataset: { workforceField: "qd", personId: "worker-0", key: "wood::craft:logs" },
         type: "number", value: "8" };
       field.closest = () => field;
       app.handlers.get("change")({ target: field, type: "change" });
       assert.equal(app.dirty, true, "Unapplied GM/player form input must protect the draft from silent replacement or closing");
       assert.equal(app.draft.allocations["worker-0"][0].normalQd, 4);
       await assert.rejects(app._save(false), /неприменённые значения/, "Global save must not silently persist the old displayed value");
-      const action = (name) => app._action({ preventDefault() {} }, { dataset: { action: `workforce-${name}`, personId: "worker-0", key: "wood::production:logs" } });
+      const action = (name) => app._action({ preventDefault() {} }, { dataset: { action: `workforce-${name}`, personId: "worker-0", key: "wood::craft:logs" } });
       await action("tenday");
       assert.match(app.message, /сохраните план/, "Calculation must explain that the on-screen draft has not been saved");
       await app.close({}); assert.equal(app.preview.closeAfterDiscard, true);
@@ -198,10 +208,12 @@ try {
           gm: { playersCanEditBuildings: true },
           people: { list: [{ id: "worker-0", name: "Работник", age: 30, ageGroup: "Вз", visibility: "public",
             attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
-            workAllocations: [{ id: "w0", sourceId: "wood", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }] }] },
+            workAllocations: [{ id: "w0", sourceId: "wood", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 }] }] },
           buildings: { list: [{ id: "wood", name: "Лесоповал", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact",
             labor: { version: 2, capacityQd: 36 }, workersMax: 2, workersMin: 1, wageDailyCopper: 12, functions: { production: true },
-            productionLines: [{ id: "logs", active: true, source: "workers", workQd: 2, resourceId: "wood", formula: "2", overtime: true }] }] }
+            production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Древесина", enabled: true, visibility: "public", minQd: 0,
+              overtimeAllowed: true, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+              recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2 } }] } }] }
         });
         activeHolding = holding;
         const openPlanner = async () => {
@@ -222,7 +234,7 @@ try {
           const pendingApp = await openPlanner();
           pendingApp.pending = {
             holdingId: holding.id, operationId: "pending-revoked-1", expectedRevision: 7,
-            allocationsByPersonId: { "worker-0": [["wood", "production:logs", 8, 0]] }, locks: [], productionGoals: []
+            allocationsByPersonId: { "worker-0": [["wood", "craft:logs", 8, 0]] }, locks: [], productionGoals: []
           };
           if (hideHolding) holding.visibility = "gm";
           else holding.gm.playersCanEditBuildings = false;

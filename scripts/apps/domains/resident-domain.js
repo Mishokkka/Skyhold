@@ -510,8 +510,11 @@ _residentWorkOptionsContext(holding) {
   const buildingRoleNames = new Set();
   const allocatedQdByBuilding = buildingWorkReservations(holding);
 
+  const isGM = Boolean(typeof game !== "undefined" ? game?.user?.isGM : true);
   const targets = buildWorkAllocationTargets(holding);
-  const buildingsWithAvailableTarget = new Set(targets.filter((target) => target.available).map((target) => String(target.sourceId)));
+  const buildingsWithAvailableTarget = new Set(targets
+    .filter((target) => target.available && (isGM || target.visibility !== "gm"))
+    .map((target) => String(target.sourceId)));
 
   for (const building of allBuildings) {
     const id = String(building?.id ?? "");

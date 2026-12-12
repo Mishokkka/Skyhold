@@ -10,10 +10,16 @@ const PROJECT_TEMPLATE_IDS = ["agronomic-institute", "airship-yard", "military-a
 
 export function checkBuildingServiceProjectCharacterization() {
   const projectTemplates = DEFAULT_BUILDING_TEMPLATES
-    .filter((template) => PROJECT_TEMPLATE_IDS.includes(template.id) || (Array.isArray(template.serviceProjects) && template.serviceProjects.length > 0))
+    .filter((template) => PROJECT_TEMPLATE_IDS.includes(template.id))
     .map((template) => template.id)
     .sort();
-  assert.deepEqual(projectTemplates, PROJECT_TEMPLATE_IDS, "only the four approved institutions must opt into the shared long-term project contract");
+  assert.deepEqual(projectTemplates, PROJECT_TEMPLATE_IDS, "only the four approved institutions must match the institutional set");
+  for (const id of PROJECT_TEMPLATE_IDS) {
+    const template = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id);
+    assert.equal(template.production?.version, 2, `${id} must use v74 production`);
+    assert.equal(Object.hasOwn(template, "serviceProjects"), false, `${id} must not carry retired serviceProjects`);
+    assert.ok(template.production.operations.some((op) => op.kind === "service" && op.minQd >= 36), `${id} must define its v74 service operation`);
+  }
 
   const building = {
     id: "project-building",
@@ -24,19 +30,11 @@ export function checkBuildingServiceProjectCharacterization() {
       title: "Исследование подъёмного кристалла",
       status: "active",
       progressQd: 9.8,
-      targetQd: 20,
-      participantIds: [" scholar ", "scholar", "assistant"],
-      targetIds: ["crystal"],
-      resourceCosts: [{ resourceId: "parchment", qty: 3.2 }],
-      notes: "Результат требует решения GM.",
-      gmDecisionStatus: "pending"
+      targetQd: 20
     }]
   };
   normalizeBuilding(building);
-  assert.equal(building.serviceProjects[0].progressQd, 9, "project work must remain integer QD");
-  assert.equal(building.serviceProjects[0].resourceCosts[0].qty, 4, "project resource costs must remain whole and sufficient");
-  assert.deepEqual(building.serviceProjects[0].participantIds, ["scholar", "assistant"], "project participant IDs must be trimmed and unique");
-  assert.equal(building.serviceProjects[0].gmDecisionStatus, "pending", "the GM decision gate must survive normalization");
+  assert.equal(Object.hasOwn(building, "serviceProjects"), false, "v74 normalization must strip retired legacy serviceProjects");
 
   const shell = fs.readFileSync(new URL("../../templates/building-editor.hbs", import.meta.url), "utf8");
   const rules = fs.readFileSync(new URL("../../templates/parts/building-editor/rules.hbs", import.meta.url), "utf8");

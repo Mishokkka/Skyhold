@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { clone } from "../data/utils.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
+import { normalizeProductionLine } from "../core/resources.js";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { runProductionCycle } from "../engines/economy/production-cycle.js";
 import { refundProductionInputs } from "../engines/economy/production-inputs.js";
@@ -17,8 +18,17 @@ const storage = new SkyholdWorkflowService();
 const quantity = (holding, resourceId) => holding.storage.resources.filter((row) => row.resourceId === resourceId).reduce((sum, row) => sum + row.qty, 0);
 const report = () => ({ produced: [], consumed: [], skipped: [], formulas: [], work: [], ledger: [] });
 
+function reloadLegacyHolding(raw) {
+  const savedLines = new Map((raw.buildings?.list ?? []).map((b) => [b.id, structuredClone(b.productionLines)]));
+  const normalized = mergeHoldingDefaults(raw);
+  for (const b of normalized.buildings.list) {
+    if (savedLines.get(b.id)) b.productionLines = savedLines.get(b.id).map((line) => normalizeProductionLine(line));
+  }
+  return normalized;
+}
+
 function fixture({ source = "time", qty = 1, workQd = 1 } = {}) {
-  return mergeHoldingDefaults({ id: "production-politics", storage: { moneyCopper: 100, resources: [
+  return reloadLegacyHolding({ id: "production-politics", storage: { moneyCopper: 100, resources: [
     { id: "raw", resourceId: "wood", name: "Дерево", roomId: "outdoors", qty: 100,
       notes: "original metadata", batches: [{ id: "old-wood", qty: 100, ageQd: 10 }] }
   ] }, people: { list: [{ id: "worker" }] }, buildings: { list: [{ id: "mill", name: "Мастерская",
@@ -116,7 +126,7 @@ export async function checkPoliticsProduction() {
   finishResourceBatchPeriod(carried, { elapsedQd: 40 });
   assert.equal(carried.buildings.list[0].productionLines[0].workReservedInputs.entries[0].batches[0].ageQd, 50);
   carried.gm.calendaria.lastQd = 40;
-  carried = mergeHoldingDefaults(clone(carried));
+  carried = reloadLegacyHolding(clone(carried));
   carried.buildings.list[0].productionLines[0].expenses = "changed";
   // An empty original row can be removed while the funded batch is in progress.
   carried.storage.resources = [];
@@ -186,7 +196,7 @@ export async function checkPoliticsProduction() {
   for (let index = 0; index < 20; index++) {
     setPoliticsRuntimeEffects(positive, { productionPercent: 5 });
     await runProductionCycle({ holding: positive, qd: 1, report: report(), dependencies: dependencies() });
-    if (index === 9) positive = mergeHoldingDefaults(clone(positive));
+    if (index === 9) positive = reloadLegacyHolding(clone(positive));
   }
   assert.equal(quantity(positive, "stone"), 21, "twenty one-unit batches retain their earned +5% bonus across serialization");
   assert.equal(quantity(positive, "wood"), 60, "bonus carry does not reserve a second input batch");

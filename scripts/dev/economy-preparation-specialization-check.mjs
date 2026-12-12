@@ -30,7 +30,8 @@ function specializationYear(base, { distanceKm, salePriceFactor, imported = fals
     for (const order of orders) {
       assert.ok(base.constructionRoute.includes(order.buildingId), "An export workshop must be present and already included in base upkeep");
       const building = templates.get(order.buildingId);
-      const line = building.productionLines.find((row) => row.resourceId === order.resourceId);
+      const op = (building.production?.operations ?? []).find((row) => row.kind === "craft" && row.recipe?.outputs?.[0]?.resourceId === order.resourceId);
+      const line = { id: op.id, workQd: op.recipe.workQdTotal, outputQty: op.recipe.outputs[0].qty };
       const available = [...workers].filter((worker) => worker.qd < 20)
         .sort((a, b) => a.qd - b.qd || a.id.localeCompare(b.id)).slice(0, building.workersMax);
       const free = available.reduce((sum, worker) => sum + 20 - worker.qd, 0);

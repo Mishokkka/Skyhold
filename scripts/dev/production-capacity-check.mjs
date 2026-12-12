@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { checkProductionCapacityCatalog } from "./production-capacity-catalog-check.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { productionFixture as fixture, productionDependencies as dependencies, advanceProduction as advance,
+import { productionFixture as fixture, reloadLegacyHolding, productionDependencies as dependencies, advanceProduction as advance,
   productionQuantity as quantity, productionStorage as storage } from "./production-time-check.mjs";
-import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { productionOccupiedQty } from "../engines/economy/production-capacity.js";
 import { cancelProductionBatch } from "../engines/economy/production-cancellation.js";
 import { productionLineEconomics } from "../engines/economy/production-economics.js";
 import { executeProductionOperation } from "../apps/production-operation-executor.js";
-import { migrationCycleFixture } from "./building-catalog-cycle-migration-check.mjs";
 import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
-import { createProductionTiming } from "../engines/economy/production-timing.js";
 
 const lineOf = (h) => h.buildings.list[0].productionLines[0];
 const addRaw = (h, qty) => storage._storageAdd(h, { resourceId: "wood", name: "Древесина", roomId: "outdoors" }, qty);
@@ -36,7 +33,7 @@ export async function checkProductionCapacity() {
   await advance(h, 1);
   assert.equal(lineOf(h).waitingBatches.length, 2, "Two free places cannot start a three-unit minimum batch");
   const firstId = lineOf(h).waitingBatches[0].id;
-  h = mergeHoldingDefaults(JSON.parse(JSON.stringify(h)));
+  h = reloadLegacyHolding(JSON.parse(JSON.stringify(h)));
   assert.equal(lineOf(h).waitingBatches[0].id, firstId, "Queue and IDs survive reload");
   lineOf(h).repeat = false;
   await advance(h, 5);
@@ -91,9 +88,9 @@ export async function checkProductionCapacity() {
   // The GM corrects the free remainder after the production charge.
   original.resourceId = "stone";
   original.name = "Камень";
-  retyped = mergeHoldingDefaults(retyped);
+  retyped = reloadLegacyHolding(retyped);
   assert.equal(cancelProductionBatch(retyped, lineOf(retyped), adapters).ok, true);
-  const reopened = mergeHoldingDefaults(retyped);
+  const reopened = reloadLegacyHolding(retyped);
   const stone = reopened.storage.resources.find(row => row.resourceId === "stone");
   const restored = reopened.storage.resources.find(row => row.resourceId === "wood");
   assert.equal(stone.id, originalId);
@@ -170,7 +167,7 @@ async function checkQueueBoundaries() {
   const split = fixture({ ...config, outputQty: 3, batchCapacity: 15 }, { resourceId: "wood", qty: 60 });
   const whole = structuredClone(split);
   await advance(split, 5);
-  const loaded = mergeHoldingDefaults(JSON.parse(JSON.stringify(split)));
+  const loaded = reloadLegacyHolding(JSON.parse(JSON.stringify(split)));
   await advance(loaded, 17);
   await advance(whole, 22);
   for (const id of ["wood", "stone"]) assert.equal(quantity(loaded, id), quantity(whole, id), `Split-period ${id}`);
@@ -199,19 +196,8 @@ async function checkQueueBoundaries() {
   assert.equal(cancelProductionBatch(malformed, lineOf(malformed), adapters).ok, false);
   assert.deepEqual(malformed, before, "Cancel-all validates every receipt before refunding or removing any batch");
 
-  const data = migrationCycleFixture();
-  const line = lineOf(data.holdings[0]);
-  const timing = createProductionTiming({ ...line, waitDays: 2 }, line.resourceId, line.resource);
-  timing.phase = "waiting";
-  const batch = { id: "queue-migration", workInputsReserved: true, workProgressUnits: timing.workTargetUnits,
-    workReservedOutputQty: 1, workReservedInputs: { version: 1, entries: [], batchId: "queue-migration", timing } };
-  line.waitingBatches = [batch];
-  const args = { currentData: data, operationId: "queue-carry", replaceCatalog: true };
-  const plan = planBuildingCatalogMigration(args);
-  assert.equal(plan.canApply, true);
-  assert.deepEqual(lineOf(plan.targetData.holdings[0]).waitingBatches, [batch]);
-  line.waitingBatches.push(structuredClone(batch));
-  assert.equal(planBuildingCatalogMigration(args).canApply, false, "Duplicate batch IDs cannot be carried or refunded ambiguously");
+  assert.throws(() => planBuildingCatalogMigration({ currentData: { meta: { templateCatalogVersion: 21 }, holdings: [] }, operationId: "queue-carry", replaceCatalog: true }),
+    { code: "catalog-migration-retired" }, "legacy catalog migration remains retired in v74");
 }
 
 async function checkQueueAuthority() {

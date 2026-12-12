@@ -15,6 +15,7 @@ import { resourceUnitLoad } from "../core/resources.js";
 import { appendHoldingOperation } from "../data/operations.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 
 globalThis.foundry = { applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base } } };
 const { StorageEventDomain } = await import("../apps/domains/events/storage-events.js");
@@ -669,8 +670,8 @@ for (const isGM of [true, false]) {
   const labels = journal.filter(row => row.operationId === "production-names").map(row => row.source);
   assert.deepEqual(labels, isGM
     ? ["Совпавшее имя", "Совпавшее имя", "Снесённый тайный цех", "Старая тайная кузница", "Прежняя открытая мастерская"]
-    : ["Источник недоступен", "Источник недоступен", "Источник недоступен", "Источник недоступен", "Новая вывеска"]);
-  assert.equal(journal.find(row => row.operationId === "truncated-production").source, isGM ? "Неполная квитанция" : "Источник недоступен");
+    : ["Новая вывеска", "Источник недоступен", "Новая вывеска"]);
+  assert.equal(journal.find(row => row.operationId === "truncated-production").source, isGM ? "Неполная квитанция" : "Новая вывеска");
   const legacy = journal.find(row => row.operationId === "legacy-collection");
   assert.equal(legacy.source, isGM ? "Старая тайная кузница" : "Источник недоступен",
     "a public building with the same name cannot identify an old collection entry");
@@ -681,19 +682,106 @@ for (const isGM of [true, false]) {
   assert.equal(workerCollection.note.includes("Тайная кладовая"), isGM);
 }
 
+// 3C-3: hidden GM operation inside a public building stays hidden in storage log (even after deletion and >80 hidden rows) and in Treasury totals.
+{
+  const mixed = mergeHoldingDefaults({
+    id: "mixed-v74",
+    visibility: "public",
+    gm: { playersCanEditBuildings: true },
+    buildings: { list: [
+      {
+        id: "public-mill",
+        name: "Публичная мельница",
+        visibility: "public",
+        constructionStatus: "built",
+        lifecycle: "active",
+        condition: "intact",
+        labor: { version: 2, capacityQd: 72 },
+        baseUpkeepMonthlyCopper: 30,
+        functions: { production: true, income: true },
+        production: {
+          version: 2,
+          operations: [
+            {
+              id: "public-flour", kind: "craft", label: "Мука", enabled: true, visibility: "public", minQd: 0,
+              finance: { dailyRateCopper: 10, operatingUpkeepCopper: 5 },
+              recipe: { outputs: [{ resourceId: "flour", qty: 2 }], workQdTotal: 2 }
+            },
+            {
+              id: "secret-mint", kind: "service", label: "Тайная чеканка", enabled: true, visibility: "gm",
+              fulfillsFunctions: ["income"], minQd: 4, revenueMode: "fixed", fixedIncomeCopper: 50,
+              finance: { dailyRateCopper: 20, operatingUpkeepCopper: 15 }
+            }
+          ]
+        }
+      }
+    ] },
+    people: { list: [
+      {
+        id: "miller", name: "Мельник", age: 30, visibility: "public",
+        workAllocations: [
+          { id: "pub-shift", sourceId: "public-mill", functionId: "craft:public-flour", normalQd: 4, overtimeQd: 0 },
+          { id: "sec-shift", sourceId: "public-mill", functionId: "service:secret-mint", normalQd: 6, overtimeQd: 0 }
+        ]
+      }
+    ] },
+    storage: { moneyCopper: 500, resources: [], items: [], log: [] }
+  });
+  manager._appendStorageLog(mixed, [
+    { kind: "production", resourceId: "flour", qty: 2, roomId: "outdoors", sourceId: "public-mill", functionId: "craft:public-flour", visibility: "public", source: "Публичная мельница", operationId: "v74-public-op" },
+    ...Array.from({ length: 85 }, (_, index) => ({
+      kind: "income", resourceId: "money", qty: 5, roomId: "outdoors",
+      sourceId: "public-mill", functionId: "service:secret-mint", visibility: "gm",
+      source: "Публичная мельница", operationId: `v74-secret-op-${index}`
+    }))
+  ]);
+  for (const isGM of [true, false]) {
+    game.user.isGM = isGM;
+    const logRows = manager._storageLogRows(mixed, rooms);
+    assert.equal(logRows.some((row) => row.operationId === "v74-public-op"), !isGM,
+      "player sees the public row even behind >80 hidden GM-operation entries because projection runs before slicing");
+    assert.equal(logRows.some((row) => row.operationId?.startsWith("v74-secret-op-")), isGM);
+  }
+  // Delete the hidden GM operation; historical visibility:"gm" must keep entries hidden from players.
+  mixed.buildings.list[0].production.operations = mixed.buildings.list[0].production.operations.filter((op) => op.id !== "secret-mint");
+  game.user.isGM = false;
+  assert.equal(manager._storageLogRows(mixed, rooms).some((row) => row.operationId?.startsWith("v74-secret-op-")), false,
+    "deleted hidden GM operation logs must remain hidden from players");
+
+  // Re-add hidden GM operation to verify Treasury totals exclude its wage, upkeep and fixed income for players.
+  mixed.buildings.list[0].production.operations.push({
+    id: "secret-mint", kind: "service", label: "Тайная чеканка", enabled: true, visibility: "gm",
+    fulfillsFunctions: ["income"], minQd: 4, revenueMode: "fixed", fixedIncomeCopper: 50,
+    finance: { dailyRateCopper: 20, operatingUpkeepCopper: 15 }
+  });
+  const treasuryService = getSkyholdWorkflowService();
+  const gmTotals = treasuryService._prepareTotals(mixed, null, { publicOnly: false });
+  const playerTotals = treasuryService._prepareTotals(mixed, null, { publicOnly: true });
+  assert.equal(gmTotals.salaryTenDay, 80); // 4*10/2 + 6*20/2 = 20 + 60
+  assert.equal(playerTotals.salaryTenDay, 20, "player Treasury wage excludes hidden GM operation inside public building");
+  assert.equal(gmTotals.upkeepMonth, 90); // 30 + 5*3 + 15*3 = 30 + 15 + 45
+  assert.equal(playerTotals.upkeepMonth, 45, "player Treasury upkeep excludes hidden GM operation inside public building");
+  assert.equal(gmTotals.incomeTenDay, 50);
+  assert.equal(playerTotals.incomeTenDay, 0, "player Treasury fixed income excludes hidden GM operation inside public building");
+}
+
 const staffing = mergeHoldingDefaults({
   id: "staffing", visibility: "public", gm: { playersCanEditBuildings: true },
   buildings: { list: [
     { id: "secret-work", name: "Закрытый арсенал", visibility: "gm", constructionStatus: "built",
       lifecycle: "active", condition: "intact", labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 12,
-      functions: { production: true }, productionLines: [{ id: "main", active: true, source: "workers" }] },
+      functions: { production: true },
+      production: { version: 2, operations: [{ id: "main", kind: "craft", label: "Основная", enabled: true, visibility: "public", minQd: 0,
+        finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }] } },
     { id: "public-work", name: "Открытая мастерская", constructionStatus: "built",
       lifecycle: "active", condition: "intact", labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 12,
-      functions: { production: true }, productionLines: [{ id: "main", active: true, source: "workers" }] }
+      functions: { production: true },
+      production: { version: 2, operations: [{ id: "main", kind: "craft", label: "Основная", enabled: true, visibility: "public", minQd: 0,
+        finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }] } }
   ] },
   people: { list: [
     { id: "keeper", name: "Хранитель", age: 30, workAssignment: "", role: "План QD",
-      workAllocations: [{ id: "keep-sec", sourceId: "secret-work", functionId: "production:main", normalQd: 6, overtimeQd: 0 }] },
+      workAllocations: [{ id: "keep-sec", sourceId: "secret-work", functionId: "craft:main", normalQd: 6, overtimeQd: 0 }] },
     { id: "available", name: "Подмастерье", age: 30 }
   ] }
 });
@@ -734,7 +822,7 @@ assert.equal(validatePlayerPatch(recovering, buildPlayerPatch(recovering, rename
 const assigning = structuredClone(recovering);
 const newBuilding = assigning.holdings[0].buildings.list[1];
 assigning.holdings[0].people.list[1].workAllocations = [
-  { id: "injured-shift", sourceId: newBuilding.id, functionId: "production:main", normalQd: 6, overtimeQd: 0 }
+  { id: "injured-shift", sourceId: newBuilding.id, functionId: "craft:main", normalQd: 6, overtimeQd: 0 }
 ];
 const newlyInjured = validatePlayerPatch(recovering, buildPlayerPatch(recovering, assigning), "player");
 assert.equal(newlyInjured.ok, false, "a new injured worker must still be refused at the authority");
@@ -848,9 +936,11 @@ game.user.isGM = false;
       assert.deepEqual(holding.storage.log.map(row => [row.kind, row.qty]), expired ? [["food", -2]] : [["move-out", -2], ["move-in", 2]]);
       game.user.isGM = false;
       const publicRows = demolition._storageLogRows(holding, [{ id: "outdoors", label: "Двор" }]);
-      assert.deepEqual(publicRows.map(row => row.qty), expired ? [] : [2]);
+      assert.deepEqual(publicRows.map(row => row.qty), [], "v74 projectStorageLogV74 hides demolition logs of a hidden building from players");
       assert.doesNotMatch(JSON.stringify(publicRows), /Закрытый погреб/);
       game.user.isGM = true;
+      const gmRows = demolition._storageLogRows(holding, [{ id: "outdoors", label: "Двор" }]);
+      assert.equal(gmRows.length, expired ? 1 : 2);
     }
     reset([milk(7)]);
     game.user.isGM = false;

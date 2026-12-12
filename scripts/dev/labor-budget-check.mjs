@@ -5,6 +5,7 @@ import { daysOffConflictSummary, normalLaborQdPerTenday, residentLaborCapacity }
 import { workforceCapacity, workforceChangeError } from "../data/workforce-plan.js";
 import { buildPlannedWorkSlots, validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { plannedWorkerQd, financePeriodIdentity } from "../engines/economy/finance-period.js";
+import { planProductionLabor } from "../engines/production/labor.js";
 import { calculatePlannedWorkerWage } from "../engines/economy/finance-obligations.js";
 import { buildingActiveWorkerSummary } from "../engines/economy/building-service.js";
 import { tendayDependencySnapshot } from "../apps/domains/events/tenday-preview.js";
@@ -19,8 +20,10 @@ export function checkLaborBudget() {
   const holding = mergeHoldingDefaults({ id: "budget", visibility: "public", gm: { playersCanEditBuildings: true },
     people: { list: [adult, { ...adult, id: "second" }] }, buildings: { list: [{ id: "wood", name: "Wood workshop",
       labor: { version: 2, capacityQd: 36 }, constructionStatus: "built", wageDailyCopper: 12,
-      functions: { production: true }, productionLines: [{ id: "logs", active: true, source: "workers", workQd: 1,
-        resourceId: "wood", outputQty: 1, overtime: true }] }] } });
+      functions: { production: true },
+      production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Древесина", enabled: true, visibility: "public",
+        minQd: 0, overtimeAllowed: true, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+        recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1 } }] } }] } });
 
   assert.equal(normalLaborQdPerTenday(), 18);
   for (let daysOff = 0; daysOff <= 5; daysOff += 1) {
@@ -35,7 +38,7 @@ export function checkLaborBudget() {
     const draft = createWorkforceDraft(holding);
     assert.equal(buildWorkforceModel(holding, draft, service, { isGM: true }).free, budget * 2);
     for (const isGM of [true, false]) {
-      const proposal = proposeWorkforceAssignments(holding, draft, service, { isGM, taskKeys: ["wood::production:logs"], qd: "all" });
+      const proposal = proposeWorkforceAssignments(holding, draft, service, { isGM, taskKeys: ["wood::craft:logs"], qd: "all" });
       assert.ok(proposal.model.people.every((person) => person.normalQd <= budget));
       assert.equal(proposal.model.normalQd, budget * 2);
       assert.equal(workforceDraftError(holding, proposal.draft, { isGM }), "");
@@ -47,23 +50,22 @@ export function checkLaborBudget() {
 
   holding.gm.labor.daysOffPerTenday = 1;
   const next = structuredClone(holding);
-  const assignment = { id: "logs", sourceId: "wood", functionId: "production:logs", normalQd: 17, overtimeQd: 8 };
+  const assignment = { id: "logs", sourceId: "wood", functionId: "craft:logs", normalQd: 17, overtimeQd: 8 };
   next.people.list[0].workAllocations = [assignment];
   assert.equal(validateHoldingWorkAllocations(next).ok, false);
   for (const isGM of [true, false]) assert.match(workforceChangeError(holding, next, { isGM }), /16 QD/);
   assignment.normalQd = 16;
   assert.equal(validateHoldingWorkAllocations(next).ok, true);
   assert.equal(buildingActiveWorkerSummary(next, next.buildings.list[0]).qd, 24);
-  const inputs = service._financePlanInputs(next, 40, financePeriodIdentity(next));
-  const worker = inputs.workers.find((row) => row.id === "adult");
-  assert.equal(worker.maximumNormalQd, 16);
+  const labor = planProductionLabor(next, financePeriodIdentity(next));
+  const worker = labor.workers.find((row) => row.id === "adult");
   assert.equal(worker.assignments[0].normalQd, 16);
   assert.equal(worker.assignments[0].overtimeQd, 8);
   assert.equal(calculatePlannedWorkerWage(worker).dueCopper, 192, "Days off reduce budget, not the physical QD wage unit");
   const slots = buildPlannedWorkSlots(worker.assignments, 40);
   assert.equal(slots.size, 24);
   assert.ok([...slots.keys()].every((step) => step < 36), "Ordinary work cannot occupy Shadowday");
-  const dailyCare = buildPlannedWorkSlots([{ id: "care", sourceId: "herd", functionId: "livestock", normalQd: 10 }], 40);
+  const dailyCare = buildPlannedWorkSlots([{ id: "care", sourceId: "herd", functionId: "livestock:herd", normalQd: 10 }], 40);
   assert.equal(new Set([...dailyCare.keys()].map((step) => Math.floor(step / 4))).size, 10, "Livestock care spans all ten days");
 
   const savedBefore = JSON.stringify(next);

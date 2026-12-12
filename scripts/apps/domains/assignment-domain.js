@@ -119,7 +119,9 @@ _assignPersonToBuilding(holding, personId, buildingId, options = {}) {
   const admission = this._buildingWorkerAdmission?.(building, person) ?? { eligible: true, hard: false, overridden: false };
   if (admission.hard && !admission.eligible && !admission.overridden && !options.allowAdmissionOverride) return false;
 
-  const targets = buildWorkAllocationTargets(holding).filter((row) => row.sourceId === String(building.id) && row.available);
+  const targets = buildWorkAllocationTargets(holding).filter((row) => row.sourceId === String(building.id)
+    && row.available
+    && (options.isGM !== false || row.visibility !== "gm"));
   if (!options.functionId && targets.length > 1 && options.allowFirstTarget !== true) {
     if (options.out) options.out.reason = "Выберите рабочую функцию здания в общем плане работ.";
     return false;

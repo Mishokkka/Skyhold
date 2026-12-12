@@ -12,18 +12,7 @@ export function hasProductionPeriodReceipt(holding, operationId) {
     run.operationId === `${operationId}:settlement`));
 }
 
-export function financeProductionPeriod(holding, labor, { periodKey, periodIndex, operationId, createdAt = "" }) {
-  const period = { periodKey, periodIndex, operationId, createdAt };
-  const reconciled = reconcileFinanceObligationOrphans({
-    finance: holding.finance,
-    recipientIdsByKind: {
-      resident: (holding.people?.list ?? []).map((person) => String(person?.id ?? "")).filter(Boolean),
-      building: (holding.buildings?.list ?? []).map((building) => String(building?.id ?? "")).filter(Boolean)
-    },
-    reconciledAt: createdAt,
-    operationId: `${operationId}:orphans`
-  });
-  holding.finance = reconciled.finance;
+export function buildProductionFinanceInputs(holding, labor, { periodKey, periodIndex } = {}) {
   const priorBlockers = financeObligationBlockers({ finance: holding.finance, currentPeriodKey: periodKey,
     currentPeriodIndex: periodIndex, includeCurrent: false });
   const activeTargetKeys = new Set();
@@ -47,7 +36,7 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   }
   const skippedBuildings = new Set();
   const skippedTargets = new Set();
-  const buildings = holding.buildings.list.map((building) => {
+  const buildings = (holding.buildings?.list ?? []).map((building) => {
     const id = String(building.id);
     const buildingBlock = priorBlockers.buildings[id];
     const hasOldBaseDebt = (buildingBlock?.baseDebtCopper ?? 0) > 0;
@@ -74,9 +63,26 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
       functions
     };
   });
+  const workers = [...(labor.workers ?? []), ...(labor.constructionWorkers ?? []), ...(labor.roleWorkers ?? [])];
+  return { priorBlockers, oldBlockers: priorBlockers, workers, buildings, skippedBuildings, skippedTargets };
+}
+
+export function financeProductionPeriod(holding, labor, { periodKey, periodIndex, operationId, createdAt = "" }) {
+  const period = { periodKey, periodIndex, operationId, createdAt };
+  const reconciled = reconcileFinanceObligationOrphans({
+    finance: holding.finance,
+    recipientIdsByKind: {
+      resident: (holding.people?.list ?? []).map((person) => String(person?.id ?? "")).filter(Boolean),
+      building: (holding.buildings?.list ?? []).map((building) => String(building?.id ?? "")).filter(Boolean)
+    },
+    reconciledAt: createdAt,
+    operationId: `${operationId}:orphans`
+  });
+  holding.finance = reconciled.finance;
+  const { priorBlockers, workers, buildings, skippedBuildings, skippedTargets } = buildProductionFinanceInputs(holding, labor, period);
   const tribute = politicsTributeObligation(holding, period);
   const result = prepareFinancePeriod({ ...period, buildings, finance: holding.finance, treasuryCopper: holding.storage.moneyCopper,
-    workers: [...labor.workers, ...(labor.constructionWorkers ?? []), ...(labor.roleWorkers ?? [])], additionalObligations: tribute ? [tribute] : [] });
+    workers, additionalObligations: tribute ? [tribute] : [] });
   if (!result.ok) throw new Error("Недействительный план финансирования v74");
   if (result.allocation.replay) throw new Error("Операция финансирования десятника уже проведена.");
   for (const row of [...(result.upkeep?.skipped ?? []), ...(result.planned?.skipped ?? [])]) {

@@ -11,7 +11,7 @@ import { sellerQualification } from "../../../engines/workers/seller-qualificati
 import { rollD6Pool } from "../../../core/helpers.js";
 import { scaleProductionCosts } from "../../../core/production-expenses.js";
 import { advanceBuildingProject, buildingOperationalState } from "../../../core/building-state.js";
-import { hiddenBuildingIds } from "../../../data/access-guard.js";
+import { buildingProductionOperations, hiddenBuildingIds, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { isMedicalBuilding } from "../../../core/building-specials.js";
 import { buildingActiveWorkerSummary, buildingServiceFunctionId, withSettledTendayIndex } from "../../../engines/economy/building-service.js";
 import { evaluateArithmeticExpression, rollInlineDice } from "../../../core/formula.js";
@@ -743,8 +743,67 @@ _runInstitutionConsumables(holding, qd, report, workerContext, financeContext) {
   const cycles = Math.floor(Math.max(0, this._safeNumber(qd, 0)) / 40);
   if (!cycles) return;
   for (const building of holding?.buildings?.list ?? []) {
+    if (this._buildingStatus(building).value !== "built") continue;
+    const v74ServiceOps = building?.production?.version === 2
+      ? buildingProductionOperations(building).filter((op) => op.kind === "service" && op.enabled !== false && (op.consumables ?? []).length > 0)
+      : [];
+    if (v74ServiceOps.length) {
+      for (const op of v74ServiceOps) {
+        const functionId = productionOperationFunctionId(op);
+        const key = this._financeFunctionKey(building?.id, functionId);
+        const block = (reason) => {
+          financeContext?.operatingBlockedFunctionKeys?.add(key);
+          building.serviceState = {
+            fuelBlocked: true,
+            functionId,
+            active: false,
+            periodKey: String(financeContext?.periodIdentity?.periodKey ?? ""),
+            reason
+          };
+          report.skipped.push(`${building.name || "Здание"}: ${reason}`);
+        };
+        if (!this._financeFunctionAllowed(financeContext, building, functionId)) {
+          delete building.serviceState;
+          continue;
+        }
+        const workers = this._activeAssignedBuildingPeople(holding, building, workerContext, functionId);
+        const actualQd = workers.reduce((sum, person) => sum + this._plannedWorkerFunctionQd(person, workerContext, building.id, functionId), 0);
+        const requiredQd = Math.max(1, op.minQd ?? buildingMinOperationalQd(building));
+        if (actualQd < requiredQd) {
+          block("активная услуга не работает — не выделено достаточно QD.");
+          continue;
+        }
+        const cost = op.consumables.map((row) => ({
+          resourceId: row.resourceId,
+          name: row.name,
+          qty: Math.max(1, Math.ceil(this._safeNumber(row.qty, 1))) * cycles
+        }));
+        const payment = this._storageCanPay(holding, cost);
+        if (!payment.ok) {
+          block("не хватает расходников активной услуги.");
+          continue;
+        }
+        this._storagePay(holding, payment.costs);
+        delete building.serviceState;
+        report.consumed.push(`${building.name || "Здание"}: ${cost.map((row) => `${row.name || row.resourceId} × ${row.qty}`).join(", ")}`);
+        appendEconomyLedger(report, payment.costs.map((row) => ({
+          domain: "services",
+          kind: "resource",
+          resourceId: row.resourceId,
+          name: row.name || resourceLabel(row.resourceId),
+          qty: -Math.max(0, Math.ceil(this._safeNumber(row.qty, 0))),
+          roomId: row.roomId ?? "",
+          sourceId: building.id,
+          functionId,
+          visibility: building.visibility === "gm" || op.visibility === "gm" ? "gm" : "public",
+          source: building.name || "Здание",
+          note: "Расход активной услуги"
+        })));
+      }
+      continue;
+    }
     const alternatives = Array.isArray(building?.fuelAlternatives) ? building.fuelAlternatives : [];
-    if (!alternatives.length || this._buildingStatus(building).value !== "built") continue;
+    if (!alternatives.length) continue;
     const functionId = "culture";
     const key = this._financeFunctionKey(building?.id, functionId);
     const block = (reason) => {

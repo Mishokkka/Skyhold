@@ -24,7 +24,22 @@ export function stepServiceOperation(holding, building, op, { workQd, workerQd =
     return { blockedReason: "prerequisites" };
   }
   const payment = reserveProductionInputs(holding, { inputs: op.consumables, fuel: [] }, excludedLotIds);
-  if (!payment) return { blockedReason: "consumables" };
+  if (!payment) {
+    const existing = building.serviceState?.periodKey === periodKey ? building.serviceState : {
+      periodKey: String(periodKey ?? ""),
+      workedQdByFunction: {},
+      workedQdByWorkerAndFunction: {},
+      activeWorkerIdsByFunction: {},
+      meaningfulResultByFunction: {}
+    };
+    building.serviceState = {
+      ...existing,
+      functionId: op.functionId,
+      fuelBlocked: true,
+      reason: "не хватает расходников активной услуги"
+    };
+    return { blockedReason: "consumables" };
+  }
   debitProductionInputs(payment.debits);
   deps.onConsume?.(payment.receipt);
   const result = { sourceId: building.id, functionId: op.functionId, operationId: op.id, revenueMode: op.revenueMode,

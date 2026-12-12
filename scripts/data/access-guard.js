@@ -33,10 +33,14 @@ export function readableHoldings(data, user = globalThis.game?.user) {
   return holdings.filter((holding) => canReadHolding(holding, user));
 }
 
+const GM_EMPTY_HIDDEN = Symbol("gmEmptyHiddenBuildings");
+
 export function hiddenBuildingIds(holding, isGM = Boolean(globalThis.game?.user?.isGM)) {
-  return new Set(isGM ? [] : (holding?.buildings?.list ?? [])
+  const ids = new Set(isGM ? [] : (holding?.buildings?.list ?? [])
     .filter((building) => building.visibility === "gm")
     .map((building) => String(building.id)));
+  if (isGM) ids[GM_EMPTY_HIDDEN] = true;
+  return ids;
 }
 
 export const hiddenStorageRoomIds = hiddenBuildingIds;
@@ -46,10 +50,11 @@ export function canReadResident(person, user = globalThis.game?.user) {
 }
 
 export function residentHasHiddenWork(holding, person, hidden = hiddenBuildingIds(holding)) {
-  if (!person || !hidden.size) return false;
-  if ([person.workAssignment, ...(person.workAllocations ?? []).map((row) => row?.sourceId)]
+  if (!person || hidden?.[GM_EMPTY_HIDDEN]) return false;
+  if (hidden.size && [person.workAssignment, ...(person.workAllocations ?? []).map((row) => row?.sourceId)]
     .some((id) => hidden.has(String(id ?? "")))) return true;
-  return Boolean(person.workAssignment) && (holding?.buildings?.list ?? []).some((building) => hidden.has(String(building.id))
+  if ((person.workAllocations ?? []).some((row) => !canReadWorkTarget(holding, row, { isGM: false }))) return true;
+  return Boolean(hidden.size && person.workAssignment) && (holding?.buildings?.list ?? []).some((building) => hidden.has(String(building.id))
     && person.workAssignment === building.name);
 }
 

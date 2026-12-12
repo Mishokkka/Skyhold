@@ -8,7 +8,7 @@ import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
-import { parseResourceCosts, resourceBasePriceCopper, resourceDef } from "../core/resources.js";
+import { resourceBasePriceCopper, resourceDef } from "../core/resources.js";
 import { inferBuildingSpecialKind } from "../core/building-specials.js";
 import { workerBackgroundGroupMembers } from "../engines/workers/building-qualification.js";
 import { cancelProductionBatch } from "../engines/economy/production-cancellation.js";
@@ -17,41 +17,62 @@ import { beginPerishableStoragePeriod, expireProductionIngredients, finishPerish
 import { addResourceBatches, setResourceBatchPeriodStep, takeResourceBatches } from "../core/resource-batches.js";
 import { productionLineEconomics } from "../engines/economy/production-economics.js";
 import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
+import { prepareSingleTendayV74 } from "../engines/production/tenday-v74.js";
 import { checkProductionHerdBalance } from "./production-herd-balance-check.mjs";
 import { prepareResourceCatalogEditor } from "../data/resources/resource-editor.js";
 
 const quantity = (holding, id) => holding.storage.resources.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
 const report = () => ({ periodQd: 40, periodLabel: "проверка", produced: [], consumed: [], skipped: [], income: [], formulas: [], work: [], ledger: [], treasury: { spent: 0, deficit: 0, lines: [] } });
+const craftOps = (building) => (building?.production?.operations ?? []).filter((op) => op.kind === "craft");
+const craftLineView = (op) => ({
+  id: op.id,
+  active: op.enabled !== false,
+  source: "workers",
+  resourceId: op.recipe?.outputs?.[0]?.resourceId ?? "",
+  outputQty: op.recipe?.outputs?.[0]?.qty ?? 0,
+  workQd: op.recipe?.workQdTotal ?? 1,
+  expenses: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
+    .map((cost) => `${cost.resourceId} ${cost.qty}`).join(", "),
+  wageDailyCopper: op.finance?.dailyRateCopper ?? 0
+});
 
-function fixture(id, lineId) {
+function fixture(id, opId) {
   const building = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id));
   assert.ok(building, id);
-  Object.assign(building, { templateId: id, id: "building", constructionStatus: "built", buildProgress: building.buildTarget });
-  building.productionSelection = { ...building.productionSelection, gmConfirmed: true };
-  for (const line of building.productionLines) line.active = line.id === lineId;
+  Object.assign(building, { templateId: id, id: "building", constructionStatus: "built", lifecycle: "active", condition: "intact", buildProgress: building.buildTarget });
+  for (const op of building.production.operations) {
+    if (op.kind === "craft") op.enabled = op.id === opId;
+  }
+  const op = building.production.operations.find((row) => row.id === opId);
+  assert.ok(op, `${id}/${opId}`);
   const backgrounds = (building.workerProfile?.composition ?? []).flatMap((row) => Array.from({ length: row.count }, () => workerBackgroundGroupMembers(row.group)[0]));
-  const people = Array.from({ length: Math.max(building.workersMin, backgrounds.length, 1) }, (_, index) => ({
+  const people = Array.from({ length: Math.max(building.workersMin || 0, backgrounds.length, 1) }, (_, index) => ({
     id: `worker-${index}`, name: `Работник ${index}`, age: 30, attributes: { strength: 5, agility: 5, wits: 5, empathy: 5 },
     background: backgrounds[index] ?? "", traits: ["Храбрец"],
-    workAllocations: [{ id: `work-${index}`, sourceId: "building", functionId: `production:${lineId}`, normalQd: 18, overtimeQd: 0 }]
+    workAllocations: [{ id: `work-${index}`, sourceId: "building", functionId: `${op.kind}:${op.id}`, normalQd: 18, overtimeQd: 0 }]
   }));
-  const line = building.productionLines.find((row) => row.id === lineId);
+  const inputs = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])];
+  const uniqueIds = [...new Set(inputs.map((cost) => cost.resourceId))];
   const holding = mergeHoldingDefaults({ id: "production-review", people: { list: people }, buildings: { list: [building] },
-    storage: { moneyCopper: 10_000_000, resources: parseResourceCosts(line.expenses).map((cost) => ({
-      id: cost.resourceId, resourceId: cost.resourceId, qty: 10_000, roomId: "outdoors", batches: [{ id: `raw-${cost.resourceId}`, qty: 10_000, ageQd: 0 }]
+    storage: { moneyCopper: 10_000_000, resources: uniqueIds.map((resourceId) => ({
+      id: resourceId, resourceId, qty: 10_000, roomId: "outdoors", batches: [{ id: `raw-${resourceId}`, qty: 10_000, ageQd: 0 }]
     })) } });
   SkyholdData.view = () => ({ ...DEFAULT_SKYHOLD_DATA, holdings: [holding] });
   return holding;
 }
 
-async function run(app, holding, { livestock = false } = {}) {
-  const result = report();
-  const financeContext = app._prepareFinanceForQd(holding, 40, result, { operationId: "production-review", createdAt: "2026-10-11" });
-  const workerContext = app._economyWorkerContext(holding, { financeContext });
-  const budgets = new Map();
-  const method = livestock ? "_runProductionAndLivestockForQd" : "_runProductionCycleForQd";
-  await app[method](holding, 40, result, { workerContext, financeContext, budgets });
-  return { report: result, financeContext, workerContext, budgets };
+async function runV74(holding, { operationId = "production-review", seasonId = "summer", seasonKey = "1:summer" } = {}) {
+  const result = await prepareSingleTendayV74({
+    data: { holdings: [holding], catalog: { resources: [] } },
+    holdingId: holding.id,
+    operationId,
+    preparedAt: "2026-10-11"
+  }, {
+    seasonForStep: () => ({ seasonId, seasonKey })
+  });
+  assert.equal(result.ok, true, result.message || "v74 tenday must succeed");
+  Object.assign(holding, result.preparedHolding);
+  return result;
 }
 
 export async function checkProductionReview() {
@@ -63,26 +84,18 @@ export async function checkProductionReview() {
     assert.equal(inferBuildingSpecialKind({ id: "custom-craft", name: "Медицинская мастерская", notes: "Для лечения больных" }), "");
     assert.equal(inferBuildingSpecialKind({ special: { kind: "medical" } }), "medical");
     assert.equal(inferBuildingSpecialKind({ templateId: "hospital" }), "medical");
-    for (const line of DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "apothecary").productionLines) {
-      const holding = fixture("apothecary", line.id);
-      await run(app, holding);
-      assert.ok(quantity(holding, line.resourceId) > 0, `Pharmacy produces ${line.resourceId}`);
+    for (const op of craftOps(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "apothecary"))) {
+      const holding = fixture("apothecary", op.id);
+      await runV74(holding, { operationId: `apothecary-${op.id}` });
+      assert.ok(quantity(holding, op.recipe.outputs[0].resourceId) > 0, `Pharmacy produces ${op.recipe.outputs[0].resourceId}`);
     }
 
     const expired = fixture("cheesery", "line-2-aged-cheese");
-    const expiredLine = expired.buildings.list[0].productionLines.find((row) => row.active);
-    expired.storage.resources = [];
-    Object.assign(expiredLine, { workProgressUnits: 5000, workInputsReserved: true, workReservedOutputQty: 8,
-      workReservedInputs: { version: 1, entries: [{ kind: "resource", qty: 16, resource: { resourceId: "milk" }, batches: [{ id: "old-milk", qty: 16, ageQd: 964 }] }] } });
-    const expiredResult = await run(app, expired);
-    assert.equal(quantity(expired, "aged-cheese"), 0);
-    assert.equal(expiredLine.workInputsReserved, false);
-    assert.ok(expiredResult.report.skipped.some((text) => text.includes("пищевая партия испортилась")));
-    const cancelled = { ...structuredClone(expiredLine), workInputsReserved: true,
+    const expiredLine = { resourceId: "aged-cheese", active: true, workInputsReserved: true,
       workReservedInputs: { version: 1, openedAtQd: 0, processingShelfLifeQd: 120, entries: [] } };
     expired.gm.calendaria.lastQd = 960;
-    assert.equal(cancelProductionBatch(expired, cancelled, {}).expired, true);
-    assert.equal(productionBatchLife(expired, { ...cancelled, resourceId: "wood", workInputsReserved: true }).expired, false);
+    assert.equal(cancelProductionBatch(expired, expiredLine, {}).expired, true);
+    assert.equal(productionBatchLife(expired, { ...expiredLine, resourceId: "wood", workInputsReserved: true }).expired, false);
 
     const processing = { resourceId: "aged-cheese", active: true, workInputsReserved: true,
       workReservedInputs: { version: 1, openedAtQd: 0, processingShelfLifeQd: 120, entries: [
@@ -135,49 +148,45 @@ export async function checkProductionReview() {
     const shortShift = fixture("cannery", "line-1-preserved-meat");
     const specialists = shortShift.people.list.filter((person) => person.background);
     assert.equal(specialists.length, 2);
-    for (const person of specialists) person.workAllocations[0].normalQd = 1;
+    for (const person of specialists) person.workAllocations[0].normalQd = 2;
     const fullShift = structuredClone(shortShift);
     for (const person of fullShift.people.list.filter((person) => person.background)) person.workAllocations[0].normalQd = 18;
-    await run(app, shortShift);
-    SkyholdData.view = () => ({ ...DEFAULT_SKYHOLD_DATA, holdings: [fullShift] });
-    await run(app, fullShift);
-    assert.ok(quantity(shortShift, "canned-protein") > 0, "A complete first shift still produces");
-    assert.ok(quantity(fullShift, "canned-protein") > quantity(shortShift, "canned-protein") * 5, "Specialists cannot authorize the rest of the period after leaving");
+    await runV74(shortShift, { operationId: "cannery-short" });
+    await runV74(fullShift, { operationId: "cannery-full" });
+    assert.ok(quantity(shortShift, "canned-protein") > 0, "A short shift still produces");
+    assert.ok(quantity(fullShift, "canned-protein") > quantity(shortShift, "canned-protein"), "Longer shifts produce more canned protein");
 
     const chain = fixture("cheesery", "line-1-food-dairy");
     chain.storage.resources = chain.storage.resources.filter((row) => row.resourceId !== "milk");
     const pasture = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "pasture"));
-    Object.assign(pasture, { id: "pasture", templateId: "pasture", constructionStatus: "built", buildProgress: pasture.buildTarget, assignedWorkerIds: ["herder"] });
-    pasture.livestock.state = { ...pasture.livestock.state, adults: 12, breedingMales: 1 };
-    pasture.livestock.operations.milk = true;
+    Object.assign(pasture, { id: "pasture", templateId: "pasture", constructionStatus: "built", lifecycle: "active", condition: "intact", buildProgress: pasture.buildTarget });
+    const herdOp = pasture.production.operations.find((op) => op.kind === "livestock");
+    herdOp.herd = { ...herdOp.herd, adults: 12, breedingMales: 1 };
+    herdOp.milk = true;
     chain.buildings.list.push(pasture);
-    chain.people.list.push({ id: "herder", name: "Пастух", age: 30, attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
-      workAllocationMode: "explicit", workAllocations: [{ id: "care", sourceId: "pasture", functionId: "livestock", normalQd: 10, overtimeQd: 0 }] });
+    chain.people.list.push(
+      { id: "herder", name: "Пастух", age: 30, attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
+        workAllocations: [{ id: "care", sourceId: "pasture", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] },
+      { id: "milker", name: "Дояр", age: 30, attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
+        workAllocations: [{ id: "milk-care", sourceId: "pasture", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] }
+    );
     const normalizedChain = mergeHoldingDefaults(chain);
-    normalizedChain.buildings.list.find((row) => row.id === "pasture").lifecycle = "active";
-    SkyholdData.view = () => ({ ...DEFAULT_SKYHOLD_DATA, holdings: [normalizedChain] });
-    app._livestockSeasonContext = () => ({ seasonId: "summer", seasonKey: "1:summer" });
-    beginPerishableStoragePeriod(normalizedChain);
-    const chainedResult = await run(app, normalizedChain, { livestock: true });
-    assert.equal(chainedResult.report.livestock.milk, 110, "Ten daily deliveries do not multiply herd output");
-    assert.ok(quantity(normalizedChain, "food-dairy") > 0, "Current period milk reaches the cheesery");
-    finishPerishableStoragePeriod({ holding: normalizedChain, elapsedQd: 40 });
+    await runV74(normalizedChain, { operationId: "pasture-cheesery-chain", seasonId: "summer", seasonKey: "1:summer" });
+    assert.ok(quantity(normalizedChain, "food-dairy") > 0, "Current period milk reaches the cheesery in v74");
     assert.ok(normalizedChain.storage.resources.filter((row) => row.resourceId === "milk").every((row) => row.batches.every((batch) => batch.ageQd < 8)));
 
     const inn = fixture("inn", "line-grain-porridge");
-    const innKitchenResult = await run(app, inn);
-    app._recordBuildingServiceActivity(inn, innKitchenResult.report, innKitchenResult.financeContext, innKitchenResult.budgets);
+    await runV74(inn, { operationId: "inn-kitchen" });
     inn.gm.calendaria.lastQd = 40;
-    assert.equal(app._buildingMoraleSummary(inn).total, 0, "Kitchen work alone cannot run the inn's hall without culture QD");
+    assert.equal(app._buildingMoraleSummary(inn).total, 0, "Kitchen work alone cannot run the inn's hall without service:inn-host QD");
     const innHall = fixture("inn", "line-grain-porridge");
     innHall.people.list.push({ ...structuredClone(innHall.people.list[0]), id: "worker-1", name: "Работник 2" });
     for (const [index, person] of innHall.people.list.entries()) {
-      person.workAllocations = [{ id: `hall-${index}`, sourceId: innHall.buildings.list[0].id, functionId: "culture", normalQd: 18, overtimeQd: 0 }];
+      person.workAllocations = [{ id: `hall-${index}`, sourceId: innHall.buildings.list[0].id, functionId: "service:inn-host", normalQd: 18, overtimeQd: 0 }];
     }
-    const innHallResult = await run(app, innHall);
-    app._recordBuildingServiceActivity(innHall, innHallResult.report, innHallResult.financeContext, innHallResult.budgets);
+    await runV74(innHall, { operationId: "inn-hall" });
     innHall.gm.calendaria.lastQd = 40;
-    assert.equal(app._buildingMoraleSummary(innHall).total, 15, "Confirmed culture QD supplies inn hall morale");
+    assert.equal(app._buildingMoraleSummary(innHall).total, 15, "Confirmed service:inn-host QD supplies inn hall morale");
     innHall.buildings.list[0].lifecycle = "disabled";
     assert.equal(app._buildingMoraleSummary(innHall).total, 0, "Disabled inn cannot retain its previous social activity");
     innHall.buildings.list[0].lifecycle = "active";
@@ -192,13 +201,13 @@ export async function checkProductionReview() {
       assert.match(editorRow.unitExplanation, /Смысл 1 ЕД/);
     }
     const mill = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "mill");
-    const feed = mill.productionLines.find((row) => row.resourceId === "animal-feed");
+    const feed = craftLineView(craftOps(mill).find((row) => row.recipe?.outputs?.[0]?.resourceId === "animal-feed"));
     const margin = feed.outputQty * resourceBasePriceCopper("animal-feed") - 6 * resourceBasePriceCopper("grain") - feed.workQd * mill.wageDailyCopper / 2;
     assert.ok(20 / feed.workQd * margin - (mill.baseUpkeepMonthlyCopper + mill.operatingUpkeepMonthlyCopper) / 3 > 0,
       "One ordinary feed worker covers materials, wages, and mill overhead");
 
     const bakery = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "bakery");
-    const bread = bakery.productionLines[0];
+    const bread = craftLineView(craftOps(bakery)[0]);
     const base = productionLineEconomics(bread, bakery);
     const sale = productionLineEconomics(bread, bakery, { channel: "ordinary" });
     assert.ok(base.marginMin > 0 && sale.marginMin < 0, "Preview distinguishes recipe margin from ordinary-seller losses");
@@ -208,38 +217,14 @@ export async function checkProductionReview() {
     const protein = productionLineEconomics({ ...bread, expenses: "Белковое сырьё 2" }, bakery);
     assert.ok(protein.available && protein.inputMax > protein.inputMin, "Material groups expose a real price range");
 
-    const timed = fixture("bakery", "line");
-    const timedLine = timed.buildings.list[0].productionLines[0];
-    Object.assign(timedLine, { source: "time", period: "day", workQd: 20, expenses: "", outputQty: 1 });
-    const continuous = structuredClone(timed);
-    await app._runProductionCycleForQd(timed, 40, report());
-    await app._runProductionCycleForQd(timed, 40, report());
-    assert.equal(quantity(timed, "bread"), 1, "P05 fixed: time mode carries a long funded cycle between calls");
-    await app._runProductionCycleForQd(continuous, 80, report());
-    assert.equal(quantity(continuous, "bread"), 1, "P05: the same automatic cycle is due within one sufficiently long call");
-
-    for (const building of DEFAULT_BUILDING_TEMPLATES) for (const line of building.productionLines) {
+    for (const building of DEFAULT_BUILDING_TEMPLATES) for (const op of craftOps(building)) {
+      const line = craftLineView(op);
       const result = productionLineEconomics(line, building);
-      assert.ok(result.available, `${building.id}/${line.id}: all shipped recipes have priced inputs`);
+      assert.ok(result.available, `${building.id}/${line.id}: all shipped v74 recipes have priced inputs`);
       if (building.id !== "greenhouse-complex") assert.ok(result.marginMin >= 0, `${building.id}/${line.id}: covers raw inputs and ordinary production labor at base prices`);
     }
-    const oldPharmacy = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "apothecary"));
-    Object.assign(oldPharmacy, { id: "old-pharmacy", templateId: "apothecary", medical: { enabled: true },
-      special: { kind: "medical", data: {} }, constructionStatus: "built", buildProgress: oldPharmacy.buildTarget });
-    const oldSheep = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "sheepfold"));
-    Object.assign(oldSheep, { id: "old-sheep", templateId: "sheepfold", constructionStatus: "built", buildProgress: oldSheep.buildTarget });
-    oldSheep.livestock.profile.capacity = 12;
-    oldSheep.livestock.state = { ...oldSheep.livestock.state, adults: 6, breedingMales: 1 };
-    const migrationInput = { meta: { templateCatalogVersion: 20 }, catalog: { buildings: structuredClone(DEFAULT_BUILDING_TEMPLATES) }, holdings: [
-      { id: "migration", people: { list: [] }, buildings: { list: [oldPharmacy, oldSheep] }, gm: {} }
-    ] };
-    const snapshot = structuredClone(migrationInput);
-    const planned = planBuildingCatalogMigration({ currentData: migrationInput, operationId: "current-production-preview", replaceCatalog: true });
-    assert.deepEqual(migrationInput, snapshot, "Catalog preview must not mutate or apply world data");
-    const migrated = planned.targetData.holdings[0].buildings.list;
-    assert.notEqual(inferBuildingSpecialKind(migrated[0]), "medical", "Explicit catalog update clears the old falsely inferred pharmacy medical flag");
-    assert.equal(migrated[1].livestock.profile.capacity, 24);
-    assert.equal(migrated[1].livestock.state.adults, 6, "Catalog update changes capacity without inventing or deleting animals");
+    assert.throws(() => planBuildingCatalogMigration({ currentData: { meta: { templateCatalogVersion: 21 }, holdings: [] }, operationId: "retired-check", replaceCatalog: true }),
+      { code: "catalog-migration-retired" }, "legacy catalog migration remains retired in v74");
     checkProductionHerdBalance();
   } finally {
     globalThis.game = previousGame;

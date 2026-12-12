@@ -3,7 +3,7 @@ import { allocationFunctionId, allocationNormalQd, allocationSourceId, allocatio
 import { isResidentRestingOnShip } from "./resident-presence.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "./labor-budget.js";
 import { reservedOccupation, residentLaborUnavailableReason } from "./labor-model.js";
-import { hiddenBuildingIds } from "./access-guard.js";
+import { buildingProductionOperations, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "./access-guard.js";
 
 export const WORKFORCE_PLAN_VERSION = 2;
 export const workforceKey = (row) => workAllocationTargetKey(row?.sourceId, row?.functionId);
@@ -20,6 +20,10 @@ export function isWorkforcePlanRowVisible(row, { buildings, people, isGM = false
   if (row.visibility === "gm") return false;
   const building = lookupRow(buildings, String(row.sourceId ?? ""));
   if (building?.visibility === "gm") return false;
+  const fnId = allocationFunctionId(row);
+  if (fnId && buildingProductionOperations(building).some((op) => op?.visibility === "gm" && productionOperationFunctionId(op) === fnId)) {
+    return false;
+  }
   if (row.personId !== undefined) {
     const person = lookupRow(people, String(row.personId ?? ""));
     if (person?.visibility === "gm") return false;
@@ -40,7 +44,8 @@ export function normalizeWorkforcePlan(plan) {
 export const workforcePlan = (holding) => holding?.workforcePlan ?? normalizeWorkforcePlan();
 
 export function mergePublicWorkAllocations(previous, next, hidden) {
-  const publicRows = next.filter((row) => !hidden.has(allocationSourceId(row)));
+  const isHidden = typeof hidden === "function" ? hidden : (row) => hidden.has(allocationSourceId(row));
+  const publicRows = next.filter((row) => !isHidden(row));
   const previousKeys = new Set(previous.map(workforceKey));
   const rowsByKey = new Map();
   for (const row of publicRows) {
@@ -49,7 +54,7 @@ export function mergePublicWorkAllocations(previous, next, hidden) {
     rowsByKey.get(key).push(row);
   }
   return [...previous.flatMap((row) => {
-    if (hidden.has(allocationSourceId(row))) return [row];
+    if (isHidden(row)) return [row];
     const key = workforceKey(row);
     const replacement = rowsByKey.get(key) ?? [];
     rowsByKey.delete(key);
@@ -62,12 +67,14 @@ export function workforceIssueMessage(holding, issue, { isGM = false } = {}) {
   const hiddenIds = hiddenBuildingIds(holding, false);
   const people = holding.people?.list ?? [];
   const person = people.find((row) => String(row.id) === issue.personId);
-  const hidden = hiddenIds.has(issue.buildingId) || person?.visibility === "gm";
-  const privateCapacity = issue.code === "allocation-capacity" && people.some((person) =>
-    person.visibility === "gm" && (person.workAllocations ?? []).some((row) => allocationSourceId(row) === issue.buildingId));
+  const hidden = hiddenIds.has(issue.buildingId) || person?.visibility === "gm"
+    || (issue.buildingId && issue.functionId && !canReadWorkTarget(holding, { sourceId: issue.buildingId, functionId: issue.functionId }, { isGM: false }));
+  const privateCapacity = issue.code === "allocation-capacity" && people.some((rowPerson) =>
+    (rowPerson.workAllocations ?? []).some((row) => allocationSourceId(row) === issue.buildingId
+      && (rowPerson.visibility === "gm" || !canReadWorkTarget(holding, row, { isGM: false }))));
   if (privateCapacity) return "Свободных QD для назначения в здании недостаточно.";
   const privateBudget = /^allocation-(?:normal|overtime|total|count)(?:-|$)/.test(issue.code)
-    && (person?.workAllocations ?? []).some((row) => hiddenIds.has(allocationSourceId(row)));
+    && (person?.workAllocations ?? []).some((row) => !canReadWorkTarget(holding, row, { isGM: false }));
   return hidden || privateBudget ? "План конфликтует с недоступным назначением. Его может проверить ГМ." : issue.message;
 }
 
@@ -116,7 +123,7 @@ export function workforcePlanChangeError(holding, plan, { isGM = false } = {}) {
       if (Object.keys(row).some((field) => !fieldAllowed(field))
         || !canEdit(row) || prior && !canEdit(prior)) return "Цель или закрепление недоступны.";
       const target = targets.get(workforceKey(row));
-      if (!target?.available || kind === "productionGoals" && (target.kind !== "production"
+      if (!target?.available || kind === "productionGoals" && (!["production", "craft"].includes(target.kind)
         || !Number.isSafeInteger(row.preparedUnits) || row.preparedUnits < 1 || row.preparedUnits > 1_000_000)) {
         return "Некорректная цель или закрепление для выбранной работы.";
       }

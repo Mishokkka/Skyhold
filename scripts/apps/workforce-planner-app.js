@@ -4,6 +4,7 @@ import { findReadableHoldingEntry, hiddenBuildingIds } from "../data/access-guar
 import { allocationSourceId } from "../data/labor-primitives.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
+import { workAllocationTargetKey } from "../data/work-allocations.js";
 import { makeId } from "../data/utils.js";
 import { buildingAppearance } from "../core/building-appearance.js";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
@@ -30,13 +31,15 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     window: { title: "План работ", resizable: true }, position: { width: 1060, height: 730 },
     actions: Object.fromEntries(actions.map((name) => [`workforce-${name}`, function(event, target) { return this._action(event, target); }])) };
   static PARTS = { main: { template: `modules/${MODULE_ID}/templates/workforce-planner.hbs` } };
-  static open({ holdingId, personId = "", targetKey = "" } = {}) {
+  static open({ holdingId, personId = "", targetKey = "", sourceId = "", functionId = "", returnTo } = {}) {
     const id = String(holdingId ?? "");
     let app = this.instances.get(id);
     const isNew = !app;
     if (isNew) { app = new this({ holdingId: id }); this.instances.set(id, app); }
+    const resolvedTargetKey = targetKey || (sourceId && functionId ? workAllocationTargetKey(sourceId, functionId) : "");
     if (personId) { app.view = "people"; app.personId = personId; }
-    if (targetKey) { app.view = "tasks"; app.targetKey = targetKey; }
+    if (resolvedTargetKey) { app.view = "tasks"; app.targetKey = resolvedTargetKey; }
+    if (returnTo !== undefined) app.returnTo = returnTo;
     app.render({ force: true, focus: true }).catch((error) => {
       if (isNew && this.instances.get(id) === app) this.instances.delete(id);
       console.error("FBL Skyhold | Failed to open workforce planner", error);
@@ -45,9 +48,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     return app;
   }
   static rerenderOpen() { for (const app of this.instances.values()) app.requestRender({ focus: false }); }
-  constructor({ holdingId } = {}, options = {}) {
+  constructor({ holdingId, returnTo = null } = {}, options = {}) {
     super({ ...options, id: `fbls-workforce-${holdingId}` });
-    Object.assign(this, { holdingId, view: "tasks", query: "", filter: "all", sort: "name", page: 0, candidatePage: 0,
+    Object.assign(this, { holdingId, returnTo, view: "tasks", query: "", filter: "all", sort: "name", page: 0, candidatePage: 0,
       candidateQuery: "", candidateFilter: "free", targetKey: "", personId: "", personSource: "", personBuildingId: "", personTargetKey: "", personQd: 4, personOt: 0,
       selected: new Set(), history: [], inputValues: new Map(), bulkQd: 4 });
     this.service = getSkyholdWorkflowService();
@@ -514,6 +517,10 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     }
     this.listeners?.abort(); clearTimeout(this.searchTimer); this.disclosures.close(); this._unbindWindowFrameSync();
     if (this.constructor.instances.get(this.holdingId) === this) this.constructor.instances.delete(this.holdingId);
-    return super.close(options);
+    const closed = await super.close(options);
+    const returnTo = this.returnTo;
+    this.returnTo = null;
+    if (typeof returnTo === "function") await returnTo();
+    return closed;
   }
 }
