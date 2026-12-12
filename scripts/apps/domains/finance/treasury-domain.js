@@ -17,6 +17,7 @@ function publicWageCopper(assignments) {
 
 function publicObligations(obligations, hiddenPeople, hiddenBuildings) {
   const rows = (obligations ?? []).flatMap((row) => {
+    if (row.meta?.visibility === "gm") return [];
     if (row.recipientKind === "resident" && hiddenPeople.has(row.recipientId)) return [];
     if (row.recipientKind === "building" && hiddenBuildings.has(row.recipientId)) return [];
     if (hiddenBuildings.has(row.sourceId)) return [];

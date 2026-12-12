@@ -388,4 +388,60 @@ function obligation({
   assert.equal(conflict.finance.obligations[0].dueCopper, 4);
 }
 
+{
+  // CodeRabbit PR #39 R2 regression: meta.visibility is non-financial display metadata and must reconcile conservatively
+  // without causing immutable-terms conflicts across treasury projection and mid-period visibility changes.
+  const bld = (visibility, fnVisibility) => [{
+    id: "mill-vis",
+    name: "Мельница",
+    built: true,
+    baseUpkeepCopper: 10,
+    ...(visibility ? { visibility } : {}),
+    functions: [{ id: "craft:flour", name: "Помол", active: true, operatingUpkeepCopper: 5, ...(fnVisibility ? { visibility: fnVisibility } : {}) }]
+  }];
+  // 1. Visibility-less plan -> public -> gm -> public -> absent (reconciles conservatively: gm wins, never downgrades, no duplicates)
+  const step0 = planCurrentFinanceObligations({ periodKey: "vis-period", periodIndex: 8, buildings: bld(undefined, undefined) });
+  assert.equal(step0.ok, true);
+  assert.equal(step0.finance.obligations.length, 2);
+  assert.equal(step0.finance.obligations[0].meta.visibility, undefined);
+  // Simulate partial payment on existing obligation to verify payment state is preserved across visibility merges
+  step0.finance.obligations[0].paidCopper = 4;
+  step0.finance.obligations[0].outstandingCopper = 6;
+
+  const step1 = planCurrentFinanceObligations({ finance: step0.finance, periodKey: "vis-period", periodIndex: 8, buildings: bld("public", "public") });
+  assert.equal(step1.ok, true, "enriching visibility-less obligations to public must not conflict");
+  assert.equal(step1.finance.obligations.length, 2);
+  assert.equal(step1.finance.obligations[0].meta.visibility, "public");
+  assert.equal(step1.finance.obligations[0].paidCopper, 4, "payment state must be preserved");
+  assert.equal(step1.finance.obligations[1].meta.visibility, "public");
+
+  // Hidden function on public building upgrades only the operating obligation to gm
+  const step2 = planCurrentFinanceObligations({ finance: step1.finance, periodKey: "vis-period", periodIndex: 8, buildings: bld("public", "gm") });
+  assert.equal(step2.ok, true, "hiding a function mid-period must not conflict");
+  assert.equal(step2.finance.obligations[0].meta.visibility, "public");
+  assert.equal(step2.finance.obligations[1].meta.visibility, "gm");
+
+  // Unhiding function or building keeps historical gm confidentiality
+  const step3 = planCurrentFinanceObligations({ finance: step2.finance, periodKey: "vis-period", periodIndex: 8, buildings: bld("public", "public") });
+  assert.equal(step3.ok, true, "unhiding a function mid-period must not conflict");
+  assert.equal(step3.finance.obligations[1].meta.visibility, "gm", "historical gm visibility must not downgrade to public");
+
+  // Visibility-less caller (e.g. treasury preview) after gm-marked obligation neither conflicts nor downgrades
+  const step4 = planCurrentFinanceObligations({ finance: step3.finance, periodKey: "vis-period", periodIndex: 8, buildings: bld(undefined, undefined) });
+  assert.equal(step4.ok, true, "visibility-less planner after gm obligation must not conflict");
+  assert.equal(step4.finance.obligations[0].meta.visibility, "public");
+  assert.equal(step4.finance.obligations[1].meta.visibility, "gm");
+  assert.equal(step4.finance.obligations[0].paidCopper, 4);
+
+  // Genuine financial change still rejects even when visibility also changes
+  const amountChange = planCurrentFinanceObligations({
+    finance: step4.finance,
+    periodKey: "vis-period",
+    periodIndex: 8,
+    buildings: [{ ...bld("gm", "gm")[0], baseUpkeepCopper: 99 }]
+  });
+  assert.equal(amountChange.ok, false, "genuine amount change must still trigger immutable-terms conflict");
+  assert.equal(amountChange.conflicts[0].code, "immutable-terms");
+}
+
 console.log("FBL Skyhold finance obligations characterization check passed.");

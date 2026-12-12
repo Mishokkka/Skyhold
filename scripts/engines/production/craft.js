@@ -1,4 +1,4 @@
-import { availableResourceBatchInventory, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
+import { availableResourceBatchInventory, resourceBatchAgeDelayQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
 import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
@@ -34,8 +34,9 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
         const qty = Math.min(remaining, candidate.available);
         const { row, lot, resourceId } = candidate;
         const sourceRoomId = normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
+        const ageDelayQd = resourceBatchAgeDelayQd(holding, lot);
         receipt.push({ resourceId, name: row.name || demand.name, qty, lotId: lot.id, sourceRoomId,
-          originalAgeQd: lot.ageQd, shelfLifeQd: storageShelfLifeForRow(row) });
+          originalAgeQd: lot.ageQd, ...(ageDelayQd ? { ageDelayQd } : {}), shelfLifeQd: storageShelfLifeForRow(row) });
         if (!debits.has(row)) debits.set(row, new Map());
         const lots = debits.get(row);
         lots.set(lot.id, (lots.get(lot.id) ?? 0) + qty);
@@ -149,7 +150,7 @@ function cancelBatches(holding, raw, batchId, { currentQd }, deps) {
     const elapsed = currentQd - batch.startedAtQd;
     if (elapsed < 0 || (batch.finishedAtQd ?? 0) > currentQd) throw say("batch clock");
     return batch.inputReceipt.refundableInputs.map((lot) => {
-      const ageQd = whole(lot.originalAgeQd + elapsed, "refund ageQd");
+      const ageQd = whole(lot.originalAgeQd + Math.max(0, elapsed - (lot.ageDelayQd ?? 0)), "refund ageQd");
       const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
       const { resourceId, name, qty, shelfLifeQd } = lot;
       return { ageQd, roomId, lotId: lot.lotId, resource: { resourceId, name, qty, shelfLifeQd } };

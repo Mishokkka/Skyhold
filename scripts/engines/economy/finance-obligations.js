@@ -95,6 +95,8 @@ function refreshObligation(obligation = {}, options = {}) {
 }
 
 function obligationTerms(obligation = {}) {
+  const meta = cloneValue(obligation.meta ?? {});
+  delete meta.visibility;
   return {
     kind: text(obligation.kind, "other"),
     recipientKind: text(obligation.recipientKind, "other"),
@@ -106,7 +108,7 @@ function obligationTerms(obligation = {}) {
     dueCopper: whole(obligation.dueCopper),
     gmPriority: financeObligationPriority(obligation),
     dependsOnObligationIds: stringList(obligation.dependsOnObligationIds),
-    meta: cloneValue(obligation.meta ?? {})
+    meta
   };
 }
 
@@ -396,6 +398,11 @@ export function mergeFinanceObligations(finance = {}, obligations = []) {
     if (stableSerialize(obligationTerms(match.row)) !== stableSerialize(obligationTerms(proposed))) {
       conflicts.push({ id, code: "immutable-terms", existing: cloneValue(match.row), proposed });
       continue;
+    }
+    const existingVisibility = match.row.meta?.visibility;
+    const proposedVisibility = proposed.meta?.visibility;
+    if (existingVisibility !== "gm" && (proposedVisibility === "gm" || (!existingVisibility && proposedVisibility === "public"))) {
+      match.row.meta = { ...(match.row.meta && typeof match.row.meta === "object" ? match.row.meta : {}), visibility: proposedVisibility };
     }
     existing.push(id);
   }

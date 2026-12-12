@@ -19,7 +19,7 @@ import { advanceBuildingProject, buildingOperationalState, startBuildingRepair }
 import { constructionAttemptGate, constructionPeriodForHolding, resolveConstructionAttempt } from "../engines/economy/construction-stages.js";
 import { planTransportChain } from "../engines/transport/planner.js";
 import { bookTransportOrder } from "../engines/transport/runtime.js";
-import { reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
+import { normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
 import { buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
@@ -794,6 +794,65 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   assert.ok(!JSON.stringify(playerDemLog).includes("Тайный бункер"));
   assert.ok(!JSON.stringify(playerDemLog).includes("gm-vault-del"));
   assert.ok(JSON.stringify(playerDemLog).includes("Открытый амбар"));
+}
+
+{
+  // CodeRabbit PR #39 R2 regression: same-step produced perishable lot reserved alongside a pre-existing lot in craft
+  // retains its exact 1-QD younger age on cancel at QD 40 (pre-existing discarded at 40, same-step refunded at 39).
+  const eggShelfLife = 40;
+  const producer = solid("coop", [craft("gather", "eggs", [], { outputs: [{ resourceId: "eggs", qty: 1 }], workQdTotal: 1, shelfLifeQd: eggShelfLife })]);
+  const consumer = solid("bakery", [craft("bake", "bread", [{ resourceId: "eggs", qty: 2 }], { workQdTotal: 2 })]);
+  const mixedOwner = holding([producer, consumer], [
+    worker("gatherer", "coop", "craft:gather", 1),
+    worker("baker", "bakery", "craft:bake", 1)
+  ], [
+    stock("eggs", 1, { id: "row-eggs", batches: [{ id: "old-eggs", qty: 1, ageQd: 0 }] }),
+    stock("preserved-meat", 100)
+  ]);
+  const mixedRes = await run(mixedOwner);
+  const openOp = mixedRes.preparedHolding.buildings.list[1].production.operations[0];
+  assert.equal(openOp.activeBatches.length, 1, "consumer batch must remain open after 1 of 2 workQd");
+  const normalizedOp = normalizeCraftOperation(openOp);
+  const receiptInputs = normalizedOp.activeBatches[0].inputReceipt.refundableInputs;
+  assert.equal(receiptInputs.length, 2, "batch reserved both the pre-existing lot and the same-step lot");
+  assert.equal(receiptInputs.filter((lot) => lot.ageDelayQd === 1).length, 1, "only the same-step produced lot carries ageDelayQd=1");
+  assert.equal(receiptInputs.filter((lot) => !Object.hasOwn(lot, "ageDelayQd")).length, 1, "pre-existing lot omits ageDelayQd");
+  const cancelled = cancelCraftBatch(mixedRes.preparedHolding, normalizedOp, normalizedOp.activeBatches[0].batchId, { currentQd: 40 },
+    { storeOutput: storeProductionOutput });
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.discardedQty, 1, "pre-existing eggs lot reaches age 40 and spoils");
+  assert.equal(cancelled.refunds.length, 1, "same-step produced eggs lot survives at age 39");
+  assert.equal(cancelled.refunds[0].qty, 1);
+  const refundedEggs = cancelled.holding.storage.resources.find((row) => row.resourceId === "eggs" && row.qty > 0);
+  assert.equal(refundedEggs?.batches?.[0]?.ageQd, 39);
+
+  // Next-step reservation of a lot born on step 0 omits ageDelayQd and still refunds at age 39 on cancel at QD 40.
+  const nextStepOwner = holding([
+    solid("bakery2", [craft("bake", "bread", [{ resourceId: "eggs", qty: 1 }], { workQdTotal: 2 })])
+  ], [], []);
+  beginResourceBatchPeriod(nextStepOwner);
+  try {
+    setResourceBatchPeriodStep(nextStepOwner, 0);
+    storeProductionOutput(nextStepOwner, { resourceId: "eggs", name: "eggs", qty: 1, roomId: "outdoors", shelfLifeQd: eggShelfLife, ageQd: 0 }, 1);
+    setResourceBatchPeriodStep(nextStepOwner, 1);
+    const nextOp = normalizeCraftOperation(nextStepOwner.buildings.list[0].production.operations[0]);
+    const reserved = reserveProductionInputs(nextStepOwner, nextOp.recipe);
+    debitProductionInputs(reserved.debits);
+    assert.equal(reserved.receipt.refundableInputs.length, 1);
+    assert.equal(Object.hasOwn(reserved.receipt.refundableInputs[0], "ageDelayQd"), false, "next-step reservation needs no ageDelayQd");
+    const legacyOp = normalizeCraftOperation({
+      ...nextOp,
+      activeBatches: [{ batchId: "b:2:1", startedAtQd: 1, workQdDone: 1, finishedAtQd: null,
+        recipeSnapshot: { outputs: [{ resourceId: "bread", qty: 1 }], workQdTotal: 2, agingQd: 0, shelfLifeQd: null },
+        inputReceipt: reserved.receipt }]
+    });
+    const nextCancel = cancelCraftBatch(nextStepOwner, legacyOp, "b:2:1", { currentQd: 40 }, { storeOutput: storeProductionOutput });
+    assert.equal(nextCancel.discardedQty, 0);
+    assert.equal(nextCancel.refunds[0].qty, 1);
+    assert.equal(nextCancel.holding.storage.resources.find((r) => r.resourceId === "eggs" && r.qty > 0)?.batches?.at(-1)?.ageQd, 39);
+  } finally {
+    cancelResourceBatchPeriod(nextStepOwner);
+  }
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

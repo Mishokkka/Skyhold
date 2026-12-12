@@ -13,6 +13,7 @@ export const CONTENT_PACK_FORMAT_VERSION = 1;
 const CONTENT_KINDS = new Set(["buildings", "resources", "events.general", "events.external", "regions", "market.routeMap", "market.baseOffers", "market.countries", "market.specialties", "market.organizations", "market.sizeProfiles", "market.conditions", "doctrines"]);
 const RETIRABLE_CONTENT_KINDS = new Set([...CONTENT_KINDS].filter((kind) => kind !== "market.routeMap"));
 const ROUTE_MAP_CONTENT_ID = "world-market-route-map";
+const MAX_CONTENT_PACK_ROWS = 500;
 
 function boundedVersion(value, fallback = 1) {
   return Math.max(1, Math.min(1_000_000, Math.floor(toNumber(value, fallback))));
@@ -99,6 +100,15 @@ function normalizeRetirementEntry(row = null) {
   };
 }
 
+function assertContentPackRowLimits(content = {}) {
+  if (Array.isArray(content.buildings) && content.buildings.length > MAX_CONTENT_PACK_ROWS) {
+    throw new Error(`FBL Skyhold | Content pack exceeds maximum of ${MAX_CONTENT_PACK_ROWS} buildings.`);
+  }
+  if (Array.isArray(content.resources) && content.resources.length > MAX_CONTENT_PACK_ROWS) {
+    throw new Error(`FBL Skyhold | Content pack exceeds maximum of ${MAX_CONTENT_PACK_ROWS} resources.`);
+  }
+}
+
 function validatedBuildingRows(pack, data) {
   const rows = pack.content?.buildings;
   if (rows === undefined || Array.isArray(rows) && rows.length === 0) return [];
@@ -121,6 +131,7 @@ export function normalizeContentPack(raw = {}, { data } = {}) {
   if (!id || !source) throw new Error("FBL Skyhold | Content pack id and source are required.");
   const version = boundedVersion(raw.version, 1);
   const content = raw.content && typeof raw.content === "object" ? raw.content : {};
+  assertContentPackRowLimits(content);
   const buildings = validatedBuildingRows({ ...raw, schema, formatVersion, id, content }, data);
   const installSource = raw.install && typeof raw.install === "object" ? raw.install : {};
   const events = content.events && typeof content.events === "object" ? content.events : {};
@@ -134,7 +145,7 @@ export function normalizeContentPack(raw = {}, { data } = {}) {
     sizeProfiles: [],
     conditions: []
   }, { locations: [] }).settings;
-  const mapRows = (rows, normalizer) => (Array.isArray(rows) ? rows : []).slice(0, 500).map(normalizer).filter(Boolean);
+  const mapRows = (rows, normalizer) => (Array.isArray(rows) ? rows : []).slice(0, MAX_CONTENT_PACK_ROWS).map(normalizer).filter(Boolean);
   return {
     schema: CONTENT_PACK_SCHEMA,
     formatVersion,
@@ -336,6 +347,7 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
   const currentRevision = Math.max(0, toNumber(data?.meta?.revision, 0));
   if (currentRevision !== Math.max(0, toNumber(plan.baseRevision, 0))) return { ok: false, stale: true, message: "Данные изменились после предпросмотра импорта." };
   try {
+    assertContentPackRowLimits(plan.pack.content);
     const buildings = validatedBuildingRows(plan.pack, data);
     const knownRows = new Map(buildings.map((row) => [row.id, row]));
     for (const change of plan.changes ?? []) {

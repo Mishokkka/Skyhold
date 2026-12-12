@@ -38,10 +38,14 @@ function recipeSnapshot(recipe) {
 }
 
 function inputReceipt(receipt) {
-  const lots = (field) => Object.freeze(rows(receipt?.[field], field).map((row) => Object.freeze({
-    ...ingredient(row, field), lotId: text(row?.lotId, "lotId"), sourceRoomId: text(row?.sourceRoomId, "sourceRoomId"),
-    originalAgeQd: whole(row?.originalAgeQd, "originalAgeQd"), shelfLifeQd: whole(row?.shelfLifeQd ?? 0, "shelfLifeQd") || null
-  })));
+  const lots = (field) => Object.freeze(rows(receipt?.[field], field).map((row) => {
+    const ageDelayQd = whole(row?.ageDelayQd ?? 0, "ageDelayQd");
+    return Object.freeze({
+      ...ingredient(row, field), lotId: text(row?.lotId, "lotId"), sourceRoomId: text(row?.sourceRoomId, "sourceRoomId"),
+      originalAgeQd: whole(row?.originalAgeQd, "originalAgeQd"), ...(ageDelayQd ? { ageDelayQd } : {}),
+      shelfLifeQd: whole(row?.shelfLifeQd ?? 0, "shelfLifeQd") || null
+    });
+  }));
   return Object.freeze({ refundableInputs: lots("refundableInputs"), fuelConsumedOnStart: lots("fuelConsumedOnStart") });
 }
 

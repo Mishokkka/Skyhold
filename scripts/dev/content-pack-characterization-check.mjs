@@ -301,6 +301,57 @@ export function checkContentPackCharacterization() {
   const poultryApplied = applyContentPackImport({ data: poultryData, plan: poultryPlan });
   assert.equal(poultryApplied.ok, true, "idempotent livestock cohort normalization must allow Preview -> Apply without hash drift");
 
+  // CodeRabbit PR #39 R2 regression: enforce 500-row limits for buildings and resources before validation/apply (no silent truncation)
+  const makeBuildingRow = (index, extra = {}) => ({
+    id: `pack-bld-${index}`,
+    name: `Постройка ${index}`,
+    labor: { version: 2, capacityQd: 0 },
+    production: { version: 2, operations: [] },
+    ...extra
+  });
+  const makeResourceRow = (index) => ({ id: `pack-res-${index}`, label: `Ресурс ${index}`, category: "materials", unitLoad: 1, basePriceCopper: 1 });
+  const limitPackBase = { schema: CONTENT_PACK_SCHEMA, formatVersion: 1, id: "limit-check", source: "limit-pack", version: 1 };
+
+  const ok500Buildings = { ...limitPackBase, content: { buildings: Array.from({ length: 500 }, (_, i) => makeBuildingRow(i)) } };
+  assert.equal(planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: ok500Buildings }).counts.add, 500, "exactly 500 buildings must be accepted");
+
+  const over500Buildings = {
+    ...limitPackBase,
+    content: {
+      buildings: Array.from({ length: 501 }, (_, i) => makeBuildingRow(i, i === 0 ? { requiredBuildingIds: ["pack-bld-500"] } : {}))
+    }
+  };
+  assert.throws(() => planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: over500Buildings }), /maximum of 500 buildings/i, "501 buildings must fail explicitly at Preview instead of truncating");
+
+  const ok500Resources = { ...limitPackBase, content: { resources: Array.from({ length: 500 }, (_, i) => makeResourceRow(i)) } };
+  assert.equal(planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: ok500Resources }).counts.add, 500, "exactly 500 resources without buildings must be accepted");
+
+  const over500ResourcesOnly = { ...limitPackBase, content: { resources: Array.from({ length: 501 }, (_, i) => makeResourceRow(i)) } };
+  assert.throws(() => planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: over500ResourcesOnly }), /maximum of 500 resources/i, "501 resources without buildings must fail explicitly at Preview");
+
+  const over500ResourcesWithRef = {
+    ...limitPackBase,
+    content: {
+      resources: Array.from({ length: 501 }, (_, i) => makeResourceRow(i)),
+      buildings: [makeBuildingRow(0, {
+        production: {
+          version: 2,
+          operations: [{ id: "op", kind: "craft", recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "pack-res-500", qty: 1 }], workQdTotal: 1 } }]
+        }
+      })]
+    }
+  };
+  assert.throws(() => planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: over500ResourcesWithRef }), /maximum of 500 resources/i, "501 resources referenced by a building must fail explicitly at Preview");
+
+  const applyGuardData = dataFixture();
+  const applyGuardBefore = JSON.stringify(applyGuardData);
+  const forgedApply = applyContentPackImport({
+    data: applyGuardData,
+    plan: { baseRevision: applyGuardData.meta.revision, holdingId: "holding-1", pack: over500Buildings, changes: [] }
+  });
+  assert.equal(forgedApply.ok, false, "Apply must also reject an independently supplied oversized pack");
+  assert.equal(JSON.stringify(applyGuardData), applyGuardBefore, "rejected oversized Apply must not mutate world data");
+
   const importer = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const template = readFileSync(path.join(root, "templates/content-pack-importer.hbs"), "utf8");
   assert.match(importer, /planContentPackImport\(/, "importer must build a preview before apply");

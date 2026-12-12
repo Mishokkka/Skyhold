@@ -152,6 +152,13 @@ export function resourceBatchAgeQd(holding, batch) {
   return whole(batch.ageQd) + (step === null || step === undefined ? 0 : resourceBatchElapsedQd(holding, batch, step));
 }
 
+export function resourceBatchAgeDelayQd(holding, batch) {
+  const state = activePeriods.get(holding);
+  if (!state || state.currentStep === null || state.currentStep === undefined || state.oldBatchIds.has(batch.id)) return 0;
+  const birth = state.birthSteps.get(batch.id);
+  return birth === undefined ? 0 : Math.max(0, birth - state.currentStep);
+}
+
 export function addResourceBatches(row = {}, input = {}, {
   holding = null,
   makeId = null,

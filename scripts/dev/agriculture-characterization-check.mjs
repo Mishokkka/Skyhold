@@ -55,19 +55,22 @@ export function checkAgricultureCharacterization() {
 
   const oldGarden = { id: "old-garden", templateId: "garden", name: "Сад", productionLines: [{ id: "legacy", resourceId: "vegetables" }] };
   normalizeBuilding(oldGarden);
-  assert.equal(oldGarden.agriculture.kind, "garden", "safe normal load must add canonical agriculture state to an old Garden instance");
-  assert.equal(oldGarden.functions.production, true, "An unflagged agricultural building remains operational");
-  assert.equal(oldGarden.productionLines.length, 1, "safe agriculture normalization must preserve legacy data instead of destructively deleting it");
+  assert.equal(oldGarden.agriculture, undefined, "v74 normalizeBuilding must strip legacy top-level agriculture state");
+  assert.equal(oldGarden.productionLines, undefined, "v74 normalizeBuilding must strip legacy productionLines");
+  assert.deepEqual(oldGarden.production, { version: 2, operations: [] }, "v74 normalizeBuilding must guarantee a valid production v2 shell");
 
   const promenade = structuredClone(DEFAULT_BUILDING_TEMPLATES.find(row => row.id === "promenade-garden"));
   promenade.templateId = promenade.id;
   normalizeBuilding(promenade);
   assert.equal(promenade.agriculture, undefined, "A leisure template must not acquire a farm profile from its name");
-  const savedGarden = { ...structuredClone(garden), state: { ...garden.state, phase: "growing",
-    cropId: garden.activeCropId, growingElapsedQd: 20 } };
-  promenade.agriculture = structuredClone(savedGarden);
-  normalizeBuilding(promenade);
-  assert.deepEqual(promenade.agriculture, savedGarden, "Safe load preserves stored configuration and progress when production is off");
+  assert.equal(promenade.production.operations.some((op) => op.kind === "agriculture"), false, "A leisure template must not acquire an agriculture operation");
+  const gardenTemplate = structuredClone(DEFAULT_BUILDING_TEMPLATES.find(row => row.id === "garden"));
+  const savedGardenOp = { ...structuredClone(gardenTemplate.production.operations.find((op) => op.kind === "agriculture")),
+    phase: "growing", phaseProgressQd: 20 };
+  const pausedGarden = { ...gardenTemplate, id: "paused-garden", templateId: "garden", functions: { production: false },
+    production: { version: 2, operations: [structuredClone(savedGardenOp)] } };
+  normalizeBuilding(pausedGarden);
+  assert.deepEqual(pausedGarden.production.operations[0], savedGardenOp, "Safe load preserves stored v74 agriculture progress when production is off");
   assert.equal(normalizeAgricultureBuilding(promenade.agriculture, { building: promenade }), null);
   const period = planAgriculturePeriod({ buildings: [promenade], dependencies: {
     isOperational: () => true,
@@ -277,16 +280,20 @@ export function checkAgricultureCharacterization() {
 
   const fieldTemplate = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "grain-field");
   const gardenTemplate = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "garden");
-  assert.equal(fieldTemplate.productionLines.length, 0, "Field must not retain the legacy passive tenday line beside the agriculture cycle");
-  assert.equal(gardenTemplate.productionLines.length, 0, "Garden must not retain legacy daily production beside the agriculture cycle");
-  assert.equal(fieldTemplate.agriculture.activeCropId, "grain", "Field template must persist its canonical crop config");
-  assert.deepEqual(fieldTemplate.agriculture.crops.map(({ id, outputQty }) => [id, outputQty]),
+  const fieldOp = fieldTemplate.production.operations.find((op) => op.kind === "agriculture");
+  const gardenOp = gardenTemplate.production.operations.find((op) => op.kind === "agriculture");
+  assert.equal(fieldTemplate.productionLines, undefined, "Field must not retain legacy productionLines in v74");
+  assert.equal(gardenTemplate.productionLines, undefined, "Garden must not retain legacy productionLines in v74");
+  assert.equal(fieldTemplate.agriculture, undefined, "Field must store agriculture in production.operations in v74");
+  assert.equal(gardenTemplate.agriculture, undefined, "Garden must store agriculture in production.operations in v74");
+  assert.equal(fieldOp.cropId, "grain", "Field template must persist its canonical crop config");
+  assert.deepEqual(fieldOp.crops.map(({ id, outputQty }) => [id, outputQty]),
     [["grain", 960], ["plant-fiber", 320], ["animal-feed", 240]], "Field must use the current catalog crops and yields");
-  assert.deepEqual(gardenTemplate.agriculture.crops.map(({ id, outputQty }) => [id, outputQty]),
+  assert.deepEqual(gardenOp.crops.map(({ id, outputQty }) => [id, outputQty]),
     [["vegetables", 480], ["fruits", 360], ["herbs", 80]], "Garden must use the current catalog crops and yields");
-  for (const [kind, template] of [["field", fieldTemplate], ["garden", gardenTemplate]]) {
+  for (const [kind, op] of [["field", fieldOp], ["garden", gardenOp]]) {
     for (const crop of agricultureDefaultCrops(kind)) {
-      assert.equal(template.agriculture.crops.find((row) => row.id === crop.id)?.outputQty, crop.outputQty,
+      assert.equal(op.crops.find((row) => row.id === crop.id)?.outputQty, crop.outputQty,
         `${kind} and its fallback must agree on the yield of ${crop.id}`);
     }
   }
@@ -302,7 +309,9 @@ export function checkAgricultureCharacterization() {
     assert.match(templateSource, new RegExp(`data-action=["']${action}["']`), `agriculture UI must expose ${action}`);
     assert.match(editorSource, new RegExp(`["']${action}["']\\s*:`), `building editor must wire ${action}`);
   }
-  assert.doesNotMatch(`${templateSource}\n${JSON.stringify(fieldTemplate.agriculture)}\n${JSON.stringify(gardenTemplate.agriculture)}`, /seed(?:s|Resource|Qty)/i, "agriculture UI and persisted template config must not introduce a seed resource");
+  assert.doesNotMatch(templateSource, /seed(?:s|Resource|Qty)/i, "agriculture UI must not introduce a seed resource");
+  assert.ok([...fieldOp.crops, ...gardenOp.crops].every((crop) => Array.isArray(crop.seeds) && crop.seeds.length === 0),
+    "canonical v74 farm crops must keep abstract seeds (empty seeds array)");
   assert.match(financeCompositionSource, /FinanceAgricultureDomain/, "the agriculture adapter must be composed into the real FinanceDomain");
   assert.match(economyRuntimeSource, /_agricultureFinanceFunction\(building, holding, periodQd\)/, "canonical agriculture labour must participate in wage and upkeep planning for the whole requested period");
   const agricultureRunIndex = economyRuntimeSource.indexOf("_runAgricultureForQd(holding");
