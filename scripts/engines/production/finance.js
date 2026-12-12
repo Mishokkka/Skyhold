@@ -66,7 +66,7 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   });
   const tribute = politicsTributeObligation(holding, period);
   const result = prepareFinancePeriod({ ...period, buildings, finance: holding.finance, treasuryCopper: holding.storage.moneyCopper,
-    workers: [...labor.workers, ...(labor.constructionWorkers ?? [])], additionalObligations: tribute ? [tribute] : [] });
+    workers: [...labor.workers, ...(labor.constructionWorkers ?? []), ...(labor.roleWorkers ?? [])], additionalObligations: tribute ? [tribute] : [] });
   if (!result.ok) throw new Error("Недействительный план финансирования v74");
   if (result.allocation.replay) throw new Error("Операция финансирования десятника уже проведена.");
   for (const row of [...(result.upkeep?.skipped ?? []), ...(result.planned?.skipped ?? [])]) {
@@ -83,7 +83,11 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   holding.finance = result.finance;
   holding.storage.moneyCopper = result.treasuryCopper;
   const payments = result.allocation.payments;
-  const reportedIds = new Set([...result.currentObligations.map((row) => row.id), ...payments.map((row) => row.obligationId)]);
+  const reportedIds = new Set([
+    ...result.currentObligations.map((row) => row.id),
+    ...payments.map((row) => row.obligationId),
+    ...(result.allocation.skipped ?? []).map((row) => row.obligationId)
+  ].filter(Boolean));
   return { ...result, planning: result.planned, planned: result.currentObligations.length, payments,
     obligations: result.finance.obligations.filter((row) => reportedIds.has(row.id)), skippedTargets, skippedBuildings, skippedWorkers };
 }

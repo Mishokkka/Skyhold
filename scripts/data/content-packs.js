@@ -114,7 +114,7 @@ function validatedBuildingRows(pack, data) {
   if (rows === undefined || Array.isArray(rows) && rows.length === 0) return [];
   const result = validateBuildingContentPackV74(pack, {
     knownTemplateIds: data?.catalog?.buildings?.map((row) => row.id),
-    knownResourceIds: pack.install?.replaceResources ? [] : data?.catalog?.resources?.map((row) => row.id)
+    knownResourceIds: pack.install?.replaceResources === true ? [] : data?.catalog?.resources?.map((row) => row.id)
   });
   if (!result.ok) throw new Error(result.errors.join("\n"));
   return result.buildings;

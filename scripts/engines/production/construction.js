@@ -20,6 +20,7 @@ import { workerTraits } from "../workers/building-qualification.js";
 import { constructionContributionDetail, normalizeConstructionDiceRules } from "../workers/construction-dice.js";
 import { constructionLeaderCoordinationBonus, constructionLeaderQualification, CONSTRUCTION_LEADER_WAGE_DAILY_COPPER,
   CONSTRUCTION_WORKER_WAGE_DAILY_COPPER } from "../workers/construction-leadership.js";
+import { appendEconomyLedger } from "../economy/ledger.js";
 import { debitProductionInputs } from "./craft.js";
 
 const labelKey = (name) => String(name ?? "").trim().toLowerCase();
@@ -129,7 +130,7 @@ export function constructionDependenciesV74(holding, { rollDice = rollD6Pool, sk
       debitProductionInputs(debits);
     },
     constructionSuccessBonus: constructionCenterSuccessBonus,
-    appendLedger: (report, entry) => report?.ledger?.push({ ...entry, sourceId: entry.targetId,
+    appendLedger: (report, entry) => appendEconomyLedger(report, { ...entry, sourceId: entry.targetId,
       visibility: constructionVisibility(holding, entry.targetId, entry.roomId) })
   };
 }

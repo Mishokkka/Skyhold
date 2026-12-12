@@ -352,6 +352,25 @@ export function checkContentPackCharacterization() {
   assert.equal(forgedApply.ok, false, "Apply must also reject an independently supplied oversized pack");
   assert.equal(JSON.stringify(applyGuardData), applyGuardBefore, "rejected oversized Apply must not mutate world data");
 
+  // CodeRabbit PR #39 R3 regression: string "false" for install.replaceResources must match normalizer semantics (=== true)
+  const strFalseData = dataFixture();
+  strFalseData.catalog.resources.push({ id: "installed-custom-ore", label: "Руда", category: "materials", unitLoad: 1, basePriceCopper: 3 });
+  const strFalsePack = {
+    ...limitPackBase,
+    id: "replace-resources-string-false",
+    install: { replaceResources: "false" },
+    content: {
+      buildings: [makeBuildingRow(0, {
+        production: {
+          version: 2,
+          operations: [{ id: "smelt", kind: "craft", recipe: { inputs: [{ resourceId: "installed-custom-ore", qty: 1 }], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1 } }]
+        }
+      })]
+    }
+  };
+  assert.equal(planContentPackImport({ data: strFalseData, holdingId: "holding-1", rawPack: strFalsePack }).counts.add, 1,
+    "non-boolean replaceResources='false' must preserve existing world resources during Preview validation");
+
   const importer = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const template = readFileSync(path.join(root, "templates/content-pack-importer.hbs"), "utf8");
   assert.match(importer, /planContentPackImport\(/, "importer must build a preview before apply");

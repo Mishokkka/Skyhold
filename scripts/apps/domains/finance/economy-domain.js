@@ -1599,7 +1599,10 @@ async _runTendayCycleV74(data, holding, options) {
       }
     },
     recordMorale: (owner, report, { labor, periodKey, operationId, preparedAt }) => {
-      const plannedAssignmentsByWorkerId = new Map(labor.workers.map((worker) => [worker.id, worker.assignments]));
+      const plannedAssignmentsByWorkerId = new Map(
+        [...labor.workers, ...(labor.constructionWorkers ?? []), ...(labor.roleWorkers ?? [])]
+          .map((worker) => [worker.id, worker.assignments])
+      );
       const snapshot = this._recordTendayMoraleSnapshot?.(owner, report, { periodIdentity: { periodKey }, plannedAssignmentsByWorkerId },
         { operationId, createdAt: preparedAt });
       if (!snapshot) return;

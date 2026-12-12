@@ -72,8 +72,6 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
   }
   const sourceHash = stableDataHash(source);
   const dependencyHash = stableDataHash(tendayDependencySnapshot(data, holdingId));
-  const catalogResources = Array.isArray(data.catalog?.resources) ? structuredClone(data.catalog.resources) : null;
-  const withCatalog = (fn) => (catalogResources ? withResourceCatalog(catalogResources, fn) : fn());
   const world = bindSharedMarkets(structuredClone(data));
   const holding = world.holdings.find((row) => row.id === holdingId);
   const result = await runTendayCycleV74(world, holding, { operationId, preparedAt, rationUnitsPerResident }, deps);

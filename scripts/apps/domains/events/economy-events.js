@@ -23,6 +23,8 @@ import { createHoldingChatMessage, foundryChatSpeaker } from "../../../integrati
 import { buildTendayOperationPayload } from "../../../engines/tenday/operation-payload.js";
 import { openTendayApp, openTendayHistory } from "../../lazy-apps.js";
 import { prepareTenday } from "../../../workflows/tenday/prepare-single.js";
+import { productionOperationFunctionId } from "../../../data/access-guard.js";
+import { resolveCanonicalFunctionProvider } from "../../../engines/production/building-queries.js";
 import { projectPublicTendayChatV74, tendayProductionReportRows } from "../../../engines/production/projection.js";
 
 export const EconomyEventActions = {
@@ -252,25 +254,30 @@ _schoolEducationContext(holding, periodKey) {
     if (building.functions?.culture !== true || !(id.includes("school") || name.includes("школ"))) continue;
     const state = building.serviceState;
     if (!periodKey || state?.periodKey !== periodKey || state?.fuelBlocked === true) continue;
+    const provider = resolveCanonicalFunctionProvider(building, "culture");
+    const canonicalFnId = provider ? productionOperationFunctionId(provider) : "culture";
     const service = buildingServiceBlockReasons(holding, building, "culture");
     const nonLaborReasons = (service.reasons ?? []).filter((reason) => !["workers-missing", "qd-missing", "result-missing", "service-stopped", "composition-missing"].includes(reason.code));
     if (nonLaborReasons.length) continue;
-    const recordedIds = traceFunctionWorkerIds(state, "culture");
+    const primaryIds = traceFunctionWorkerIds(state, canonicalFnId);
+    const traceFnId = primaryIds.length || canonicalFnId === "culture" ? canonicalFnId : "culture";
+    const recordedIds = primaryIds.length ? primaryIds : traceFunctionWorkerIds(state, traceFnId);
     if (!recordedIds.length) continue;
     const workerQd = state?.workedQdByWorkerAndFunction;
     const workedPeople = recordedIds.map((workerId) => peopleById.get(workerId)).filter((person) => {
       if (!person || person.dead || !isResidentInPopulation(person, holding)) return false;
       if (this._safeNumber(person.injuredDays, 0) > 0) return false;
       if (workerQd && typeof workerQd === "object") {
-        return traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, "culture") > 0;
+        return traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, traceFnId) > 0;
       }
       return true;
     });
     if (!workedPeople.length) continue;
     const totalWorkedQd = workerQd && typeof workerQd === "object"
-      ? workedPeople.reduce((sum, person) => sum + traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, "culture"), 0)
-      : workedPeople.length === recordedIds.length ? traceFunctionQd(state, "culture") : 0;
-    if (totalWorkedQd < Math.max(1, buildingMinOperationalQd(building))) continue;
+      ? workedPeople.reduce((sum, person) => sum + traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, traceFnId), 0)
+      : workedPeople.length === recordedIds.length ? traceFunctionQd(state, traceFnId) : 0;
+    const requiredQd = Math.max(1, provider ? this._safeNumber(provider.minQd, 0) : buildingMinOperationalQd(building));
+    if (totalWorkedQd < requiredQd) continue;
     const adults = workedPeople.filter((person) => ageGroupFromAge(person.age, person.race, person.subrace) !== "Ре");
     if (!adults.length) continue;
     const composition = buildingCompositionStatus(building, adults, { excludeGroups: ["ЧУДОТВОРЕЦ"] });
@@ -278,7 +285,7 @@ _schoolEducationContext(holding, periodKey) {
     for (const person of adults) {
       if (!composition.requirements.length || composition.requirements.some((rule) => workerMatchesCompositionRequirement(person, rule))) {
         teachers.add(person.id);
-        if (building.visibility !== "gm") publicSchool = true;
+        if (building.visibility !== "gm" && provider?.visibility !== "gm") publicSchool = true;
       }
     }
   }

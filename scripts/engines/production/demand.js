@@ -1,10 +1,23 @@
 import { availableResourceBatchInventory, isResourceBatchPeriodActive, resourceBatchAvailableToInternalDemand,
   setResourceBatchPeriodStep, takeResourceBatchById } from "../../core/resource-batches.js";
+import { parseCurrencyCopper } from "../../core/currency.js";
 import { resourceBasePriceCopper, resourceCategoryTag, resourceDef, storageResourceId } from "../../core/resources.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { applyInternalDemandPlan, buildInternalDemandPools, planInternalDemand } from "../economy/internal-demand.js";
 import { perishableStorageExpiresInQd, storageExpiresInQd } from "../economy/perishable-storage.js";
 import { productionTargetKey } from "./labor.js";
+
+function itemBasePriceCopper(row = {}) {
+  for (const numeric of [row.basePriceCopper, row.priceCopper]) {
+    if (Number.isFinite(Number(numeric)) && Number(numeric) > 0) return Math.floor(Number(numeric));
+  }
+  const rawCost = row.cost ?? row.itemData?.system?.cost ?? row.system?.cost ?? "";
+  if (typeof rawCost === "number" && Number.isFinite(rawCost) && rawCost > 0) return Math.floor(rawCost);
+  const parsed = parseCurrencyCopper(rawCost, 0);
+  if (parsed > 0) return parsed;
+  const plain = Number(String(rawCost).trim().replace(",", "."));
+  return Number.isFinite(plain) && plain > 0 ? Math.floor(plain) : 0;
+}
 
 export function settleProductionDemand(holding, readyServices, { operationId, excludedLotIds, excludedItemIds, periodQd = 40 }) {
   const channels = [], candidates = [], innVisitorSources = [], marketFlowSources = [];
@@ -46,7 +59,7 @@ export function settleProductionDemand(holding, readyServices, { operationId, ex
     const clock = holding.gm?.calendaria?.lastQd ?? 0;
     if (!row.forSale || excludedItemIds.has(row.id) || Number(row.internalDemandAvailableFromQd ?? 0) > clock) continue;
     candidates.push({ id: `item:${row.id}`, kind: "item", itemId: row.id, name: row.name,
-      qty: row.qty, roomId: row.roomId, basePriceCopper: row.basePriceCopper ?? row.priceCopper, categoryTag: row.categoryTag, row });
+      qty: row.qty, roomId: row.roomId, basePriceCopper: itemBasePriceCopper(row), categoryTag: row.categoryTag, row });
   }
   const pools = buildInternalDemandPools({ populationCount: (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding)).length,
     populationBudgetPerResidentCopper: holding.gm?.internalDemand?.populationBudgetPerResidentCopper ?? 10, innVisitorSources, marketFlowSources });

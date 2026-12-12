@@ -368,6 +368,111 @@ try {
     }
   }
 
+  // 4. CodeRabbit PR #39 R3 regressions:
+  //    (a) Soldier & sheriff fixed-role wages + builder & soldier morale assignments
+  //    (b) Construction appendLedger updates report.ledgerTotals & report.ledgerCount
+  //    (c) Unpaid carried-over debts (allocation.skipped) stay visible in report.finance.obligations
+  //    (d) v74 School (service:education) awards school-milestone when crossing a 240-day year boundary
+  {
+    const raw = buildScenarioData({ moneyCopper: 1000 });
+    const hData = raw.holdings[0];
+    hData.gm = { ...(hData.gm ?? {}), calendaria: { lastQd: 920 } };
+    hData.storage.resources.push({ id: "build-wood", resourceId: "wood", name: "Дерево", roomId: "outdoors", qty: 20,
+      batches: [{ id: "lot-build-wood", qty: 20, ageQd: 0 }] });
+    hData.constructionCrews = [{ id: "crew-1", name: "Бригада", memberIds: ["builder-1", "builder-2"], leaderId: "foreman-1" }];
+    hData.buildings.list.push(
+      {
+        id: "school-v74", templateId: "school", name: "Школа", lifecycle: "active", condition: "intact", visibility: "public",
+        labor: { version: 2, capacityQd: 36 }, functions: { culture: true },
+        production: {
+          version: 2,
+          operations: [makeService("education", { label: "Обучение", fulfillsFunctions: ["culture"], minQd: 4, revenueMode: "none",
+            finance: { dailyRateCopper: 4, operatingUpkeepCopper: 0 } })]
+        }
+      },
+      {
+        id: "site-v74", templateId: "storage-barn", name: "Стройка", constructionStatus: "building", lifecycle: "building", condition: "intact", visibility: "public",
+        constructionCrewId: "crew-1", buildProgress: 0, buildTarget: 3, buildDifficulty: 0,
+        materialCosts: [{ resourceId: "wood", qty: 6 }],
+        labor: { version: 2, capacityQd: 0 }, functions: { storage: true },
+        production: { version: 2, operations: [] }
+      }
+    );
+    hData.people.list.push(
+      { id: "soldier-1", name: "Солдат", age: 25, workAssignment: "soldier", workAllocations: [] },
+      { id: "sheriff-1", name: "Шериф", age: 35, workAssignment: "sheriff", wageDailyOverrideCopper: 10, workAllocations: [] },
+      { id: "builder-1", name: "Строитель 1", age: 28, workAllocations: [] },
+      { id: "builder-2", name: "Строитель 2", age: 29, workAllocations: [] },
+      { id: "foreman-1", name: "Прораб", age: 40, traitsText: "Лидер", attributes: { wits: 4, empathy: 4 }, workAllocations: [] },
+      { id: "teacher-1", name: "Учитель", age: 32, background: "Учитель", volunteerLabor: true,
+        workAllocations: [{ id: "t1", sourceId: "school-v74", functionId: "service:education", normalQd: 4, overtimeQd: 0 }] },
+      { id: "pupil-1", name: "Ученик", age: 5, race: "Человек", attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
+        educationMilestones: [], notes: "" }
+    );
+    const h = createLiveHarness(raw);
+    try {
+      // Wire real _schoolEducationContext instead of stub for this scenario
+      h.workflow._schoolEducationContext = EconomyEventDomain._schoolEducationContext.bind(h.workflow);
+      let recordedAssignments = null;
+      const origMorale = h.workflow._recordTendayMoraleSnapshot;
+      h.workflow._recordTendayMoraleSnapshot = function (owner, report, context, opts) {
+        recordedAssignments = context?.plannedAssignmentsByWorkerId ?? null;
+        return origMorale?.call(this, owner, report, context, opts);
+      };
+      const origRandom = Math.random;
+      Math.random = () => 0.99;
+      let prepared;
+      try {
+        prepared = await h.prepare(40, "r3-regressions");
+      } finally {
+        Math.random = origRandom;
+      }
+      assert.equal(prepared.ok, true, prepared.message);
+
+      // (a) Soldier (18*12/2 = 108) & sheriff (18*10/2 = 90) paid + builder & soldier present in morale assignments
+      const soldierOb = prepared.report.finance.obligations.find((row) => row.recipientId === "soldier-1");
+      const sheriffOb = prepared.report.finance.obligations.find((row) => row.recipientId === "sheriff-1");
+      assert.equal(soldierOb?.paidCopper, 108, "soldier with empty workAllocations must accrue and receive military wage");
+      assert.equal(sheriffOb?.paidCopper, 90, "sheriff with wageDailyOverrideCopper must accrue and receive wage");
+      assert.ok(recordedAssignments?.has("builder-1"), "construction workers must be included in morale assignments map");
+      assert.ok(recordedAssignments?.has("soldier-1"), "fixed-role soldiers must be included in morale assignments map");
+
+      // (b) Construction appendLedger updates report.ledgerTotals & report.ledgerCount
+      const constructionRows = prepared.report.ledger.filter((row) => row.domain === "construction" && row.kind === "resource" && row.qty < 0);
+      assert.ok(constructionRows.length >= 1, "construction stage debited wood in ledger");
+      const manualTotals = prepared.report.ledger.filter((r) => !r.meta?.internalTransfer && r.kind === "resource" && r.qty < 0)
+        .reduce((sum, r) => sum + Math.abs(r.qty), 0);
+      assert.equal(prepared.report.ledgerTotals.resourcesOut, manualTotals, "construction debit updates report.ledgerTotals.resourcesOut");
+      assert.equal(prepared.report.ledgerCount, prepared.report.ledger.length, "construction debit updates report.ledgerCount");
+
+      // (d) v74 School (service:education) grants school-milestone across 920 -> 960 QD year boundary
+      const pupil = prepared.preparedHolding.people.list.find((p) => p.id === "pupil-1");
+      assert.equal(pupil.age, 6);
+      assert.deepEqual(pupil.educationMilestones, ["child-third-1"], "v74 school using service:education must award school milestone");
+    } finally {
+      h.restore();
+    }
+
+    // (c) Unpaid carried-over debt (allocation.skipped) remains visible in report.finance.obligations when treasury is 0
+    const debtRaw = buildScenarioData({ moneyCopper: 0 });
+    debtRaw.holdings[0].finance = {
+      obligations: [{
+        id: "finance-obligation:wage:resident:public-clerk:public-clerk:none:tenday%3A0",
+        kind: "wage", recipientKind: "resident", recipientId: "public-clerk", sourceId: "public-clerk",
+        periodKey: "tenday:0", periodIndex: 0, dueCopper: 10, paidCopper: 0, waivedCopper: 0, outstandingCopper: 10, status: "unpaid"
+      }]
+    };
+    const hDebt = createLiveHarness(debtRaw);
+    try {
+      const debtPrepared = await hDebt.prepare(40, "r3-unpaid-skipped");
+      assert.equal(debtPrepared.ok, true, debtPrepared.message);
+      assert.ok(debtPrepared.report.finance.obligations.some((row) => row.id.includes("public-clerk") && row.outstandingCopper === 10),
+        "unpaid carried-over debt in allocation.skipped must remain listed in report.finance.obligations");
+    } finally {
+      hDebt.restore();
+    }
+  }
+
   console.log("Production v74 stage 3C-2: live tenday 40/80 QD, Apply/reload parity, deleted hidden service debt visibility, and period-2 stop passed.");
 } finally {
   for (const [key, { exists, value }] of savedGlobals) {

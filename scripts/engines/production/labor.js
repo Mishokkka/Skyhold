@@ -1,7 +1,8 @@
 import { residentLaborUnavailableReason, productionPreparationGoal } from "../../data/labor-model.js";
-import { residentLaborCapacity, holdingNormalLaborQd } from "../../data/labor-budget.js";
+import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity, holdingNormalLaborQd } from "../../data/labor-budget.js";
 import { normalizeWorkAllocation, workAllocationTargetKey } from "../../data/work-allocations.js";
 import { financeObligationBlockers } from "../economy/finance-obligations.js";
+import { militaryDailyWage } from "../economy/military-wages.js";
 import { workerAdmission } from "../workers/building-qualification.js";
 import { describeBuildingWorkTargets } from "./work-targets.js";
 import { constructionWageAssignmentsV74 } from "./construction.js";
@@ -28,6 +29,7 @@ export function planProductionLabor(holding, options = {}) {
   const targetQd = new Map();
   const workers = [];
   const constructionWorkers = [];
+  const roleWorkers = [];
   const construction = constructionWageAssignmentsV74(holding, { baseNormalQd });
   for (const person of holding.people?.list ?? []) {
     if (residentLaborUnavailableReason(holding, person) || excludedWorkers.has(String(person.id))) continue;
@@ -37,6 +39,20 @@ export function planProductionLabor(holding, options = {}) {
     if (construction.has(person.id)) {
       const assignment = construction.get(person.id);
       if (assignment.normalQd > 0) constructionWorkers.push({ ...worker, assignments: [assignment] });
+      continue;
+    }
+    const post = String(person.workAssignment ?? "").trim();
+    if (["soldier", "defenseCommander", "sheriff", "other"].includes(post)) {
+      const normalQd = residentLaborCapacity(person, DEFAULT_NORMAL_LABOR_QD).normalQd;
+      const dailyRateCopper = ["soldier", "defenseCommander"].includes(post)
+        ? militaryDailyWage(holding, person)
+        : (Number.isSafeInteger(person.wageDailyOverrideCopper) && person.wageDailyOverrideCopper > 0 ? person.wageDailyOverrideCopper : 0);
+      if (normalQd > 0 && (dailyRateCopper > 0 || worker.volunteer)) {
+        roleWorkers.push({
+          ...worker,
+          assignments: [{ sourceId: post, functionId: post, normalQd, overtimeQd: 0, dailyRateCopper, visibility: worker.visibility }]
+        });
+      }
       continue;
     }
     const assignments = [];
@@ -73,7 +89,7 @@ export function planProductionLabor(holding, options = {}) {
     }
     if (assignments.length) workers.push({ ...worker, assignments });
   }
-  return { targets, workers, constructionWorkers };
+  return { targets, workers, constructionWorkers, roleWorkers };
 }
 
 export function buildProductionWorkSchedule(workers) {
