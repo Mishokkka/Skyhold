@@ -19,7 +19,7 @@ import { advanceBuildingProject, buildingOperationalState, startBuildingRepair }
 import { constructionAttemptGate, constructionPeriodForHolding, resolveConstructionAttempt } from "../engines/economy/construction-stages.js";
 import { planTransportChain } from "../engines/transport/planner.js";
 import { bookTransportOrder } from "../engines/transport/runtime.js";
-import { reserveProductionInputs, debitProductionInputs } from "../engines/production/craft.js";
+import { reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
 import { buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
@@ -538,6 +538,40 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   assert.equal(polRun.preparedHolding.politics.influence, polRun.report.politics.influenceGained);
   assert.ok(polRun.report.politics.influenceGained >= 1);
 
+  const paidService = (money) => holding([solid("hall", [service("secret", { visibility: "gm", fixedIncomeCopper: 0,
+    finance: { operatingUpkeepCopper: 4 } })])], [worker("clerk", "hall", "service:secret", 2)], [stock("preserved-meat", 50)], money);
+  const double = await run(paidService(8), 80);
+  assert.equal(double.report.finance.planned, 2);
+  assert.equal(double.report.finance.paidCopper, 8);
+  assert.equal(double.report.finance.payments.length, 2);
+  assert.deepEqual(double.report.finance.obligations.map((row) => row.id), double.report.finance.payments.map((row) => row.obligationId));
+  for (const money of [4, 0]) {
+    const first = await run(paidService(money));
+    const owner = first.preparedHolding;
+    owner.buildings.list[0].production.operations = [];
+    owner.people.list[0].workAllocations = [];
+    owner.storage.moneyCopper = 4;
+    const { report } = money ? first : await run(owner, 40, undefined, {}, "settle-secret");
+    assert.equal(report.finance.obligations[0].id, first.report.finance.currentObligations[0].id);
+    assert.equal(report.finance.obligations[0].paidCopper, 4);
+    const projected = projectTendayReportV74(owner, report, player);
+    assert.doesNotMatch(JSON.stringify(projected), /service:secret/);
+    assert.ok(!projected.ledger.some((row) => row.qty === -4));
+    assert.ok(projectTendayReportV74(owner, report, gm).ledger.some((row) => row.functionId === "service:secret" && row.qty === -4));
+  }
+
+  const dairy = solid("dairy", [craft("cheese", "cheese", [{ resourceId: "milk", qty: 1 }], { workQdTotal: 50 })]);
+  const aged = await run(holding([dairy], [worker("maker", "dairy", "craft:cheese", 18)],
+    [stock("milk", 2, { shelfLifeQd: 40 }), stock("preserved-meat", 50)]));
+  const cheese = aged.preparedHolding.buildings.list[0].production.operations[0];
+  const [batch] = cheese.activeBatches;
+  assert.equal(batch.startedAtQd, 0);
+  assert.equal(batch.inputReceipt.refundableInputs[0].originalAgeQd, 0);
+  assert.equal(qty(aged.preparedHolding, "milk"), 0);
+  const cancelled = cancelCraftBatch(aged.preparedHolding, cheese, batch.batchId, { currentQd: 40 });
+  assert.equal(cancelled.discardedQty, 1);
+  assert.equal(qty(cancelled.holding, "milk"), 0);
+
   // I. Pure D1 transitive chain: grain (+4) -> mill -> animal-feed -> herd (no pre-existing feed)
   const d1Mill = solid("mill", [craft("feed", "animal-feed", [{ resourceId: "grain", qty: 1 }])]);
   const d1Pen = solid("pen", [livestock("goats", { feedingMode: "stored" })]);
@@ -550,6 +584,7 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
     services: d1Svc, runs: d1Transport.runs });
   bookTransportOrder({ state: d1Transport, holding: d1Owner, plan: d1Plan, services: d1Svc, id: "grain-in", direction: "inbound" });
   const d1Two = await run(d1Owner, 80, undefined, { transportV2: d1Transport });
+  assert.equal(d1Two.report.notices.filter((line) => line.includes("Грузы, прибывшие")).length, 1);
   assert.equal(d1Two.report.production.periods[0].operations[0].started.length, 0);
   assert.equal(d1Two.report.production.periods[0].operations[1].feedConsumed, 0);
   assert.ok(d1Two.report.production.periods[1].operations[0].completed.length > 0);
@@ -652,7 +687,7 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   assert.equal(catRes.preparedHolding.storage.resources.some((r) => r.resourceId === "custom"), false);
 
   // 6. Food already expired on entry (mothballed cellar) is not eaten
-  const cellar = solid("cellar", [], { functions: { storage: true }, storage: { capacity: 100, profileId: "food", preservationMultiplier: 2 } });
+  const cellar = solid("cellar", [], { functions: { storage: true }, storage: { capacity: 100, profileId: "food", shelfLifeMultiplier: 2 } });
   const staleFoodOwner = holding([cellar], [worker("eater", "cellar", "storage", 0)],
     [stock("bread", 30, { roomId: "cellar", batches: [{ id: "stale-bread", qty: 30, ageQd: 60 }] })], 0);
   staleFoodOwner.finance = { buildingStates: { cellar: { mothballed: true } } };

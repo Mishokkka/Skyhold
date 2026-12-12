@@ -123,7 +123,7 @@ export async function prepareSingleTendayV74({ data, holdingId, operationId = "p
         const obligation = obligationsById.get(payment.obligationId);
         const visibility = obligation?.kind === "wage"
           ? (residentsById.get(String(obligation.recipientId))?.visibility === "gm" ? "gm" : "public")
-          : (buildingsById.get(String(obligation?.sourceId ?? ""))?.visibility === "gm" ? "gm" : "public");
+          : (obligation?.meta?.visibility === "gm" || buildingsById.get(String(obligation?.sourceId ?? ""))?.visibility === "gm" ? "gm" : "public");
         report.ledger.push({ domain: "treasury", kind: "money", resourceId: "money", qty: -paid,
           sourceId: obligation?.sourceId ?? "", functionId: obligation?.functionId ?? "", visibility });
       }

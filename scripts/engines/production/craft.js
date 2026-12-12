@@ -78,8 +78,9 @@ export function advanceCraftOperation(holding, building, raw, options, deps = {}
   return stepCraftOperation(structuredClone(holding), building, raw, options, deps);
 }
 
-export function stepCraftOperation(draft, building, raw, { currentQd, workQd = 0, excludedLotIds = [], funded = true }, deps = {}) {
+export function stepCraftOperation(draft, building, raw, { currentQd, reservationQd = currentQd, workQd = 0, excludedLotIds = [], funded = true }, deps = {}) {
   whole(currentQd, "currentQd");
+  if (whole(reservationQd, "reservationQd") > currentQd) throw say("batch clock");
   whole(workQd, "workQd");
   const operation = normalizeCraftOperation(raw);
   const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
@@ -116,7 +117,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, workQd = 0
       let ordinal = results.started.length + 1;
       while (usedIds.has(`${operation.id}:${currentQd}:${ordinal}`)) ordinal++;
       const batchId = `${operation.id}:${currentQd}:${ordinal}`;
-      batch = { batchId, startedAtQd: currentQd, recipeSnapshot: recipeSnapshot(operation.recipe),
+      batch = { batchId, startedAtQd: reservationQd, recipeSnapshot: recipeSnapshot(operation.recipe),
         inputReceipt: reservation.receipt, workQdDone: 0, finishedAtQd: null };
       debitProductionInputs(reservation.debits);
       if (operation.runLimit !== null) operation.runLimit--;

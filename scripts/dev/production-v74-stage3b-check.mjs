@@ -1,3 +1,4 @@
+import { storageEffectiveShelfLifeQd } from "../engines/storage/specialization.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
@@ -173,7 +174,7 @@ for (const user of [player, gm]) {
     name: "Новое название", icon: "fa-solid fa-hammer", img: "", notes: "Заметки", description: "Описание",
     visibility: "public", lifecycle: "active", condition: "intact", "repair.fromCondition": "intact",
     operations: owner.buildings.list[0].production.operations, "functions.storage": true, "functions.housing": true,
-    "storage.profileCapacityMultiplier": 0.9, "storage.preservationMultiplier": 2, "storage.shelfLifeMultiplier": 2,
+    "storage.profileCapacityMultiplier": 0.9, "storage.shelfLifeMultiplier": 2,
     buildDifficulty: -1, buildTarget: 1, workerProfile: null
   };
   const patch = parseBuildingFields(controls.map(({ path, type }) => toEntry(path, type, Object.hasOwn(fixtures, path) ? fixtures[path]
@@ -184,6 +185,13 @@ for (const user of [player, gm]) {
     confirm: () => true, user: () => user, notify: ({ tone, message }) => assert.notEqual(tone, "error", message) });
   assert.ok((await send(test, client, shopIntent(model.editType, "patch", patch)))?.ok);
   assert.equal(test.readState().holding.buildings.list[0].name, fixtures.name);
+  if (user.isGM) {
+    assert.ok(!paths(controls).includes("storage.preservationMultiplier"));
+    const room = { ...test.readState().holding.buildings.list[0].storage, profileEffectFactor: 1 };
+    const milk = { resourceId: "milk", shelfLifeQd: 40 };
+    assert.equal(storageEffectiveShelfLifeQd({ ...room, shelfLifeMultiplier: 1 }, milk, 40), 40);
+    assert.equal(storageEffectiveShelfLifeQd(room, milk, 40), 80);
+  }
   if (user.isGM) assert.equal(test.readState().holding.buildings.list[0].buildDifficulty, -1);
   const production = describeBuildingWindowV74(test.readState(), shop.id, "production");
   const settings = { preferredRoomId: "outdoors", recipeId: recipe.id, cropId: crop.id, enabled: true, autoSow: false,
@@ -259,9 +267,16 @@ for (const user of [player, gm]) {
     },
     refresh: () => test.readState().revision, confirm: () => true, user: () => gm, notify: (notice) => notices.push(notice)
   });
-  assert.ok((await send(test, client, intent("gm-template-modify", "delete", { templateId: "closed" }))).ok);
+  const remove = intent("gm-template-modify", "delete", { templateId: "closed" });
+  assert.equal(await send(test, client, remove), null);
+  assert.equal(commands.length, 2);
+  assert.equal(test.writes, 0);
+  assert.match(notices.at(-1).message, /Данные изменились/);
+  assert.ok((await send(test, client, remove)).ok);
   assert.deepEqual(commands.map(({ preview, confirmed }) => [Boolean(preview), Boolean(confirmed)]), [[true, false], [false, true], [true, false], [false, true]]);
-  assert.equal(new Set(commands.map(({ operationId }) => operationId)).size, 1);
+  assert.equal(commands[0].operationId, commands[1].operationId);
+  assert.equal(commands[2].operationId, commands[3].operationId);
+  assert.notEqual(commands[0].operationId, commands[2].operationId);
   assert.equal(commands[2].expectedRevision, 11);
   const patch = intent("gm-template-modify", "patch", { templateId: visiblePlan.id, patch: { name: "Уточнённый чертёж" } });
   unknown = true;
@@ -338,13 +353,15 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   unbind();
 }
 
-{
-  const test = harness();
+for (const user of [player, gm]) {
+  const test = harness(user);
+  const requests = [];
   let planner;
   const fields = { notes: { name: "notes", type: "textarea", value: "", dataset: { v74Type: "string" } } };
   const form = { dataset: { v74Form: "instance", v74Submit: "instance" }, elements: [fields.notes] };
   const app = new BuildingWindowV74({ holdingId: initialHolding.id, buildingId: shop.id, ports: {
-    ...test, openWorkforcePlanner: (options) => { planner = options; }, confirm: () => true
+    ...test, dispatch: (request) => { requests.push(request); return test.dispatch(request); },
+    openWorkforcePlanner: (options) => { planner = options; }, confirm: () => true
   } });
   const focusEvents = [];
   let active;
@@ -368,6 +385,16 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   assert.equal(test.writes, 0);
   assert.equal(fields.notes.value, "Несохранённая идея");
   assert.match(app.html, /Данные изменились/);
+  assert.equal(app.snapshot.revision, test.readState().revision);
+  if (user.isGM) {
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].type, "gm-building-modify");
+    assert.equal(requests[0].action, "patch");
+    assert.equal(requests[0].preview, true);
+    await app.submitBuildingForm(form, {});
+    assert.equal(test.writes, 1);
+    assert.equal(test.readState().holding.buildings.list[0].notes, "Несохранённая идея");
+  }
   const tab = { dataset: { fblsTabValue: "production" }, getAttribute() {}, closest() {} };
   await app.onTab({ currentTarget: tab });
   assert.equal(app.tab, "production");

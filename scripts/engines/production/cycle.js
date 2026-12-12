@@ -42,7 +42,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
       if (!target.available) state.warnings.add(target.blockedReason);
       else if (!isFunded) state.warnings.add("unfunded");
       if (op.kind === "craft") {
-        const result = stepCraftOperation(holding, building, op, options, operationDeps);
+        const result = stepCraftOperation(holding, building, op, { ...options, reservationQd: startQd + step }, operationDeps);
         building.production.operations[index] = result.operation;
         state.workQd += result.workQdUsed;
         state.started.push(...result.started);

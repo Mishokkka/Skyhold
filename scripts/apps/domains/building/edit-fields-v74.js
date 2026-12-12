@@ -10,7 +10,7 @@ const labels = Object.freeze({
   workerAdmissionOverrideIds: "Работники с особым допуском", operations: "Состав работ",
   "storage.capacity": "Вместимость склада", "housing.capacity": "Вместимость жилья", "labor.capacityQd": "Предел труда, QD",
   "storage.profileId": "Профиль хранения", "storage.profileLabel": "Название профиля хранения",
-  "storage.preservationMultiplier": "Множитель срока хранения", "storage.shelfLifeMultiplier": "Множитель свежести",
+  "storage.shelfLifeMultiplier": "Множитель срока хранения",
   "storage.security": "Охрана склада", "storage.quality": "Качество склада", "storage.autoReceive": "Принимать автоматически",
   "storage.profilePerishableFood": "Профиль для скоропортящейся еды", "storage.profileRequiresStaff": "Профиль требует персонал",
   "storage.profileCapacityMultiplier": "Коэффициент нагрузки профиля", "storage.profileResourceIds": "Ресурсы профиля",

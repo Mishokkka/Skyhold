@@ -580,7 +580,7 @@ const profile = (minimum) => ({ source: "custom", admission: { hard: true, claus
     baseUpkeepMonthlyCopper: 3, operatingUpkeepMonthlyCopper: 2, wageDailyCopper: 1, bonuses: { food: 1 },
     requirements: { war: 2 }, requiredBuildingIds: ["well"], requiredAnyBuildingIds: ["wall"],
     prerequisiteModes: { well: "construction", wall: "service" }, defense: { base: 2, workerStep: 1 },
-    storage: { profileId: "food", preservationMultiplier: 2, capacity: 40 }, housing: { capacity: 5, quality: 2, comfort: 1 },
+    storage: { profileId: "food", shelfLifeMultiplier: 2, capacity: 40 }, housing: { capacity: 5, quality: 2, comfort: 1 },
     functions: { defense: true, storage: true, housing: true }, activation: { minOperationalQd: 2, anyWorkingFunction: true },
     workerProfile: profile(2), workerAdmissionOverrideIds: ["worker"], special: { kind: "fasti-shop", data: { custom: true } },
     labor: { capacityQd: 80 }

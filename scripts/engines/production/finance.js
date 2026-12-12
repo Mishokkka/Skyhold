@@ -52,12 +52,13 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
         operatingUpkeepMonthlyCopper: building.operatingUpkeepMonthlyCopper });
     }
     for (const target of targetsByBuilding.get(id) ?? []) {
-      functions.push({ id: target.functionId, name: target.label, active: true,
+      functions.push({ id: target.functionId, name: target.label, active: true, visibility: target.visibility,
         operatingUpkeepMonthlyCopper: target.finance.operatingUpkeepCopper * 3 });
     }
     return {
       id: building.id,
       name: building.name,
+      visibility: building.visibility ?? "public",
       built: building.lifecycle === "active" || building.built === true,
       baseUpkeepMonthlyCopper: building.baseUpkeepMonthlyCopper,
       functions
@@ -81,7 +82,10 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
   ]);
   holding.finance = result.finance;
   holding.storage.moneyCopper = result.treasuryCopper;
-  return { ...result, skippedTargets, skippedBuildings, skippedWorkers };
+  const payments = result.allocation.payments;
+  const reportedIds = new Set([...result.currentObligations.map((row) => row.id), ...payments.map((row) => row.obligationId)]);
+  return { ...result, planning: result.planned, planned: result.currentObligations.length, payments,
+    obligations: result.finance.obligations.filter((row) => reportedIds.has(row.id)), skippedTargets, skippedBuildings, skippedWorkers };
 }
 
 export function creditPersonnelOfficeV74(holding, finance, operations) {

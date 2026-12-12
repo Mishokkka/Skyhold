@@ -15,7 +15,7 @@ const gmSections = Object.freeze({
   requirements: development,
   repair: Object.freeze({ active: "boolean", fromCondition: "condition", progress: "whole", target: "whole", startedAt: "string" }),
   defense: Object.freeze({ base: "number", perStep: "number", workerStep: "nonnegative", combatTag: "text" }),
-  storage: Object.freeze({ profileId: "string", profileLabel: "string", preservationMultiplier: "positive",
+  storage: Object.freeze({ profileId: "string", profileLabel: "string",
     shelfLifeMultiplier: "positive", capacity: "whole", security: "nonnegative", quality: "nonnegative",
     autoReceive: "boolean", profilePerishableFood: "boolean", profileRequiresStaff: "boolean",
     profileCapacityMultiplier: "capacityMultiplier", profileResourceIds: "idList",

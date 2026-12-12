@@ -25,11 +25,10 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
     return result;
   }
 
-  async function execute(intent, request, stage, button, retrying = false) {
+  async function execute(intent, request, stage, button) {
     busy = true;
     if (button) button.disabled = true;
     try {
-      let refreshed = false;
       while (true) {
         let result;
         try {
@@ -40,16 +39,9 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
             notify({ tone: "warning", message: unknownMessage, canRetry: true });
             return null;
           }
-          if (error.code === COMMAND_ERROR.CONFLICT && !refreshed) {
-            refreshed = true;
+          if (error.code === COMMAND_ERROR.CONFLICT) {
             notify({ tone: "warning", message: conflictMessage });
-            const revision = await refresh();
-            if (!retrying && intent.preview && Number.isSafeInteger(revision)) {
-              intent.command = { ...intent.command, expectedRevision: revision };
-              request = { ...intent.command, preview: true };
-              stage = "preview";
-              continue;
-            }
+            await refresh();
             return null;
           }
           notify({ tone: "error", message: failureMessage(error, user?.()) });
@@ -92,7 +84,7 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
       if (busy || !replay) return Promise.resolve(null);
       const { intent, request, stage } = replay;
       replay = null;
-      return execute(intent, request, stage, button, true);
+      return execute(intent, request, stage, button);
     }
   };
 }
