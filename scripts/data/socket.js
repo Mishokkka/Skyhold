@@ -70,20 +70,22 @@ export function createSkyholdSocketApi({
       const pending = pendingRequests.get(requestId);
       pendingRequests.delete(requestId);
       clearTimeout(pending?.timeout);
-      pending?.reject(unconfirmed ?? commandError(commandFailure({ operationId: requestId,
+      pending?.reject(unconfirmed ?? commandError(commandFailure({ operationId: pending?.operationId ?? requestId,
         code: COMMAND_ERROR.SOCKET_UNAVAILABLE, message: error?.message, retryable: true })));
       return false;
     }
   }
 
   /** Wait for one player operation, retaining its ID and accepting either tried authority. */
-  function requestPlayerOperation(operation, { requests, payload, offlineError, timeoutError, pinAuthority = false }) {
-    const requestId = operation.operationId;
-    if (requests.has(requestId)) return Promise.reject(commandError(commandFailure({
-      operationId: requestId, code: COMMAND_ERROR.CONFLICT, message: "Операция уже ожидает ответа."
-    })));
+  function requestPlayerOperation(operation, { requests, payload, offlineError, timeoutError, pinAuthority = false,
+    requestId = operation.operationId, maxAttempts = 2 }) {
+    const { operationId } = operation;
+    if (requests.has(requestId) || [...requests.values()].some((entry) => entry.operationId === operationId)) {
+      return Promise.reject(commandError(commandFailure({ operationId, code: COMMAND_ERROR.CONFLICT,
+        message: "Операция уже ожидает ответа." })));
+    }
     return new Promise((resolve, reject) => {
-      const pending = { resolve, reject, timeout: null, attempts: 0, authorities: new Set() };
+      const pending = { operationId, resolve, reject, timeout: null, attempts: 0, authorities: new Set() };
       const rejectPending = (error) => {
         requests.delete(requestId);
         clearTimeout(pending.timeout);
@@ -99,7 +101,7 @@ export function createSkyholdSocketApi({
           ...payload, requestId, userId: game.user?.id ?? null, targetGmId: targetGm.id, operation
         }, unconfirmed ? timeoutError() : null)) return;
         pending.timeout = setTimeout(() => {
-          if (pending.attempts >= 2) return rejectPending(timeoutError());
+          if (pending.attempts >= maxAttempts) return rejectPending(timeoutError());
           if (!pinAuthority || activeSkyholdGm()?.id === targetGm.id) return emitAttempt();
           // The first GM may still be applying or compensating the Actor edit.
           // Keep listening for that result without starting a second transfer.
@@ -296,11 +298,17 @@ export function createSkyholdSocketApi({
    * @returns {Promise<object>} Executor result or matching GM acknowledgement.
    */
   function requestConstructionOperation(rawOperation = {}) {
-    const operation = {
-      ...rawOperation,
-      operationId: String(rawOperation?.operationId ?? "").trim() || makeId("construction-op", 20)
-    };
-    if (game.user?.isGM) {
+    const operationId = String(rawOperation?.operationId ?? "").trim() || makeId("building-op", 20);
+    const operation = { ...rawOperation, operationId };
+    return dispatchBuilding(operation).catch((error) => {
+      if (operation.preview || error?.code !== COMMAND_ERROR.TIMEOUT) throw error;
+      throw commandError(commandFailure({ operationId, code: COMMAND_ERROR.OUTCOME_UNKNOWN,
+        message: "Нет подтверждения записи. Проверьте состояние здания или чертежа перед повтором." }));
+    });
+  }
+
+  async function dispatchBuilding(operation) {
+    if (game.user?.isGM && activeSkyholdGm()?.id === game.user.id) {
       if (typeof executeConstructionOperation !== "function") {
         return Promise.reject(commandError(commandFailure({
           operationId: operation.operationId,
@@ -311,7 +319,7 @@ export function createSkyholdSocketApi({
       return executeConstructionOperation(operation, { userId: game.user?.id ?? null });
     }
     if (!game.socket) {
-      ui.notifications?.warn?.("Не удалось отправить строительную операцию: socket Foundry недоступен.");
+      ui.notifications?.warn?.("Не удалось отправить действие со зданием: socket Foundry недоступен.");
       return Promise.reject(commandError(commandFailure({
         operationId: operation.operationId,
         code: COMMAND_ERROR.SOCKET_UNAVAILABLE,
@@ -320,7 +328,7 @@ export function createSkyholdSocketApi({
       })));
     }
     if (!activeSkyholdGm()) {
-      ui.notifications?.warn?.("Строительные броски подтверждает активный ГМ. Сейчас в мире нет активного ГМа.");
+      ui.notifications?.warn?.("Действия со зданиями подтверждает активный ГМ. Сейчас в мире нет активного ГМа.");
       return Promise.reject(commandError(commandFailure({
         operationId: operation.operationId,
         code: COMMAND_ERROR.AUTHORITY_OFFLINE,
@@ -330,7 +338,7 @@ export function createSkyholdSocketApi({
     }
 
     return requestPlayerOperation(operation, {
-      requests: PENDING_CONSTRUCTION_OPERATIONS,
+      requests: PENDING_CONSTRUCTION_OPERATIONS, requestId: makeId("building-request", 20), maxAttempts: 1,
       payload: { type: "playerConstructionOperationRequest", operationId: operation.operationId,
         expectedRevision: operation.expectedRevision },
       offlineError: () => commandError(commandFailure({ operationId: operation.operationId, code: COMMAND_ERROR.AUTHORITY_OFFLINE,
@@ -345,8 +353,9 @@ export function createSkyholdSocketApi({
     if (await ships.handleShipPayload(payload, senderId)) return true;
     if (await politics.handlePoliticsPayload(payload, senderId)) return true;
     if (await workforce.handleWorkforcePayload(payload, senderId)) return true;
-    if (payload.type === "playerStorageOperationRequest" && !acceptsStorageSocketRequest(payload, senderId)) return true;
-    if (["playerMarketOperationRequest", "playerConstructionOperationRequest", "playerDataPatchRequest"].includes(payload.type)
+    if (["playerStorageOperationRequest", "playerConstructionOperationRequest"].includes(payload.type)
+      && !acceptsStorageSocketRequest(payload, senderId)) return true;
+    if (["playerMarketOperationRequest", "playerDataPatchRequest"].includes(payload.type)
       && !acceptsPlayerSocketRequest(payload, senderId)) return true;
 
     if (payload.type === "playerMarketOperationResponse") {
@@ -381,7 +390,7 @@ export function createSkyholdSocketApi({
 
     if (payload.type === "playerConstructionOperationResponse") {
       if (payload.userId && payload.userId !== game.user?.id) return true;
-      const requestId = payload.requestId ?? payload.operationId;
+      const requestId = payload.requestId;
       const pending = PENDING_CONSTRUCTION_OPERATIONS.get(requestId);
       if (!acceptsGmSocketResponse(payload, senderId, pending)) return true;
       clearTimeout(pending.timeout);
@@ -461,7 +470,7 @@ export function createSkyholdSocketApi({
           error.code = COMMAND_ERROR.EXECUTION_FAILED;
           throw error;
         }
-        if (String(payload?.operation?.operationId ?? "") !== operationId
+        if (!payload.requestId || !payload.operationId || String(payload?.operation?.operationId ?? "") !== operationId
           || Number(payload?.operation?.expectedRevision) !== Number(payload?.expectedRevision)
           || String(payload?.operation?.sourceToken ?? "") !== String(payload?.sourceToken ?? "")) {
           const error = new Error("FBL Skyhold | Market operation transport metadata does not match its payload.");
@@ -517,7 +526,7 @@ export function createSkyholdSocketApi({
             message: "FBL Skyhold | Construction operation executor is not configured."
           }));
         }
-        if (String(payload?.operation?.operationId ?? "") !== operationId
+        if (!payload.requestId || !payload.operationId || String(payload?.operation?.operationId ?? "") !== operationId
           || Number(payload?.operation?.expectedRevision) !== Number(payload?.expectedRevision)) {
           throw commandError(commandFailure({
             operationId,

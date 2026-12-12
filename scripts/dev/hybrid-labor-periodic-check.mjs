@@ -2,17 +2,25 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { FinanceAgricultureDomain } from "../apps/domains/finance/agriculture-domain.js";
+import { normalizeAgricultureBuilding } from "../data/agriculture.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 
 function agriculturalFixture({ efficiency = 1, sow = 1, grow = 100, harvest = 2 } = {}) {
   const building = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "grain-field"));
+  delete building.production;
   building.id = "plot";
   building.templateId = "grain-field";
-  building.agriculture.crops = [{
-    id: "grain", label: "Зерно", resourceId: "grain", outputQty: 8,
-    sowingSeasons: ["spring"], sowingWorkQd: sow, growingQd: grow, harvestWorkQd: harvest,
-    expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1, perennial: false
-  }];
+  building.agriculture = normalizeAgricultureBuilding({
+    kind: "field",
+    enabled: true,
+    activeCropId: "grain",
+    operations: { sow: true, harvest: true },
+    crops: [{
+      id: "grain", label: "Зерно", resourceId: "grain", outputQty: 8,
+      sowingSeasons: ["spring"], sowingWorkQd: sow, growingQd: grow, harvestWorkQd: harvest,
+      expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1, perennial: false
+    }]
+  });
   const person = { id: "farmer" };
   const holding = { id: "holding", gm: { calendaria: { lastQd: 0 } }, buildings: { list: [building] }, people: { list: [person] } };
   const financeContext = {};

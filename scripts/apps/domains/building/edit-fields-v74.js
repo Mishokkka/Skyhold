@@ -1,4 +1,8 @@
 const labels = Object.freeze({
+  "audio.mode": "Режим звука", "audio.src": "Файл звука", "audio.playlistId": "Список воспроизведения",
+  "audio.soundId": "Звук", "audio.volume": "Громкость", "audio.loop": "Повторять",
+  "medical.enabled": "Лечение доступно", "medical.maxPatients": "Предел пациентов",
+  "medical.patientsPerEfficiency": "Пациентов на единицу эффективности",
   name: "Название", notes: "Заметки", description: "Описание", icon: "Значок", img: "Изображение",
   visibility: "Видимость", audioTrack: "Звуковая дорожка", contents: "Содержимое", constructionCrewId: "Стройбригада",
   repeatSettlementEffects: "Повторять эффекты поселения", lifecycle: "Состояние", condition: "Повреждения",

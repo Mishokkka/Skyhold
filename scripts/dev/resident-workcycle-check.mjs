@@ -8,6 +8,7 @@ import { SkyholdData } from "../data/store.js";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { createWorkforceDraft, buildWorkforceModel, proposeWorkforceAssignments, workforceCandidate } from "../apps/domains/workforce-planner.js";
 import { setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { normalizeAgricultureBuilding } from "../data/agriculture.js";
 import { normalizeLivestockBuilding } from "../data/livestock.js";
 
 const quantity = (holding, id) => (holding.storage.resources ?? []).filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
@@ -46,10 +47,15 @@ function fieldFixture() {
   const f = fixture();
   f.building.functions = { production: true, culture: true };
   f.building.productionLines = [];
-  f.building.agriculture = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "grain-field").agriculture);
-  f.building.agriculture.crops = [{ id: "grain", label: "Зерно", resourceId: "grain", outputQty: 8,
-    sowingSeasons: ["spring"], sowingWorkQd: 1, growingQd: 12, harvestWorkQd: 1,
-    expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1, perennial: false }];
+  f.building.agriculture = normalizeAgricultureBuilding({
+    kind: "field",
+    enabled: true,
+    activeCropId: "grain",
+    operations: { sow: true, harvest: true },
+    crops: [{ id: "grain", label: "Зерно", resourceId: "grain", outputQty: 8,
+      sowingSeasons: ["spring"], sowingWorkQd: 1, growingQd: 12, harvestWorkQd: 1,
+      expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1, perennial: false }]
+  });
   f.person.workAllocations = [
     { id: "c-0", sourceId: f.building.id, functionId: "culture", normalQd: 16, overtimeQd: 0 },
     { id: "a-0", sourceId: f.building.id, functionId: "agriculture", normalQd: 2, overtimeQd: 0 }
@@ -214,7 +220,9 @@ export async function checkEffectiveCarePlanning() {
   f.person.workAllocations = [];
   f.building.productionLines = [];
   f.building.livestock = normalizeLivestockBuilding({
-    ...DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "pasture").livestock,
+    enabled: true,
+    speciesId: "sheep",
+    speciesOptions: ["sheep", "goats", "cattle"],
     profile: { careWorkQdPerDay: 2 }
   });
   f.building.livestock.state.adults = 2;
@@ -327,7 +335,9 @@ export async function checkLivestockEfficiency() {
       observeSpent(f);
       f.building.productionLines = [];
       f.building.livestock = normalizeLivestockBuilding({
-        ...DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "pasture").livestock,
+        enabled: true,
+        speciesId: "sheep",
+        speciesOptions: ["sheep", "goats", "cattle"],
         profile: { careWorkQdPerDay: 1, producesMilk: true, milkPerHeadDay: 1,
           grazingSeasons: [], headsPerFeedUnit: 1, feedUnitsPerHead: 1 },
         operations: { milk: true }

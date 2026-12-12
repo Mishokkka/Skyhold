@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { createEconomyHarness, makeHolding } from "./economy-characterization-check.mjs";
 import { SkyholdData } from "../data/store.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { normalizeAgricultureBuilding } from "../data/agriculture.js";
 import { buildingAcceptsWorkers } from "../data/labor-model.js";
 import { buildWorkAllocationTargets } from "../data/work-allocations.js";
 import { applyBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
@@ -54,8 +55,9 @@ export async function checkHybridLaborFunctional() {
 
     {
       const f = runtimeFixture();
-      f.building.agriculture = template("grain-field").agriculture;
-      Object.assign(f.building.agriculture, {
+      f.building.agriculture = normalizeAgricultureBuilding({
+        kind: "field",
+        enabled: true,
         crops: [{ id: "grain", resourceId: "grain", outputQty: 8, sowingSeasons: ["spring"], sowingWorkQd: 1,
           growingQd: 8, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1 }],
         activeCropId: "grain", operations: { sow: false, harvest: true },
@@ -71,8 +73,9 @@ export async function checkHybridLaborFunctional() {
 
     for (const withMessage of [true, false]) {
       const f = runtimeFixture();
-      f.building.agriculture = template("grain-field").agriculture;
-      Object.assign(f.building.agriculture, {
+      f.building.agriculture = normalizeAgricultureBuilding({
+        kind: "field",
+        enabled: true,
         crops: [{ id: "grain", resourceId: "grain", outputQty: 8, sowingSeasons: ["spring"], sowingWorkQd: 1,
           growingQd: 8, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 120, annualHarvestLimit: 1 }],
         activeCropId: "grain", operations: { sow: false, harvest: true },

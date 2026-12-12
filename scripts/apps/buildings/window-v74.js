@@ -1,3 +1,4 @@
+import { WindowFrameMixin } from "../common/window-frame.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { foundryDialogV2 } from "../../integrations/foundry-runtime.js";
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
@@ -45,12 +46,22 @@ export function buildingControlCommand({ commandType: type, commandAction: actio
   return { type, action, buildingId, args };
 }
 
-export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(ApplicationV2) {
+export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicationMixin(ApplicationV2)) {
   static DEFAULT_OPTIONS = {
     classes: ["fbl-skyhold", "fbls-buildings-v74"],
     position: { width: 720, height: 680 },
     window: { resizable: true }
   };
+
+  static instances = new Set();
+
+  static rerenderOpen({ skipFocused = false } = {}) {
+    for (const app of this.instances) {
+      if (app.constructor !== this || !app.rendered || app.client.busy) continue;
+      if (skipFocused && app.element?.contains(globalThis.document?.activeElement)) continue;
+      app.render({ focus: false });
+    }
+  }
 
   constructor({ holdingId, ports, returnTo }, options) {
     super(options);
@@ -66,6 +77,13 @@ export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(Applicatio
     });
   }
 
+  async render(...args) {
+    const firstRender = !this.rendered;
+    const result = await super.render(...args);
+    if (firstRender && this.element) this._bindWindowFrameSync(this.element);
+    return result;
+  }
+
   async _preRender(context, options) {
     await prepareBuildingAssets();
     await super._preRender(context, options);
@@ -76,7 +94,7 @@ export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(Applicatio
     const scroll = root?.querySelector?.("[data-v74-scroll]");
     if (scroll && this.renderedView) this.scroll.set(this.renderedView, scroll.scrollTop);
     const active = root?.ownerDocument?.activeElement;
-    if (!this.pendingFocus && active && root.contains(active)) this.pendingFocus = this.focusDescriptor(active);
+    if (!this.pendingFocus && active && root.contains?.(active)) this.pendingFocus = this.focusDescriptor(active);
     const context = await super._prepareContext(options);
     this.snapshot = await this.ports.readState({ holdingId: this.holdingId });
     return { ...context, notice: this.notice };
@@ -84,9 +102,14 @@ export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(Applicatio
 
   async _onRender(context, options) {
     await super._onRender(context, options);
+    this.constructor.instances.add(this);
     const root = this.element;
+    if (options?.isFirstRender) {
+      const { width, height } = options.position ?? this.position;
+      this.setPosition({ width, height });
+    } else this._bindWindowFrameSync(root);
     const controller = bindDelegatedActions(this, root, {
-      "v74-command": "onControlCommand", "v74-retry": "onRetry", "v74-submit": "onSubmitButton", ...this.actions
+      "v74-retry": "onRetry", "v74-submit": "onSubmitButton", ...this.actions
     });
     if (!controller) return;
     bindTabNavigation(this, root, { signal: controller.signal });
@@ -108,9 +131,9 @@ export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(Applicatio
     const descriptor = this._applicationFocusReturn;
     const active = root.ownerDocument?.activeElement;
     const focusedElsewhere = Boolean(active && active !== root.ownerDocument.body
-      && active !== root.ownerDocument.documentElement && active.isConnected !== false && !root.contains(active));
+      && active !== root.ownerDocument.documentElement && active.isConnected !== false && !root.contains?.(active));
     if (descriptor && (!focusedElsewhere || options?.focus === true)
-      && (root.contains(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
+      && (root.contains?.(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
       restoreApplicationFocus(this, { root });
     } else this._applicationFocusReturn = null;
   }
@@ -218,6 +241,8 @@ export class BuildingWindowBaseV74 extends HandlebarsApplicationMixin(Applicatio
 
   async _onClose(options) {
     unbindDelegatedActions(this);
+    this._unbindWindowFrameSync();
+    this.constructor.instances.delete(this);
     await super._onClose(options);
     await this.returnToParent?.();
   }

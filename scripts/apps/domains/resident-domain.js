@@ -71,8 +71,6 @@ _prepareRows(holding, canEdit, activeTab = "overview", options = {}) {
     rows.residentWorkOptionCatalog = canEditBuildings ? this._residentWorkOptionCatalog(workOptionsContext) : [];
   }
 
-  if (tab === "buildings") rows.buildings = this._prepareBuildingRows(holding, canEditBuildings, options);
-
   if (tab === "special" || tab === "defense") {
     const decorate = (sourceRows) => (sourceRows ?? []).map((row, index) => ({ ...row, _index: index }));
     rows.special = decorate(holding.special?.list).filter(canViewSpecialRecord)

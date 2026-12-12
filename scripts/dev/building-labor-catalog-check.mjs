@@ -26,28 +26,32 @@ export function checkBuildingLaborCatalog() {
     assert.equal(template.workerProfile.workersMin, 0);
     const kind = BUILDING_LABOR_CATALOG_NOTES[template.id].limitKind;
     if (labor.mode !== "staff") assert.equal(template.labor.capacityQd, labor.capacityQd, template.id);
+    const operations = template.production?.operations ?? [];
     if (labor.mode === "passive") {
       assert.equal(template.workersMax, 0);
       assert.equal(template.activation.minOperationalQd, 0);
       assert.equal(template.activation.requiresMeaningfulResult, false);
-      assert.equal(template.productionLines.length, 0, "A passive classification cannot hide a worker recipe");
-      assert.equal(template.livestock?.enabled ?? false, false);
-      assert.equal(template.agriculture?.enabled ?? false, false);
+      assert.equal(operations.length, 0, "A passive classification cannot hide a worker recipe");
     } else if (labor.mode === "staff") {
       assert.ok(template.workersMax > 0, "A staff building needs explicit staff places");
       assert.equal(template.labor.capacityQd,
         Math.max(template.workersMax * DEFAULT_NORMAL_LABOR_QD, template.activation.minOperationalQd), template.id);
     } else if (kind === "batch-capacity") {
-      assert.ok(template.productionLines.length > 0);
-      for (const line of template.productionLines) {
-        assert.ok(line.waitDays > 0 && line.batchCapacity > 0, "Every QD production line needs its reviewed equipment constraint");
+      const craftOps = operations.filter((op) => op.kind === "craft");
+      assert.ok(craftOps.length > 0, `${template.id}: batch-capacity needs craft operations`);
+      for (const op of craftOps) {
+        assert.ok(op.recipe.agingQd > 0 && op.recipe.workQdTotal > 0, "Every QD production line needs its reviewed equipment constraint");
       }
     } else if (kind === "agriculture") {
-      assert.ok(template.agriculture.enabled && template.agriculture.crops.length > 0);
+      const agOps = operations.filter((op) => op.kind === "agriculture");
+      assert.ok(agOps.length > 0 && agOps.every((op) => op.enabled && op.crops.length > 0));
     } else if (kind === "livestock") {
-      assert.ok(template.livestock.enabled && template.livestock.speciesOptions.length > 0);
+      const livestockOps = operations.filter((op) => op.kind === "livestock");
+      assert.ok(livestockOps.length > 0 && livestockOps.every((op) => op.enabled && op.speciesOptions.length > 0));
     } else if (kind === "leisure-capacity") {
-      assert.equal(labor.capacityQd, Math.min(DEFAULT_NORMAL_LABOR_QD, template.service.leisure.capacity * template.service.leisure.qdPerCapacity));
+      const serviceOps = operations.filter((op) => op.kind === "service");
+      assert.ok(serviceOps.length > 0 && serviceOps.every((op) => op.enabled));
+      assert.ok(labor.capacityQd > 0 && labor.capacityQd <= DEFAULT_NORMAL_LABOR_QD && labor.capacityQd >= serviceOps[0].minQd);
     } else if (kind === "housing-service") {
       assert.equal(labor.capacityQd, template.activation.minOperationalQd);
       assert.ok(template.housing.staffedComfort > template.housing.comfort);

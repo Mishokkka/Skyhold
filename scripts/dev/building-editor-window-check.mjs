@@ -46,15 +46,15 @@ try {
   globalThis.foundry = { applications: { api: {
     ApplicationV2: OpeningApplication, HandlebarsApplicationMixin: Base => Base
   } } };
-  const { SkyholdBuildingEditor } = await import("../apps/editors/building-editor.js");
-  const { SkyholdBuildingTemplateEditor } = await import("../apps/editors/template-browser.js");
+  const { BuildingWindowV74 } = await import("../apps/buildings/building-window.js");
+  const { TemplateBrowserV74 } = await import("../apps/buildings/template-browser-v74.js");
   const { SkyholdApp } = await import("../apps/skyhold-app.js");
   for (const isGM of [true, false]) {
     game.user.isGM = isGM;
-    for (const Editor of [SkyholdBuildingEditor, SkyholdBuildingTemplateEditor]) {
+    for (const Editor of [BuildingWindowV74, TemplateBrowserV74]) {
       for (const opening of [{}, { position: { width: 1080, height: 700 } }, { options: { position: { width: 1020, height: 640 } } }]) {
-        const app = new Editor({ holdingId: "demo", buildingId: "demo", templateId: "demo" }, opening.options);
-        const initial = opening.position ?? opening.options?.position ?? Editor.DEFAULT_OPTIONS.position;
+        const app = new Editor({ holdingId: "demo", buildingId: "demo", ports: {} }, opening.options);
+        const initial = opening.position ?? opening.options?.position ?? { width: 720, height: 680 };
         await app.render({ force: true, position: opening.position });
         assert.equal(app.bounds.width, initial.width, "intrinsic width must not replace configured opening width");
         assert.equal(app.bounds.height, initial.height, "intrinsic height must not replace configured opening height");
@@ -66,11 +66,14 @@ try {
         app.setPosition({ left: 180, top: 140 });
         await app.render({ force: true });
         assert.deepEqual(app.bounds, { left: 180, top: 140, width: 800, height: 600 }, "rerendering and moving must preserve the user's size");
-        app._onEditorTab({ preventDefault() {}, stopPropagation() {}, currentTarget: { dataset: { editorTab: "workers" } } });
-        const pending = app._queuedRenderPromise;
-        frames.splice(0).forEach(callback => callback());
-        await pending;
-        assert.equal(app.activeTab, "workers");
+        if (Editor === BuildingWindowV74) {
+          app.model = { tabs: [{ id: "workers" }] };
+          await app.onTab({ currentTarget: { dataset: { fblsTabValue: "workers" } } });
+          assert.equal(app.tab, "workers");
+        } else {
+          await app.onPassport({ currentTarget: { dataset: { id: "demo" } } });
+          assert.equal(app.page, "passport");
+        }
         assert.deepEqual(app.bounds, { left: 180, top: 140, width: 800, height: 600 }, "switching editor tabs must also preserve the frame");
         assert.ok(app._windowFrameSyncHandler, "frame observation must remain bound after rendering");
         await app._onClose({});

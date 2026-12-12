@@ -1,3 +1,4 @@
+import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { HoldingService } from "../../data/holding-service.js";
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
 import { ensureSkyholdTemplateGroup } from "../template-preload.js";
@@ -25,9 +26,9 @@ async _onOpenBuildingTemplateBrowser(event) {
   stopEvent(event);
   const holdingId = activeHoldingId(this);
   if (!holdingId) return;
-  await ensureSkyholdStylesheet("templateBrowser");
-  const { SkyholdBuildingTemplateBrowser } = await import("../editors/template-browser.js");
-  new SkyholdBuildingTemplateBrowser({ holdingId }).render({ force: true, focus: true });
+  const focus = rememberApplicationFocusReturn(this, event.currentTarget);
+  const { openBuildingTemplateBrowser } = await import("../lazy-apps.js");
+  return openBuildingTemplateBrowser({ holdingId, returnTo: () => restoreApplicationFocus({ _applicationFocusReturn: focus }, { root: this.element }) });
 },
 
 async _onOpenMassCombatTagEditor(event) {

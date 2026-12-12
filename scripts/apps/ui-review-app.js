@@ -5,9 +5,6 @@ import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
 import { FloatingTooltipsMixin } from "./common/floating-tooltip.js";
 import { saveStatusContext } from "./common/save-status.js";
-import { reviewCardSamples } from "./domains/ui-review-building-samples.js";
-import { renderEditorReviewSample } from "./domains/ui-review-editor-samples.js";
-import { prepareEditorReviewLayouts } from "./domains/ui-review-editor-layout.js";
 import { createShipReviewState, shipReviewContext, renderShipReviewCurrent, renderShipReviewMap, formatShipReviewSummary, bindShipReview } from "./domains/ui-review-ships.js";
 import { ensureSkyholdTemplateGroup } from "./template-preload.js";
 import { bindFloatingTooltips } from "./common/floating-tooltip.js";
@@ -29,8 +26,6 @@ const PROPOSAL_IDS = new Set(UI_BUILDING_EDITOR_PROPOSALS.map(({ id }) => id));
 const CHOICE_IDS = new Set(UI_REVIEW_CHOICES.map(({ id }) => id));
 let savedDraft = createUiReviewDraft();
 const savedDemoDisclosures = new Map();
-const savedCardDemoView = { buildingCase: "mill", permission: "edit" };
-const savedEditorDemoView = { proposal: "editor-main", permission: "gm", kind: "building", flock: "sheep", narrow: false, comparison: "both" };
 const savedShipReview = createShipReviewState();
 let savedReviewMode = "ships";
 
@@ -93,7 +88,6 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    await ensureSkyholdTemplateGroup("buildingEditor");
     let shipReview = null;
     if (this.reviewMode === "ships") {
       await ensureSkyholdTemplateGroup("shipWindow");
@@ -109,24 +103,12 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
         });
       }
     }
-    const proposals = UI_BUILDING_EDITOR_PROPOSALS.map(proposal => ({
-      ...proposal, status: "Внесено", active: proposal.id === savedEditorDemoView.proposal,
-      isLivestock: proposal.tab === "livestock",
-      flockOptions: [["sheep", "Овцы · молоко и шерсть"], ["cows", "Коровы · молоко"], ["hens", "Куры · яйца"]].map(([value, label]) => ({ value, label, selected: value === savedEditorDemoView.flock })),
-      sampleHtml: renderEditorReviewSample(proposal.tab, savedEditorDemoView),
-      note: this.reviewDraft.decisions[proposal.id]?.note ?? "",
-      choices: UI_REVIEW_CHOICES.map(choice => ({ ...choice, selected: this.reviewDraft.decisions[proposal.id]?.choice === choice.id }))
-    }));
-    const approvedRows = UI_ROW_CARD_PROPOSALS.map((proposal) => {
-      const samples = proposal.id.startsWith("cards-") ? reviewCardSamples(proposal.id.replace("cards-", "")) : {};
-      if (samples.detailCases) samples.detailCases = samples.detailCases.map(row => ({ ...row, selected: row.id === savedCardDemoView.buildingCase }));
+    const approvedRows = UI_ROW_CARD_PROPOSALS.filter(({ id }) => !id.startsWith("cards-")).map((proposal) => {
       return {
         ...proposal,
-        status: proposal.id.startsWith("cards-") ? "Оставлено" : "Внесено",
-        ...Object.fromEntries(["rows-chips", "rows-baselines", "rows-actions", "cards-header", "cards-details", "cards-layout"]
+        status: "Внесено",
+        ...Object.fromEntries(["rows-chips", "rows-baselines", "rows-actions"]
           .map(id => ["is" + id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(""), proposal.id === id])),
-        ...samples,
-        demoViewOnly: proposal.id === "cards-details" && savedCardDemoView.permission === "view",
         note: this.reviewDraft.decisions[proposal.id]?.note ?? "",
         choices: UI_REVIEW_CHOICES.map((choice) => ({
           ...choice,
@@ -142,12 +124,7 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
       ...context,
       shipReview,
       isShipReview: this.reviewMode === "ships",
-      proposals,
       approvedRows,
-      editorView: { ...savedEditorDemoView,
-        permissions: [["gm", "ГМ"], ["edit", "Редактирование без прав ГМа"], ["view", "Только просмотр"]].map(([value, label]) => ({ value, label, selected: value === savedEditorDemoView.permission })),
-        kinds: [["building", "Здание"], ["template", "Шаблон"]].map(([value, label]) => ({ value, label, selected: value === savedEditorDemoView.kind })),
-        comparisons: [["both", "Исходная и принятая"], ["before", "Исходная компоновка"], ["after", "Принятый вид"]].map(([value, label]) => ({ value, label, selected: value === savedEditorDemoView.comparison })) },
       history,
       approvedAudits: UI_AUDIT_PROPOSALS.map(auditSample),
       approvedBehaviors: UI_BEHAVIOR_PROPOSALS.map(behaviorSample),
@@ -232,7 +209,6 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
     const controller = new AbortController();
     this._reviewAbortController = controller;
     bindShipReview(this, root, savedShipReview, controller.signal);
-    prepareEditorReviewLayouts(root);
     bindFloatingTooltips(this, root);
     for (const section of root.querySelectorAll("[data-review-gm-section], [data-review-disclosure-key]")) {
       const key = section.dataset.reviewGmSection ?? section.dataset.reviewDisclosureKey;
@@ -246,25 +222,6 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
         this.reviewMode = savedReviewMode = mode.dataset.reviewMode;
         this._reviewModeFocus = this.reviewMode;
         this.requestRender();
-        return;
-      }
-      const editorTab = event.target?.closest?.("[data-review-editor-proposal]");
-      if (editorTab && root.contains(editorTab)) {
-        event.preventDefault();
-        savedEditorDemoView.proposal = editorTab.dataset.reviewEditorProposal;
-        for (const card of root.querySelectorAll("[data-review-editor-card]")) card.hidden = card.dataset.reviewEditorCard !== savedEditorDemoView.proposal;
-        for (const button of root.querySelectorAll("[data-review-editor-proposal]")) {
-          button.setAttribute("aria-pressed", String(button === editorTab));
-          button.classList.toggle("active", button === editorTab);
-        }
-        return;
-      }
-      const narrowEditor = event.target?.closest?.("[data-review-editor-width]");
-      if (narrowEditor && root.contains(narrowEditor)) {
-        event.preventDefault();
-        savedEditorDemoView.narrow = !savedEditorDemoView.narrow;
-        narrowEditor.setAttribute("aria-pressed", String(savedEditorDemoView.narrow));
-        root.querySelector("[data-review-editor-gallery]").classList.toggle("is-narrow", savedEditorDemoView.narrow);
         return;
       }
       const saveAction = event.target?.closest?.("[data-review-save-submit], [data-review-save-error]");
@@ -315,29 +272,6 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
       selectDemoTab(tabs[next], true);
     }, { signal: controller.signal });
 
-    root.addEventListener("change", (event) => {
-      const target = event.target;
-      if (target?.matches?.("[data-review-editor-setting]")) {
-        const key = target.dataset.reviewEditorSetting;
-        const valid = { permission: ["gm", "edit", "view"], kind: ["building", "template"], flock: ["sheep", "cows", "hens"], comparison: ["both", "before", "after"] };
-        if (!valid[key]?.includes(target.value)) return;
-        savedEditorDemoView[key] = target.value;
-        if (key === "comparison") root.querySelector("[data-review-editor-gallery]").dataset.reviewEditorComparison = target.value;
-        else {
-          this._editorDemoFocus = key;
-          this.requestRender();
-        }
-      } else if (target?.matches?.("[data-review-building-case]")) {
-        savedCardDemoView.buildingCase = target.value;
-        for (const panel of target.closest("[data-review-card]").querySelectorAll("[data-review-building-panel]")) {
-          panel.hidden = panel.dataset.reviewBuildingPanel !== target.value;
-        }
-      } else if (target?.matches?.("[data-review-card-permission]")) {
-        savedCardDemoView.permission = target.value;
-        target.closest("[data-review-card]").classList.toggle("is-view-only", target.value === "view");
-      }
-    }, { signal: controller.signal });
-
     root.addEventListener("input", (event) => {
       const target = event.target;
       if (target?.matches?.("[data-review-save-field]")) {
@@ -359,10 +293,6 @@ export class SkyholdUiReviewApp extends FloatingTooltipsMixin(WindowFrameMixin(R
     if (this._reviewModeFocus) {
       root.querySelector(`[data-review-mode="${this._reviewModeFocus}"]`)?.focus({ preventScroll: true });
       this._reviewModeFocus = null;
-    }
-    if (this._editorDemoFocus) {
-      root.querySelector(`[data-review-editor-setting="${this._editorDemoFocus}"]`)?.focus({ preventScroll: true });
-      this._editorDemoFocus = null;
     }
   }
 

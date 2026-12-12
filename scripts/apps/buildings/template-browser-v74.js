@@ -2,7 +2,7 @@ import { describeBlueprintPassportV74, describeTemplateBrowserV74, describeTempl
 import { BuildingWindowBaseV74, buildingTemplate, readBuildingForm } from "./window-v74.js";
 
 export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
-  static DEFAULT_OPTIONS = { window: { title: "Чертежи зданий", icon: "fa-solid fa-drafting-compass" } };
+  static DEFAULT_OPTIONS = { ...BuildingWindowBaseV74.DEFAULT_OPTIONS, window: { resizable: true, title: "Чертежи зданий", icon: "fa-solid fa-drafting-compass" } };
   static PARTS = { content: { template: buildingTemplate("template-browser") } };
   actions = { "v74-back": "onBack", "v74-passport": "onPassport", "v74-plan": "onPlan", "v74-template-unique": "onUnique",
     "v74-edit-template": "onEdit", "v74-create-template": "onCreate", "v74-unlock": "onUnlock", "v74-delete-template": "onDelete" };

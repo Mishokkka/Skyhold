@@ -42,6 +42,9 @@ export async function checkSkyholdContextCharacterization() {
       api: {
         ApplicationV2,
         HandlebarsApplicationMixin: (Base) => class extends Base {}
+      },
+      handlebars: {
+        loadTemplates: async () => {}
       }
     },
     utils: {
@@ -84,25 +87,21 @@ export async function checkSkyholdContextCharacterization() {
     special: { list: [] },
     storage: { resources: [] }
   };
-  const data = { holdings: [holding], catalog: { buildings: [], resources: [] } };
+  const data = { meta: { revision: 0 }, holdings: [holding], catalog: { buildings: [], resources: [] } };
   SkyholdData.view = () => data;
   registerSkyholdAppClass(SkyholdApp);
   HoldingService.getData = () => data;
   HoldingService.getDataView = () => data;
 
   const scenarios = [
-    { label: "overview", tab: "overview", storageTab: "resources", expected: { _economyWorkerContext: 1 } },
+    { label: "overview", tab: "overview", storageTab: "resources", expected: {} },
     { label: "people", tab: "people", storageTab: "resources", expected: { _residentFilterOptions: 1 } },
     {
       label: "buildings",
       tab: "buildings",
       storageTab: "resources",
       expected: {
-        _economyWorkerContext: 1,
-        _constructionCrew: 1,
-        _prepareBuildingTabs: 1,
-        _buildingTemplateContext: 1,
-        _buildingCategoryOptions: 1
+        _constructionCrew: 1
       }
     },
     {
@@ -125,7 +124,6 @@ export async function checkSkyholdContextCharacterization() {
       storageTab: "resources",
       expected: {
         _residentTransferContext: 1,
-        _buildingTemplateContext: 1,
         _prepareGeneratorContext: 1,
         _resourceCatalogContext: 1
       }

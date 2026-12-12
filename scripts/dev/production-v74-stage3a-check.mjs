@@ -572,7 +572,7 @@ const profile = (minimum) => ({ source: "custom", admission: { hard: true, claus
   const test = fixture(holding([place]));
   const patch = {
     name: "Дом совета", notes: "Заметки", description: "Описание", icon: "fa-solid fa-house", img: "house.webp",
-    operations: [service("guests")], visibility: "gm", audioTrack: "song.ogg",
+    operations: [service("guests")], visibility: "gm", audioTrack: "song.ogg", audio: { mode: "file", src: "song.ogg" }, medical: { maxPatients: 3 },
     contents: [{ id: "banner", name: "Знамя", qty: 1, capacity: 2, notes: "В зале" }],
     constructionCrewId: "crew", repeatSettlementEffects: true, lifecycle: "disabled", condition: "damaged",
     buildProgress: 2, buildTarget: 6, buildDifficulty: 3, materialCosts: [{ resourceId: "wood", qty: 1 }],

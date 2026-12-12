@@ -30,33 +30,9 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
     template("parts/skyhold-tab-gm.hbs"),
     template("parts/skyhold-footer.hbs")
   ]),
-  buildingEditor: Object.freeze([
-    template("parts/building-editor/list-picker.hbs"),
-    template("parts/save-status.hbs"),
-    template("parts/building-editor/hero.hbs"),
-    template("parts/building-editor/dev-gain.hbs"),
-    template("parts/building-editor/tabs.hbs"),
-    template("parts/building-editor/main.hbs"),
-    template("parts/building-editor/workers.hbs"),
-    template("parts/building-editor/construction.hbs"),
-    template("parts/building-editor/rules.hbs"),
-    template("parts/building-editor/projects.hbs"),
-    template("parts/building-editor/production.hbs"),
-    template("parts/building-editor/agriculture.hbs"),
-    template("parts/building-editor/livestock.hbs"),
-    template("parts/building-editor/income.hbs"),
-    template("parts/building-editor/defense.hbs"),
-    template("parts/building-editor/housing.hbs"),
-    template("parts/building-editor/storage.hbs"),
-    template("parts/building-editor/culture.hbs"),
-    template("parts/building-editor/text.hbs")
-  ]),
   uniqueBuilding: Object.freeze([
     template("unique-buildings/parts/tabs.hbs"),
-    template("unique-buildings/parts/editor-tabs.hbs"),
-    template("unique-buildings/parts/medical-effective-types.hbs"),
-    template("parts/building-editor/main.hbs"),
-    template("parts/building-editor/construction.hbs")
+    template("unique-buildings/parts/medical-effective-types.hbs")
   ]),
   massCombat: Object.freeze([
     template("parts/mass-combat/setup.hbs"),
@@ -86,9 +62,7 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
     template("parts/ui-review-samples.hbs"),
     template("parts/ui-review-audit-samples.hbs"),
     template("parts/ui-review-behavior-samples.hbs"),
-    template("parts/ui-review-row-card-samples.hbs"),
-    template("parts/ui-review-building-current.hbs"),
-    template("parts/ui-review-building-proposed.hbs")
+    template("parts/ui-review-row-card-samples.hbs")
   ]),
   shipWindow: Object.freeze([
     template("parts/ship-window/orders.hbs"),

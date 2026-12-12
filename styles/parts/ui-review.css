@@ -1,5 +1,4 @@
 @import url("./ui-review-comparisons.css");
-@import url("./ui-review-editor.css");
 @import url("./ui-review-ships.css");
 /* GM interface proposal window. Examples and choices remain a local draft. */
 .fbl-skyhold-ui-review .fbls-ui-review-shell {
@@ -33,7 +32,7 @@
   letter-spacing: 0.08em;
 }
 
-.fbl-skyhold-ui-review :is(.fbls-ui-review-title, .fbls-ui-review-section-title, .fbls-ui-review-card-title, .fbls-ui-review-intro, .fbls-ui-review-summary-help) {
+.fbl-skyhold-ui-review :is(.fbls-ui-review-title, .fbls-ui-review-section-title, .fbls-ui-review-intro, .fbls-ui-review-summary-help) {
   margin: 0;
 }
 
@@ -61,11 +60,6 @@
   margin-top: 1rem;
 }
 
-.fbl-skyhold-ui-review .fbls-ui-review-section-header {
-  align-items: center;
-  margin-bottom: 0.55rem;
-}
-
 .fbl-skyhold-ui-review .fbls-ui-review-section-title {
   color: var(--fbls-text-strong);
   font-size: 1rem;
@@ -74,12 +68,6 @@
 .fbl-skyhold-ui-review .fbls-ui-review-section-title i {
   margin-right: 0.3rem;
   color: var(--fbls-accent);
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--fbls-gap-lg);
 }
 
 .fbl-skyhold-ui-review .fbls-ui-review-card,
@@ -96,19 +84,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-card-header {
-  align-items: baseline;
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-card-title {
-  color: var(--fbls-text-strong);
-  font-size: 0.9375rem;
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-card-header small {
-  color: var(--fbls-muted);
 }
 
 .fbl-skyhold-ui-review .fbls-ui-review-samples {
@@ -482,25 +457,6 @@
 .fbl-skyhold-ui-review .fbls-ui-demo-icon.old-28 { width: 28px; height: 28px; }
 .fbl-skyhold-ui-review .fbls-ui-demo-icon.old-30 { width: 30px; height: 30px; }
 
-.fbl-skyhold-ui-review .fbls-ui-review-choices {
-  margin-top: auto;
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-choices button {
-  flex: 1 1 auto;
-  min-height: var(--fbls-control-height);
-  height: auto;
-  white-space: normal;
-  line-height: 1.25;
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-choices button[aria-pressed="true"] {
-  border-color: var(--fbls-accent);
-  background: var(--fbls-accent-bg);
-  color: var(--fbls-text-strong);
-}
-
-.fbl-skyhold-ui-review .fbls-ui-review-note,
 .fbl-skyhold-ui-review .fbls-ui-review-summary input,
 .fbl-skyhold-ui-review .fbls-ui-review-summary textarea {
   width: 100%;
@@ -511,7 +467,6 @@
   color: var(--fbls-text);
 }
 
-.fbl-skyhold-ui-review .fbls-ui-review-note,
 .fbl-skyhold-ui-review .fbls-ui-review-summary input {
   min-height: var(--fbls-control-height);
   padding: 0.3rem 0.5rem;

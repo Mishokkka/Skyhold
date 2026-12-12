@@ -24,7 +24,8 @@ const { SkyholdStorageActionDialog } = await import("../apps/storage-action-dial
 const { NavigationEventDomain } = await import("../apps/domains/events/navigation-events.js");
 const { GmEventDomain } = await import("../apps/domains/events/gm-events.js");
 const { ResidentEventDomain } = await import("../apps/domains/events/resident-events.js");
-const { BuildingEventDomain } = await import("../apps/domains/events/building-events.js");
+const { createBuildingOperationExecutor } = await import("../apps/building-operation-executor.js");
+const { createBuildingCommandClient } = await import("../apps/buildings/command-client.js");
 const { SkyholdResourceCatalogEditor } = await import("../apps/editors/resource-catalog-editor.js");
 
 class Element {
@@ -910,7 +911,7 @@ game.user.isGM = false;
 {
   const saved = structuredClone(data);
   try {
-    const cold = { id: "cold", name: "Закрытый погреб", visibility: "gm", constructionStatus: "built",
+    const cold = { id: "cold", production: { version: 2, operations: [] }, name: "Закрытый погреб", visibility: "gm", constructionStatus: "built",
       functions: { storage: true }, storage: { capacity: 50, shelfLifeMultiplier: 3 } };
     const milk = ageQd => ({ id: "milk-stock", resourceId: "milk", qty: 2, roomId: "cold",
       batches: [{ id: "milk-batch", qty: 2, ageQd }] });
@@ -921,22 +922,33 @@ game.user.isGM = false;
         special: { transportV2: { version: 2, orders: [] } }
       });
     };
-    const demolition = { ...manager, ...BuildingEventDomain, activeHoldingId: "a" };
-    const remove = () => demolition._executeBuildingContextAction("cold", "delete");
+    const demolition = { ...manager };
+    const dispatch = createBuildingOperationExecutor({ userById: () => game.user,
+      transaction: async (update) => {
+        const draft = structuredClone(data);
+        let skipped = false;
+        const result = await update(draft, { skip(value) { skipped = true; return value; } });
+        if (!skipped) Object.assign(data, draft);
+        return result;
+      } });
+    const client = createBuildingCommandClient({ dispatch: command => dispatch(command, { senderId: "tester", remote: true }),
+      refresh: () => {}, user: () => game.user, confirm: preview => demolition._confirmAction(preview) });
+    const remove = () => client.run({ type: "demolition", action: "demolish", args: {}, buildingId: "cold",
+      holdingId: data.holdings[0].id, expectedRevision: data.meta.revision });
     reset([]);
     let confirmation = "";
-    demolition._confirmAction = async (_title, text) => {
+    demolition._confirmAction = async (text) => {
       confirmation = text;
       data.holdings[0].storage.resources.push(milk(8));
       return true;
     };
     game.user.isGM = true;
     await remove();
-    assert.doesNotMatch(confirmation, /под открытое небо/);
+    assert.equal(confirmation.moved.length, 0);
     assert.equal(data.holdings[0].buildings.list.length, 1, "a later deposit invalidates the earlier empty-room confirmation");
     assert.equal(data.holdings[0].storage.resources[0].roomId, "cold");
     assert.deepEqual(data.holdings[0].storage.log, []);
-    demolition._confirmAction = async (_title, text) => { confirmation = text; return true; };
+    demolition._confirmAction = async (text) => { confirmation = text; return true; };
     for (const ageQd of [7, 8, 9]) {
       reset([milk(ageQd)]);
       await remove();
@@ -945,7 +957,7 @@ game.user.isGM = false;
       assert.equal(stored.roomId, "outdoors");
       assert.equal(stored.qty, expired ? 0 : 2);
       assert.deepEqual(stored.batches, expired ? [] : milk(ageQd).batches);
-      assert.equal(confirmation.includes("2 ед. порчи"), expired);
+      assert.equal(confirmation.spoiledQty === 2, expired);
       assert.deepEqual(holding.storage.log.map(row => [row.kind, row.qty]), expired ? [["food", -2]] : [["move-out", -2], ["move-in", 2]]);
       game.user.isGM = false;
       const publicRows = demolition._storageLogRows(holding, [{ id: "outdoors", label: "Двор" }]);

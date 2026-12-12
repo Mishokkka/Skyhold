@@ -188,7 +188,6 @@
 .fbl-skyhold-ui-review .fbls-ui-building.destroyed { border-color: var(--fbls-danger-border); }
 .fbl-skyhold-ui-review .fbls-ui-building.is-medical { border-inline-start: 3px solid var(--fbls-success); }
 .fbl-skyhold-ui-review .fbls-ui-building.destroyed .fbls-ui-building-attention { background: var(--fbls-danger-soft); color: var(--fbls-danger); }
-.fbl-skyhold-ui-review .fbls-ui-building-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; gap: var(--fbls-gap-sm); }
 .fbl-skyhold-ui-review [data-review-card="cards-layout"] > .fbls-ui-review-pair { grid-template-columns: minmax(0, 1fr); }
 .fbl-skyhold-ui-review :is(.fbls-ui-token-field > summary, .fbls-ui-building-open, .fbls-ui-building-details > summary):focus-visible { outline: 2px solid var(--fbls-accent-border); outline-offset: 2px; }
 @container fbls-row-sample (max-width: 280px) {

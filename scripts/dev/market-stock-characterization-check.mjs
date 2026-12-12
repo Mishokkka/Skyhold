@@ -212,12 +212,13 @@ assert.match(transportApp, /requestMarketOperation\(/, "transport UI uses the de
 assert.match(marketOperationExecutorSource, /if \(replay\) return replay/, "the old command adapter only acknowledges durable receipts");
 assert.ok(transportExecutor.indexOf("return transaction(") < transportExecutor.indexOf("cancelTransportShipment(data, holding, order)"), "stock restoration must happen inside the authority transaction");
 const economyEventsSource = readFileSync(fileURLToPath(new URL("../apps/domains/events/economy-events.js", import.meta.url)), "utf8");
+const prepareSingleSource = readFileSync(fileURLToPath(new URL("../workflows/tenday/prepare-single.js", import.meta.url)), "utf8");
 const prepareTendayStart = economyEventsSource.indexOf("async _prepareTendayOperation");
 const applyTendayStart = economyEventsSource.indexOf("async _applyPreparedTendayOperation", prepareTendayStart);
 const recoverySource = economyEventsSource.slice(prepareTendayStart, applyTendayStart);
 const applyTendaySource = economyEventsSource.slice(applyTendayStart, economyEventsSource.indexOf("_advanceResidentRecovery", applyTendayStart));
 assert.match(recoverySource, /if \(!game\.user\?\.isGM\)/, "market recovery preview must be prepared only by a GM");
-assert.ok(recoverySource.includes("recoverMarketStock({"), "tenday preview must include deterministic market recovery");
+assert.ok(recoverySource.includes("prepareTenday(") && prepareSingleSource.includes("recoverMarketStock({"), "tenday preview must include deterministic market recovery");
 assert.match(applyTendaySource, /if \(!game\.user\?\.isGM\)/, "market recovery apply must reject a non-GM caller");
 assert.ok(applyTendaySource.includes("SkyholdData.updateHolding"), "prepared market recovery must commit through the authority transaction");
 

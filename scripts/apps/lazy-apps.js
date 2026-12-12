@@ -3,7 +3,7 @@ import { ensureSkyholdTemplateGroup } from "./template-preload.js";
 
 const loadedAppClasses = new Set();
 
-function rememberAppClass(cls) {
+export function rememberAppClass(cls) {
   if (cls) loadedAppClasses.add(cls);
   return cls;
 }
@@ -12,12 +12,14 @@ export function rerenderLoadedSkyholdApps(options = {}) {
   for (const cls of loadedAppClasses) cls?.rerenderOpen?.(options);
 }
 
-export async function loadBuildingEditorClass() {
-  const [, module] = await Promise.all([
-    ensureSkyholdTemplateGroup("buildingEditor"),
-    import("./editors/building-editor.js")
-  ]);
-  return rememberAppClass(module.SkyholdBuildingEditor);
+export async function openBuildingWindow(options) {
+  const { openBuilding } = await import("./building-routes.js");
+  return openBuilding(options);
+}
+
+export async function openBuildingTemplateBrowser(options) {
+  const { openTemplateBrowser } = await import("./building-routes.js");
+  return openTemplateBrowser(options);
 }
 
 export async function loadResidentEditorClass() {
