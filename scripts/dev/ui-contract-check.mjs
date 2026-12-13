@@ -172,7 +172,8 @@ export function checkUiContract({ root = DEFAULT_ROOT, hbsFiles = null } = {}) {
   if (!/prompt\(\{\s*classes: \["fbl-skyhold", "fbl-skyhold-finance-dialog"\],\s*window: \{ title: "Передать денежное обязательство"/.test(financeDialogs)) failures.push("the finance-transfer select must retain the common Skyhold theme and the financial dialog owner");
   const tendayWindowCss = readFileSync(path.join(root, "styles/parts/tenday/tenday-window.css"), "utf8");
   const residentEditorTemplate = readFileSync(path.join(root, "templates/parts/skyhold-resident-editor.hbs"), "utf8");
-  const uniqueBuildingEditorTemplate = readFileSync(path.join(root, "templates/unique-buildings/parts/editor-tabs.hbs"), "utf8");
+  const buildingWindowTemplate = readFileSync(path.join(root, "templates/buildings/building-window.hbs"), "utf8");
+  const buildingWindowSource = readFileSync(path.join(root, "scripts/apps/buildings/building-window.js"), "utf8");
   const residentEditorWindowTemplate = readFileSync(path.join(root, "templates/resident-editor.hbs"), "utf8");
   const residentEditorSource = readFileSync(path.join(root, "scripts/apps/editors/resident-editor.js"), "utf8");
   const residentEditorCss = readFileSync(path.join(root, "styles/parts/skyhold-resident-editor-v2.css"), "utf8");
@@ -229,13 +230,12 @@ export function checkUiContract({ root = DEFAULT_ROOT, hbsFiles = null } = {}) {
   if (!residentEditorTemplate.includes("fbls-work-allocation-total-field")) failures.push("resident work allocation total must use a normal label/control field rhythm");
   if (/<em>\{\{moraleTooltip\}\}<\/em>/.test(residentEditorTemplate) || !/fbls-derived-box" data-fbls-tooltip="\{\{moraleTooltip\}\}"/.test(residentEditorTemplate)) failures.push("resident morale breakdown must stay in a tooltip instead of stretching the card");
   if (!residentEditorTemplate.includes("fbls-trait-current") || !residentEditorTemplate.includes("fbls-trait-add-field")) failures.push("resident traits must expose aligned current and add fields");
-  if (!uniqueBuildingEditorTemplate.includes("fbls-unique-medical-development")
-    || !uniqueBuildingEditorTemplate.includes("{{#each building.bonusParts}}")
-    || !uniqueBuildingEditorTemplate.includes('data-field="{{path}}"')) {
-    failures.push("medical unique-building editor must expose the shared settlement development bonus fields");
+  if (!/\{\{#if uniqueKind\}\}<button[^>]*data-action="v74-unique"/.test(buildingWindowTemplate)
+    || !buildingWindowSource.includes('"v74-unique": "onUnique"')
+    || !/openUniqueBuilding\?\.\(\{ holdingId: this\.holdingId, buildingId: this\.buildingId, kind: this\.model\.uniqueKind/.test(buildingWindowSource)) {
+    failures.push("the v74 building window must route unique buildings to their dedicated window");
   }
-  if (!/\.fbls-unique-medical-development-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s.test(medicalBuildingCss)) failures.push("medical development bonuses must stay on one compact four-column row");
-  if (!/\.fbls-unique-medical\s*>\s*\.fbls-unique-editor-tab,[\s\S]{0,160}overflow-y:\s*auto/.test(medicalBuildingCss)) failures.push("medical editor tabs must scroll inside the fixed unique-building window");
+  if (!/\.fbls-unique-medical\s*>\s*\.fbls-unique-medical-body\s*\{[^}]*overflow-y:\s*auto/.test(medicalBuildingCss)) failures.push("the medical body must scroll inside the fixed unique-building window");
 
   assert.deepEqual(failures, [], `UI contract violations:\n${failures.join("\n")}`);
   return { buttonCount, delegatedRoleCount, iconOnlyCount, searchInputCount, templateCount: files.length };

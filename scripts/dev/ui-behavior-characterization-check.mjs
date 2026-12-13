@@ -2,13 +2,9 @@ import assert from "node:assert/strict";
 import "./ship-ui-review-check.mjs";
 import { readFileSync } from "node:fs";
 import { UI_AUDIT_PROPOSALS, UI_ROW_CARD_PROPOSALS, UI_BUILDING_EDITOR_PROPOSALS, createUiReviewDraft, countUiReviewDecisions, formatUiReviewSummary } from "../apps/domains/ui-review-proposals.js";
-import { createReviewBuildingCases } from "../apps/domains/ui-review-building-samples.js";
-import { createEditorReviewContext, inertEditorReviewHtml, renderEditorReviewSample } from "../apps/domains/ui-review-editor-samples.js";
-import { buildingPickerValues, editorListPicker, prepareTradePickers, projectParticipantPicker, tradeCategoryOptions } from "../apps/domains/building-editor-pickers.js";
 import { ShipOrderPlanner } from "../apps/ship-order-planner.js";
 import { selectionSummary, syncSelectionSummary } from "../apps/common/selection-summary.js";
 import { DisclosureState } from "../apps/common/disclosure-state.js";
-import { workerProfileEditorContext } from "../apps/editors/worker-profile-editor.js";
 import { residentTraitTooltip, residentTraitVisibleCount } from "../apps/common/resident-trait-chips.js";
 
 assert.equal(residentTraitTooltip({ name: " Лидер ", description: " Ведёт за собой. " }), "Лидер\nВедёт за собой.");
@@ -43,10 +39,6 @@ syncSelectionSummary(summaryRoot, [], "Черт нет");
 assert.equal(summaryText.textContent, "Черт нет", "removing the last chip must update the closed field too");
 assert.equal(summaryCount.hidden, true);
 syncSelectionSummary(null, selectedNames);
-const profileSummary = workerProfileEditorContext({ workerProfile: { source: "custom", composition: [{ backgrounds: selectedNames, count: 2 }] } }).compositionRows[0];
-assert.equal(profileSummary.selectedSummary.label, "Лидер +2");
-assert.equal(profileSummary.selectedText, selectedNames.join(", "));
-assert.equal(profileSummary.count, 2, "the compact label cannot change the required headcount");
 class SelectedDisclosure extends globalThis.EventTarget {
   constructor(key) { super(); this.dataset = { fblsDisclosure: key }; this.open = false; }
 }
@@ -65,25 +57,6 @@ assert.equal(selectionDisclosures.states.get("resident-traits-person-1"), true, 
 selectionDisclosures.close();
 
 const draft = createUiReviewDraft();
-const participantPicker = projectParticipantPicker({ participantIds: ["dead", "external", "external"] }, { people: { list: [
-  { id: "alive", name: "Руна" }, { id: "dead", name: "Хальвард", dead: true }, { id: "other-dead", name: "Бёрн", dead: true }
-] } }, "holdings.0.buildings.list.0.serviceProjects.0.participantIds");
-assert.deepEqual(participantPicker.choices.filter(row => row.selected).map(row => row.value).sort(), ["dead", "external"]);
-assert.ok(participantPicker.choices.some(row => row.value === "alive"));
-assert.ok(!participantPicker.choices.some(row => row.value === "other-dead"));
-const categoryChoices = tradeCategoryOptions([{ categoryTag: "food.raw", marketTags: ["custom-tag"] }], [{ income: { trade: { allowedTags: ["old-tag"] } } }], ["unknown-tag"]);
-for (const value of ["all", "food.raw", "custom-tag", "old-tag", "unknown-tag"]) assert.ok(categoryChoices.some(row => row.value === value));
-const tradeExample = { basePath: "catalog.buildings.0", income: { trade: { allowedTagsText: "unknown-tag", sourceIdsText: "external", service: { categoryTag: "legacy-service" } } } };
-prepareTradePickers(tradeExample, categoryChoices);
-assert.ok(tradeExample.income.trade.serviceCategoryOptions.some(row => row.value === "legacy-service" && row.selected));
-assert.ok(tradeExample.income.trade.sourceIdsPicker.choices.some(row => row.value === "external" && row.selected));
-assert.deepEqual(editorListPicker("demo", [], [], { all: true }).choices.map(row => row.value), ["all"]);
-const allPicker = { dataset: { buildingListAll: "true" }, querySelectorAll: () => [{ value: "all" }, { value: "food.raw" }] };
-assert.deepEqual(buildingPickerValues({ value: "food.raw", checked: true, closest: () => allPicker }), ["food.raw"], "specific categories must remove unrestricted all");
-assert.deepEqual(buildingPickerValues({ value: "all", checked: true, closest: () => allPicker }), ["all"], "selecting all must clear specific categories");
-allPicker.querySelectorAll = () => [];
-assert.deepEqual(buildingPickerValues({ value: "food.raw", checked: false, closest: () => allPicker }), ["all"], "clearing the final restriction preserves unrestricted trade semantics");
-assert.deepEqual(buildingPickerValues({ value: "runa, halvard", closest: () => null }), ["runa", "halvard"], "manual target-ID lists retain their existing parser");
 assert.equal(countUiReviewDecisions(draft), 13, "explicit approval of every editor tab is recorded");
 assert.ok(UI_ROW_CARD_PROPOSALS.every(({ id }) => draft.decisions[id].choice === (id.startsWith("cards-") ? "keep" : "agree")));
 assert.match(draft.decisions["rows-chips"].note, /контрастном фоне/);
@@ -101,31 +74,6 @@ assert.doesNotMatch(formatUiReviewSummary(draft), /Поля остальных �
 assert.doesNotMatch(formatUiReviewSummary(draft), /Списки чипов рядом с вводом:/, "archived approvals cannot leak into the new approval text");
 assert.equal(UI_BUILDING_EDITOR_PROPOSALS.length, 13);
 assert.equal(new Set(UI_BUILDING_EDITOR_PROPOSALS.map(row => row.id)).size, 13);
-for (const proposal of UI_BUILDING_EDITOR_PROPOSALS) {
-  const sample = createEditorReviewContext(proposal.tab);
-  assert.equal(sample.building.editorTabs.length, 12);
-  assert.equal(sample.canEdit, true);
-  const view = createEditorReviewContext(proposal.tab, { permission: "view", kind: "template" });
-  assert.equal(view.canEdit, false);
-  assert.equal(view.isGM, false);
-  assert.equal(view.building.isTemplate, true);
-}
-const sourceHookExample = '<select data-field="demo.name"><option>Имя &lt;чужое&gt;</option></select><select data-building-housing-field></select><i data-fbls-tooltip="Полное имя"></i><button data-action="roll" draggable="true"></button>';
-const inertHookExample = inertEditorReviewHtml(sourceHookExample);
-assert.doesNotMatch(inertHookExample, /\sdata-field=|\sdata-action=|\sdata-building-housing-field\b|\sdraggable=/);
-assert.match(inertHookExample, /data-review-source-building-housing-field/);
-assert.match(inertHookExample, /data-fbls-tooltip="Полное имя"/);
-assert.match(inertHookExample, /Имя &lt;чужое&gt;/);
-assert.equal(renderEditorReviewSample("housing", {}, { partials: { "modules/fbl-skyhold/templates/parts/building-editor/housing.hbs": () => sourceHookExample } }), inertHookExample);
-const poultrySample = createEditorReviewContext("livestock", { flock: "hens" }).building.livestockView;
-assert.equal(poultrySample.producesEggs, true);
-assert.equal(poultrySample.producesMilk, false);
-assert.equal(poultrySample.producesWool, false);
-assert.equal(poultrySample.headcount, 11);
-assert.ok(poultrySample.enabledPath);
-const cattleSample = createEditorReviewContext("livestock", { flock: "cows" }).building.livestockView;
-assert.equal(cattleSample.producesMilk, true);
-assert.equal(cattleSample.producesWool, false);
 const buildingsTemplate = readFileSync(new URL("../../templates/parts/skyhold-tab-buildings.hbs", import.meta.url), "utf8");
 assert.match(buildingsTemplate, /buildings\/tab-cards\.hbs/);
 const reviewSource = readFileSync(new URL("../apps/ui-review-app.js", import.meta.url), "utf8");
@@ -142,7 +90,6 @@ try {
   } } };
   globalThis.game = { user: { isGM: false } };
   const { SkyholdUiReviewApp } = await import("../apps/ui-review-app.js");
-  const { SkyholdBuildingEditor } = await import("../apps/editors/building-editor.js");
   const { SkyholdResourceCatalogEditor } = await import("../apps/editors/resource-catalog-editor.js");
   const resourceEditor = new SkyholdResourceCatalogEditor();
   const resourceListeners = new Map();
@@ -175,35 +122,6 @@ try {
     globalThis.ui = previous.ui;
     resourceEditor._resourceAbortController?.abort();
   }
-  const realEditor = new SkyholdBuildingEditor();
-  let scopedSaves = 0;
-  realEditor._canEditBuilding = () => false;
-  realEditor._saveTransaction = async () => { scopedSaves++; return true; };
-  await realEditor._onBuildingStringListChange({ preventDefault() {}, currentTarget: {} });
-  assert.equal(scopedSaves, 0, "read-only clients cannot save a picker selection");
-  globalThis.foundry.utils = { setProperty: (data, path, value) => { data[path] = value; } };
-  realEditor._canEditBuilding = () => true;
-  realEditor._resolveBuildingScopedPath = (_data, path) => path;
-  realEditor.requestRender = () => {};
-  const localData = {};
-  realEditor._saveTransaction = async (updater, options) => {
-    scopedSaves++;
-    assert.equal(options.scope, "holdings");
-    assert.equal(options.reason, "building-editor:string-list:holdings.0.buildings.list.0.serviceProjects.0.participantIds");
-    await updater(localData);
-    return true;
-  };
-  const pickerField = { value: "astrid", checked: true, dataset: {}, closest: () => ({
-    dataset: { buildingListPicker: "holdings.0.buildings.list.0.serviceProjects.0.participantIds" },
-    querySelectorAll: () => [{ value: "runa" }, { value: "astrid" }],
-    querySelector: selector => selector === "[data-building-list-search]" ? { value: "аст" } : { scrollTop: 12 }
-  }) };
-  await realEditor._onBuildingStringListChange({ preventDefault() {}, currentTarget: pickerField });
-  assert.equal(scopedSaves, 1, "editable clients use the existing scoped save path once");
-  assert.deepEqual(localData["holdings.0.buildings.list.0.serviceProjects.0.participantIds"], ["runa", "astrid"]);
-  assert.equal(realEditor._pickerRestore.query, "аст");
-  assert.equal(realEditor._pickerRestore.scroll, 12);
-  SkyholdBuildingEditor.instances.delete(realEditor);
   assert.equal(SkyholdUiReviewApp.open(), null, "player clients must not open the GM review window");
   globalThis.game.user.isGM = true;
   const app = new SkyholdUiReviewApp();
@@ -219,11 +137,11 @@ try {
   assert.deepEqual(context.approvedRows.map(row => row.id), UI_ROW_CARD_PROPOSALS.filter(row => row.id.startsWith("rows-")).map(row => row.id));
   assert.ok(context.approvedRows.every(row => row.status === (row.id.startsWith("cards-") ? "Оставлено" : "Внесено")));
   assert.ok(context.approvedRows.every(row => row.choices.filter(choice => choice.selected).length === 1));
-  const cases = createReviewBuildingCases();
-  assert.equal(new Set(cases.map(row => row.id)).size, 6);
-  assert.ok(cases.some(row => row.isMedical && row.attention), "damaged medical buildings retain an explicit warning");
-  assert.ok(cases.some(row => row.showBuildProgress && row.constructionCrewOptions.length), "construction keeps crew selection and progress");
-  assert.ok(cases.some(row => row.hasPendingProduction), "pending production must be visible without opening details");
+  const rowSamples = readFileSync(new URL("../../templates/parts/ui-review-row-card-samples.hbs", import.meta.url), "utf8");
+  assert.doesNotMatch(rowSamples, /fbl-skyhold-building-editor|fbls-worker-profile-/);
+  for (const key of ["rows-composition-before", "rows-composition"]) {
+    assert.ok(rowSamples.includes(`data-review-disclosure-key="${key}"`), `independent archived disclosure: ${key}`);
+  }
 
   const timers = new Map();
   let nextTimer = 0;
@@ -278,7 +196,7 @@ try {
   assert.equal(mapPanel.hidden, true);
   assert.equal(mapButton["aria-expanded"], "false");
   planner.close();
-  console.log("UI behavior: 13 approved building-editor proposals, inert GM/read-only examples, preserved row/card decisions, selection/disclosure lifecycle, GM gate, save cleanup and dynamic ship tooltip rebinding passed.");
+  console.log("UI behavior: 13 approved building-editor proposals, GM-only review archive, preserved row/card decisions, selection/disclosure lifecycle, GM gate, save cleanup and dynamic ship tooltip rebinding passed.");
 } finally {
   Object.assign(globalThis, previous);
 }

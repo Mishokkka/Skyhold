@@ -16,7 +16,6 @@ try {
   const warnings = [];
   globalThis.ui = { notifications: { error: message => errors.push(message), warn: message => warnings.push(message) } };
   const { SkyholdResourceCatalogEditor } = await import("../apps/editors/resource-catalog-editor.js");
-  const { SkyholdBuildingEditor } = await import("../apps/editors/building-editor.js");
   const { StorageEventDomain } = await import("../apps/domains/events/storage-events.js");
   let picker;
   restorePicker = () => { SkyholdResourceCatalogEditor.pick = originalPick; };
@@ -25,39 +24,6 @@ try {
   const event = (dataset, storageRowId) => ({ currentTarget: { dataset,
     closest: () => ({ dataset: { storageHoldingId: "a", storageRowId, storageRowRoomId: "outdoors" } }) }, preventDefault() {} });
   const resource = { id: "stone", label: "Камень" };
-  const app = Object.create(SkyholdBuildingEditor.prototype);
-  app._canEditBuilding = () => true;
-  app.requestRender = () => null;
-  let building;
-  app._getMutableBuilding = () => ({ building });
-  app._updateMutableBuilding = updater => updater({ building });
-
-  for (const [method, list] of [["_onPickBuildingMaterial", "materialCosts"], ["_onPickProductionResource", "productionLines"]]) {
-    building = { [list]: [{ id: "before", resourceId: "wood" }, { id: "target", resourceId: "iron" }] };
-    app[method](event({ index: "1" }));
-    building[list].shift();
-    await picker.onSelect(resource);
-    assert.equal(building[list][0].resourceId, "stone", `${method}: a moved target must still receive its selection`);
-
-    building = { [list]: [{ id: "target", resourceId: "wood" }, { id: "neighbor", resourceId: "iron" }] };
-    app[method](event({ index: "0" }));
-    building[list].shift();
-    await picker.onSelect(resource);
-    assert.equal(building[list][0].resourceId, "iron", `${method}: deleting the target cannot edit its replacement`);
-  }
-
-  building = { serviceProjects: [{ id: "before", resourceCosts: [] }, { id: "target", resourceCosts: [{ resourceId: "wood", qty: 2 }] }] };
-  app._onPickServiceProjectResource(event({ projectIndex: "1", costIndex: "0" }));
-  building.serviceProjects.shift();
-  await picker.onSelect(resource);
-  assert.equal(building.serviceProjects[0].resourceCosts[0].resourceId, "stone", "a moved project retains the original cost target");
-  building = { serviceProjects: [{ id: "target", resourceCosts: [{ resourceId: "wood", qty: 2 }, { resourceId: "iron", qty: 3 }] }] };
-  app._onPickServiceProjectResource(event({ projectIndex: "0", costIndex: "0" }));
-  building.serviceProjects[0].resourceCosts.shift();
-  const costsBefore = structuredClone(building.serviceProjects[0].resourceCosts);
-  await assert.rejects(picker.onSelect(resource), /Список затрат проекта изменился/);
-  assert.deepEqual(building.serviceProjects[0].resourceCosts, costsBefore, "unidentified cost rows require a fresh selection after a list change");
-
   const data = { holdings: [
     { id: "a", storage: { resources: [{ id: "before", resourceId: "wood" }, { id: "target", resourceId: "iron" }] } },
     { id: "b", storage: { resources: [{ id: "other", resourceId: "wood" }, { id: "target", resourceId: "iron" }] } }
@@ -176,4 +142,4 @@ try {
   Object.assign(globalThis, previous);
   console.error = originalError;
 }
-console.log("Resource pickers: reordered/deleted rows, holding switches, project cost conflicts, permission gates, single pending selection, errors/retry and unique field controls passed.");
+console.log("Resource pickers: reordered/deleted rows, holding switches, permission gates, single pending selection, errors/retry and unique field controls passed.");

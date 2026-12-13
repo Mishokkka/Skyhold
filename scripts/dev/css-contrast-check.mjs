@@ -229,7 +229,6 @@ for (const file of files) {
 const opaqueShellTokens = /var\(--fbls-(?:surface-[0-3]|bg|reference-bg|battle-shell-bg)/;
 const standaloneShellClasses = new Set([
   "fbls-shell",
-  "fbls-building-editor-shell",
   "fbls-crew-editor-shell",
   "fbls-building-audio-shell",
   "fbls-mass-reference-shell",

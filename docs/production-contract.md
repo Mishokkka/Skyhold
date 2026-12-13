@@ -37,4 +37,4 @@
 ## Встроенные рецепты, владельцы и проверки
 
 - В v19 частичная загрузка и выдержка используются для выбранных сыров, пива, вина, кожи, фруктов и кирпича ([каталог зданий](building-catalog.md)).
-- Владельцы: `scripts/engines/economy/production*.js`, `scripts/apps/domains/building/production-domain.js`, `scripts/data/` (партии/резервы), `templates/parts/building-editor/production.hbs`. Проверки: `suite:economy`, `suite:storage`, `tenday:check`, `ui:check`, `css:check`, [общая матрица](manual-foundry-smoke-matrix.md). Многостадийные технологические цепочки с возвратом работника и температурой не реализованы.
+- Владельцы: `scripts/engines/economy/production*.js`, `scripts/apps/domains/building/production-domain.js`, `scripts/data/` (партии/резервы), `templates/buildings/production.hbs`. Проверки: `suite:economy`, `suite:storage`, `tenday:check`, `ui:check`, `css:check`, [общая матрица](manual-foundry-smoke-matrix.md). Многостадийные технологические цепочки с возвратом работника и температурой не реализованы.

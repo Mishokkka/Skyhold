@@ -1,5 +1,6 @@
 import path from "node:path";
-import { checkWorkerProfileEditor } from "../worker-profile-editor-check.mjs";
+import { checkBuildingCatalogCharacterization } from "../building-catalog-characterization-check.mjs";
+import { checkWorkerProfileQualification } from "../worker-profile-qualification-check.mjs";
 import { pathToFileURL } from "node:url";
 import { checkCalendariaCharacterization } from "../calendaria-characterization-check.mjs";
 import { checkContentPackCharacterization } from "../content-pack-characterization-check.mjs";
@@ -23,7 +24,8 @@ import { checkCoreSafety } from "../core-safety-check.mjs";
 /** Runs data, catalog, normalization and socket/context safety checks, awaiting checks that use asynchronous fixtures. */
 export async function runDataSuite() {
   checkCoreSafety();
-  checkWorkerProfileEditor();
+  checkBuildingCatalogCharacterization();
+  checkWorkerProfileQualification();
   checkPoliticsAvailability();
   checkPoliticsRules();
   checkBuildingCatalogTechnical();

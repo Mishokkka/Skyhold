@@ -31,8 +31,7 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
     template("parts/skyhold-footer.hbs")
   ]),
   uniqueBuilding: Object.freeze([
-    template("unique-buildings/parts/tabs.hbs"),
-    template("unique-buildings/parts/medical-effective-types.hbs")
+    template("unique-buildings/parts/tabs.hbs")
   ]),
   massCombat: Object.freeze([
     template("parts/mass-combat/setup.hbs"),

@@ -96,10 +96,8 @@ const lazyModules = [
   "scripts/apps/tenday-app.js",
   "scripts/apps/workforce-planner-app.js",
   "scripts/apps/workforce-plan-executor.js",
-  "scripts/apps/editors/building-editor.js",
   "scripts/apps/editors/random-event-editor.js",
-  "scripts/apps/editors/route-graph-editor.js",
-  "scripts/apps/editors/template-browser.js"
+  "scripts/apps/editors/route-graph-editor.js"
 ];
 for (const modulePath of lazyModules) {
   assert.equal(staticJs.has(path.join(root, modulePath)), false, `${modulePath} must remain outside the startup import graph`);
@@ -133,7 +131,6 @@ const manifestCssEntries = manifest.styles.map((file) => path.join(root, file));
 const startupCss = reachable(manifestCssEntries, cssImports);
 const lazyCss = [
   "styles/skyhold-secondary.css",
-  "styles/skyhold-template-browser.css",
   "styles/skyhold-buildings-v74.css"
 ].map((file) => path.join(root, file));
 for (const file of lazyCss) {

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { BUILDING_EDITOR_TABS } from "../apps/domains/building-editor-tabs.js";
 
 // ApplicationV2 inserts an intrinsic frame, runs _onRender, then applies the
 // same mutable position object. Measuring the frame too early corrupts it.
@@ -106,11 +105,7 @@ try {
       frames.splice(0).forEach(callback => callback());
     }
   }
-  assert.equal(new Set(BUILDING_EDITOR_TABS.map(tab => tab.id)).size, 12);
-  for (const tab of BUILDING_EDITOR_TABS) {
-    assert.ok(tab.label && tab.shortLabel && tab.icon, "every abbreviated tab needs its full accessible label and icon");
-  }
-  console.log("Building editor and manager windows: GM/player, default/custom opening dimensions, positioned-frame capture, centering and resized rerenders passed.");
+  console.log("v74 building, template browser and manager windows: GM/player, default/custom opening dimensions, positioned-frame capture, centering and resized rerenders passed.");
 } finally {
   Object.assign(globalThis, previous);
 }

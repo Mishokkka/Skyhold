@@ -1,29 +1,6 @@
 /* FBL Skyhold: unlayered bridge for Foundry window chrome and native controls.
    Keep this file narrow; layered domain files still own the actual app UI. */
 
-.application.fbl-skyhold-building-catalog-migration .window-content {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.application.fbl-skyhold-building-catalog-migration .fbls-content-pack-shell {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.application.fbl-skyhold-building-catalog-migration button {
-  flex: 0 0 auto;
-  width: auto;
-  min-height: var(--fbls-control-height);
-  height: auto;
-  padding: 0.3rem 0.65rem;
-  font-size: var(--fbls-type-compact-md);
-  line-height: 1.25;
-}
-
 .application.fbl-skyhold-bank .window-content,
 .application.fbls-transport-window > .window-content,
 .window-app.fbls-transport-window > .window-content {
@@ -198,28 +175,6 @@
   min-inline-size: 0;
 }
 
-.application.fbl-skyhold-template-browser .window-content,
-.window-app.fbl-skyhold-template-browser .window-content {
-  padding: 0;
-  overflow: hidden;
-}
-
-.application.fbl-skyhold-building-editor .window-content,
-.window-app.fbl-skyhold-building-editor .window-content {
-  padding: 0;
-  overflow: hidden;
-  background: var(--fbls-bg);
-}
-
-.application.fbl-skyhold-building-editor .application-content,
-.window-app.fbl-skyhold-building-editor .application-content,
-.application.fbl-skyhold-building-editor .window-content > *,
-.window-app.fbl-skyhold-building-editor .window-content > * {
-  background: var(--fbls-bg);
-}
-
-.application.fbl-skyhold-building-editor .fbls-building-track-button,
-.window-app.fbl-skyhold-building-editor .fbls-building-track-button,
 .application.fbl-skyhold-unique-building .fbls-building-track-button,
 .window-app.fbl-skyhold-unique-building .fbls-building-track-button {
   display: inline-grid;
@@ -234,16 +189,12 @@
   cursor: pointer;
 }
 
-.application.fbl-skyhold-building-editor .fbls-building-track-button:hover,
-.window-app.fbl-skyhold-building-editor .fbls-building-track-button:hover,
 .application.fbl-skyhold-unique-building .fbls-building-track-button:hover,
 .window-app.fbl-skyhold-unique-building .fbls-building-track-button:hover {
   color: var(--fbls-accent);
   background: var(--fbls-accent-bg);
 }
 
-.application.fbl-skyhold-building-editor .fbls-building-track-button.active,
-.window-app.fbl-skyhold-building-editor .fbls-building-track-button.active,
 .application.fbl-skyhold-unique-building .fbls-building-track-button.active,
 .window-app.fbl-skyhold-unique-building .fbls-building-track-button.active {
   border-color: var(--fbls-accent-border);
@@ -447,11 +398,9 @@
    target Skyhold application windows. */
 :is(
   .fbl-skyhold-app,
-  .fbl-skyhold-building-editor,
   .fbl-skyhold-crew-editor,
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
-  .fbl-skyhold-template-browser,
   .fbl-skyhold-market-catalog-editor,
   .fbl-skyhold-region-catalog-editor,
   .fbl-skyhold-route-graph-editor,
@@ -493,11 +442,9 @@
 
 :is(
   .fbl-skyhold-app,
-  .fbl-skyhold-building-editor,
   .fbl-skyhold-crew-editor,
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
-  .fbl-skyhold-template-browser,
   .fbl-skyhold-market-catalog-editor,
   .fbl-skyhold-region-catalog-editor,
   .fbl-skyhold-route-graph-editor,
@@ -510,11 +457,9 @@
 ) input[type="checkbox"]::before,
 :is(
   .fbl-skyhold-app,
-  .fbl-skyhold-building-editor,
   .fbl-skyhold-crew-editor,
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
-  .fbl-skyhold-template-browser,
   .fbl-skyhold-market-catalog-editor,
   .fbl-skyhold-region-catalog-editor,
   .fbl-skyhold-route-graph-editor,
@@ -536,11 +481,9 @@
 
 :is(
   .fbl-skyhold-app,
-  .fbl-skyhold-building-editor,
   .fbl-skyhold-crew-editor,
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
-  .fbl-skyhold-template-browser,
   .fbl-skyhold-market-catalog-editor,
   .fbl-skyhold-region-catalog-editor,
   .fbl-skyhold-route-graph-editor,
@@ -559,11 +502,9 @@
 
 :is(
   .fbl-skyhold-app,
-  .fbl-skyhold-building-editor,
   .fbl-skyhold-crew-editor,
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
-  .fbl-skyhold-template-browser,
   .fbl-skyhold-market-catalog-editor,
   .fbl-skyhold-region-catalog-editor,
   .fbl-skyhold-route-graph-editor,
@@ -580,11 +521,9 @@
 
 :is(
   .fbl-skyhold-app,
-  .fbl-skyhold-building-editor,
   .fbl-skyhold-crew-editor,
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
-  .fbl-skyhold-template-browser,
   .fbl-skyhold-market-catalog-editor,
   .fbl-skyhold-region-catalog-editor,
   .fbl-skyhold-route-graph-editor,
@@ -612,46 +551,6 @@
   --fbls-check-size: 1px;
   position: absolute; inset: 0 auto auto 0; border: 0; overflow: hidden; clip-path: inset(50%);
 }
-
-/* Pill checkboxes are click targets, not visible checkboxes. Re-apply their overlay
-   behaviour here because the hard reset above is unlayered and deliberately strong. */
-:is(.fbl-skyhold-app, .fbl-skyhold-building-editor) .fbls-season-pill input[type="checkbox"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  height: 100%;
-  min-height: 0;
-  max-height: none;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  box-shadow: none;
-  opacity: 0;
-}
-
-:is(.fbl-skyhold-app, .fbl-skyhold-building-editor) .fbls-season-pill input[type="checkbox"]::after {
-  display: none;
-}
-
-/* Template development totals share the native title bar. */
-.fbl-skyhold-template-browser .window-header .fbls-template-header-development { display: flex; align-items: center; flex: 0 1 auto; gap: 6px; margin-right: auto; min-width: 0; }
-.fbl-skyhold-template-browser .window-header:has(.fbls-template-header-development) .window-title { flex: 0 1 auto; }
-.fbl-skyhold-template-browser .window-header .fbls-template-current-dev { padding: 1px 5px; min-height: 22px; font-size: var(--fbls-type-compact-md); }
-
-/* Native controls inside the worker profile must not inherit Foundry light-form defaults. */
-.fbl-skyhold-building-editor .fbls-worker-profile-grid h4,
-.fbl-skyhold-building-editor .fbls-worker-profile-grid summary,
-.fbl-skyhold-building-editor .fbls-worker-profile-grid label { color: var(--fbls-text); }
-.fbl-skyhold-building-editor .fbls-worker-profile-grid input:not([type="checkbox"]),
-.fbl-skyhold-building-editor .fbls-worker-profile-grid select { min-width: 0; width: 100%; height: var(--fbls-control-height); min-height: var(--fbls-control-height); padding: 3px 6px; margin: 0; color: var(--fbls-text-strong); background: var(--fbls-surface-1); border: 1px solid var(--fbls-border); font-size: var(--fbls-type-body); }
-.fbl-skyhold-building-editor .fbls-worker-profile-grid button { width: auto; height: var(--fbls-control-height); min-height: var(--fbls-control-height); padding: 3px 8px; margin: 0; color: var(--fbls-text); background: var(--fbls-surface-1); border: 1px solid var(--fbls-border); font-size: var(--fbls-type-compact-md); box-shadow: none; }
-.fbl-skyhold-building-editor .fbls-worker-choice-options button { display: block; width: 100%; height: auto; min-height: var(--fbls-control-height); text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.fbl-skyhold-building-editor .fbls-worker-profile-grid input::placeholder { color: var(--fbls-placeholder); }
-
-.fbl-skyhold-building-editor .fbls-worker-profile-grid [hidden] { display: none; }
 
 /* Opt-in roles beat unlayered theme defaults, including dark-on-dark headings. */
 .application.fbl-skyhold .fbls-heading-title,

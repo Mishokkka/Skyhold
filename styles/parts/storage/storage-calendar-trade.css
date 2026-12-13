@@ -16,18 +16,3 @@
 .fbls-sale-flag.readonly {
   color: var(--fbls-accent);
 }
-.fbls-trade-editor-block {
-  margin-top: .65rem;
-  padding-top: .65rem;
-  border-top: 1px solid var(--fbls-border);
-}
-.fbls-trade-editor-block h4 {
-  margin: 0 0 .45rem;
-  font-size: .95rem;
-}
-.fbls-trade-grid {
-  display: grid;
-  grid-template-columns: minmax(8rem, .8fr) repeat(3, minmax(8rem, 1fr));
-  gap: .45rem;
-  align-items: end;
-}

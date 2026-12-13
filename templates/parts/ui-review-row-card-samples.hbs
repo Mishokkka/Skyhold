@@ -26,7 +26,13 @@
 {{/if}}
 {{#if isRowsBaselines}}
   <div class="fbls-ui-review-pair">
-    <section class="fbls-ui-review-sample is-before"><h4>Сейчас</h4><div class="fbl-skyhold-building-editor fbls-ui-row-before"><div class="fbls-worker-profile-grid"><section class="fbls-worker-profile-section"><div class="fbls-worker-profile-composition"><div class="fbls-worker-profile-rule"><div class="fbls-worker-profile-choice"><details data-profile-picker="composition"><summary>Прирождённый строитель, ремесленник из гильдии каменщиков</summary><p>Пример раскрытого списка</p></details></div><label>Человек<input type="number" class="fbls-control" value="2" aria-label="Человек в текущем образце"></label><button type="button" class="fbls-button compact fbls-button-role" aria-label="Удалить строку в текущем образце"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></div></section></div></div></section>
+    <section class="fbls-ui-review-sample is-before"><h4>Сейчас</h4>
+      <div class="fbls-ui-row-before fbls-ui-composition-row">
+        <details class="fbls-ui-token-field" data-review-disclosure-key="rows-composition-before"><summary>Прирождённый строитель, ремесленник из гильдии каменщиков</summary><p>Пример раскрытого списка</p></details>
+        <label class="fbls-field">Человек<input type="number" class="fbls-control" value="2" aria-label="Человек в текущем образце"></label>
+        <button type="button" class="fbls-button compact fbls-button-role" aria-label="Удалить строку в текущем образце"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+      </div>
+    </section>
     <section class="fbls-ui-review-sample is-after"><h4>Предлагается</h4><div class="fbls-ui-row-grid has-actions"><div class="fbls-field"><span>Состав</span><details class="fbls-ui-token-field" data-review-disclosure-key="rows-composition"><summary><span data-fbls-tooltip="Прирождённый строитель, ремесленник из гильдии каменщиков">Строитель / ремесленник</span></summary><p>Прирождённый строитель, ремесленник из гильдии каменщиков.</p></details></div><label class="fbls-field"><span data-fbls-tooltip="Минимум работников с любой из выбранных предысторий">Чел.</span><input type="number" class="fbls-control" value="2" aria-label="Минимум работников в предлагаемом образце"></label><button type="button" class="fbls-button compact fbls-button-role" aria-label="Удалить строку в предлагаемом образце"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>
       <div class="fbls-ui-row-grid"><label class="fbls-field"><span>Назначено</span><input type="number" class="fbls-control" value="2" aria-label="Назначено в образце"></label><div class="fbls-field"><span>Итог · просмотр</span><output class="fbls-ui-row-value">2 / 4</output></div></div>
     </section>

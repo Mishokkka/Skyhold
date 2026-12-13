@@ -4,16 +4,14 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ALLOWED_DUPLICATE_SELECTORS = new Set([
-  ".fbl-skyhold-building-editor",
   ".fbl-skyhold-crew-editor",
   ".fbl-skyhold-resident-editor",
   ".fbl-skyhold-mass-combat",
   ".fbl-skyhold-mass-tag-editor",
-  ".fbl-skyhold-route-edge-editor",
-  ".fbl-skyhold-template-browser"
+  ".fbl-skyhold-route-edge-editor"
 ]);
 const FOUNDRY_BRIDGE = "styles/parts/skyhold-foundry-bridge.css";
-const LAZY_CSS_ENTRIES = ["styles/skyhold-secondary.css", "styles/skyhold-template-browser.css", "styles/skyhold-buildings-v74.css"];
+const LAZY_CSS_ENTRIES = ["styles/skyhold-secondary.css", "styles/skyhold-buildings-v74.css"];
 
 function walk(dir, predicate = () => true, output = []) {
   for (const entry of readdirSync(dir)) {

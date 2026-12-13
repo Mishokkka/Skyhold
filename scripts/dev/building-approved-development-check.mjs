@@ -7,7 +7,6 @@ import {
   LEISURE_BONUS_OVERRIDES
 } from "./fixtures/building-approved-development.mjs";
 import { normalizeSkyholdData, SKYHOLD_SCHEMA_VERSION } from "../data/normalizers.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 const keys = ["food", "technology", "culture", "war"];
 const v = (row) => keys.map((key) => row[key]).join("/");
@@ -88,10 +87,6 @@ export function checkApprovedBuildingDevelopment() {
       }
     }]
   });
-  const snapshot = structuredClone(source);
-  assert.throws(() => planBuildingCatalogMigration({ currentData: source, operationId: "retired", replaceCatalog: true }),
-    { code: "catalog-migration-retired" });
-  assert.deepEqual(source, snapshot);
   for (const [id, before] of APPROVED_BONUS_DECISIONS) {
     assert.equal(v(source.holdings[0].buildings.list.find((row) => row.templateId === id).bonuses), before, id);
   }

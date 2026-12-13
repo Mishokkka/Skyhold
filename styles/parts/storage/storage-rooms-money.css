@@ -93,27 +93,6 @@
 .fbls-storage-room-stats strong {
   font-size: 0.96rem;
 }
-.fbls-storage-building-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(8rem, 1fr));
-  gap: 0.5rem;
-  margin-bottom: 0.55rem;
-}
-.fbls-storage-building-grid label {
-  display: grid;
-  gap: 0.18rem;
-  min-width: 0;
-  color: var(--fbls-muted);
-  font-size: var(--fbls-type-compact-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.fbls-storage-building-grid input {
-  text-align: center;
-}
-@media (max-width: 1050px) {
-  .fbls-storage-building-grid { grid-template-columns: 1fr; }
-}
 @media (max-width: 620px) {
   .fbls-storage-money-counter { width: 100%; }
   .fbls-storage-money-counter label { grid-template-columns: 2.2rem minmax(0, 1fr); }

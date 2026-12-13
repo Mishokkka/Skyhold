@@ -1,50 +1,7 @@
 /* Economy layout refinements. */
 
-.fbls-building-editor-grid.compact-v2 {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.42rem;
-  padding: 0.45rem 0.55rem;
-}
-.fbls-building-editor-grid.compact-v2 .wide-card { grid-column: 1 / -1; }
-.fbls-build-main-row {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1.5fr) minmax(9rem, 0.8fr) minmax(9rem, 0.8fr) minmax(10rem, 1fr) minmax(5.5rem, 0.5fr);
-  gap: 0.35rem;
-  align-items: end;
-}
-.fbls-dev-line-fields {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(4.6rem, 1fr));
-  gap: 0.3rem;
-}
-.fbls-dev-line-fields label {
-  display: grid;
-  grid-template-columns: 1.5rem 3.4rem;
-  align-items: center;
-  gap: 0.25rem;
-}
-.fbls-dev-line-fields i {
-  width: 1.5rem;
-  height: 1.5rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--fbls-panel);
-}
-.fbls-dev-line-fields .food i { color: var(--fbls-accent); }
-.fbls-dev-line-fields .technology i { color: var(--fbls-info); }
-.fbls-dev-line-fields .culture i { color: var(--fbls-culture); }
-.fbls-dev-line-fields .war i { color: var(--fbls-danger); }
-.fbls-dev-line-fields input { text-align: center; min-height: 2rem; }
 .fbls-suitable-editor { display: grid; grid-template-columns: 8rem 1fr 12rem; gap: 0.35rem; align-items: center; margin: 0.25rem 0 0.35rem; }
 .fbls-suitable-editor .fbls-field-title { color: var(--fbls-muted); text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--fbls-type-compact-xs); }
-.fbls-build-subgrid.tighter { gap: 0.45rem; }
-.fbls-cost-row, .fbls-prereq-row { gap: 0.3rem; }
-.fbls-two-textareas { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; grid-column: 1 / -1; }
-.fbls-two-textareas textarea { min-height: 4.2rem; }
-.fbls-worker-slot-grid.compact-slots { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); max-height: 14rem; overflow: auto; padding-right: 0.2rem; }
 
 .fbl-skyhold-crew-editor .crew-card-v2 { margin-bottom: 0.65rem; padding: 0; overflow: hidden; border-color: var(--fbls-accent-border); background: var(--fbls-info-soft); }
 .fbl-skyhold-crew-editor .fbls-crew-headline { display: grid; grid-template-columns: minmax(13rem, 1fr) auto auto; gap: 0.65rem; align-items: center; padding: 0.55rem 0.65rem; border-bottom: 1px solid var(--fbls-border); background: var(--fbls-surface-soft); }
@@ -103,11 +60,6 @@
 .fbl-skyhold-crew-editor .fbls-crew-trait-rule:has(button) { grid-template-columns: minmax(0, 1fr) 4rem 2rem; }
 .fbl-skyhold-crew-editor .fbls-selected-traits .fbls-worker-badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.18rem 0.18rem 0.18rem 0.48rem; }
 .fbl-skyhold-crew-editor .fbls-selected-traits .fbls-chip-remove { flex: 0 0 var(--fbls-control-height); width: var(--fbls-control-height); min-width: var(--fbls-control-height); max-width: var(--fbls-control-height); height: var(--fbls-control-height); min-height: var(--fbls-control-height); max-height: var(--fbls-control-height); margin: 0 0 0 auto; padding: 0; border-radius: 50%; }
-
-@media (max-width: 950px) {
-    .fbls-build-main-row { grid-template-columns: 1fr 1fr; }
-  .fbls-two-textareas { grid-template-columns: 1fr; }
-}
 
 @container crew-window (max-width: 760px) {
   .fbl-skyhold-crew-editor .fbls-crew-headline { grid-template-columns: minmax(0, 1fr) auto; }

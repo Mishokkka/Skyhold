@@ -7,20 +7,12 @@ import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { importLaputaHolding } from "../data/laputa-service.js";
 import { LEGACY_BUILDING_FIELDS } from "../data/building-legacy-fields.js";
-import { applyBuildingCatalogMigration, planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
-export function checkBuildingCatalogMigrationCharacterization() {
+export function checkBuildingCatalogCharacterization() {
   checkCatalogLoadBoundary();
   const world = normalizeSkyholdData();
-  const snapshot = structuredClone(world);
   assert.equal(world.meta.schemaVersion, 74);
   assert.equal(world.meta.templateCatalogVersion, 21);
-  const retired = { code: "catalog-migration-retired" };
-  for (const replaceCatalog of [false, true]) {
-    assert.throws(() => planBuildingCatalogMigration({ currentData: world, operationId: "retired", replaceCatalog }), retired);
-    assert.throws(() => applyBuildingCatalogMigration({ currentData: world, plan: { canApply: true, replaceCatalog }, operationId: "retired" }), retired);
-  }
-  assert.deepEqual(world, snapshot, "Neither retired Preview nor Apply may change current world data");
   for (const route of ["templates/parts/skyhold-tab-gm.hbs", "scripts/apps/skyhold-app.js",
     "scripts/apps/domains/child-window-domain.js", "scripts/apps/lazy-apps.js", "scripts/apps/domains/events/building-events.js"]) {
     const source = readFileSync(new URL(`../../${route}`, import.meta.url), "utf8");
@@ -38,6 +30,6 @@ export function checkBuildingCatalogMigrationCharacterization() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  checkBuildingCatalogMigrationCharacterization();
+  checkBuildingCatalogCharacterization();
   console.log("FBL Skyhold catalog v21: normal loading, Laputa import and no legacy Preview/Apply route.");
 }
