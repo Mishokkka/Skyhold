@@ -109,34 +109,6 @@
   background: var(--fbls-panel);
 }
 
-.fbl-skyhold.fbl-skyhold-building-catalog-migration .fbls-migration-body {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  padding-right: 0.4rem;
-}
-
-.fbl-skyhold.fbl-skyhold-building-catalog-migration .fbls-migration-body > * {
-  flex-shrink: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.fbl-skyhold.fbl-skyhold-building-catalog-migration .fbls-content-pack-row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.25rem;
-  align-items: start;
-}
-
-.fbl-skyhold.fbl-skyhold-building-catalog-migration :is(.fbls-content-pack-head, .fbls-content-pack-actions) {
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-}
-
 .fbl-skyhold.fbl-skyhold-content-pack-importer .fbls-content-pack-preview {
   display: grid;
   flex: 1 1 auto;

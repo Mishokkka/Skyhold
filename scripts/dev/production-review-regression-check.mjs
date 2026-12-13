@@ -16,7 +16,6 @@ import { productionBatchLife } from "../engines/economy/production-batch-life.js
 import { beginPerishableStoragePeriod, expireProductionIngredients, finishPerishableStoragePeriod } from "../engines/economy/perishable-storage.js";
 import { addResourceBatches, setResourceBatchPeriodStep, takeResourceBatches } from "../core/resource-batches.js";
 import { productionLineEconomics } from "../engines/economy/production-economics.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 import { prepareSingleTendayV74 } from "../engines/production/tenday-v74.js";
 import { checkProductionHerdBalance } from "./production-herd-balance-check.mjs";
 import { prepareResourceCatalogEditor } from "../data/resources/resource-editor.js";
@@ -223,8 +222,6 @@ export async function checkProductionReview() {
       assert.ok(result.available, `${building.id}/${line.id}: all shipped v74 recipes have priced inputs`);
       if (building.id !== "greenhouse-complex") assert.ok(result.marginMin >= 0, `${building.id}/${line.id}: covers raw inputs and ordinary production labor at base prices`);
     }
-    assert.throws(() => planBuildingCatalogMigration({ currentData: { meta: { templateCatalogVersion: 21 }, holdings: [] }, operationId: "retired-check", replaceCatalog: true }),
-      { code: "catalog-migration-retired" }, "legacy catalog migration remains retired in v74");
     checkProductionHerdBalance();
   } finally {
     globalThis.game = previousGame;

@@ -1,18 +1,4 @@
-/* Storage room subtabs and compact production utility rows. */
-.fbls-production-utility-row {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(14rem, 1.35fr) minmax(8rem, 0.65fr);
-  gap: 0.38rem;
-  align-items: end;
-}
-.fbls-production-utility-row.nonworkers {
-  grid-template-columns: minmax(12rem, 1fr) minmax(14rem, 1.35fr);
-}
-.fbls-production-utility-row label {
-  display: grid;
-  gap: 0.18rem;
-  min-width: 0;
-}
+/* Storage room subtabs. */
 .fbls-storage-room-tabs {
   display: flex;
   align-items: center;
@@ -51,12 +37,4 @@
 }
 .fbls-storage-room-tab.inactive {
   opacity: 0.65;
-}
-@media (max-width: 900px) {
-  .fbls-production-utility-row,
-  .fbls-production-utility-row.nonworkers { grid-template-columns: repeat(2, minmax(8rem, 1fr)); }
-}
-@media (max-width: 560px) {
-  .fbls-production-utility-row,
-  .fbls-production-utility-row.nonworkers { grid-template-columns: 1fr; }
 }

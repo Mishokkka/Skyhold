@@ -6,35 +6,4 @@
   font-size: var(--fbls-type-compact-md);
 }
 .fbls-help:hover { color: var(--fbls-text); }
-.fbls-function-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--fbls-border);
-}
-.fbls-worker-eff-total {
-  display: grid;
-  gap: 0.08rem;
-  min-height: 1.9rem;
-  padding: 0.25rem 0.45rem;
-  border: 1px solid var(--fbls-border);
-  border-radius: 8px;
-  background: var(--fbls-overlay);
-}
-.fbls-worker-eff-total span { color: var(--fbls-muted); font-size: var(--fbls-type-compact-xs); text-transform: uppercase; letter-spacing: 0.06em; }
-.fbls-worker-eff-total strong { min-height: 0; padding: 0; border: 0; background: transparent; font-size: 1.1rem; font-weight: 900; }
-.fbls-worker-eff-total em { color: var(--fbls-muted); font-size: var(--fbls-type-compact-sm); font-style: normal; }
-.fbls-prod-result { text-align: center; white-space: nowrap; }
-.fbls-income-grid,
-.fbls-defense-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: 0.35rem;
-  align-items: end;
-}
 .fbls-status-pill.defense { border-color: var(--fbls-info); background: var(--fbls-info-soft); }
-
-@media (max-width: 1050px) {
-}

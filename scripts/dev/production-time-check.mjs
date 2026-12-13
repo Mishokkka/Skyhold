@@ -10,7 +10,6 @@ import { productionTimingText, assertProductionIdentityUnchanged } from "../engi
 import { beginPerishableStoragePeriod, expireProductionIngredients, finishPerishableStoragePeriod } from "../engines/economy/perishable-storage.js";
 import { setResourceBatchPeriodStep } from "../core/resource-batches.js";
 import { parseResourceCosts, resourceLabel } from "../core/resources.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 const storage = new SkyholdWorkflowService();
 const report = () => ({ produced: [], consumed: [], skipped: [], formulas: [], work: [], ledger: [] });
@@ -190,12 +189,9 @@ export async function checkProductionTime() {
   assert.equal(quantity(collected, "stone"), 0, "Waiting completion respects manual collection");
   assert.throws(() => assertProductionIdentityUnchanged([lineOf(collected)], [{ ...lineOf(collected), resourceId: "iron" }]));
   assert.doesNotThrow(() => assertProductionIdentityUnchanged([lineOf(collected)], [{ ...lineOf(collected), workQd: 20 }]));
-
-  assert.throws(() => planBuildingCatalogMigration({ currentData: { meta: { templateCatalogVersion: 21 }, holdings: [] }, operationId: "timing-preview", replaceCatalog: true }),
-    { code: "catalog-migration-retired" }, "legacy catalog migration remains retired in v74");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await checkProductionTime();
-  console.log("Production timing: saved progress, funded inputs, labor + waiting, pause, one-shot, expiry, cancellation and migration preview passed.");
+  console.log("Production timing: saved progress, funded inputs, labor + waiting, pause, one-shot, expiry and cancellation passed.");
 }

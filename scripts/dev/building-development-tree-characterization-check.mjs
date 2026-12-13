@@ -12,7 +12,6 @@ import {
 import { APPROVED_BUILDING_TEMPLATE_MANIFEST } from "../data/building-template-manifest.js";
 import { normalizeSkyholdData, SKYHOLD_SCHEMA_VERSION } from "../data/normalizers.js";
 import { constructionCenterSuccessBonus } from "../engines/economy/construction-center.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 const DEVELOPMENT_KEYS = ["food", "technology", "culture", "war"];
 const STORY_TEMPLATE_IDS = new Set(["fasti-shop", "laputa-excavated-crypt"]);
@@ -127,8 +126,6 @@ export function checkBuildingDevelopmentTreeCharacterization() {
   assert.deepEqual(defaultGatehouse.requirements, { food: 0, technology: 22, culture: 0, war: 28 }, "v21 retains the approved Gatehouse threshold");
   assert.deepEqual(defaultGatehouse.requiredAnyBuildingIds, ["guard-tower", "ramparts"]);
   assert.equal(defaultGatehouse.wageDailyCopper, 18);
-  assert.throws(() => planBuildingCatalogMigration({ currentData: migrated, operationId: "development-tree-catalog", replaceCatalog: true }),
-    { code: "catalog-migration-retired" });
 
   const legacyBuiltBath = {
     id: "laputa-bath",

@@ -7,7 +7,6 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `skyhold.css` — main Skyhold window.
 - `skyhold-late-ui.css` — manifest-loaded index for current owners, theme isolation and main bridges.
 - `skyhold-secondary.css` — lazy index for market, tenday, mass combat, random events, route graph and ship windows.
-- `skyhold-template-browser.css` — lazy index for the building template browser and template editor.
 - `skyhold-buildings-v74.css` — lazy index for the v74 building cards, instance window and blueprint browser.
 
 ## File Ownership
@@ -30,19 +29,14 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `parts/skyhold-resident-list.css` — People tab dense register (filters, table, details rows, injury/dead badges, actor drop zone, trait chips).
 - `parts/skyhold-resident-editor-v2.css` / `parts/residents/*` — expanded resident editor, generator and shared trait picker.
 - `parts/buildings/*` / `parts/building-systems/*` — base building list, development basics and subsystem controls.
-- `parts/storage/*` — storage domain subparts in cascade order (`storage-overview.css`, rooms/money, tabs, logistics, `storage-tools-compact.css`, items, player access, calendar trade, sale availability).
+- `parts/storage/*` — storage domain subparts in cascade order (`storage-overview.css`, rooms/money, tabs, logistics, `storage-tools-compact.css`, items, sale availability).
 - `parts/economy/*` — economy/accounting layouts and `parts/economy/bank-window.css` (bank offers, loan/deposit cards, GM catalog forms).
 - `parts/unique-buildings/*` — dedicated unique building apps (e.g. lazaret).
 
 ### Current High-Level Component Owners (`parts/current/`)
-- `skyhold-current-building-cards.css` — building card collection (`column-count: auto`, `column-width: 21rem`), card heads and medical accents.
-- `skyhold-current-building-card-details.css` — building card storage/housing strips and production rows.
-- `skyhold-current-building-editor.css` — building editor shell, hero, tabs, base form layout and container responsiveness.
-- `skyhold-current-building-editor-fields.css` — building editor labels, ordinary fields, read-only values and income form grids.
-- `skyhold-current-building-editor-workers.css` — building editor worker/effective-type controls and worker-only responsive layout.
-- `skyhold-current-production-editor.css` — building editor production tab.
-- `skyhold-current-building.css` — construction actions, requirements and production form refinements.
-- `skyhold-current-economy.css` — income/trade grids.
+- `skyhold-current-building-audio-editor.css` — building audio track window, playback mode and volume controls.
+- `skyhold-current-building-toolbar.css` — compact building panel and construction crew strip.
+- `skyhold-current-building.css` — construction actions and resident context menu.
 - `skyhold-current-defense-squads.css` — defense squad header layout.
 - `skyhold-current-storage.css` — storage workspace, room rail, dense registers, treasury bar, accounting and compact operation deck.
 - `skyhold-current-cemetery.css` — Special-tab cemetery register geometry.
@@ -58,7 +52,6 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `parts/tenday/tenday-window.css` & `tenday-decisions.css` — tenday preview/result shell, report views and event decision bar.
 - `parts/mass-combat/*` — mass combat base, details, interactions, dialogs, tag editor and chat summaries.
 - `parts/skyhold-random-events.css` & `skyhold-random-event-dialogs.css` — random-event list and companion dialogs.
-- `template-browser/*` — blueprint browser (`base`, `catalog`, `card`, `tools`; shares render-scroll keys).
 - `parts/buildings-v74/*` — v74 card layout and editor form geometry.
 - `parts/ui-review*.css` — GM UI comparison/review window only (`ui-review.css`, `ui-review-comparisons.css`, `ui-review-editor.css`, `ui-review-ships.css`); inert fixtures never bind production persistence.
 

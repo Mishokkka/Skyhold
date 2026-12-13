@@ -8,7 +8,6 @@ import { productionOccupiedQty } from "../engines/economy/production-capacity.js
 import { cancelProductionBatch } from "../engines/economy/production-cancellation.js";
 import { productionLineEconomics } from "../engines/economy/production-economics.js";
 import { executeProductionOperation } from "../apps/production-operation-executor.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 const lineOf = (h) => h.buildings.list[0].productionLines[0];
 const addRaw = (h, qty) => storage._storageAdd(h, { resourceId: "wood", name: "Древесина", roomId: "outdoors" }, qty);
@@ -195,9 +194,6 @@ async function checkQueueBoundaries() {
   const before = structuredClone(malformed);
   assert.equal(cancelProductionBatch(malformed, lineOf(malformed), adapters).ok, false);
   assert.deepEqual(malformed, before, "Cancel-all validates every receipt before refunding or removing any batch");
-
-  assert.throws(() => planBuildingCatalogMigration({ currentData: { meta: { templateCatalogVersion: 21 }, holdings: [] }, operationId: "queue-carry", replaceCatalog: true }),
-    { code: "catalog-migration-retired" }, "legacy catalog migration remains retired in v74");
 }
 
 async function checkQueueAuthority() {

@@ -61,12 +61,9 @@
 }
 
 .fbls-chip,
-.fbls-head-chip,
 .fbls-status-pill,
 .fbls-trait-badge,
-.fbls-worker-badge,
-.fbls-template-dev-chip,
-.fbls-template-current-dev {
+.fbls-worker-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -194,49 +191,37 @@
 }
 
 .fbls-chip > i,
-.fbls-head-chip > i,
 .fbls-status-pill > i,
 .fbls-trait-badge > i,
-.fbls-worker-badge > i,
-.fbls-template-dev-chip > i,
-.fbls-template-current-dev > i {
+.fbls-worker-badge > i {
   flex: 0 0 auto;
 }
 
 .fbls-chip b,
-.fbls-head-chip b,
 .fbls-status-pill b,
 .fbls-trait-badge b,
 .fbls-worker-badge b,
-.fbls-template-dev-chip b,
-.fbls-template-current-dev b,
 .fbls-chip strong,
-.fbls-head-chip strong,
 .fbls-status-pill strong,
 .fbls-trait-badge strong,
-.fbls-worker-badge strong,
-.fbls-template-dev-chip strong,
-.fbls-template-current-dev strong {
+.fbls-worker-badge strong {
   line-height: 1;
 }
 
 .fbls-chip.is-warning,
-.fbls-status-pill.warning,
-.fbls-head-chip.warning {
+.fbls-status-pill.warning {
   border-color: var(--fbls-accent-border);
   background: var(--fbls-accent-soft);
 }
 
 .fbls-chip.is-danger,
-.fbls-status-pill.danger,
-.fbls-head-chip.danger {
+.fbls-status-pill.danger {
   border-color: var(--fbls-danger-border);
   background: var(--fbls-danger-soft);
 }
 
 .fbls-chip.is-success,
-.fbls-status-pill.ok,
-.fbls-head-chip.ok {
+.fbls-status-pill.ok {
   border-color: var(--fbls-success);
   background: var(--fbls-success-soft);
 }
@@ -262,22 +247,18 @@
 }
 
 .fbls-table-toolbar,
-.fbls-template-browser-tools,
-.fbls-battle-actions,
-.fbls-card-actions {
+.fbls-battle-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
 }
 
-.fbls-table-toolbar,
-.fbls-template-browser-tools {
+.fbls-table-toolbar {
   justify-content: space-between;
 }
 
-.fbls-table-toolbar > :last-child,
-.fbls-template-browser-tools > :last-child {
+.fbls-table-toolbar > :last-child {
   margin-left: auto;
 }
 

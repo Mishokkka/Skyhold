@@ -94,7 +94,12 @@
 .fbl-skyhold-ui-review .fbls-ui-review-pair h4 { margin: 0 0 var(--fbls-gap-sm); color: var(--fbls-text-strong); font-size: var(--fbls-type-compact-md); }
 .fbl-skyhold-ui-review .fbls-ui-row-before { min-width: 0; min-height: 0; }
 .fbl-skyhold-ui-review .fbls-ui-review-sample > :is(.fbls-ui-row-before, .fbls-ui-row-grid, .fbls-ui-action-row, .fbls-construction-card-actions) + * { margin-top: var(--fbls-gap-sm); }
-.fbl-skyhold-ui-review .fbls-ui-row-before .fbls-worker-profile-grid { grid-template-columns: minmax(0, 1fr); }
+.fbl-skyhold-ui-review .fbls-ui-composition-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.25rem var(--fbls-control-height);
+  align-items: end;
+  gap: var(--fbls-gap-sm);
+}
 .fbl-skyhold-ui-review .fbls-ui-row-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -104,7 +109,7 @@
 }
 .fbl-skyhold-ui-review .fbls-ui-row-grid.has-actions { grid-template-columns: minmax(0, 1fr) 3.5rem var(--fbls-control-height); }
 .fbl-skyhold-ui-review .fbls-ui-row-grid.has-actions > button { align-self: start; margin-top: calc(0.875rem + 2px); padding-inline: 0; }
-.fbl-skyhold-ui-review :is(.fbls-ui-row-grid, .fbls-ui-action-row, .fbls-ui-building-row) .fbls-control { width: 100%; min-width: 0; }
+.fbl-skyhold-ui-review :is(.fbls-ui-row-grid, .fbls-ui-action-row) .fbls-control { width: 100%; min-width: 0; }
 .fbl-skyhold-ui-review .fbls-ui-token-field { min-width: 0; color: var(--fbls-text); text-transform: none; letter-spacing: 0; }
 .fbl-skyhold-ui-review .fbls-ui-token-field > summary,
 .fbl-skyhold-ui-review .fbls-ui-row-value {
@@ -130,66 +135,10 @@
 .fbl-skyhold-ui-review .fbls-ui-token-field > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fbl-skyhold-ui-review .fbls-ui-token-field :is(.fbls-ui-token-list, p) { margin: var(--fbls-gap-xs) 0 0; padding: var(--fbls-gap-xs); font-size: var(--fbls-type-compact-md); overflow-wrap: anywhere; }
 .fbl-skyhold-ui-review .fbls-ui-token-list .fbls-chip { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.fbl-skyhold-ui-review .fbls-ui-action-row,
-.fbl-skyhold-ui-review .fbls-ui-building-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fbls-gap-sm); min-height: var(--fbls-row-height); min-width: 0; }
+.fbl-skyhold-ui-review .fbls-ui-action-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fbls-gap-sm); min-height: var(--fbls-row-height); min-width: 0; }
 .fbl-skyhold-ui-review .fbls-ui-action-row .fbls-button { width: auto; }
-.fbl-skyhold-ui-review [data-review-building-panel][hidden] { display: none; }
-.fbl-skyhold-ui-review .is-view-only :is([data-review-edit-only], [data-review-inert-building-construction-crew], [data-review-inert-action="roll-construction"], [data-review-inert-action="collect-building-production"]) { display: none; }
-.fbl-skyhold-ui-review .fbls-ui-building {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--fbls-border);
-  border-radius: var(--fbls-radius-md);
-  background: var(--fbls-surface-1);
-  color: var(--fbls-text);
-}
-.fbl-skyhold-ui-review .fbls-ui-building-head { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-items: start; gap: var(--fbls-gap-sm); padding: var(--fbls-gap-sm); }
-.fbl-skyhold-ui-review .fbls-ui-building-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--fbls-radius-sm); background: var(--fbls-overlay); color: var(--fbls-accent); font-size: 1.25rem; }
-.fbl-skyhold-ui-review .fbls-ui-building-title { min-width: 0; }
-.fbl-skyhold-ui-review .fbls-ui-building-open {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  width: 100%;
-  height: 2.4em;
-  min-height: var(--fbls-control-height);
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
-  color: var(--fbls-text-strong);
-  font: inherit;
-  font-size: var(--fbls-type-body);
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  box-shadow: none;
-  cursor: pointer;
-}
-.fbl-skyhold-ui-review .fbls-ui-building-state { display: block; color: var(--fbls-muted); font-size: var(--fbls-type-compact-xs); line-height: 1.4; }
-.fbl-skyhold-ui-review .fbls-ui-building-metrics { align-items: center; min-height: var(--fbls-control-height); padding: 0 var(--fbls-gap-sm) var(--fbls-gap-xs); gap: var(--fbls-gap-xs); }
-.fbl-skyhold-ui-review .fbls-ui-building-function { display: grid; align-content: center; gap: var(--fbls-gap-xs); min-height: var(--fbls-row-height); padding: var(--fbls-gap-xs) var(--fbls-gap-sm); border-top: 1px solid var(--fbls-border); font-size: var(--fbls-type-compact-md); }
-.fbl-skyhold-ui-review .fbls-ui-building-function :is(meter, progress) { width: 100%; height: 0.5rem; accent-color: var(--fbls-accent); }
-.fbl-skyhold-ui-review .fbls-ui-building-row { padding: var(--fbls-gap-xs) var(--fbls-gap-sm); border-top: 1px solid var(--fbls-border); font-size: var(--fbls-type-compact-md); }
-.fbl-skyhold-ui-review .fbls-ui-building-ready { background: var(--fbls-success-soft); }
-.fbl-skyhold-ui-review .fbls-ui-building-details { padding: var(--fbls-gap-sm); border-top: 1px solid var(--fbls-border); font-size: var(--fbls-type-compact-md); }
-.fbl-skyhold-ui-review .fbls-ui-building-details > summary { cursor: pointer; color: var(--fbls-text); min-height: var(--fbls-control-height); line-height: 1.4; display: flex; align-items: center; gap: var(--fbls-gap-xs); }
-.fbl-skyhold-ui-review .fbls-ui-building-details > summary::before { content: "▸"; }
-.fbl-skyhold-ui-review .fbls-ui-building-details[open] > summary::before { content: "▾"; }
-.fbl-skyhold-ui-review .fbls-ui-building-details p { margin: var(--fbls-gap-xs) 0 0; color: var(--fbls-text); overflow-wrap: anywhere; }
-.fbl-skyhold-ui-review .fbls-ui-building-recipe { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--fbls-gap-sm); min-height: var(--fbls-row-height); border-bottom: 1px solid var(--fbls-border); }
-.fbl-skyhold-ui-review .fbls-ui-building-recipe :is(span, b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fbl-skyhold-ui-review .fbls-ui-building-recipe small { max-width: 8rem; color: var(--fbls-muted); }
-.fbl-skyhold-ui-review .fbls-ui-building-attention { margin: 0; padding: var(--fbls-gap-xs) var(--fbls-gap-sm); font-size: var(--fbls-type-compact-xs); background: var(--fbls-warning-soft); color: var(--fbls-warning); }
-.fbl-skyhold-ui-review .fbls-ui-building.damaged { border-color: var(--fbls-accent-border); }
-.fbl-skyhold-ui-review .fbls-ui-building.destroyed { border-color: var(--fbls-danger-border); }
-.fbl-skyhold-ui-review .fbls-ui-building.is-medical { border-inline-start: 3px solid var(--fbls-success); }
-.fbl-skyhold-ui-review .fbls-ui-building.destroyed .fbls-ui-building-attention { background: var(--fbls-danger-soft); color: var(--fbls-danger); }
 .fbl-skyhold-ui-review [data-review-card="cards-layout"] > .fbls-ui-review-pair { grid-template-columns: minmax(0, 1fr); }
-.fbl-skyhold-ui-review :is(.fbls-ui-token-field > summary, .fbls-ui-building-open, .fbls-ui-building-details > summary):focus-visible { outline: 2px solid var(--fbls-accent-border); outline-offset: 2px; }
+.fbl-skyhold-ui-review .fbls-ui-token-field > summary:focus-visible { outline: 2px solid var(--fbls-accent-border); outline-offset: 2px; }
 @container fbls-row-sample (max-width: 280px) {
   .fbl-skyhold-ui-review .fbls-ui-row-grid:not(.has-actions) { grid-template-columns: minmax(0, 1fr); }
 }

@@ -6,7 +6,6 @@ import { checkStorageCharacterization } from "../storage-characterization-check.
 import { checkStorageOperationCharacterization } from "../storage-operation-characterization-check.mjs";
 import { checkFoodBatchCharacterization } from "../food-batch-characterization-check.mjs";
 import { checkTransactionScopeCharacterization } from "../transaction-scope-characterization-check.mjs";
-import { checkBuildingEditorPersistence } from "../building-editor-persistence-check.mjs";
 import { checkReadOnlyViewCharacterization } from "../read-only-view-characterization-check.mjs";
 import { checkShipRuntimeCharacterization } from "../ships-runtime-characterization-check.mjs";
 import { checkShipWorldAuthorityCharacterization } from "../ships-world-authority-check.mjs";
@@ -22,7 +21,6 @@ export async function runStorageSuite() {
   await checkStorageBatchCharacterization();
   await checkSplitStorageCharacterization();
   checkTransactionScopeCharacterization();
-  await checkBuildingEditorPersistence();
   checkReadOnlyViewCharacterization();
   await checkShipRuntimeCharacterization();
   await checkShipWorldAuthorityCharacterization();

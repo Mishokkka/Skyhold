@@ -1,0 +1,128 @@
+/* FBL Skyhold: building audio track editor. */
+
+.application.fbl-skyhold-building-audio-editor,
+.window-app.fbl-skyhold-building-audio-editor {
+  min-width: 28rem;
+  min-height: 22rem;
+}
+
+.application.fbl-skyhold-building-audio-editor .window-content,
+.window-app.fbl-skyhold-building-audio-editor .window-content {
+  padding: 0;
+  overflow: hidden;
+  background: var(--fbls-bg);
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-shell {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  height: 100%;
+  padding: 0.65rem;
+  overflow: auto;
+  color: var(--fbls-text);
+  background: var(--fbls-bg);
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-head,
+.fbl-skyhold-building-audio-editor .fbls-building-audio-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.fbl-skyhold-building-audio-editor h2 {
+  margin: 0;
+  color: var(--fbls-text);
+  font-size: 1rem;
+  line-height: 1.1;
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-mode {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-mode label,
+.fbl-skyhold-building-audio-editor .fbls-building-audio-mode label.active {
+  border-color: var(--fbls-accent-border);
+  background: var(--fbls-accent-soft);
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-mode span,
+.fbl-skyhold-building-audio-editor .fbls-building-audio-loop span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-panel {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.55rem;
+  border: 1px solid var(--fbls-border);
+  border-radius: 8px;
+  background: var(--fbls-info-soft);
+}
+
+.fbl-skyhold-building-audio-editor label {
+  display: grid;
+  gap: 0.22rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.fbl-skyhold-building-audio-editor label > span {
+  color: var(--fbls-muted);
+  font-size: var(--fbls-type-compact-xs);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.fbl-skyhold-building-audio-editor input[type="text"],
+.fbl-skyhold-building-audio-editor select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--fbls-control-height);
+  padding: 0.34rem 0.45rem;
+  border: 1px solid var(--fbls-border);
+  border-radius: 7px;
+  background: var(--fbls-overlay);
+  color: var(--fbls-text);
+}
+
+.fbl-skyhold-building-audio-editor select option {
+  background: var(--fbls-surface-0);
+  color: var(--fbls-text);
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-file > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem;
+  gap: 0.35rem;
+}
+
+.fbl-skyhold-building-audio-editor .fbls-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: var(--fbls-control-height);
+  min-width: 2rem;
+  padding: 0;
+  border: 1px solid var(--fbls-border);
+  border-radius: 7px;
+  background: var(--fbls-panel);
+  color: var(--fbls-text);
+}
+
+.fbl-skyhold-building-audio-editor .fbls-icon-button.danger {
+  border-color: var(--fbls-danger-border);
+  background: var(--fbls-danger-soft);
+}
+
+.fbl-skyhold-building-audio-editor .fbls-building-audio-volume strong {
+  color: var(--fbls-text);
+}

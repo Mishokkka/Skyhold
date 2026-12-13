@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
-import { normalizeSkyholdData, SKYHOLD_SCHEMA_VERSION } from "../data/normalizers.js";
 import { productionLineEconomics } from "../engines/economy/production-economics.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 function craftLineFromV74(op) {
   return {
@@ -42,10 +40,4 @@ export function checkProductionCapacityCatalog() {
     assert.deepEqual(actualCosts, costs, `${id}/${resource}: approved bulk ingredient ratios`);
     assert.ok(Math.abs(productionLineEconomics(line, building).marginMin / qty - margin) < 1e-9, "Approved full-batch unit margin");
   }
-  const templates = structuredClone(DEFAULT_BUILDING_TEMPLATES);
-  const data = normalizeSkyholdData({ meta: { schemaVersion: SKYHOLD_SCHEMA_VERSION, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, sharedMarkets: { enabled: true, version: 1, clockTenday: 0, demand: {}, stock: {} }, revision: 7 }, catalog: { buildings: templates },
-    holdings: [{ id: "capacity-refresh", buildings: { list: templates.filter((b) => expected.some(([id]) => b.id === id))
-      .map((b) => ({ ...structuredClone(b), id: `built-${b.id}`, templateId: b.id })) } }] });
-  assert.throws(() => planBuildingCatalogMigration({ currentData: data, operationId: "capacity-v21-retired", replaceCatalog: true }),
-    { code: "catalog-migration-retired" }, "legacy catalog migration workflow remains retired in v74");
 }

@@ -1,5 +1,9 @@
 /* FBL Skyhold: current owner for the building toolbar and construction crew strip. */
 
+.fbl-skyhold .fbls-buildings-panel.compact-buildings {
+  gap: 0.55rem;
+}
+
 .fbl-skyhold .fbls-crew-card .fbls-muted-line:empty {
   display: none;
 }

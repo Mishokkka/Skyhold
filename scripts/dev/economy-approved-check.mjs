@@ -19,7 +19,6 @@ import { marketQuotePeriodKey } from "../engines/market/pricing.js";
 import { resourceDef } from "../core/resources.js";
 import { isPerishableFoodDefinition } from "../core/perishable-food.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
-import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 import { constructionCapitalBudget, planConstructionCancellation } from "../engines/economy/construction-stages.js";
 
 export function checkApprovedEconomy() {
@@ -132,11 +131,6 @@ export function checkApprovedEconomy() {
     materialCosts: [{ resourceId: "money", qty: 80 }], materialsAllocated: true });
   assert.equal(prepaid.money, 0, "already prepaid money is not budgeted twice");
   assert.equal(prepaid.treasuryAfterMaterials, 100);
-  assert.throws(
-    () => planBuildingCatalogMigration({ currentData: data, operationId: "refresh-project", replaceCatalog: true }),
-    { code: "catalog-migration-retired" },
-    "legacy catalog migration stays retired in v74"
-  );
   const refund = planConstructionCancellation({ holding: data.holdings[0], building: project, operationId: "cancel" });
   assert.ok(refund.refund.reduce((sum, row) => sum + row.qty, 0) <= 20, "cancellation cannot refund unpaid materials");
 }

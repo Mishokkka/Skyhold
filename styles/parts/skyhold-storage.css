@@ -1,13 +1,12 @@
 /* FBL Skyhold storage stylesheet index.
    Split by section; import order preserves the existing cascade. */
 
-/* FBL Skyhold: Storage, rooms, Foundry item storage, player access and calendar/trade controls. */
+/* FBL Skyhold: Storage, rooms, Foundry item storage and sale controls. */
 @import url("./storage/storage-overview.css");
 @import url("./storage/storage-rooms-money.css");
 @import url("./storage/storage-room-tabs-production.css");
 @import url("./storage/storage-logistics-capacity.css");
 @import url("./storage/storage-tools-compact.css");
 @import url("./storage/storage-foundry-items.css");
-@import url("./storage/storage-player-cemetery-housing.css");
 @import url("./storage/storage-calendar-trade.css");
 @import url("./storage/storage-sale-availability.css");

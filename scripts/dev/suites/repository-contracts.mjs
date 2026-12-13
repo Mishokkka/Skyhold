@@ -814,11 +814,9 @@ function checkCssImports(cssFiles) {
 function checkCurrentCssOwnerSplit() {
   const ownerIndex = readFileSync(path.join(root, "styles/parts/skyhold-current-owners.css"), "utf8");
   const orderedImports = [
-    "./current/skyhold-current-building-editor.css",
-    "./current/skyhold-current-building-editor-workers.css",
-    "./current/skyhold-current-building-cards.css",
-    "./current/skyhold-current-building-card-details.css",
-    "./current/skyhold-current-economy.css"
+    "./current/skyhold-current-building.css",
+    "./current/skyhold-current-building-audio-editor.css",
+    "./current/skyhold-current-building-toolbar.css"
   ];
   let previousIndex = -1;
   for (const importPath of orderedImports) {
@@ -827,30 +825,16 @@ function checkCurrentCssOwnerSplit() {
     previousIndex = index;
   }
 
-  const editorBase = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-editor.css"), "utf8");
-  const editorWorkers = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-editor-workers.css"), "utf8");
-  assert.doesNotMatch(editorBase, /\.fbls-worker-top-row\s*\{/, "building editor base owner must not reclaim worker layout");
-  assert.match(editorWorkers, /\.fbls-worker-top-row\s*\{/, "building editor worker owner must contain worker layout");
-  assert.match(editorBase, /container:\s*fbls-building-editor\s*\/\s*inline-size/, "building editor responsiveness must follow its Foundry window width");
-  assert.match(editorWorkers, /@container fbls-building-editor \(max-width: 920px\)\s*\{\s*\.fbl-skyhold-building-editor \.fbls-worker-top-row\s*\{\s*grid-template-columns:\s*1fr 1fr;/, "building editor worker owner must retain its two-column layout for narrow windows");
-
-  const cardsBase = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-cards.css"), "utf8");
-  const cardDetails = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-card-details.css"), "utf8");
-  assert.doesNotMatch(cardsBase, /\.fbls-building-storage-strip\.card-strip/, "building cards base owner must not reclaim capacity strips");
-  assert.doesNotMatch(cardsBase, /\.fbls-building-production-list\s*\{/, "building cards base owner must not reclaim production rows");
-  assert.match(cardDetails, /\.fbls-building-storage-strip\.card-strip/, "building card details owner must contain capacity strips");
-  assert.match(cardDetails, /\.fbls-building-production-list\s*\{/, "building card details owner must contain production rows");
-  assert.match(cardsBase, /column-count:\s*auto/, "building cards owner must size columns from the Foundry window width");
-  assert.match(cardsBase, /column-width:\s*21rem/, "building cards owner must retain a readable automatic column width");
-  assert.doesNotMatch(cardDetails, /\.fbls-building-cards\s*\{/, "building card details owner must not override the card collection layout");
+  const audio = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-audio-editor.css"), "utf8");
+  for (const selector of [".application.fbl-skyhold-building-audio-editor .window-content", ".window-app.fbl-skyhold-building-audio-editor .window-content",
+    ".fbls-building-audio-shell", ".fbls-building-audio-mode", ".fbls-icon-button", ".fbls-building-audio-volume strong"]) {
+    assert.ok(audio.includes(selector), `Audio track editor must retain ${selector}`);
+  }
+  const toolbar = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-toolbar.css"), "utf8");
+  assert.match(toolbar, /\.fbl-skyhold \.fbls-buildings-panel\.compact-buildings\s*\{\s*gap:\s*0\.55rem;/);
 
   const ownership = readFileSync(path.join(root, "styles/README.md"), "utf8");
-  for (const filename of [
-    "skyhold-current-building-editor.css",
-    "skyhold-current-building-editor-workers.css",
-    "skyhold-current-building-cards.css",
-    "skyhold-current-building-card-details.css"
-  ]) {
+  for (const filename of orderedImports.map(file => path.basename(file))) {
     assert.ok(ownership.includes(filename), `styles/README.md must document CSS owner ${filename}`);
   }
 }
@@ -971,8 +955,6 @@ function checkFloatingTooltipConsumers() {
 
   const consumers = [
     ["scripts/apps/domains/ui-domain.js", /bindFloatingTooltips\(this,\s*root\)/],
-    ["scripts/apps/editors/building-editor.js", /bindFloatingTooltips\(this,\s*root\)/],
-    ["scripts/apps/editors/template-browser.js", /bindFloatingTooltips\(this,\s*root\)/],
     ["scripts/apps/unique-buildings/base-app.js", /bindFloatingTooltips\(this,\s*root\)/]
   ];
   for (const [fileRel, bindingPattern] of consumers) {
@@ -1019,12 +1001,8 @@ function checkExternalRerenderCharacterization() {
   assert.match(focusSource, /!remembered\?\.frame\?\.isConnected[\s\S]{0,100}lastProtectedWindow\s*=\s*null/, "focus keeper must release a disconnected protected window");
   assert.match(focusSource, /now\(\)\s*-\s*Number\(remembered\.time[\s\S]{0,140}lastProtectedWindow\s*=\s*null/, "focus keeper must release an expired protected window");
   assert.match(windowFrameSource, /async _onClose\(options\)[\s\S]{0,220}finally\s*\{[\s\S]{0,100}forgetProtectedSkyholdWindow\(frame\)/, "secondary window close must forget its protected frame even when no manager render was pending");
-  const buildingEditorSource = readFileSync(path.join(root, "scripts/apps/editors/building-editor.js"), "utf8");
   const uniqueBuildingSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
-  assert.match(buildingEditorSource, /focusApplicationContent\(this,\s*\{[\s\S]{0,300}fbls-building-editor-tab/, "building editor must move initial keyboard focus into its active tab");
   assert.match(tendaySource, /focusApplicationContent\(this,\s*\{[\s\S]{0,360}tenday-tab/, "tenday window must claim initial focus before its background preparation rerender");
-  assert.match(buildingEditorSource, /manager\?\._pendingExternalRerender[\s\S]{0,180}requestSkyholdAppRender\(\{\s*deferForActiveWindow:\s*false\s*\}\)/, "building editor close must refresh the manager only when an update was deferred");
-  assert.match(buildingEditorSource, /restoreApplicationFocus\(this,\s*\{\s*root:\s*manager\?\.element\s*\}\)/, "building editor must return focus after any pending manager rerender");
   assert.match(uniqueBuildingSource, /manager\?\._pendingExternalRerender[\s\S]{0,120}requestSkyholdAppRender\(\{\s*deferForActiveWindow:\s*false\s*\}\)/, "unique building close must refresh the manager only when an update was deferred");
   const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
   assert.match(buildingEventsSource, /rememberApplicationFocusReturn\(this,\s*event\.currentTarget\)/, "building cards must register their focus-return target before opening an editor");
@@ -1047,11 +1025,9 @@ function checkResidentInputHotPath() {
 
 function checkBuildingAudioTrackCharacterization() {
   const helperSource = readFileSync(path.join(root, "scripts/apps/common/building-audio-track.js"), "utf8");
-  const buildingEditorSource = readFileSync(path.join(root, "scripts/apps/editors/building-editor.js"), "utf8");
   const uniqueBaseSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
   const normalizerSource = readFileSync(path.join(root, "scripts/data/normalizers/building.js"), "utf8");
   const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/building-commands/construction.js"), "utf8");
-  const blankTemplateSource = readFileSync(path.join(root, "scripts/apps/editors/helpers.js"), "utf8");
   const mainSource = readFileSync(path.join(root, "scripts/main.js"), "utf8");
   const audioEditorTemplate = readFileSync(path.join(root, "templates/building-audio-track-editor.hbs"), "utf8");
 
@@ -1064,10 +1040,7 @@ function checkBuildingAudioTrackCharacterization() {
   assert.match(audioEditorTemplate, /data-building-audio-field="playlistId"/, "building audio editor must expose Foundry playlist selection");
   assert.match(audioEditorTemplate, /data-building-audio-field="soundId"/, "building audio editor must expose Foundry playlist sound selection");
   assert.match(audioEditorTemplate, /data-building-audio-field="volume"/, "building audio editor must expose file volume control");
-  assert.match(buildingEditorSource, /static\s+instances\s*=\s*new\s+Set\(\)/, "standard building editor windows must be tracked for external rerenders");
   assert.match(mainSource, /rerenderLoadedSkyholdApps\(\{\s*skipFocused:\s*true\s*\}\)/, "remote data changes must rerender already loaded building windows without eagerly importing their class");
-  assert.match(buildingEditorSource, /syncBuildingAudioTrackPlayback\(this,\s*context\?\.building\)/, "standard building editor must synchronize track playback on render");
-  assert.match(buildingEditorSource, /stopBuildingAudioTrack\(this\)/, "standard building editor must stop track playback on close");
   assert.match(uniqueBaseSource, /syncBuildingAudioTrackPlayback\(this,\s*context\?\.building\)/, "unique building windows must synchronize track playback on render");
   assert.match(uniqueBaseSource, /stopBuildingAudioTrack\(this\)/, "unique building windows must stop track playback on close");
   assert.match(normalizerSource, /building\.audio\.mode\s*=\s*mode/, "normalization must preserve building audio source mode");
@@ -1075,19 +1048,10 @@ function checkBuildingAudioTrackCharacterization() {
   assert.match(normalizerSource, /building\.audio\.loop\s*=\s*toBoolean\(building\.audio\.loop,\s*true\)/, "normalization must preserve building audio loop mode");
   assert.match(buildingEventsSource, /structuredClone\(template\)/, "construction must copy the complete blueprint, including audio");
   assert.match(readFileSync(path.join(root, "scripts/apps/domains/building-commands/field-policy.js"), "utf8"), /audio: Object.freeze/);
-  assert.match(blankTemplateSource, /audio:\s*\{\s*mode:\s*"file"[\s\S]*volume:\s*0\.45[\s\S]*loop:\s*true\s*\}/, "new custom building templates must include full audio config defaults");
 }
 
 function checkEditorDelegatedBindings() {
   const consumers = [
-    {
-      file: "scripts/apps/editors/template-browser.js",
-      actionMap: "TEMPLATE_BROWSER_ACTIONS",
-      preserved: [
-        /querySelectorAll\("\[data-template-visibility\]"\).*addEventListener\("change"/,
-        /querySelectorAll\("\[data-template-search\]"\).*addEventListener\("input"/
-      ]
-    },
     {
       file: "scripts/apps/editors/crew-editor.js",
       actionMap: "CREW_EDITOR_ACTIONS",
@@ -1095,16 +1059,6 @@ function checkEditorDelegatedBindings() {
         /querySelectorAll\("\[data-field\]"\).*addEventListener\("change"/,
         /querySelectorAll\("\[data-crew-slot\]"\).*addEventListener\("change"/,
         /querySelectorAll\("\[data-suitable-type-add-field\]"\).*addEventListener\("change"/
-      ]
-    },
-    {
-      file: "scripts/apps/editors/building-editor.js",
-      actionMap: "BUILDING_EDITOR_ACTIONS",
-      preserved: [
-        /querySelectorAll\("\[data-field\]"\)[\s\S]{0,120}addEventListener\("change"/,
-        /querySelectorAll\("\[data-building-worker-field\]"\)[\s\S]{0,120}addEventListener\("change"/,
-        /querySelectorAll\("\[data-building-housing-field\]"\)[\s\S]{0,120}addEventListener\("change"/,
-        /querySelectorAll\("textarea"\)[\s\S]{0,240}addEventListener\("input"/
       ]
     }
   ];
@@ -1119,20 +1073,6 @@ function checkEditorDelegatedBindings() {
       assert.match(source, pattern, `${consumer.file} must preserve its specialized non-click event binding`);
     }
   }
-
-  const buildingEditorSource = readFileSync(path.join(root, "scripts/apps/editors/building-editor.js"), "utf8");
-  assert.doesNotMatch(buildingEditorSource, /data-suitable-type-add-field/, "building editor must not restore the removed legacy worker-type control; only construction crews retain that mechanic");
-
-  const templateBrowserSource = readFileSync(path.join(root, "scripts/apps/editors/template-browser.js"), "utf8");
-  const templateBrowserTemplate = readFileSync(path.join(root, "templates/building-template-browser.hbs"), "utf8");
-  const searchHandler = templateBrowserSource.match(/\n\s*_onSearch\(event\)\s*\{([\s\S]*?)\n\s*\}\n\n\s*_applySearchFilter/);
-  assert.ok(searchHandler, "template browser must keep a focused search-input handler");
-  assert.match(searchHandler[1], /this\._applySearchFilter\(this\.element,\s*this\.search\)/, "template browser search must filter the rendered cards locally");
-  assert.doesNotMatch(searchHandler[1], /\b(?:render|requestRender)\s*\(/, "template browser search input must not trigger a full Application render");
-  assert.match(templateBrowserSource, /querySelectorAll\?\.\("\[data-template-search-row\]"\)/, "template browser must use its precomputed DOM search index");
-  assert.match(templateBrowserSource, /empty\.hidden\s*=\s*!search\s*\|\|\s*visible\s*>\s*0\s*\|\|\s*cards\.length\s*===\s*0/, "template browser must not duplicate its empty state when structural filters already returned no cards");
-  assert.match(templateBrowserTemplate, /data-template-search-row="\{\{searchText\}\}"/, "template browser cards must expose their normalized search index");
-  assert.match(templateBrowserTemplate, /data-template-search-empty\s+hidden/, "template browser must keep a local no-results state for live search");
 }
 
 function checkTemplatePartials(hbsFiles) {
@@ -1153,10 +1093,6 @@ function checkTemplatePartials(hbsFiles) {
 
       if (targetRel.startsWith("templates/")) {
         const manifestRelativePath = targetRel.slice("templates/".length);
-        if (manifestRelativePath.startsWith("parts/building-editor/")) {
-          assert.match(rel(file), /(?:building-editor(?:\/.*)?|unique-buildings\/parts\/editor-tabs)\.hbs$/, "only retired templates may use legacy partials");
-          continue;
-        }
         assert.ok(
           mainText.includes(targetRel) || preloadManifestText.includes(`template("${manifestRelativePath}")`),
           `Handlebars partial is not registered in the template preload manifest: ${targetRel}`
@@ -1237,10 +1173,6 @@ function checkStorageTemplatePartials() {
   const storageCss = readFileSync(path.join(root, "styles", "parts", "current", "skyhold-current-storage.css"), "utf8");
   const storageEvents = readFileSync(path.join(root, "scripts", "apps", "domains", "events", "storage-events.js"), "utf8");
   const storageDialog = readFileSync(path.join(root, "scripts", "apps", "storage-action-dialog.js"), "utf8");
-  const buildingCardsCss = readFileSync(path.join(root, "styles", "parts", "current", "skyhold-current-building-cards.css"), "utf8");
-  const templateBrowserCss = readFileSync(path.join(root, "styles", "template-browser", "skyhold-template-browser-base.css"), "utf8");
-  const templateBrowserCatalogCss = readFileSync(path.join(root, "styles", "template-browser", "skyhold-template-browser-catalog.css"), "utf8");
-  const templateBrowserToolsCss = readFileSync(path.join(root, "styles", "template-browser", "skyhold-template-browser-tools.css"), "utf8");
   const cemeteryCss = readFileSync(path.join(root, "styles", "parts", "current", "skyhold-current-cemetery.css"), "utf8");
   const cemeteryTemplate = readFileSync(path.join(root, "templates", "parts", "skyhold-tab-special.hbs"), "utf8");
   const navigationEvents = readFileSync(path.join(root, "scripts", "apps", "domains", "events", "navigation-events.js"), "utf8");
@@ -1264,15 +1196,11 @@ function checkStorageTemplatePartials() {
   assert.equal((storageEvents.match(/SkyholdStorageActionDialog\.open\(\{\s*anchor:\s*this,/g) ?? []).length, 5,
     "resource addition and the storage context actions must anchor dialogs to the Skyhold window");
   assert.match(storageDialog, /_centerOnAnchor\(\)[\s\S]{0,900}anchor\?\._captureWindowFrame/, "storage action dialogs must center against the captured parent-window frame");
-  assert.match(buildingCardsCss, /fbls-building-card\.planned,[\s\S]{0,220}background:\s*var\(--fbls-blueprint-bg\)/, "construction cards must own their blueprint background in the eagerly loaded current-building stylesheet");
-  assert.doesNotMatch(templateBrowserCss, /fbls-building-card\.(?:planned|building)/, "opening the lazy template browser must not be required to style construction cards");
-  assert.doesNotMatch(templateBrowserToolsCss, /(^|\n)\.fbls-crew-card\s*\{/, "opening the lazy template browser must not be required to style the construction crew");
   assert.match(navigationEvents, /button\.dataset\.storageTargetId\s*=\s*String\(row\.id/, "storage search results must carry the exact row target across the rerender");
   assert.match(navigationEvents, /_flashStorageSearchTarget[\s\S]{0,900}storage-search-hit[\s\S]{0,400}scrollIntoView/, "storage search navigation must reveal and pulse the selected row");
   assert.match(storageCss, /@keyframes fbls-storage-search-hit[\s\S]{0,500}var\(--fbls-accent-bg\)/, "storage search targets must pulse several times with the shared accent palette");
   assert.match(cemeteryTemplate, /fbls-cemetery-register[\s\S]{0,900}fbls-cemetery-entry/, "the cemetery must render as a full-width register instead of a nested table card");
   assert.match(cemeteryCss, /fbls-cemetery-register\s*\{[\s\S]{0,300}width:\s*100%;[\s\S]{0,500}overflow:\s*auto/, "the eager cemetery owner must keep compact rows across the full panel width");
-  assert.doesNotMatch(`${templateBrowserCss}\n${templateBrowserCatalogCss}`, /fbls-cemetery-table|cemetery-only/, "cemetery layout must not depend on opening the lazy template browser");
 }
 
 function braceBody(text, openIndex, label) {
@@ -2570,18 +2498,10 @@ export async function runRepositoryContracts() {
   assert.match(resourceCatalogEditorSource, /class SkyholdResourceRowEditor/, "resources must have a dedicated ApplicationV2 editor");
   assert.doesNotMatch(resourceCatalogEditorSource, /resource-row-editor:field:[\s\S]{0,500}this\.requestRender\(/, "saving a resource field must not rerender and move its active editor window");
   assert.match(resourceCatalogTemplateSource, /data-fbls-image-fallback/, "resource catalog images must expose a Font Awesome fallback");
-  const productionTemplateSource = readFileSync(path.join(root, "templates/parts/building-editor/production.hbs"), "utf8");
-  const buildingMainTemplateSource = readFileSync(path.join(root, "templates/parts/building-editor/main.hbs"), "utf8");
-  const agricultureTemplateSource = readFileSync(path.join(root, "templates/parts/building-editor/agriculture.hbs"), "utf8");
-  assert.doesNotMatch(buildingMainTemplateSource, /\.location|>Место</, "the retired building location field must not return to the editor");
-  assert.match(productionTemplateSource, /fbls-choice-toggle/, "production choices must use the shared active/inactive contract");
-  assert.match(agricultureTemplateSource, /aria-pressed=/, "agriculture seasons must expose their active state semantically");
-  assert.match(agricultureTemplateSource, /включён[\s\S]{0,80}выключен/, "agriculture seasons must name both active and inactive states");
-  const constructionTemplateSource = readFileSync(path.join(root, "templates/parts/building-editor/construction.hbs"), "utf8");
   const marketCatalogTemplateSource = readFileSync(path.join(root, "templates/market-catalog-editor.hbs"), "utf8");
   const eventRowTemplateSource = readFileSync(path.join(root, "templates/random-event-row-editor.hbs"), "utf8");
-  for (const [label, source] of [["production", productionTemplateSource], ["construction", constructionTemplateSource], ["market", marketCatalogTemplateSource], ["event", eventRowTemplateSource]]) {
-    assert.match(source, /pick-(?:production-resource|building-material)|market-(?:offer|economy)-pick-resource|event-editor-pick-resource/, `${label} resource choice must open the shared catalog`);
+  for (const [label, source] of [["market", marketCatalogTemplateSource], ["event", eventRowTemplateSource]]) {
+    assert.match(source, /market-(?:offer|economy)-pick-resource|event-editor-pick-resource/, `${label} resource choice must open the shared catalog`);
   }
   const regionEditorSource = readFileSync(path.join(root, "scripts/apps/editors/region-catalog-editor.js"), "utf8");
   const regionTemplateSource = readFileSync(path.join(root, "templates/region-catalog-editor.hbs"), "utf8");
@@ -3043,7 +2963,6 @@ export async function runRepositoryContracts() {
   const massCombatAppText = readFileSync(path.join(root, "scripts/apps/mass-combat.js"), "utf8");
   const foundryBridgeText = readFileSync(path.join(root, "styles/parts/skyhold-foundry-bridge.css"), "utf8");
   const massCombatDialogsCss = readFileSync(path.join(root, "styles/parts/mass-combat/mass-combat-dialogs.css"), "utf8");
-  const buildingDefenseTemplateText = readFileSync(path.join(root, "templates/parts/building-editor/defense.hbs"), "utf8");
   const settlementDefenseTemplateText = readFileSync(path.join(root, "templates/parts/skyhold-tab-defense.hbs"), "utf8");
   assert.match(setupTemplateText, /data-action="mass-finalize-battle"/, "terminal battles must expose an explicit archive action");
   assert.match(progressTemplateText, /fbls-battle-archive-list/, "mass-combat progress must expose archived battle summaries");
@@ -3068,11 +2987,6 @@ export async function runRepositoryContracts() {
     setupTemplateText.includes("DR {{defense.total}} · справ."),
     true,
     "Defence Rating must be visibly marked as a reference value"
-  );
-  assert.equal(
-    buildingDefenseTemplateText.includes(".defense.combatTag"),
-    true,
-    "the building defense editor must expose the squad tag produced by the building"
   );
   assert.match(settlementDefenseTemplateText, /fbls-defense-workspace[\s\S]{0,1600}fbls-defense-overview/, "the settlement Defense tab must keep its compact overview workspace");
   assert.match(settlementDefenseTemplateText, /fbls-defense-member-grid[\s\S]{0,1800}memberIds/, "the Defense tab must keep a compact five-slot squad roster");

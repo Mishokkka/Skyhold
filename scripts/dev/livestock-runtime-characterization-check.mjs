@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BuildingLivestockDomain } from "../apps/domains/building/livestock-domain.js";
@@ -230,18 +229,10 @@ export function checkLivestockRuntimeCharacterization() {
   assert.equal(view.outputRoomOptions.find((row) => row.value === pasture.livestock.outputRoomId)?.selected, true);
   assert.ok(view.outputRoomOptions.some((row) => row.value === "auto"), "automatic destination is a separate explicit choice");
 
-  const template = fs.readFileSync(new URL("../../templates/parts/building-editor/livestock.hbs", import.meta.url), "utf8");
-  const editor = fs.readFileSync(new URL("../apps/editors/building-editor.js", import.meta.url), "utf8");
-  assert.match(template, /data-action="add-livestock-cohort"/);
-  assert.match(template, /data-action="delete-livestock-cohort"/);
-  assert.match(template, /livestockView\.slaughterQtyPath/);
-  assert.match(editor, /"add-livestock-cohort": "_onAddLivestockCohort"/);
-  assert.match(editor, /"delete-livestock-cohort": "_onDeleteLivestockCohort"/);
-
   return true;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkLivestockRuntimeCharacterization();
-  console.log("FBL Skyhold livestock runtime: priority feed, finance blocking, daily work, atomic apply, persisted operations and editor contracts passed.");
+  console.log("FBL Skyhold livestock runtime: priority feed, finance blocking, daily work, atomic apply and persisted operations passed.");
 }

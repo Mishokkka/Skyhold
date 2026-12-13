@@ -298,18 +298,8 @@ export function checkAgricultureCharacterization() {
     }
   }
 
-  const templateSource = fs.readFileSync(new URL("../../templates/parts/building-editor/agriculture.hbs", import.meta.url), "utf8");
-  const editorSource = fs.readFileSync(new URL("../apps/editors/building-editor.js", import.meta.url), "utf8");
-  const buildingShell = fs.readFileSync(new URL("../../templates/building-editor.hbs", import.meta.url), "utf8");
   const financeCompositionSource = fs.readFileSync(new URL("../apps/domains/finance-domain.js", import.meta.url), "utf8");
   const economyRuntimeSource = fs.readFileSync(new URL("../apps/domains/finance/economy-domain.js", import.meta.url), "utf8");
-  assert.match(buildingShell, /building-editor\/agriculture\.hbs/, "building editor shell must include the agriculture tab partial");
-  assert.match(templateSource, /data-agriculture-field=/, "agriculture configuration and correction state must be editable in-world");
-  for (const action of ["add-agriculture-crop", "delete-agriculture-crop", "pick-agriculture-resource", "toggle-agriculture-season"]) {
-    assert.match(templateSource, new RegExp(`data-action=["']${action}["']`), `agriculture UI must expose ${action}`);
-    assert.match(editorSource, new RegExp(`["']${action}["']\\s*:`), `building editor must wire ${action}`);
-  }
-  assert.doesNotMatch(templateSource, /seed(?:s|Resource|Qty)/i, "agriculture UI must not introduce a seed resource");
   assert.ok([...fieldOp.crops, ...gardenOp.crops].every((crop) => Array.isArray(crop.seeds) && crop.seeds.length === 0),
     "canonical v74 farm crops must keep abstract seeds (empty seeds array)");
   assert.match(financeCompositionSource, /FinanceAgricultureDomain/, "the agriculture adapter must be composed into the real FinanceDomain");
