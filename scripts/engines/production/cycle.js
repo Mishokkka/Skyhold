@@ -25,7 +25,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     return { target, building, index, key: productionTargetKey(target), workQd: 0, dayWorkQd: 0, dayWorkers: [], extraWorkers: [],
       workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
   });
-  const outputs = [], inputs = [];
+  const outputs = [], inputs = [], losses = [];
   for (let step = 0; step < 40; step++) {
     const currentQd = startQd + step + 1;
     const season = deps.seasonAtQd(currentQd);
@@ -56,6 +56,8 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
           inputs.push({ ...location(row.sourceRoomId), resourceId: row.resourceId,
             ...(row.name ? { name: row.name } : {}), qty: -row.qty, currentQd });
         }
+      }, storeRefund(draft, { batches, ...resource }, qty) {
+        return deps.storeOutput(draft, { ...resource, ageQd: batches[0].ageQd }, qty);
       }, storeOutput(draft, resource, qty) {
         const input = resource.batches?.length === 1 && !resource.batches[0].id
           ? { ...resource, batches: undefined, ageQd: resource.batches[0].ageQd } : { ...resource };
@@ -78,6 +80,11 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         state.started.push(...result.started);
         state.completed.push(...result.completed);
         state.spoiled.push(...result.spoiled);
+        for (const loss of result.losses) {
+          const located = (row) => ({ ...row, ...location(row.roomId) });
+          losses.push({ ...source, ...loss, label: target.label, currentQd,
+            refunds: loss.refunds.map(located), spoiledRefunds: loss.spoiledRefunds.map(located) });
+        }
         if (target.available && workQd && isFunded && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
       } else if (op.kind === "agriculture") {
         const result = stepAgricultureOperation(holding, building, op, options, operationDeps);
@@ -155,5 +162,5 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     ...target, workQd, workerIds: [...workerIds], warnings: [...warnings], caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready
   }));
   const services = operations.flatMap((row) => row.ready ? [row.ready] : []);
-  return { outputs, inputs, operations, services };
+  return { outputs, inputs, operations, services, losses };
 }

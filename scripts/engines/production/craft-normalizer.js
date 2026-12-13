@@ -22,8 +22,24 @@ function flag(value, field) {
   return value;
 }
 
+const reservedKeys = new Set(["__proto__", "prototype", "constructor"]);
+
+function bonusRemainder(value) {
+  if (value == null) return;
+  if (typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw say("productionBonusRemainder");
+  const entries = [];
+  for (const [rawKey, units] of Object.entries(value)) {
+    let key = rawKey.trim();
+    if (key.startsWith("custom:")) key = `custom:${key.slice(7).trim().toLowerCase()}`;
+    if (!key || key === "custom:" || key === "custom" || reservedKeys.has(key)) continue;
+    if (Number.isSafeInteger(units) && units > 0 && units < 10_000) entries.push([key, units]);
+  }
+  if (entries.length) return Object.fromEntries(entries);
+}
+
 function ingredient(row, field) {
   const resourceId = text(row?.resourceId, `${field}.resourceId`);
+  if (field === "output" && reservedKeys.has(resourceId)) throw say("output.resourceId");
   const qty = whole(row?.qty, `${field}.qty`, 1);
   const name = resourceId === "custom" ? text(row?.name, `${field}.name`)
     : (row.name ? text(row.name, `${field}.name`) : "");
@@ -70,9 +86,13 @@ export function normalizeCraftOperation(raw) {
   };
   const activeBatches = rows(raw.activeBatches ?? [], "activeBatches").map(normalizeBatch);
   if (new Set(activeBatches.map((batch) => batch.batchId)).size !== activeBatches.length) throw say("duplicate batchId");
-  return { ...structuredClone(raw), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
+  const operation = { ...structuredClone(raw), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
     visibility, recipe, runLimit: raw.runLimit == null ? null : whole(raw.runLimit, "runLimit"),
     drainOnly: flag(raw.drainOnly ?? false, "drainOnly"), activeBatches, preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId) };
+  const remainder = bonusRemainder(raw.productionBonusRemainder);
+  if (remainder) operation.productionBonusRemainder = remainder;
+  else delete operation.productionBonusRemainder;
+  return operation;
 }
 
 export { say as craftError, whole as craftWhole, text as craftText, recipeSnapshot, inputReceipt };

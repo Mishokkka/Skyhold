@@ -39,6 +39,30 @@ function lotIds(holding) {
   return new Set(holding.storage.resources.flatMap((row) => resourceBatchInventory(row, { compact: false }).map((lot) => lot.id)));
 }
 
+function reportCraftLosses(report) {
+  const entries = [];
+  for (const loss of report.production.losses) {
+    const { sourceId, functionId, visibility, label, percent, totalLost, totalBase, probabilistic, outcomes } = loss;
+    const note = `Политика (${percent}%): потеряно ${totalLost} из ${totalBase} ед. выпуска`;
+    entries.push({ domain: "production", kind: "notice", status: "loss", sourceId, functionId, visibility,
+      name: label, note, meta: { percent, totalLost, totalBase, probabilistic, outcomes } });
+    if (visibility !== "gm") report.work.push(`${label}: ${note}.`);
+    for (const row of loss.refunds) {
+      const name = row.name || resourceLabel(row.resourceId);
+      entries.push({ ...row, name, domain: "production", kind: "resource", note: "Возврат сырья неудавшегося выпуска" });
+      if (row.visibility !== "gm") report.work.push(`${label}: возврат сырья — ${name} +${row.qty}.`);
+    }
+    for (const row of loss.spoiledRefunds) {
+      const name = row.name || resourceLabel(row.resourceId);
+      const message = `При возврате испорчено сырьё: ${name} ×${row.qty}`;
+      entries.push({ ...row, name, qty: 0, domain: "production", kind: "notice", status: "expired", note: message,
+        meta: { spoiledQty: row.qty, ageQd: row.ageQd } });
+      if (row.visibility !== "gm") report.skipped.push(`${label}: ${message}.`);
+    }
+  }
+  if (entries.length) appendEconomyLedger(report, entries);
+}
+
 function politicsContext(holding, context) {
   const buildings = holding.buildings.list;
   return {
@@ -178,9 +202,10 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
       for (const id of politics.unpaidDirectiveIds) report.skipped.push(`Политика: содержание директивы ${id} не оплачено.`);
       report.production = runProductionCycleV74(holding, { startQd, periodKey, targets: labor.targets, workers, excludedLotIds, funded },
         { seasonAtQd: (currentQd) => deps.seasonAtQd?.(currentQd, holding, startQd) ?? productionSeasonAtQd(currentQd),
-          storeOutput: deps.storeOutput ?? storeProductionOutput });
+          random: deps.random, storeOutput: deps.storeOutput ?? storeProductionOutput });
       appendEconomyLedger(report, [...report.production.inputs, ...report.production.outputs].map((entry) => ({ ...entry,
         name: entry.name || resourceLabel(entry.resourceId), domain: "production", kind: "resource" })));
+      reportCraftLosses(report);
       deps.resolveInstitutions?.(holding, report, { ...period, preparedAt });
       for (const result of report.production.services) {
         if (result.revenueMode !== "fixed" || !result.fixedIncomeCopper) continue;

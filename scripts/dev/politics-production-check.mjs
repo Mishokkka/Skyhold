@@ -4,8 +4,10 @@ import { pathToFileURL } from "node:url";
 import { clone } from "../data/utils.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
-import { politicsProductionOutcome } from "../engines/politics/runtime-effects.js";
-import { cancelCraftBatch, stepCraftOperation } from "../engines/production/craft.js";
+import { politicsProductionOutcome, setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { cancelCraftBatch, normalizeCraftOperation, stepCraftOperation } from "../engines/production/craft.js";
+import { runTendayCycleV74 } from "../engines/production/tenday-v74.js";
+import { projectTendayReportV74 } from "../engines/production/projection.js";
 import { storeProductionOutput } from "../engines/production/storage.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
 import { applyPreparedTenday } from "../apps/domains/events/tenday-preview.js";
@@ -52,6 +54,130 @@ function craftFixture({ workQdTotal = 2 } = {}) {
   });
 }
 
+const line = (holding) => holding.buildings.list[0].production.operations[0];
+const noRoll = () => assert.fail("Unexpected production roll");
+
+function step(holding, currentQd, workQd = 1, random = noRoll) {
+  const building = holding.buildings.list[0];
+  const result = stepCraftOperation(holding, building, line(holding), { currentQd, reservationQd: currentQd - 1, workQd },
+    { storeOutput: storeProductionOutput, random });
+  building.production.operations[0] = result.operation;
+  return result;
+}
+
+function checkCraftSettlement() {
+  const holding = craftFixture({ workQdTotal: 1 });
+  const recipe = line(holding).recipe;
+  recipe.inputs[0].qty = 41;
+  recipe.fuel = [{ resourceId: "wood", qty: 20 }];
+  recipe.outputs = [{ resourceId: "stone", qty: 20 }];
+  recipe.agingQd = 3;
+  step(holding, 1);
+  assert.equal(quantity(holding, "wood"), 39);
+  assert.equal(quantity(holding, "stone"), 0);
+  setPoliticsRuntimeEffects(holding, { productionPercent: -5 });
+  const { losses: [loss] } = step(holding, 4, 0);
+  assert.equal(quantity(holding, "stone"), 19);
+  assert.equal(quantity(holding, "wood"), 41, "only refundable inputs return, rounded down, never fuel");
+  assert.equal(loss.probabilistic, false);
+  assert.deepEqual(loss.refunds.map(({ qty, ageQd, lotId }) => [qty, ageQd, lotId]), [[2, 14, "old-wood"]]);
+  assert.ok(holding.storage.resources.some((row) => row.batches.some((lot) => lot.qty === 2 && lot.ageQd === 14)));
+
+  const multi = craftFixture({ workQdTotal: 1 });
+  line(multi).recipe.outputs = [...line(multi).recipe.outputs, { resourceId: "iron", qty: 20 }];
+  line(multi).recipe.inputs[0].qty = 42;
+  setPoliticsRuntimeEffects(multi, { productionPercent: -5 });
+  const mixed = step(multi, 1, 1, () => 0).losses[0];
+  assert.deepEqual([mixed.totalBase, mixed.totalLost, mixed.probabilistic], [21, 2, true]);
+  assert.deepEqual(mixed.outcomes.map((row) => row.total), [0, 19]);
+  assert.deepEqual([quantity(multi, "stone"), quantity(multi, "iron"), quantity(multi, "wood")], [0, 19, 62]);
+
+  const bonus = craftFixture({ workQdTotal: 1 });
+  const normalized = normalizeCraftOperation(line(bonus));
+  assert.ok(!Object.hasOwn(normalized, "productionBonusRemainder"));
+  assert.deepEqual(normalizeCraftOperation(normalized), normalized);
+  assert.deepEqual(normalizeCraftOperation({ ...normalized, productionBonusRemainder: {
+    ["__proto__"]: 30, constructor: 50, prototype: 80, stone: 0, iron: 10_000, wood: 1.5, "": 500
+  } }), normalized);
+  line(bonus).recipe.outputs = [...line(bonus).recipe.outputs, { resourceId: "custom", name: "  Amber  ", qty: 2 }];
+  setPoliticsRuntimeEffects(bonus, { productionPercent: 5 });
+  for (let currentQd = 1; currentQd <= 19; currentQd++) {
+    const result = step(bonus, currentQd);
+    bonus.buildings.list[0].production.operations[0] = normalizeCraftOperation(structuredClone(result.operation));
+  }
+  assert.deepEqual(line(bonus).productionBonusRemainder, { stone: 9500, "custom:amber": 9000 });
+  assert.deepEqual([quantity(bonus, "stone"), quantity(bonus, "custom")], [19, 39]);
+  step(bonus, 20);
+  assert.deepEqual([quantity(bonus, "stone"), quantity(bonus, "custom")], [21, 42]);
+  assert.ok(!Object.hasOwn(line(bonus), "productionBonusRemainder"));
+}
+
+function assign(holding, functionId, normalQd) {
+  const id = `worker-${functionId}`;
+  holding.people.list.push({ id, name: id, age: 30, workAllocations: [
+    { id: `job-${functionId}`, sourceId: "mill", functionId, normalQd, volunteer: true }
+  ] });
+}
+
+async function checkPoliticalTenday(percent, visibility = "public") {
+  const holding = craftFixture({ workQdTotal: 1 });
+  holding.visibility = "public";
+  holding.buildings.list[0].labor = { capacityQd: 100 };
+  holding.people.list = [];
+  holding.politics.stage = "selfRule";
+  holding.politics.system = percent < 0 ? "elected-head" : "guild-council";
+  if (percent < 0) holding.politics.directives.labor = "labor-festivals";
+  const operation = line(holding);
+  operation.visibility = visibility;
+  operation.runLimit = 1;
+  if (percent < 0) {
+    operation.recipe.inputs.push({ resourceId: "custom", name: "Смола", qty: 1 });
+    holding.storage.resources.push({ id: "expired", resourceId: "custom", name: "Смола", qty: 1, roomId: "outdoors", shelfLifeQd: 11,
+      batches: [{ id: "expired-resin", ageQd: 10, qty: 1 }] });
+  } else operation.recipe.outputs = [{ resourceId: "stone", qty: 20 }];
+  assign(holding, "craft:line", 1);
+  holding.buildings.list[0].production.operations.push(
+    { id: "field", kind: "agriculture", phase: "ready", harvestTotalQty: 20, crops: [{
+      id: "rye", resourceId: "grain", outputQty: 20, seeds: [{ resourceId: "grain", qty: 1 }],
+      sowingSeasons: ["spring"], sowingWorkQd: 1, growingQd: 2, harvestWorkQd: 1, expiryRule: "qd", readyExpiryQd: 40
+    }] },
+    { id: "goats", kind: "livestock", speciesId: "goats", herd: { adults: 2 }, profile: { milkPerHeadDay: 1, milkPerFullFlockDay: 0 } }
+  );
+  assign(holding, "agriculture:field", 1);
+  assign(holding, "livestock:goats", 10);
+  let rolls = 0;
+  const { ok, report } = await runTendayCycleV74({ holdings: [holding], meta: {} }, holding, { operationId: "political-craft" }, {
+    politicsContext: () => ({ available: true, marketActive: true, technology: 22 }),
+    random: () => { rolls++; return 0; }
+  });
+  assert.equal(ok, true);
+  assert.equal(report.politics.effects.productionPercent, percent);
+  assert.equal(rolls, percent < 0 ? 1 : 0);
+  const produced = (id) => report.production.outputs.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
+  assert.equal(produced("grain"), 20);
+  assert.equal(produced("milk"), 20);
+  assert.equal(produced("stone"), percent < 0 ? 0 : 21);
+  assert.equal(produced("wood"), 0, "refund is not a second output");
+  if (percent > 0) return;
+  assert.equal(quantity(holding, "wood"), 100);
+  assert.equal(quantity(holding, "custom"), 0);
+  assert.ok(holding.storage.resources.filter((row) => row.resourceId === "wood").every((row) => row.batches.every((lot) => lot.ageQd === 50)));
+  const entries = report.ledger.filter((row) => row.functionId === "craft:line" && row.domain === "production");
+  assert.ok(entries.every((row) => row.visibility === visibility && row.sourceId === "mill"));
+  assert.ok(entries.some((row) => row.kind === "notice" && row.status === "loss" && row.meta.probabilistic));
+  assert.ok(entries.some((row) => row.kind === "notice" && row.status === "expired" && row.name === "Смола" && row.meta.spoiledQty === 1));
+  assert.equal(entries.filter((row) => row.kind === "resource" && row.qty > 0).length, 1);
+  assert.ok(entries.some((row) => row.resourceId === "wood" && row.qty === 2 && row.roomId === "outdoors"
+    && row.note === "Возврат сырья неудавшегося выпуска"));
+  assert.equal(report.work.some((text) => text.includes("потеряно")), visibility === "public");
+  assert.equal(report.work.some((text) => text.includes("возврат сырья")), visibility === "public");
+  assert.equal(report.skipped.some((text) => text.includes("испорчено сырьё")), visibility === "public");
+  const player = projectTendayReportV74(holding, report, { isGM: false });
+  assert.equal(player.ledger.some((row) => row.status === "loss"), visibility === "public");
+  if (visibility === "gm") assert.doesNotMatch(JSON.stringify(player), /craft:line|Камень|неудавшегося выпуска|Смола/);
+  assert.equal(projectTendayReportV74(holding, report, { isGM: true }).production.losses.length, 1);
+}
+
 export async function checkPoliticsProduction() {
   let called = 0;
   assert.deepEqual(politicsProductionOutcome(20, -5, () => { called += 1; return 0; }), { total: 19, lost: 1, probabilistic: false });
@@ -61,26 +187,26 @@ export async function checkPoliticsProduction() {
   assert.throws(() => politicsProductionOutcome(1, -5, () => 1), RangeError);
   assert.equal(politicsProductionOutcome(20, 5).total, 21);
 
-  // Pure politicsProductionOutcome math is preserved as a contract here; v74 craft.js
-  // does not yet wire politics productionPercent (multi-output input refunds and persistent
-  // fractional bonus remainders require a dedicated design/schema follow-up outside Stage 4A-2).
-  // Prepared tenday Apply preserves deterministic snapshot without rerolling.
-  {
+  checkCraftSettlement();
+  await checkPoliticalTenday(-5);
+  await checkPoliticalTenday(-5, "gm");
+  await checkPoliticalTenday(5);
+  for (const [roll, stone, wood] of [[0, 0, 100], [0.05, 1, 98]]) {
     const sourceSnapshot = craftFixture({ workQdTotal: 1 });
     const prepared = clone(sourceSnapshot);
-    const op = prepared.buildings.list[0].production.operations[0];
-    const stepped = stepCraftOperation(prepared, prepared.buildings.list[0], op, {
-      currentQd: 1, workQd: 1, funded: true, reservationQd: 0
-    }, { storeOutput: storeProductionOutput });
-    prepared.buildings.list[0].production.operations[0] = stepped.operation;
+    setPoliticsRuntimeEffects(prepared, { productionPercent: -5 });
+    const stepped = step(prepared, 1, 1, () => roll);
+    assert.equal(stepped.workQdUsed, 1);
+    assert.equal(stepped.completed.length, 1);
+    assert.equal(stepped.losses.length, 1 - stone);
     const target = clone(sourceSnapshot);
     const originalRandom = Math.random;
     try {
       Math.random = () => { throw new Error("Apply must not reroll production."); };
       const applied = applyPreparedTenday(target, clone(prepared), stableDataHash(sourceSnapshot), { hash: stableDataHash, clone });
       assert.equal(applied.ok, true);
-      assert.equal(quantity(target, "stone"), 1);
-      assert.equal(quantity(target, "wood"), 98);
+      assert.equal(quantity(target, "stone"), stone);
+      assert.equal(quantity(target, "wood"), wood);
     } finally { Math.random = originalRandom; }
   }
 
@@ -167,9 +293,24 @@ export async function checkPoliticsProduction() {
     SkyholdData.get = oldGet;
     SkyholdData.transaction = oldTransaction;
   }
+
+  // Split-lot proportional refund aggregates by resource across receipt lots (1+1 wood at 50% loss refunds 1 wood, not 0).
+  {
+    const splitHolding = craftFixture({ workQdTotal: 1 });
+    splitHolding.storage.resources[0].qty = 2;
+    splitHolding.storage.resources[0].batches = [{ id: "lot-a", qty: 1, ageQd: 4 }, { id: "lot-b", qty: 1, ageQd: 2 }];
+    splitHolding.buildings.list[0].production.operations[0].recipe.outputs = [{ resourceId: "stone", qty: 2 }];
+    setPoliticsRuntimeEffects(splitHolding, { productionPercent: -50 });
+    const res = stepCraftOperation(splitHolding, splitHolding.buildings.list[0], splitHolding.buildings.list[0].production.operations[0], {
+      currentQd: 1, workQd: 1, funded: true, reservationQd: 0
+    }, { storeOutput: storeProductionOutput });
+    assert.equal(quantity(splitHolding, "stone"), 1, "-50% on 2 outputs produces 1");
+    assert.equal(quantity(splitHolding, "wood"), 1, "split 1+1 input lots must refund 1 unit at 50% loss");
+    assert.equal(res.losses[0]?.refunds.reduce((sum, row) => sum + row.qty, 0), 1);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await checkPoliticsProduction();
-  console.log("Politics production v74: completion math, craft cancellation age/refund, authority replay and permissions passed.");
+  console.log("Politics production v74: output, refunds, bonus carry, visibility, Apply, cancellation and authority replay passed.");
 }

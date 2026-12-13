@@ -201,7 +201,14 @@
    - **Оставить вне Этапа 4:** `scripts/data.js`, `scripts/data/gm-rolls.js`, `scripts/data/laputa-import.js`, `scripts/engines/workers/assignment-planner.js`.
 5. **Сохранение смысла тестов и приёмка 4A-2:** перенести ценное покрытие из старых тестов (включая `work-allocation-characterization-check.mjs:329`, `economy-*`, `finance-*`, `politics-*`, `agriculture-*`, `livestock-*`) на v74-движки и обновить `README.md` / `docs/production-contract.md`. Приёмка: `npm run check:all` (включает самостоятельные `*:check`), `npm run lint`, `npm run docs:check`, `npm run lazy:check`, `npm run compat:check`.
 
-### 4B. Финальный UI-полиш новых окон v74
+### 4B. Финальный UI-полиш новых окон v74 + возврат `politics.productionPercent` в крафт (Вариант A)
+- **Возврат `politics.productionPercent` в `v74` крафт (Вариант A, отдельным чистым коммитом в 4B):**
+  - В `scripts/engines/production/craft-normalizer.js`: разрешить и нормализовать опциональное поле `productionBonusRemainder` (накопитель сотых долей процента по ресурсу выхода, совместимо с существующими `v74` мирами).
+  - В `scripts/engines/production/craft.js`, `cycle.js`, `tenday-v74.js`: читать `politicsRuntimeEffects(draft)?.productionPercent ?? 0` при завершении партии крафта (`settle`):
+    - `+N%`: применять `politicsProductionBonus(qty, percent, previousUnits)` с сохранением остатка `productionBonusRemainder` по ключу ресурса выхода (работает и для рецептов с несколькими выходами);
+    - `-N%`: применять `politicsProductionOutcome(qty, percent, deps.random ?? Math.random)` (целые потери детерминированно, дробные — броском на `Preview`, без переброса на `Apply`), пропорционально возвращать только `batch.inputReceipt.refundableInputs` с сохранением реального возраста партий (просроченные уходят в порчу), `fuelConsumedOnStart` и `workQd` не возвращаются; фиксировать понятные строки потерь/возврата в отчёте и журнале десятника.
+    - Только `craft` (поля `agriculture` и скот `livestock` не затрагиваются, как в `v73`).
+  - Восстановить полный интеграционный контракт в `scripts/dev/politics-production-check.mjs` (включая `-5%`, `+5%` накопитель, возврат сырья с возрастом, отсутствие переброса на `Apply`, multi-output рецепт и `fuel` без возврата).
 - **Карточки зданий** (`templates/buildings/tab-cards.hbs`, `templates/buildings/metrics.hbs`, `styles/parts/buildings-v74/cards.css`):
   - Исправить flex-геометрию `.fbls-card-header` на узких карточках/паспорте/каталоге: в `skyhold-ui-kit.css:49` первый ребёнок получает `flex: 1 1 14rem`, а в v74 первый ребёнок — `<img>`/`<i>` (задать локально фиксированную иконку, сжимаемый заголовок с `min-inline-size: 0` и самостоятельную кнопку/чип).
   - Оформить `idleReason` на обоих уровнях (`tab-cards.hbs` и `metrics.hbs:10`) без дублирования одной и той же причины.

@@ -2,6 +2,7 @@ import { availableResourceBatchInventory, resourceBatchAgeDelayQd, resourceBatch
 import { fifoSort } from "../../core/resource-batch-data.js";
 import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
+import { politicsRuntimeEffects, politicsProductionOutcome, politicsProductionBonus } from "../politics/runtime-effects.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
 import { buildingProductionStatus, isAvailableProductionStorageRoom } from "./building-queries.js";
 
@@ -70,9 +71,58 @@ export function productionOutputRoom(holding, requested, { user, canUseRoom } = 
 }
 
 function store(holding, resource, ageQd, roomId, deps, lotId) {
-  if (typeof deps.storeOutput !== "function") throw say("storeOutput dependency");
+  const place = lotId ? deps.storeRefund ?? deps.storeOutput : deps.storeOutput;
+  if (typeof place !== "function") throw say("storeOutput dependency");
   const batch = { qty: resource.qty, ageQd, ...(lotId ? { id: lotId } : {}) };
-  return deps.storeOutput(holding, { ...resource, roomId, batches: [batch] }, resource.qty);
+  return place(holding, { ...resource, roomId, batches: [batch] }, resource.qty);
+}
+
+function bonusOutput(operation, row, percent) {
+  const key = row.resourceId === "custom" ? `custom:${customResourceName(row.name)}` : row.resourceId;
+  const remainder = operation.productionBonusRemainder ??= {};
+  const bonus = politicsProductionBonus(row.qty, percent, remainder[key]);
+  if (bonus.remainderUnits) remainder[key] = bonus.remainderUnits;
+  else {
+    delete remainder[key];
+    if (!Object.keys(remainder).length) delete operation.productionBonusRemainder;
+  }
+  return bonus.total;
+}
+
+function refundInputs(draft, batch, currentQd, deps, lost = 1, base = 1) {
+  const elapsed = currentQd - batch.startedAtQd;
+  if (elapsed < 0 || (batch.finishedAtQd ?? 0) > currentQd) throw say("batch clock");
+  const expiresIn = deps.expiresIn ?? storageExpiresInQd;
+  const refunds = [], spoiledRefunds = [];
+  const remainingByResource = new Map();
+  const lotKey = (lot) => lot.resourceId === "custom" ? `custom:${customResourceName(lot.name)}` : lot.resourceId;
+  for (const lot of batch.inputReceipt.refundableInputs) {
+    const key = lotKey(lot);
+    remainingByResource.set(key, (remainingByResource.get(key) ?? 0) + lot.qty);
+  }
+  for (const [key, total] of remainingByResource) remainingByResource.set(key, Math.floor(total * lost / base));
+  for (const lot of batch.inputReceipt.refundableInputs) {
+    const key = lotKey(lot);
+    const remaining = remainingByResource.get(key) ?? 0;
+    const qty = Math.min(lot.qty, remaining);
+    if (!qty) continue;
+    remainingByResource.set(key, remaining - qty);
+    const ageQd = whole(lot.originalAgeQd + Math.max(0, elapsed - (lot.ageDelayQd ?? 0)), "refund ageQd");
+    const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
+    const { resourceId, name, shelfLifeQd } = lot;
+    const resource = { resourceId, name, qty, shelfLifeQd };
+    const details = { resourceId, name, ageQd, lotId: lot.lotId };
+    if (expiresIn(draft, { ...resource, roomId }, ageQd) <= 0) {
+      spoiledRefunds.push({ ...details, roomId, qty });
+      continue;
+    }
+    const placed = store(draft, resource, ageQd, roomId, deps, lot.lotId);
+    for (const entry of Array.isArray(placed) ? placed : [{ roomId, qty }]) {
+      if (entry.qty > 0) refunds.push({ ...details, roomId: entry.roomId, qty: entry.qty });
+      if (entry.spoiledQty > 0) spoiledRefunds.push({ ...details, roomId: entry.roomId, qty: entry.spoiledQty });
+    }
+  }
+  return { refunds, spoiledRefunds };
 }
 
 export function advanceCraftOperation(holding, building, raw, options, deps = {}) {
@@ -85,7 +135,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
   whole(workQd, "workQd");
   const operation = normalizeCraftOperation(raw);
   const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
-  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], workQdUsed: 0 };
+  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], losses: [], workQdUsed: 0 };
   const working = funded && operation.enabled && buildingProductionStatus(draft, building).operational;
   const usedIds = new Set(operation.activeBatches.map((batch) => batch.batchId));
   const expiresIn = deps.expiresIn ?? storageExpiresInQd;
@@ -99,7 +149,23 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
     else {
       const user = deps.user ?? { isGM: building.visibility === "gm" || operation.visibility === "gm" };
       const roomId = productionOutputRoom(draft, operation.preferredRoomId, { ...deps, user });
-      for (const row of outputs) store(draft, { ...row, shelfLifeQd }, ageQd, roomId, deps);
+      const percent = politicsRuntimeEffects(draft)?.productionPercent ?? 0;
+      const outcomes = [];
+      let totalBase = 0, totalLost = 0;
+      for (const row of outputs) {
+        let qty = row.qty;
+        if (percent > 0) qty = bonusOutput(operation, row, percent);
+        else if (percent < 0) {
+          const outcome = politicsProductionOutcome(row.qty, percent, deps.random ?? Math.random);
+          outcomes.push({ ...row, ...outcome });
+          totalBase += row.qty;
+          totalLost += outcome.lost;
+          qty = outcome.total;
+        }
+        if (qty > 0) store(draft, { ...row, qty, shelfLifeQd }, ageQd, roomId, deps);
+      }
+      if (totalLost) results.losses.push({ batchId: batch.batchId, percent, totalLost, totalBase, outcomes,
+        probabilistic: outcomes.some((row) => row.probabilistic), ...refundInputs(draft, batch, currentQd, { ...deps, user }, totalLost, totalBase) });
       results.completed.push(batch.batchId);
     }
     return true;
@@ -146,28 +212,10 @@ function cancelBatches(holding, raw, batchId, { currentQd }, deps) {
   const draft = structuredClone(holding);
   const refunds = [];
   let discardedQty = 0;
-  const expiresIn = deps.expiresIn ?? storageExpiresInQd;
-  const placements = selected.flatMap((batch) => {
-    const elapsed = currentQd - batch.startedAtQd;
-    if (elapsed < 0 || (batch.finishedAtQd ?? 0) > currentQd) throw say("batch clock");
-    return batch.inputReceipt.refundableInputs.map((lot) => {
-      const ageQd = whole(lot.originalAgeQd + Math.max(0, elapsed - (lot.ageDelayQd ?? 0)), "refund ageQd");
-      const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
-      const { resourceId, name, qty, shelfLifeQd } = lot;
-      return { ageQd, roomId, lotId: lot.lotId, resource: { resourceId, name, qty, shelfLifeQd } };
-    });
-  });
-  for (const { resource, roomId, ageQd, lotId } of placements) {
-    if (expiresIn(draft, { ...resource, roomId }, ageQd) <= 0) discardedQty += resource.qty;
-    else {
-      const placed = store(draft, resource, ageQd, roomId, deps, lotId);
-      if (Array.isArray(placed)) {
-        for (const entry of placed) {
-          if (entry.qty > 0) refunds.push({ resourceId: resource.resourceId, qty: entry.qty, roomId: entry.roomId });
-          discardedQty += entry.spoiledQty ?? 0;
-        }
-      } else refunds.push({ resourceId: resource.resourceId, qty: resource.qty, roomId });
-    }
+  for (const batch of selected) {
+    const result = refundInputs(draft, batch, currentQd, deps);
+    for (const { resourceId, qty, roomId } of result.refunds) refunds.push({ resourceId, qty, roomId });
+    for (const row of result.spoiledRefunds) discardedQty += row.qty;
   }
   const cancelled = new Set(selected.map((batch) => batch.batchId));
   operation.activeBatches = operation.activeBatches.filter((batch) => !cancelled.has(batch.batchId));
