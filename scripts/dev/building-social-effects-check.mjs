@@ -112,9 +112,16 @@ export function checkBuildingSocialEffects() {
     gm: { calendaria: { lastQd: 40 } }
   };
   const labor = planProductionLabor(traceHolding, { periodKey: "tenday:1", periodIndex: 1 });
-  runProductionCycleV74(traceHolding, {
+  const cycle = runProductionCycleV74(traceHolding, {
     startQd: 0, periodKey: "tenday:1", targets: labor.targets, workers: labor.workers, funded: () => true
   }, { seasonAtQd: productionSeasonAtQd, storeOutput: storeProductionOutput });
+  const kitchenOp = cycle.operations.find((row) => row.sourceId === "mixed" && row.functionId === "craft:food");
+  assert.equal(kitchenOp?.workQd, 18, "kitchen craft operation must execute the cook's 18 QD");
+  assert.deepEqual(kitchenOp?.workerIds, ["cook"], "kitchen craft operation must attribute work to the cook");
+  const breadQty = traceHolding.storage.resources
+    .filter((row) => row.resourceId === "bread")
+    .reduce((sum, row) => sum + row.qty, 0);
+  assert.equal(breadQty, 9, "18 QD at 2 QD/batch must produce 9 bread");
   assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction["service:culture"], ["host"]);
   assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.host["service:culture"], 10);
   assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.cook, undefined, "craft work must not leak into serviceState");

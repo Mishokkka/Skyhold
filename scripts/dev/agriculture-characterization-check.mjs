@@ -10,6 +10,7 @@ import {
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { normalizeBuilding } from "../data/normalizers/building.js";
 import { planAgriculturePlot } from "../engines/economy/agriculture.js";
+import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
 
 function calendar(seasonId = "spring", seasonKey = `1165:${seasonId}`) {
   return { seasonId, seasonKey, year: 1165, dateKey: `${seasonKey}:01` };
@@ -178,6 +179,30 @@ export function checkAgricultureCharacterization() {
   });
   assert.equal(seasonExpired.stateAfter.phase, "empty", "season-end expiry must follow the calendar season key");
   assert.equal(seasonExpired.events.some((event) => event.kind === "expired"), true, "season-end loss must be visible in the plan");
+
+  // Unfunded v74 crop still matures from growing -> ready, while unpaid harvest spends 0 QD and stores nothing.
+  const holding = { buildings: { list: [] }, storage: { resources: [] } };
+  const building = { id: "field-unfunded", lifecycle: "active", condition: "intact", visibility: "public" };
+  const op = normalizeAgricultureOperation({
+    id: "plot", kind: "agriculture", enabled: true, cropId: "vegetables",
+    phase: "growing", phaseProgressQd: 2,
+    crops: [{ id: "vegetables", resourceId: "vegetables", name: "Овощи", outputQty: 7, seeds: [],
+      sowingSeasons: ["spring"], sowingWorkQd: 2, growingQd: 3, harvestWorkQd: 5, expiryRule: "qd", readyExpiryQd: 20 }]
+  });
+  let storedQty = 0;
+  const deps = { storeOutput: (_draft, _resource, qty) => { storedQty += qty; return [{ roomId: "outdoors", qty }]; } };
+  const grewUnfunded = stepAgricultureOperation(holding, building, op, {
+    workQd: 2, seasonId: "spring", seasonKey: "1165:spring", yearKey: 1165, funded: false
+  }, deps);
+  assert.equal(op.phase, "ready", "unfunded growing crop must still mature to ready");
+  assert.equal(grewUnfunded.workQdUsed, 0, "passive maturation must not consume work QD");
+  const harvestUnfunded = stepAgricultureOperation(holding, building, op, {
+    workQd: 2, seasonId: "spring", seasonKey: "1165:spring", yearKey: 1165, funded: false
+  }, deps);
+  assert.equal(op.phase, "ready", "unfunded harvest must leave crop in ready phase");
+  assert.equal(harvestUnfunded.workQdUsed, 0, "unfunded harvest must spend 0 work QD");
+  assert.equal(harvestUnfunded.harvestedQty, 0, "unfunded harvest must not harvest output");
+  assert.equal(storedQty, 0, "unfunded harvest must not add stock");
 }
 
 {

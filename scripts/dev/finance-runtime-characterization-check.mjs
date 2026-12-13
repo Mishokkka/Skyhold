@@ -231,7 +231,7 @@ export async function checkFinanceRuntimeCharacterization() {
     holding.buildings.list[0].production.operations[0].overtimeAllowed = true;
     Object.assign(holding.people.list[0], {
       age: 12, race: "Человек", injuredDays: 0,
-      workAllocations: [{ id: "child-mill", sourceId: "mill", functionId: "craft:grind", normalQd: 9, overtimeQd: 4 }]
+      workAllocations: [{ id: "child-mill", sourceId: "mill", functionId: "craft:grind", normalQd: 9, overtimeQd: 0 }]
     });
     const inputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
     assert.equal(inputs.workers.length, 1, "an older working child must enter the immutable finance plan");
@@ -239,6 +239,11 @@ export async function checkFinanceRuntimeCharacterization() {
       normalQd: inputs.workers[0].assignments[0].normalQd,
       overtimeQd: inputs.workers[0].assignments[0].overtimeQd
     }, { normalQd: 9, overtimeQd: 0 }, "child labor must stay at one QD per working day and never acquire building overtime");
+
+    holding.people.list[0].workAllocations[0].overtimeQd = 4;
+    assert.equal(harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40)).workers.length, 0,
+      "an over-budget child plan with overtime must pause until corrected");
+    holding.people.list[0].workAllocations[0].overtimeQd = 0;
 
     holding.people.list[0].age = 11;
     const underageInputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
@@ -517,14 +522,57 @@ export async function checkFinanceRuntimeCharacterization() {
 
   {
     const { harness } = runtimeHarness();
-    const agency = { id: "agency-1", templateId: "hiring-agency", name: "Агентство Найма", constructionStatus: "built", labor: { version: 2, capacityQd: 18 } };
-    const holding = { people: { list: [] }, buildings: { list: [agency] }, finance: {}, log: [] };
-    const report = { work: [] };
-    harness._recordHiringAgencyResolution(holding, agency, report, 1, { operationId: "agency-period", createdAt: "2026-08-11T10:07:00.000Z" });
-    harness._recordHiringAgencyResolution(holding, agency, report, 1, { operationId: "agency-period", createdAt: "2026-08-11T10:07:00.000Z" });
-    assert.equal(holding.people.list.length, 0, "Hiring Agency must never create residents automatically");
-    assert.equal(holding.log.length, 1, "the monthly Hiring Agency GM resolution must be idempotent");
-    assert.equal(holding.log[0].payload?.resolutionKind, "hiring-agency");
+    const makeAgencyHolding = (lastQd) => {
+      const agency = {
+        id: "agency-1", templateId: "hiring-agency", name: "Агентство Найма",
+        constructionStatus: "built", lifecycle: "active", condition: "intact",
+        labor: { version: 2, capacityQd: 18 }, functions: { culture: true },
+        production: {
+          version: 2,
+          operations: [{
+            id: "hire", kind: "service", label: "Подбор кадров", enabled: true, visibility: "public",
+            fulfillsFunctions: ["culture"], minQd: 1, revenueMode: "none",
+            finance: { dailyRateCopper: 6, operatingUpkeepCopper: 0 },
+            prerequisites: [], prerequisitesAny: [], consumables: []
+          }]
+        }
+      };
+      agency.production = normalizeBuildingProduction(agency);
+      return {
+        id: "agency-holding",
+        gm: { calendaria: { lastQd } },
+        people: { list: [{
+          id: "recruiter", name: "Вербовщик", age: 30, volunteerLabor: true,
+          workAllocations: [{ id: "h1", sourceId: "agency-1", functionId: "service:hire", normalQd: 4, overtimeQd: 0 }]
+        }] },
+        buildings: { list: [agency] },
+        storage: { moneyCopper: 100, resources: [] },
+        finance: {},
+        log: []
+      };
+    };
+    const monthEnd = makeAgencyHolding(80); // periodIndex 3 -> periodIndex % 3 === 0
+    const res = await harness._runTendayCycleV74(
+      { holdings: [monthEnd], catalog: { resources: [] } },
+      monthEnd,
+      { operationId: "agency-period-3", preparedAt: "2026-08-11T10:07:00.000Z", rationUnitsPerResident: 0 }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(monthEnd.people.list.length, 1, "Hiring Agency must never create residents automatically");
+    assert.equal(monthEnd.log.length, 1, "monthly v74 tenday (period 3) must emit one Hiring Agency GM resolution");
+    assert.equal(monthEnd.log[0].payload?.resolutionKind, "hiring-agency");
+    harness._recordHiringAgencyResolution(monthEnd, monthEnd.buildings.list[0], res.report, 1,
+      { operationId: "agency-period-3", createdAt: "2026-08-11T10:07:00.000Z" });
+    assert.equal(monthEnd.log.length, 1, "the monthly Hiring Agency GM resolution must be idempotent");
+
+    const nonMonthEnd = makeAgencyHolding(0); // periodIndex 1 -> not a month boundary
+    const firstRes = await harness._runTendayCycleV74(
+      { holdings: [nonMonthEnd], catalog: { resources: [] } },
+      nonMonthEnd,
+      { operationId: "agency-period-1", preparedAt: "2026-08-01T10:07:00.000Z", rationUnitsPerResident: 0 }
+    );
+    assert.equal(firstRes.ok, true);
+    assert.equal(nonMonthEnd.log.length, 0, "Hiring Agency must only record monthly resolution on every third tenday");
   }
 
   {

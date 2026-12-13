@@ -33,39 +33,55 @@ function resident(index) {
 }
 
 function building(index) {
+  const isStorage = index % 4 === 0;
   return {
     id: `perf-building-${index}`,
     templateId: "",
     name: `Building ${index}`,
-    type: index % 4 === 0 ? "storage" : "production",
+    type: isStorage ? "storage" : "production",
     constructionStatus: "built",
+    lifecycle: "active",
+    condition: "intact",
     status: "built",
+    labor: { version: 2, capacityQd: 72 },
+    wageDailyCopper: 6,
     workersMin: 1,
     workersMax: 4,
     assignedWorkerIds: [],
     functions: {
-      production: index % 4 !== 0,
+      production: !isStorage,
       income: index % 8 === 0,
       defense: index % 10 === 0,
       housing: index % 3 === 0,
-      storage: index % 4 === 0,
+      storage: isStorage,
       culture: index % 11 === 0
     },
     storage: { capacity: 20 + (index % 30), security: index % 4, quality: index % 3, notes: "" },
-    productionLines: [{
-      id: `perf-production-${index}`,
-      active: true,
-      mode: "fixture",
-      source: "workers",
-      period: "day",
-      resourceId: `resource-${index % 20}`,
-      resource: `Resource ${index % 20}`,
-      outputQty: 1 + (index % 4),
-      workQd: 1,
-      expenses: "",
-      requiresCollection: false,
-      pendingQty: 0
-    }],
+    production: {
+      version: 2,
+      operations: isStorage ? [] : [{
+        id: `perf-production-${index}`,
+        kind: "craft",
+        label: `Resource ${index % 20}`,
+        enabled: true,
+        visibility: "public",
+        minQd: 0,
+        overtimeAllowed: false,
+        finance: { dailyRateCopper: 6, operatingUpkeepCopper: 0 },
+        recipe: {
+          inputs: [],
+          fuel: [],
+          outputs: [{ resourceId: `resource-${index % 20}`, name: `Resource ${index % 20}`, qty: 1 + (index % 4) }],
+          workQdTotal: 1,
+          agingQd: 0,
+          shelfLifeQd: null
+        },
+        runLimit: null,
+        drainOnly: false,
+        activeBatches: [],
+        preferredRoomId: "outdoors"
+      }]
+    },
     notes: `Performance fixture building ${index}`
   };
 }

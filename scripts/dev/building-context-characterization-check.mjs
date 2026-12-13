@@ -91,6 +91,13 @@ export async function checkBuildingContextCharacterization() {
     const cardBytes = jsonBytes(gmTab.cards);
 
     assert.equal(gmTab.cards.length, holding.buildings.list.length, "v74 buildings tab must preserve every visible building card");
+    const expectedCraftCards = holding.buildings.list.filter((row) =>
+      row.production?.version === 2 && row.production.operations.some((op) => op.kind === "craft")).length;
+    assert.ok(expectedCraftCards > 0, "large fixture must contain buildings with v74 production operations");
+    const renderedCraftCards = gmTab.cards.filter((card) =>
+      card.targets.some((target) => target.functionId.startsWith("craft:perf-production-"))).length;
+    assert.equal(renderedCraftCards, expectedCraftCards,
+      "v74 buildings tab cards must project every v74 craft operation target before measuring payload size");
     assert.ok(cardBytes < 5 * 1024 * 1024, `large building card context must stay below 5 MiB, got ${(cardBytes / 1024 / 1024).toFixed(2)} MiB`);
     for (const card of gmTab.cards) {
       assert.equal(Object.hasOwn(card, "workerSlots"), false, "v74 cards must omit retired workerSlots");

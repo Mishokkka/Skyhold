@@ -17,6 +17,7 @@ import { LAPUTA_IMPORT, RESTORATION_SETTLEMENT_PRESET, MAGNIFIC_PRESET } from ".
 import { personnelOfficeCashback } from "../engines/economy/personnel-office.js";
 import { prepareConstructionCrewV74 } from "../engines/production/construction.js";
 import { stepAgricultureOperation } from "../engines/production/agriculture.js";
+import { buildingConfirmedSocialStatus } from "../engines/economy/building-service.js";
 import { planProductionLabor } from "../engines/production/labor.js";
 import { stepCraftOperation } from "../engines/production/craft.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
@@ -1128,7 +1129,7 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const poExt = building("ext-meta", [service("work", { finance: { dailyRateCopper: 20, operatingUpkeepCopper: 0 } })]);
   const poOwner = holding([poOffice, poExt], [
     { id: "clerk-m", name: "clerk", age: 30, workAllocations: [{ id: "m1", sourceId: poOffice.id, functionId: "service:hire", normalQd: 2 }] },
-    { id: "labor-m", name: "labor", age: 30, workAllocations: [{ id: "m2", sourceId: poExt.id, functionId: "service:work", normalQd: 20 }] }
+    { id: "labor-m", name: "labor", age: 30, workAllocations: [{ id: "m2", sourceId: poExt.id, functionId: "service:work", normalQd: 18 }] }
   ], [stock("food-m", "preserved-meat", 40)], 500);
   const poRes = await runTenday(poOwner);
   const cashbackRow = poRes.report.ledger.find((row) => row.domain === "treasury" && row.source === "Бюро кадров");
@@ -1136,6 +1137,62 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   assert.equal(cashbackRow.roomId, "treasury");
   assert.equal(cashbackRow.visibility, "gm");
   assert.ok(cashbackRow.note.length > 0);
+
+  // G. Over-budget worker plans pause (both operation and shell targets) until corrected, then resume
+  const pauseOpBld = building("pause-op", [craft("plank", { finance: { dailyRateCopper: 10, operatingUpkeepCopper: 0 } })]);
+  const pauseShellBld = building("pause-shell", [], {
+    functions: { storage: true }, wageDailyCopper: 10, labor: { version: 2, capacityQd: 40 }
+  });
+  const pauseOwner = holding([pauseOpBld, pauseShellBld], [
+    { id: "over-op", name: "OverOp", age: 30, workAllocations: [{ id: "oo1", sourceId: pauseOpBld.id, functionId: "craft:plank", normalQd: 18, overtimeQd: 0 }] },
+    { id: "over-shell", name: "OverShell", age: 30, workAllocations: [{ id: "os1", sourceId: pauseShellBld.id, functionId: "storage", normalQd: 18, overtimeQd: 0 }] }
+  ], [stock("food-p", "preserved-meat", 40)], 500);
+  pauseOwner.gm.labor = { daysOffPerTenday: 1 }; // budget drops to 16 QD
+  const pausedLabor = planProductionLabor(pauseOwner, { periodKey: "tenday:1", periodIndex: 1 });
+  assert.deepEqual(pausedLabor.workers, [], "over-budget worker plans must pause rather than truncate");
+  const pausedRun = await runTenday(structuredClone(pauseOwner));
+  assert.equal(pausedRun.report.finance.paidCopper, 0, "paused over-budget workers must not be paid");
+  assert.equal(pausedRun.preparedHolding.buildings.list[1].serviceState, undefined, "paused shell worker must not record service work");
+  pauseOwner.people.list[0].workAllocations[0].normalQd = 16;
+  pauseOwner.people.list[1].workAllocations[0].normalQd = 16;
+  const resumedLabor = planProductionLabor(pauseOwner, { periodKey: "tenday:1", periodIndex: 1 });
+  assert.deepEqual(resumedLabor.workers.map((row) => [row.id, row.assignments[0].normalQd]), [["over-op", 16], ["over-shell", 16]]);
+
+  // H. Zero daily wage without volunteer flag skips unpaid assignment instead of crashing tenday finance
+  const unpaidShell = building("unpaid-shell", [], {
+    functions: { storage: true }, wageDailyCopper: 0, labor: { version: 2, capacityQd: 40 }
+  });
+  const unpaidOp = building("unpaid-op", [service("duty", { finance: { dailyRateCopper: 0, operatingUpkeepCopper: 0 } })]);
+  const unpaidOwner = holding([unpaidShell, unpaidOp], [
+    { id: "nonvol-shell", name: "NonVolShell", age: 30, workAllocations: [{ id: "us1", sourceId: unpaidShell.id, functionId: "storage", normalQd: 4 }] },
+    { id: "nonvol-op", name: "NonVolOp", age: 30, workAllocations: [{ id: "uo1", sourceId: unpaidOp.id, functionId: "service:duty", normalQd: 4 }] },
+    { id: "vol-shell", name: "VolShell", age: 30, volunteerLabor: true, workAllocations: [{ id: "vs1", sourceId: unpaidShell.id, functionId: "storage", normalQd: 4 }] }
+  ], [stock("food-u", "preserved-meat", 40)], 200);
+  const unpaidRun = await runTenday(unpaidOwner);
+  assert.equal(unpaidRun.ok, true, "unpaid non-volunteer assignments must not crash tenday finance preparation");
+  assert.deepEqual(unpaidRun.preparedHolding.buildings.list[0].serviceState?.activeWorkerIdsByFunction?.storage, ["vol-shell"]);
+
+  // I. anyWorkingFunction sums funded shell work across functions against building minOperationalQd
+  const anyShell = building("any-shell", [], {
+    functions: { storage: true, defense: true }, wageDailyCopper: 6, labor: { version: 2, capacityQd: 40 },
+    activation: { minOperationalQd: 4, anyWorkingFunction: true }
+  });
+  const anyOwner = holding([anyShell], [
+    { id: "split-worker", name: "SplitWorker", age: 30, workAllocations: [
+      { id: "sw1", sourceId: anyShell.id, functionId: "storage", normalQd: 2 },
+      { id: "sw2", sourceId: anyShell.id, functionId: "defense", normalQd: 2 }
+    ] }
+  ], [stock("food-a", "preserved-meat", 40)], 200);
+  const anyRun = await runTenday(anyOwner);
+  const anyAfter = anyRun.preparedHolding.buildings.list[0];
+  assert.deepEqual(anyAfter.serviceState?.workedQdByFunction, { defense: 2, storage: 2 });
+  assert.equal(buildingConfirmedSocialStatus(anyRun.preparedHolding, anyAfter).active, true,
+    "combined 2+2 QD across shell functions must satisfy anyWorkingFunction threshold 4");
+  const underOwner = structuredClone(anyOwner);
+  underOwner.people.list[0].workAllocations[1].normalQd = 1; // 2 + 1 = 3 < 4
+  const underRun = await runTenday(underOwner);
+  assert.equal(underRun.preparedHolding.buildings.list[0].serviceState, undefined,
+    "combined work below anyWorkingFunction threshold must not confirm");
 }
 
 console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");

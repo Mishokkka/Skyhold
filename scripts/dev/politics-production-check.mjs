@@ -61,6 +61,9 @@ export async function checkPoliticsProduction() {
   assert.throws(() => politicsProductionOutcome(1, -5, () => 1), RangeError);
   assert.equal(politicsProductionOutcome(20, 5).total, 21);
 
+  // Pure politicsProductionOutcome math is preserved as a contract here; v74 craft.js
+  // does not yet wire politics productionPercent (multi-output input refunds and persistent
+  // fractional bonus remainders require a dedicated design/schema follow-up outside Stage 4A-2).
   // Prepared tenday Apply preserves deterministic snapshot without rerolling.
   {
     const sourceSnapshot = craftFixture({ workQdTotal: 1 });

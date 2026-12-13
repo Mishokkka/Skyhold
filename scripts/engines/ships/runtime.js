@@ -127,7 +127,9 @@ export function advanceShipVoyages(holding, targetQd) {
       whole(voyage.lastProcessedQd, "обработанное время", Number.MAX_SAFE_INTEGER);
       if (voyage.awaitingOutcome) {
         voyage.lastProcessedQd = Math.max(voyage.lastProcessedQd, targetQd);
-        report.awaiting.push({ shipId: ship.id, name: ship.name, waitingFunds: Boolean(voyage.waitingFunds), expenseCopper: voyage.outcome?.expenseCopper ?? null });
+        const expenseCopper = voyage.outcome?.expenseCopper ?? null;
+        const waitingFunds = Boolean(voyage.waitingFunds) && (expenseCopper === null || (Number(ship.onboardCopper) || 0) < expenseCopper);
+        report.awaiting.push({ shipId: ship.id, name: ship.name, waitingFunds, expenseCopper });
         continue;
       }
       if (targetQd <= voyage.lastProcessedQd) continue;

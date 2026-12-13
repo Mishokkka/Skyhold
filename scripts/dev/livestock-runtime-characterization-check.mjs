@@ -146,13 +146,17 @@ export async function checkLivestockRuntimeCharacterization() {
     const pastureOp = pasture.production.operations[0];
     const blockedOp = blocked.production.operations[0];
     assert.equal(pastureOp.herd.young[0]?.qty, 1, "spring breeding persists a young cohort");
-    assert.ok(quantity(holding, "milk") > 0, "milking produces milk in spring");
+    // Day 1 milks 2 females before 1 is slaughtered (=2), days 2-10 milk the remaining 1 female (=9): exact total 11.
+    assert.equal(quantity(holding, "milk"), 11, "milking produces exact daily milk total in spring");
     assert.equal(quantity(holding, "meat"), 180, "slaughter order produces meat");
     assert.equal(quantity(holding, "pelt"), 1, "each slaughtered cow also produces one pelt");
     assert.equal(pastureOp.orders.slaughterQty, 0, "one-shot slaughter orders reset after Apply");
     assert.equal(pastureOp.orders.slaughterBreedingMales, 0);
     assert.equal(blockedOp.herd.young.length, 0, "a finance-blocked livestock operation remains unchanged");
-    assert.ok(result.report.ledger.some((row) => row.sourceId === "pasture-1" && row.resourceId === "milk" && row.qty > 0));
+    const milkLedgerTotal = result.report.ledger
+      .filter((row) => row.sourceId === "pasture-1" && row.resourceId === "milk")
+      .reduce((sum, row) => sum + row.qty, 0);
+    assert.equal(milkLedgerTotal, 11, "milk ledger entries must match exact produced quantity");
   }
 
   return true;

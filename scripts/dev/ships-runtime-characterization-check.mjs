@@ -270,6 +270,18 @@ const awaitingResult = await FinanceEconomyDomain._runTendayCycleV74.call(
 );
 assert.equal(awaitingResult.ok, true);
 assert.ok(awaitingResult.report.work.some((row) => row.includes("70 ММ") && row.includes("бортовой казне")));
+awaitingShip.onboardCopper = 70;
+const fundedAwaitingResult = await FinanceEconomyDomain._runTendayCycleV74.call(
+  owner,
+  { holdings: [awaitingBoundary], catalog: { resources: [] } },
+  awaitingBoundary,
+  { operationId: "ship-awaiting-funded-boundary" }
+);
+assert.equal(fundedAwaitingResult.ok, true);
+assert.equal(fundedAwaitingResult.report.ships.awaiting[0].waitingFunds, false,
+  "topped-up onboard treasury must clear waitingFunds in tenday awaiting report");
+assert.ok(fundedAwaitingResult.report.work.some((row) => row.includes("ожидает подведения итогов рейса")),
+  "funded awaiting ship must report ready-for-outcome instead of missing funds");
 
 // Real transport dispatcher: unchanged ID across timeout and authority switch.
 const savedGame = globalThis.game;

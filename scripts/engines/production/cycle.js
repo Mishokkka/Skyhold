@@ -36,14 +36,6 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
           }
           state.dayWorkQd += workQd;
         }
-        if (step === 39 && target.available && isFunded && state.dayWorkQd > 0 && state.dayWorkQd >= (target.minQd ?? 0)) {
-          recordServiceWork(building, {
-            functionId: target.functionId,
-            workQd: state.dayWorkQd,
-            workerQd: Object.fromEntries(state.serviceWorkerQd)
-          }, periodKey);
-          state.workQd = state.dayWorkQd;
-        }
         continue;
       }
       const source = { sourceId: target.sourceId, functionId: target.functionId, visibility: target.visibility };
@@ -107,6 +99,37 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         }
       }
     }
+  }
+  const shellOwnMinQd = (building, functionId) => {
+    const raw = building?.[functionId]?.minQd;
+    return Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
+  };
+  const buildingWorkedQd = new Map();
+  for (const state of states) {
+    const { target, building, index } = state;
+    if (!target.available || !funded(target)) continue;
+    let contributed = 0;
+    if (index >= 0) contributed = state.workQd;
+    else if (state.dayWorkQd > 0) {
+      const ownMin = shellOwnMinQd(building, target.functionId);
+      if (ownMin === null || state.dayWorkQd >= ownMin) contributed = state.dayWorkQd;
+    }
+    if (contributed > 0) buildingWorkedQd.set(target.sourceId, (buildingWorkedQd.get(target.sourceId) ?? 0) + contributed);
+  }
+  for (const state of states) {
+    const { target, building, index } = state;
+    if (index >= 0 || !target.available || !funded(target) || state.dayWorkQd <= 0) continue;
+    const ownMin = shellOwnMinQd(building, target.functionId);
+    const meetsThreshold = building?.activation?.anyWorkingFunction === true
+      ? (ownMin === null || state.dayWorkQd >= ownMin) && (buildingWorkedQd.get(target.sourceId) ?? 0) >= (target.minQd ?? 0)
+      : state.dayWorkQd >= (target.minQd ?? 0);
+    if (!meetsThreshold) continue;
+    recordServiceWork(building, {
+      functionId: target.functionId,
+      workQd: state.dayWorkQd,
+      workerQd: Object.fromEntries(state.serviceWorkerQd)
+    }, periodKey);
+    state.workQd = state.dayWorkQd;
   }
   setResourceBatchPeriodStep(holding, null);
   const operations = states.map(({ target, workQd, workerIds, warnings, caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready }) => ({
