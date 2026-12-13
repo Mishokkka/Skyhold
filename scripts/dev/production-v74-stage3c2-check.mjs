@@ -3,6 +3,7 @@ import { SkyholdData } from "../data/store.js";
 import { stableDataHash } from "../data/storage-commit.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
+import { buildTendayChangeSet } from "../engines/tenday/change-set.js";
 import { hydrateTendayOperation } from "../engines/tenday/operation-payload.js";
 import { projectStorageLogV74, projectTendayReportV74 } from "../engines/production/projection.js";
 import { planTransportChain } from "../engines/transport/planner.js";
@@ -563,6 +564,11 @@ try {
   {
     const h = createLiveHarness(buildScenarioData({ moneyCopper: 500 }));
     try {
+      const missingApp = new SkyholdTendayApp({ workflow: h.workflow, holdingId: "missing-holding" });
+      const missing = await missingApp._prepareContext({});
+      assert.equal(missing.isError, true);
+      assert.equal(missing.holdingMissing, true);
+
       const p = await h.prepare(40, "audit-routes-6");
       assert.equal(p.ok, true);
       p.report.work.push("Политика: тайное влияние +1.", "Агентство Найма: за месяц создана подсказка для решения ГМа о кандидатах.");
@@ -609,6 +615,21 @@ try {
     } finally {
       h.restore();
     }
+  }
+
+  {
+    const field = (phase, phaseProgressQd, harvestedQty = 0) => ({
+      buildings: { list: [{ id: "field", production: { operations: [
+        { id: "crop", kind: "agriculture", phase, phaseProgressQd, harvestedQty }
+      ] } }] }
+    });
+    const agriculture = (before, after) => buildTendayChangeSet(before, after).buildings[0].changes.find((row) => row.key === "agriculture");
+    const growth = agriculture(field("growing", 1), field("growing", 41));
+    assert.equal(growth.beforeText, "Рост (1 QD)");
+    assert.equal(growth.afterText, "Рост (41 QD)");
+    const harvest = agriculture(field("harvesting", 0, 2), field("harvesting", 0, 7));
+    assert.equal(harvest.beforeText, "Уборка (0 QD, собрано: 2)");
+    assert.equal(harvest.afterText, "Уборка (0 QD, собрано: 7)");
   }
 
   console.log("Production v74 stage 3C-2: live tenday 40/80 QD, Apply/reload parity, deleted hidden service debt visibility, and period-2 stop passed.");

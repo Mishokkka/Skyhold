@@ -206,9 +206,19 @@ function buildingRows(before = {}, after = {}, formatNumber = defaultFormatNumbe
     if (oldState.agricultureState !== nextState.agricultureState) {
       const phaseLabel = (building) => (building?.production?.operations ?? [])
         .filter((op) => op?.kind === "agriculture")
-        .map((op) => ({ empty: "Пусто", sowing: "Посев", growing: "Рост", ready: "Готово к уборке", harvesting: "Уборка" }[op.phase] ?? op.phase))
+        .map((op) => {
+          const label = { empty: "Пусто", sowing: "Посев", growing: "Рост", ready: "Готово к уборке", harvesting: "Уборка" }[op.phase] ?? op.phase ?? "Пусто";
+          const progress = finiteNumber(op.phaseProgressQd, 0);
+          const harvested = finiteNumber(op.harvestedQty, 0);
+          const details = [];
+          if (progress > 0 || ["sowing", "growing", "harvesting"].includes(op.phase)) details.push(`${formatNumber(progress)} QD`);
+          if (harvested > 0) details.push(`собрано: ${formatNumber(harvested)}`);
+          return details.length ? `${label} (${details.join(", ")})` : label;
+        })
         .join(", ");
-      changes.push(textChange("agriculture", "Поле", phaseLabel(oldBuilding), phaseLabel(nextBuilding)));
+      const beforeText = phaseLabel(oldBuilding);
+      const afterText = phaseLabel(nextBuilding);
+      changes.push({ ...textChange("agriculture", "Поле", beforeText, afterText), beforeText, afterText });
     }
     if (changes.length) rows.push({ id: key, name: String(nextBuilding?.name ?? oldBuilding?.name ?? "Здание"), changes });
   }
