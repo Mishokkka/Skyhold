@@ -186,6 +186,8 @@ export async function checkPoliticsProduction() {
   assert.equal(politicsProductionOutcome(1, -5, () => 0.049).total, 0);
   assert.throws(() => politicsProductionOutcome(1, -5, () => 1), RangeError);
   assert.equal(politicsProductionOutcome(20, 5).total, 21);
+  assert.deepEqual(politicsProductionOutcome(10, -90), { total: 1, lost: 9, probabilistic: false },
+    "exact scaled percentage math avoids float under-rounding at -90%");
 
   checkCraftSettlement();
   await checkPoliticalTenday(-5);
@@ -307,6 +309,32 @@ export async function checkPoliticsProduction() {
     assert.equal(quantity(splitHolding, "stone"), 1, "-50% on 2 outputs produces 1");
     assert.equal(quantity(splitHolding, "wood"), 1, "split 1+1 input lots must refund 1 unit at 50% loss");
     assert.equal(res.losses[0]?.refunds.reduce((sum, row) => sum + row.qty, 0), 1);
+  }
+
+  // Refunded custom edible resource preserves foodEdible, foodType and notes in its original storage stack.
+  {
+    const customHolding = craftFixture({ workQdTotal: 1 });
+    customHolding.storage.resources = [{
+      id: "custom-honey", resourceId: "custom", name: "Лесной мёд", roomId: "outdoors", qty: 4,
+      foodEdible: true, foodType: "raw", notes: "из пасеки",
+      batches: [{ id: "honey-lot", qty: 4, ageQd: 5 }]
+    }];
+    customHolding.buildings.list[0].production.operations[0].recipe = {
+      inputs: [{ resourceId: "custom", name: "Лесной мёд", qty: 2 }],
+      fuel: [],
+      outputs: [{ resourceId: "stone", qty: 2 }],
+      workQdTotal: 1, agingQd: 0, shelfLifeQd: null
+    };
+    setPoliticsRuntimeEffects(customHolding, { productionPercent: -50 });
+    stepCraftOperation(customHolding, customHolding.buildings.list[0], customHolding.buildings.list[0].production.operations[0], {
+      currentQd: 1, workQd: 1, funded: true, reservationQd: 0
+    }, { storeOutput: storeProductionOutput });
+    const honeyRows = customHolding.storage.resources.filter((row) => row.resourceId === "custom" && row.name === "Лесной мёд");
+    assert.equal(honeyRows.length, 1, "refunded custom food must merge back into its original stack");
+    assert.equal(honeyRows[0].qty, 3);
+    assert.equal(honeyRows[0].foodEdible, true, "refunded custom food must retain foodEdible: true");
+    assert.equal(honeyRows[0].foodType, "raw");
+    assert.equal(honeyRows[0].notes, "из пасеки");
   }
 }
 

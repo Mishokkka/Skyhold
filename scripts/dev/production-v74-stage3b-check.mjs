@@ -216,6 +216,15 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   assert.doesNotMatch(html, secrets);
   plan.specialRequirements = `${hiddenPlan.name}, ${hiddenAny.id}`;
   assert.doesNotMatch(JSON.stringify(passport()), secrets);
+  // Non-prerequisite hidden catalog template mentioned in siteRequirementsText must still be filtered for players,
+  // while short hidden IDs like "inn" must not match inside unrelated words like "spinning".
+  snapshot.catalog.buildings.push(shell("secret-altar", { gmOnly: true, name: "Секретный алтарь" }));
+  snapshot.catalog.buildings.push(shell("in", { gmOnly: true, name: "Скрытый зал" }));
+  plan.siteRequirementsText = "Участок: Секретный алтарь";
+  plan.description = "A spinning wheel";
+  const filteredPassport = passport();
+  assert.doesNotMatch(JSON.stringify(filteredPassport), /Секретный алтарь|secret-altar/);
+  assert.equal(filteredPassport.description, "A spinning wheel", "substring inside a word must not falsely hide a public description");
   snapshot.user = gm;
   const gmHtml = render("blueprint-passport", passport());
   assert.match(gmHtml, /Все: Колодец.*PRIVATE-PLAN \(построено\)/);

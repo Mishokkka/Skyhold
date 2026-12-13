@@ -13,6 +13,16 @@ export { normalizeCraftOperation };
 const GENERAL_ROOM = "outdoors";
 const customResourceName = (value) => String(value ?? "").trim().toLowerCase();
 
+const ROW_META_STRINGS = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag"]);
+const ROW_META_BOOLS = Object.freeze(["forSale", "noAutoConsume", "foodEdible"]);
+
+function captureRowMeta(row) {
+  const meta = {};
+  for (const key of ROW_META_STRINGS) if (typeof row?.[key] === "string" && row[key]) meta[key] = row[key];
+  for (const key of ROW_META_BOOLS) if (row?.[key] === true) meta[key] = true;
+  return Object.keys(meta).length ? meta : undefined;
+}
+
 export function reserveProductionInputs(holding, recipe, excludedLotIds = new Set(), expiresIn = storageExpiresInQd) {
   excludedLotIds = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const required = new Set([...recipe.inputs, ...recipe.fuel].map((row) => row.resourceId));
@@ -36,8 +46,10 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
         const { row, lot, resourceId } = candidate;
         const sourceRoomId = normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
         const ageDelayQd = resourceBatchAgeDelayQd(holding, lot);
+        const meta = captureRowMeta(row);
         receipt.push({ resourceId, name: row.name || demand.name, qty, lotId: lot.id, sourceRoomId,
-          originalAgeQd: lot.ageQd, ...(ageDelayQd ? { ageDelayQd } : {}), shelfLifeQd: storageShelfLifeForRow(row) });
+          originalAgeQd: lot.ageQd, ...(ageDelayQd ? { ageDelayQd } : {}), shelfLifeQd: storageShelfLifeForRow(row),
+          ...(meta ? { meta } : {}) });
         if (!debits.has(row)) debits.set(row, new Map());
         const lots = debits.get(row);
         lots.set(lot.id, (lots.get(lot.id) ?? 0) + qty);
@@ -109,8 +121,8 @@ function refundInputs(draft, batch, currentQd, deps, lost = 1, base = 1) {
     remainingByResource.set(key, remaining - qty);
     const ageQd = whole(lot.originalAgeQd + Math.max(0, elapsed - (lot.ageDelayQd ?? 0)), "refund ageQd");
     const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
-    const { resourceId, name, shelfLifeQd } = lot;
-    const resource = { resourceId, name, qty, shelfLifeQd };
+    const { resourceId, name, shelfLifeQd, meta } = lot;
+    const resource = { ...(meta ?? {}), resourceId, name, qty, shelfLifeQd };
     const details = { resourceId, name, ageQd, lotId: lot.lotId };
     if (expiresIn(draft, { ...resource, roomId }, ageQd) <= 0) {
       spoiledRefunds.push({ ...details, roomId, qty });

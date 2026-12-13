@@ -53,13 +53,34 @@ function recipeSnapshot(recipe) {
     agingQd: whole(recipe.agingQd ?? 0, "agingQd"), shelfLifeQd: whole(recipe.shelfLifeQd ?? 0, "shelfLifeQd") || null });
 }
 
+const RECEIPT_STRING_META = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag"]);
+const RECEIPT_BOOL_META = Object.freeze(["forSale", "noAutoConsume", "foodEdible"]);
+
+function receiptRowMeta(value) {
+  if (value == null) return;
+  if (typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw say("receipt meta");
+  const meta = {};
+  for (const key of RECEIPT_STRING_META) {
+    if (value[key] === undefined || value[key] === null || value[key] === "") continue;
+    if (typeof value[key] !== "string") throw say(`receipt meta.${key}`);
+    meta[key] = value[key];
+  }
+  for (const key of RECEIPT_BOOL_META) {
+    if (value[key] !== true) continue;
+    meta[key] = true;
+  }
+  return Object.keys(meta).length ? Object.freeze(meta) : undefined;
+}
+
 function inputReceipt(receipt) {
   const lots = (field) => Object.freeze(rows(receipt?.[field], field).map((row) => {
     const ageDelayQd = whole(row?.ageDelayQd ?? 0, "ageDelayQd");
+    const meta = receiptRowMeta(row?.meta);
     return Object.freeze({
       ...ingredient(row, field), lotId: text(row?.lotId, "lotId"), sourceRoomId: text(row?.sourceRoomId, "sourceRoomId"),
       originalAgeQd: whole(row?.originalAgeQd, "originalAgeQd"), ...(ageDelayQd ? { ageDelayQd } : {}),
-      shelfLifeQd: whole(row?.shelfLifeQd ?? 0, "shelfLifeQd") || null
+      shelfLifeQd: whole(row?.shelfLifeQd ?? 0, "shelfLifeQd") || null,
+      ...(meta ? { meta } : {})
     });
   }));
   return Object.freeze({ refundableInputs: lots("refundableInputs"), fuelConsumedOnStart: lots("fuelConsumedOnStart") });

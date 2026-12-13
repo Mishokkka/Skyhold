@@ -25,11 +25,13 @@ export function politicsRuntimeEffects(holding) {
 export function politicsProductionOutcome(qty, percent = 0, random = Math.random) {
   const base = Math.max(0, Math.floor(Number(qty) || 0));
   const value = Number.isFinite(Number(percent)) ? Number(percent) : 0;
-  const lossRate = Math.min(1, Math.max(0, -value / 100));
-  if (!base || !lossRate || base * lossRate >= 1) {
-    const total = Math.max(0, Math.floor(base * Math.max(0, 1 + value / 100)));
+  const scaledPercent = Math.round(value * 100);
+  const lossUnits = Math.min(10_000, Math.max(0, -scaledPercent));
+  if (!base || !lossUnits || base * lossUnits >= 10_000) {
+    const total = Math.max(0, Math.floor(base * Math.max(0, 10_000 + scaledPercent) / 10_000));
     return { total, lost: Math.max(0, base - total), probabilistic: false };
   }
+  const lossRate = lossUnits / 10_000;
   let lost = 0;
   for (let unit = 0; unit < base; unit += 1) {
     const roll = Number(random());
