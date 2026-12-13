@@ -105,7 +105,10 @@ function passportSummary(template, { catalog, user }) {
   const hiddenPatterns = [...hidden].filter(Boolean).map((token) =>
     new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegExp(token)}(?![\\p{L}\\p{N}_-])`, "iu"));
   const readableText = (text) => !text || !hiddenPatterns.some((pattern) => pattern.test(text));
-  const conditions = [template.siteRequirementsText, template.specialRequirements].map((text) => text?.trim()).filter((text) => text && readableText(text));
+  const conditions = [template.siteRequirementsText, template.specialRequirements]
+    .map((text) => text?.trim())
+    .filter(Boolean)
+    .map((text) => readableText(text) ? text : "Особое требование (уточните у ГМа)");
   add("Условия места", [...new Set(conditions)]);
   return { summary, description: readableText(template.description) ? template.description : "" };
 }

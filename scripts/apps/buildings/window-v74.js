@@ -49,8 +49,14 @@ export function restoreBuildingFocus(app, root, explicitReturn) {
   if (!target || !root.contains?.(target)) return;
   const container = target.closest?.("[data-v74-scroll], [data-render-scroll-key='manager-content']") ?? root;
   const bounds = container.getBoundingClientRect?.();
+  const rootBounds = container === root ? null : root.getBoundingClientRect?.();
   const rect = target.getBoundingClientRect?.();
-  if (bounds && rect && (rect.top < bounds.top || rect.bottom > bounds.bottom || rect.left < bounds.left || rect.right > bounds.right)) {
+  if (!bounds || !rect) return;
+  const top = rootBounds && Number.isFinite(rootBounds.top) ? Math.max(bounds.top, rootBounds.top) : bounds.top;
+  const bottom = rootBounds && Number.isFinite(rootBounds.bottom) ? Math.min(bounds.bottom, rootBounds.bottom) : bounds.bottom;
+  const left = rootBounds && Number.isFinite(rootBounds.left) ? Math.max(bounds.left, rootBounds.left) : bounds.left;
+  const right = rootBounds && Number.isFinite(rootBounds.right) ? Math.min(bounds.right, rootBounds.right) : bounds.right;
+  if (rect.top < top || rect.bottom > bottom || rect.left < left || rect.right > right) {
     target.scrollIntoView?.({ block: "nearest" });
   }
 }
@@ -152,12 +158,13 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     this._applicationFocusReturn = this.pendingFocus;
     this.pendingFocus = null;
     const descriptor = this._applicationFocusReturn;
+    const explicitReturn = Boolean(options?.focus === true || descriptor?.explicitReturn);
     const active = root.ownerDocument?.activeElement;
     const focusedElsewhere = Boolean(active && active !== root.ownerDocument.body
       && active !== root.ownerDocument.documentElement && active.isConnected !== false && !root.contains?.(active));
-    if (descriptor && (!focusedElsewhere || options?.focus === true)
+    if (descriptor && (!focusedElsewhere || explicitReturn)
       && (root.contains?.(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
-      restoreBuildingFocus(this, root, options?.focus === true);
+      restoreBuildingFocus(this, root, explicitReturn);
     } else this._applicationFocusReturn = null;
   }
 
@@ -256,7 +263,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
       restoreView();
       this.scroll.set(view, scroll);
       this.renderedView = null;
-      this.pendingFocus = focus;
+      this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
       return this.render({ force: true, focus: true });
     };
   }

@@ -221,9 +221,13 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   snapshot.catalog.buildings.push(shell("secret-altar", { gmOnly: true, name: "Секретный алтарь" }));
   snapshot.catalog.buildings.push(shell("in", { gmOnly: true, name: "Скрытый зал" }));
   plan.siteRequirementsText = "Участок: Секретный алтарь";
+  plan.specialRequirements = "У реки";
   plan.description = "A spinning wheel";
   const filteredPassport = passport();
   assert.doesNotMatch(JSON.stringify(filteredPassport), /Секретный алтарь|secret-altar/);
+  assert.deepEqual(filteredPassport.summary.find(({ title }) => title === "Условия места")?.details,
+    ["Особое требование (уточните у ГМа)", "У реки"],
+    "hidden site requirement must show neutral placeholder alongside safe conditions");
   assert.equal(filteredPassport.description, "A spinning wheel", "substring inside a word must not falsely hide a public description");
   snapshot.user = gm;
   const gmHtml = render("blueprint-passport", passport());
@@ -529,6 +533,15 @@ for (const user of [player, gm]) {
   assert.equal(scroll.scrollTop, 73);
   assert.ok(focusEvents.some((selector) => selector.includes('data-function-id="craft:work"')));
   assert.deepEqual(scrolled, [{ block: "nearest" }]);
+
+  // Even when Foundry ApplicationV2 omits options.focus in _onRender, explicitReturn on pendingFocus still triggers scrollIntoView.
+  scrolled.length = 0;
+  const origRender = app.render.bind(app);
+  app.render = (opts = {}) => origRender({ ...opts, focus: undefined });
+  await app.onWorkforce({ currentTarget: { dataset: { functionId: "craft:work" } } });
+  await planner.returnTo();
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
+  app.render = origRender;
 }
 
 {
