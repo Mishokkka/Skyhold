@@ -163,7 +163,7 @@ function checkResourceDataBoundaries(jsFiles) {
 
 function checkEconomyEngineBoundaries() {
   const reportEngineFile = path.join(root, "scripts/engines/economy/report.js");
-  const productionEngineFile = path.join(root, "scripts/engines/economy/production-cycle.js");
+  const productionEngineFile = path.join(root, "scripts/engines/production/cycle.js");
   const foodEngineFile = path.join(root, "scripts/engines/economy/food-consumption.js");
   const treasuryEngineFile = path.join(root, "scripts/engines/economy/treasury-costs.js");
   const tradeEngineFile = path.join(root, "scripts/engines/economy/trade.js");
@@ -181,20 +181,17 @@ function checkEconomyEngineBoundaries() {
 
   for (const [name, engine] of [
     ["report", reportEngine],
-    ["production cycle", productionEngine],
+    ["production cycle v74", productionEngine],
     ["food consumption", foodEngine],
     ["treasury costs", treasuryEngine],
     ["trade", tradeEngine],
     ["construction", constructionEngine]
   ]) {
     assertNoEngineGlobals(engine, `economy ${name} engine must not access Foundry or DOM globals`);
-    // Batch identities and resource shelf lives use the shared data utilities;
-    // Staffing, batch capacity/timing, shared preparation goals and nutrition own the calculations.
-    // Keep this boundary exact rather than allowing arbitrary runtime/UI imports.
     const expectedImports = {
-      "production cycle": [
-        "../../data/utils.js", "../politics/runtime-effects.js",
-        "./production-batch-life.js", "./production-capacity.js", "./production-goals.js", "./production-timing.js"
+      "production cycle v74": [
+        "../../core/resource-batches.js", "../../data/access-guard.js", "../../data/labor-model.js",
+        "./agriculture.js", "./craft.js", "./labor.js", "./livestock.js", "./service.js"
       ],
       "construction": ["../politics/runtime-effects.js"],
       "food consumption": ["../../data/resident-presence.js", "../politics/runtime-effects.js", "./nutrition.js"]
@@ -205,8 +202,7 @@ function checkEconomyEngineBoundaries() {
   }
   for (const helper of [
     "scripts/engines/politics/runtime-effects.js", "scripts/data/resident-presence.js",
-    "scripts/data/labor-primitives.js", "scripts/engines/economy/production-timing.js",
-    "scripts/engines/economy/production-goals.js",
+    "scripts/data/labor-primitives.js",
     "scripts/engines/economy/nutrition.js", "scripts/core/production-expenses.js"
   ]) {
     const source = readFileSync(path.join(root, helper), "utf8");
@@ -223,39 +219,29 @@ function checkEconomyEngineBoundaries() {
     "summarizeEconomyReport"
   ]) {
     assert.match(reportEngine, new RegExp(`export function ${exportName}\\b`), `economy report engine must export ${exportName}`);
-    assert.ok(domain.includes(exportName), `FinanceEconomyDomain must preserve its ${exportName} compatibility adapter`);
   }
   assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/economy\/report\.js"/, "FinanceEconomyDomain must consume the pure economy report engine");
   assert.match(domain, /_economyReportDependencies\(\)/, "FinanceEconomyDomain must pass explicit report formatting dependencies");
-  assert.match(productionEngine, /export async function runProductionCycle\b/, "economy production engine must export runProductionCycle");
-  assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/economy\/production-cycle\.js"/, "FinanceEconomyDomain must consume the pure production cycle engine");
-  assert.match(domain, /_productionCycleDependencies\(/, "FinanceEconomyDomain must pass explicit production cycle dependencies");
-  assert.match(domain, /_runProductionCycleForQd\(/, "FinanceEconomyDomain must preserve a production cycle adapter");
+  assert.match(productionEngine, /export function runProductionCycleV74\b/, "v74 production engine must export runProductionCycleV74");
+  assert.match(domain, /import\("\.\.\/\.\.\/\.\.\/engines\/production\/tenday-v74\.js"\)/, "FinanceEconomyDomain must lazily consume the v74 tenday engine");
   assert.doesNotMatch(domain, /for \(let step = 0; step < qd; step \+= 1\)/, "FinanceEconomyDomain must not regain production cycle orchestration");
   assert.match(foodEngine, /export function isFoodResource\b/, "economy food engine must export food recognition");
   assert.match(foodEngine, /export function runFoodConsumption\b/, "economy food engine must export runFoodConsumption");
   assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/economy\/food-consumption\.js"/, "FinanceEconomyDomain must consume the pure food consumption engine");
   assert.match(domain, /_foodConsumptionDependencies\(\)/, "FinanceEconomyDomain must pass explicit food consumption dependencies");
-  assert.match(domain, /return runFoodConsumption\(\{/, "FinanceEconomyDomain must preserve a food consumption adapter");
   assert.doesNotMatch(domain, /_runFoodConsumptionForQd[\s\S]{0,500}const days\s*=/, "FinanceEconomyDomain must not regain food consumption orchestration");
+  const tendayV74 = readFileSync(path.join(root, "scripts/engines/production/tenday-v74.js"), "utf8");
   assert.match(treasuryEngine, /export function runTreasuryCosts\b/, "economy treasury engine must export runTreasuryCosts");
-  assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/economy\/treasury-costs\.js"/, "FinanceEconomyDomain must consume the pure treasury costs engine");
-  assert.match(domain, /_treasuryCostDependencies\(\)/, "FinanceEconomyDomain must pass explicit treasury dependencies");
-  assert.match(domain, /return runTreasuryCosts\(\{/, "FinanceEconomyDomain must preserve a treasury costs adapter");
   assert.doesNotMatch(domain, /_runTreasuryCostsForQd[\s\S]{0,700}const salaryCost\s*=/, "FinanceEconomyDomain must not regain treasury cost orchestration");
   assert.match(tradeEngine, /export async function runTrade\b/, "economy trade engine must export runTrade");
   assert.match(tradeEngine, /deps\.random\(\)/, "economy trade engine must use its injected random source");
   assert.doesNotMatch(tradeEngine, /Math\.random/, "economy trade engine must not use global random");
-  assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/economy\/trade\.js"/, "FinanceEconomyDomain must consume the pure trade engine");
-  assert.match(domain, /_tradeDependencies\(\{ random/, "FinanceEconomyDomain must pass an explicit trade random source");
-  assert.match(domain, /return runTrade\(\{/, "FinanceEconomyDomain must preserve a trade adapter");
   assert.doesNotMatch(domain, /_runTradeForQd[\s\S]{0,1200}candidatePools/, "FinanceEconomyDomain must not regain trade orchestration");
   assert.match(constructionEngine, /export function runConstruction\b/, "economy construction engine must export runConstruction");
   assert.match(constructionEngine, /deps\.rollDice\(dicePool\)/, "economy construction engine must use its injected dice roller");
   assert.doesNotMatch(constructionEngine, /Math\.random|rollD6Pool/, "economy construction engine must not use global dice randomness");
-  assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/economy\/construction\.js"/, "FinanceEconomyDomain must consume the pure construction engine");
-  assert.match(domain, /_constructionDependencies\(\{ rollDice/, "FinanceEconomyDomain must pass an explicit construction dice roller");
-  assert.match(domain, /return runConstruction\(\{/, "FinanceEconomyDomain must preserve a construction adapter");
+  assert.match(tendayV74, /from "\.\.\/economy\/construction\.js"/, "v74 tenday engine must consume the pure construction engine");
+  assert.match(tendayV74, /runConstruction\(\{/, "v74 tenday engine must invoke runConstruction");
   assert.doesNotMatch(domain, /_runConstructionCrewsForQd[\s\S]{0,900}buildProgress\s*=/, "FinanceEconomyDomain must not regain construction orchestration");
   assert.doesNotMatch(domain, /\b(?:ChatMessage|ui\.notifications|requestRender|_updateActiveHolding)\b/, "FinanceEconomyDomain must not own UI or transaction orchestration");
   assert.doesNotMatch(domain, /async _postTendaySummaryChat\b/, "FinanceEconomyDomain must not own tenday chat rendering");
@@ -469,16 +455,14 @@ function checkMarketBoundaries() {
   assert.match(app, /groupMarketOffers/, "market app must retain per-provider stock selection");
   assert.match(economyDomain, /import\("\.\.\/\.\.\/\.\.\/workflows\/transport\/orders\.js"\)/, "economy lazily advances the unified transport workflow");
   assert.doesNotMatch(economyDomain, /advanceMarketShipments|advanceMarketOutboundShipments/, "old delivery executors must not remain in period execution");
-  const economyFlow = economyDomain.match(/async _runEconomyForQd\([\s\S]+?\n},/)?.[0] ?? "";
-  const arrivalIndex = economyFlow.indexOf("advanceTransportShipments(data, holding");
-  const productionIndex = economyFlow.indexOf("await this._runProductionAndLivestockForQd");
-  assert.ok(arrivalIndex >= 0 && productionIndex >= 0, "economy flow must retain both shipment advancement and production/livestock orchestration");
+  const tendayV74 = readFileSync(path.join(root, "scripts/engines/production/tenday-v74.js"), "utf8");
+  const arrivalIndex = tendayV74.indexOf("transport(world, holding, endQd");
+  const productionIndex = tendayV74.indexOf("runProductionCycleV74(");
+  assert.ok(arrivalIndex >= 0 && productionIndex >= 0, "v74 tenday flow must retain both shipment advancement and production orchestration");
   assert.ok(
     arrivalIndex < productionIndex,
     "arriving market cargo must be available before the period production and consumption phases"
   );
-  const productionFlow = economyDomain.match(/async _runProductionAndLivestockForQd\([\s\S]+?\n},/)?.[0] ?? "";
-  assert.match(productionFlow, /await this\._runProductionCycleForQd/, "production/livestock orchestration must execute the production cycle");
   assert.match(economy, /export function normalizeMarketEconomy\b/, "market economy owner must normalize the layered editable model");
   assert.match(economy, /export const DEFAULT_MARKET_SPECIALTIES\b/, "market economy must expose a reusable specialty catalog");
   assert.match(composition, /export function composeMarketLocation\b/, "market composition must combine base, country and location layers");
@@ -666,11 +650,11 @@ function checkCheckboxRenderingStability() {
 function checkSettlementSeasonBoundaries() {
   const app = readFileSync(path.join(root, "scripts/apps/skyhold-app.js"), "utf8");
   const economy = readFileSync(path.join(root, "scripts/apps/domains/finance/economy-domain.js"), "utf8");
-  const production = readFileSync(path.join(root, "scripts/engines/economy/production-cycle.js"), "utf8");
+  const production = readFileSync(path.join(root, "scripts/engines/production/cycle.js"), "utf8");
   assert.match(app, /getCalendariaSeasonSnapshot\(lastDateTime,\s*lastText\)/, "Skyhold header season must use the settlement last-update date");
   assert.doesNotMatch(app, /_calendarSeasonText\(snapshot\.season\)/, "Skyhold header must not display the current world season as settlement season");
-  assert.match(economy, /const calendar = holding\?\.gm\?\.calendaria \?\? \{\};[\s\S]{0,120}const lastDateTime = calendar\.lastDateTime;/, "economy production season must start from the settlement last-update date");
-  assert.match(production, /deps\.getSeasonSnapshot\(holding, step\)/, "production cycle must resolve season for the settlement date at each step");
+  assert.match(economy, /const calendar = holding\.gm\?\.calendaria \?\? \{\};[\s\S]{0,3000}const start = calendar\.lastDateTime;/, "economy production season must start from the settlement last-update date");
+  assert.match(production, /deps\.seasonAtQd\(currentQd\)/, "v74 production cycle must resolve season for the settlement date at each step");
 }
 
 
@@ -969,7 +953,6 @@ function checkUniqueBuildingCharacterization() {
   const mainSource = readFileSync(path.join(root, "scripts/main.js"), "utf8");
   const uniqueBaseSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
   const templateBrowserSource = readFileSync(path.join(root, "scripts/apps/buildings/template-browser-v74.js"), "utf8");
-  const buildingRowsSource = readFileSync(path.join(root, "scripts/apps/domains/building/rows-domain.js"), "utf8");
   const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/building-commands/construction.js"), "utf8");
   const medicalTemplateSource = readFileSync(path.join(root, "templates/unique-buildings/medical.hbs"), "utf8");
 
@@ -978,9 +961,8 @@ function checkUniqueBuildingCharacterization() {
   assert.match(templateBrowserSource, /ports.openUniqueBuilding/);
   assert.match(uniqueBaseSource, /requestBuildingOperation/);
   assert.doesNotMatch(uniqueBaseSource, /SkyholdData\.transaction/);
-  assert.match(buildingRowsSource, /entry\.row\?\.visibility\s*!==\s*"gm"\s*\|\|\s*String\(entry\.row\?\.templateId/, "buildings created from hidden templates must remain visible once added to a holding");
   assert.match(buildingEventsSource, /visibility: template.visibility \?\? "public"/, "a hidden blueprint must not leak its instance");
-  assert.match(medicalTemplateSource, /{{#if canManageEditorTabs}}[\s\S]*data-action="pick-unique-building-image"/, "medical unique image controls must stay GM-only");
+  assert.match(medicalTemplateSource, /\{\{#if isGM\}\}[\s\S]*data-action="pick-unique-building-image"/, "medical unique image controls must stay GM-only");
   assert.doesNotMatch(medicalTemplateSource, /\bcanEdit\b/, "medical unique tab must not expose controls through generic player edit mode");
 }
 
@@ -1518,13 +1500,10 @@ export async function runRepositoryContracts() {
   const domainComposer = await import(pathToFileURL(path.join(root, "scripts/apps/domains/compose-domain.js")));
   const residentDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/resident-domain.js")));
   const financeDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance-domain.js")));
-  const financeAgricultureDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/agriculture-domain.js")));
   const financeControlsDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/controls-domain.js")));
   const financeTreasuryDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/treasury-domain.js")));
-  const financeTradeDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/trade-domain.js")));
   const financeStorageDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/storage-domain.js")));
   const financeInternalDemandDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/internal-demand-domain.js")));
-  const financeLivestockDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/livestock-domain.js")));
   const financeEconomyDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/finance/economy-domain.js")));
   const holdingDomainModule = await import(pathToFileURL(path.join(root, "scripts/apps/domains/holding-domain.js")));
   const buildingDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building-domain.js")));
@@ -1539,8 +1518,6 @@ export async function runRepositoryContracts() {
   assert.deepEqual(storageItemQuantity.itemQuantityUpdateData(5), { "system.quantity": 5 }, "Item quantity updates must expose the system-specific Foundry path");
   const buildingWorkerDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building/worker-domain.js")));
   const buildingProductionDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building/production-domain.js")));
-  const buildingAgricultureDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building/agriculture-domain.js")));
-  const buildingLivestockDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building/livestock-domain.js")));
   const buildingDevelopmentDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building/development-domain.js")));
   const buildingRowsDomain = await import(pathToFileURL(path.join(root, "scripts/apps/domains/building/rows-domain.js")));
   const buildingState = await import(pathToFileURL(path.join(root, "scripts/core/building-state.js")));
@@ -1897,11 +1874,8 @@ export async function runRepositoryContracts() {
 
   const financeParts = [
     financeTreasuryDomain.FinanceTreasuryDomain,
-    financeTradeDomain.FinanceTradeDomain,
     financeStorageDomain.FinanceStorageDomain,
-    financeAgricultureDomain.FinanceAgricultureDomain,
     financeControlsDomain.FinanceControlsDomain,
-    financeLivestockDomain.FinanceLivestockDomain,
     financeInternalDemandDomain.FinanceInternalDemandDomain,
     financeEconomyDomain.FinanceEconomyDomain
   ];
@@ -1910,33 +1884,11 @@ export async function runRepositoryContracts() {
     financeParts.reduce((total, domain) => total + Object.keys(domain).length, 0),
     "FinanceDomain must contain every member without silent overrides"
   );
-  assert.equal(
-    financeDomain.FinanceDomain._tradeStorageRoomOptions,
-    financeTradeDomain.FinanceTradeDomain._tradeStorageRoomOptions,
-    "FinanceTradeDomain must own trade storage room options"
-  );
-  assert.equal(
-    financeDomain.FinanceDomain._tradeKindOptions,
-    financeTradeDomain.FinanceTradeDomain._tradeKindOptions,
-    "FinanceTradeDomain must own trade kind options"
-  );
-  assert.equal(
-    Object.hasOwn(financeTreasuryDomain.FinanceTreasuryDomain, "_tradeStorageRoomOptions"),
-    false,
-    "FinanceTreasuryDomain must not duplicate trade storage room options"
-  );
-  assert.equal(
-    Object.hasOwn(financeTreasuryDomain.FinanceTreasuryDomain, "_tradeKindOptions"),
-    false,
-    "FinanceTreasuryDomain must not duplicate trade kind options"
-  );
 
   const buildingParts = [
     buildingMetaDomain.BuildingMetaDomain,
     buildingWorkerDomain.BuildingWorkerDomain,
     buildingProductionDomain.BuildingProductionDomain,
-    buildingAgricultureDomain.BuildingAgricultureDomain,
-    buildingLivestockDomain.BuildingLivestockDomain,
     buildingDevelopmentDomain.BuildingDevelopmentDomain,
     buildingRowsDomain.BuildingRowsDomain
   ];

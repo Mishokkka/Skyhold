@@ -33,9 +33,7 @@ import { checkMarketRouteSelection } from "../market-route-selection-check.mjs";
 import { checkShipCapacityConsistency } from "../ship-capacity-consistency-check.mjs";
 
 import { checkProductionReview } from "../production-review-regression-check.mjs";
-import { checkProductionCapacity } from "../production-capacity-check.mjs";
-import { checkProductionTime } from "../production-time-check.mjs";
-import { checkProductionWorkerBudgets } from "../production-worker-budget-check.mjs";
+import { checkProductionCapacityCatalog } from "../production-capacity-catalog-check.mjs";
 import { checkInternalDemandCharacterization } from "../internal-demand-characterization-check.mjs";
 import { checkPreparationYear } from "../economy-preparation-year-check.mjs";
 import { checkPreparationSpecializations } from "../economy-preparation-specialization-check.mjs";
@@ -59,14 +57,12 @@ export async function runEconomySuite() {
   checkEconomyPeriodBoundaries();
   checkApprovedEconomy();
   await checkProductionReview();
-  await checkProductionTime();
-  await checkProductionWorkerBudgets();
-  await checkProductionCapacity();
+  checkProductionCapacityCatalog();
   checkAgricultureCharacterization();
   await checkConstructionStageCharacterization();
   checkFoodBatchCharacterization();
   checkLivestockCharacterization();
-  checkLivestockRuntimeCharacterization();
+  await checkLivestockRuntimeCharacterization();
   await checkFinanceRuntimeCharacterization();
   await checkFinanceControlsCharacterization();
   await checkEconomyCharacterization();

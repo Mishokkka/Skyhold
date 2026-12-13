@@ -93,11 +93,14 @@ export function productionCommand(context) {
     exactFields(args, fields);
     const crop = op.crops.find((row) => row.id === op.cropId);
     const { seasonId, yearKey } = seasonAtQd(currentQd);
-    if (op.phase !== "empty" || !op.enabled || !buildingProductionStatus(holding, building).operational
-      || financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: building.id, functionId: target.functionId }).blocked
-      || !crop.sowingSeasons.includes(seasonId) || (op.harvestYearKey === yearKey && op.harvestsThisYear >= crop.annualHarvestLimit)) {
-      reject("Сейчас нельзя начать посев.");
+    if (op.phase !== "empty") reject("Посев уже начат или урожай ещё не убран.");
+    if (!op.enabled) reject("Работа приостановлена.");
+    if (!buildingProductionStatus(holding, building).operational) reject("Здание сейчас не работает.");
+    if (financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: building.id, functionId: target.functionId }).blocked) {
+      reject("Не оплачено содержание.");
     }
+    if (!crop.sowingSeasons.includes(seasonId)) reject("Сейчас неподходящий сезон для посева.");
+    if (op.harvestYearKey === yearKey && op.harvestsThisYear >= crop.annualHarvestLimit) reject("Годовой сбор уже завершён.");
     const started = startAgricultureSowing(holding, op, crop, { acceptPayment: ({ receipt }) => {
       for (const lot of receipt.refundableInputs) {
         requireTarget(holding, user, lot.sourceRoomId);

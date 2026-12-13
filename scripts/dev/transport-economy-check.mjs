@@ -8,7 +8,6 @@ import { planTransportChain } from "../engines/transport/planner.js";
 import { buildShipWorldContext, generateWorldShipOffers, quoteWorldShipBundle, worldShipTransportTerms } from "../engines/ships/world-market.js";
 import { contractGuidance, resolveContractOutcome } from "../engines/ships/contracts.js";
 import { resolveBundlePassages } from "../engines/ships/bundle-incidents.js";
-import { productionLineEconomics } from "../engines/economy/production-economics.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
 import { shipTradingYearReport } from "./ship-balance-report.mjs";
 
@@ -147,15 +146,6 @@ for (const mode of ["caravan", "rail", "airship"]) {
   assert.equal(second.expenseCopper, 200);
   assert.deepEqual(bundle.orders.map(row => row.cargoRewardBps), [7500, 5625], "a discharged cargo cannot suffer a later leg's loss");
   assert.deepEqual(resolveBundlePassages(bundle, bundle.stops[1], () => { throw new Error("reroll"); }), second);
-}
-{
-  const line = { outputQty: 10, resourceId: "wood", source: "content" };
-  const catalog = productionLineEconomics(line, {}, { channel: "contract", unitPrice: 10 });
-  const delivered = productionLineEconomics(line, {}, { channel: "contract", unitPrice: 10, inputCostCopper: 120 });
-  assert.equal(catalog.marginMin, 100); assert.equal(delivered.marginMin, -20);
-  assert.equal(productionLineEconomics(line, {}, { inputCostCopper: "" }).hasLandedCost, false);
-  assert.equal(productionLineEconomics(line, {}, { inputCostCopper: 0 }).hasLandedCost, true);
-  assert.equal(productionLineEconomics(line, {}, { inputCostCopper: -1 }).available, false);
 }
 console.log(JSON.stringify({ transportEconomyMatrix: matrix }));
 for (const profileId of ["cutter", "schooner", "merchant-barque"]) {

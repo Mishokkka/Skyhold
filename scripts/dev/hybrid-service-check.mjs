@@ -15,7 +15,6 @@ function fixture({ functionId = "culture", service = { capacityPerWorker: 100 },
   const building = { id: "service", name: "Service", constructionStatus: "built", lifecycle: "active", condition: "intact",
     labor: { version: 2, capacityQd: 180 }, wageDailyCopper: 12,
     functions: { culture: true, production: true, storage: true, defense: true },
-    productionLines: [{ id: "kitchen", active: true, source: "workers", resourceId: "bread", outputQty: 1, workQd: 1 }],
     activation: { minOperationalQd: threshold }, service };
   const people = times.map((normalQd, index) => ({ id: `worker-${index}`, age: 30,
     workAllocations: [{ id: `shift-${index}`, sourceId: building.id, functionId, normalQd, overtimeQd: 0 }] }));

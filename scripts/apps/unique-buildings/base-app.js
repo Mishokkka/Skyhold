@@ -8,6 +8,8 @@ import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-
 import { buildingLaborCapacityQd, buildingReservedQd } from "../../data/labor-model.js";
 import { workforceKey } from "../../data/workforce-plan.js";
 import { buildResidentAllocationAddCommand, buildResidentAllocationRemovalCommand } from "../../data/workforce-socket.js";
+import { buildingAppearance } from "../../core/building-appearance.js";
+import { isMedicalBuilding } from "../../core/building-specials.js";
 import { fieldValue } from "../../core/helpers.js";
 import { bindGlobalInputGuard, bindInputGuards, replaceTabs, unbindGlobalInputGuard } from "../../utils/input-guards.js";
 import { getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
@@ -26,12 +28,11 @@ import {
   syncBuildingAudioTrackPlayback
 } from "../common/building-audio-track.js";
 import { renderFoundryFilePicker } from "../../integrations/foundry-runtime.js";
-import { buildWorkAllocationTargets, workAllocationTargetKey, workAllocationTotals, workFunctionMatches } from "../../data/work-allocations.js";
+import { buildingWorkAllocationsForBuilding, buildWorkAllocationTargets, workAllocationTargetKey, workAllocationTotals, workFunctionMatches } from "../../data/work-allocations.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const BASE_ACTIONS = {
-  "unique-building-tab": "_onUniqueBuildingTab",
   "unique-remove-worker": "_onRemoveUniqueBuildingWorker",
   "unique-retry-worker": "_onRetryPendingUniqueWorker",
   "unique-clear-pending-worker": "_onClearPendingUniqueWorker",
@@ -40,6 +41,30 @@ const BASE_ACTIONS = {
   "clear-unique-building-image": "_onClearBuildingImage",
   "unique-open-settings": "_onOpenSettings"
 };
+
+function uniqueBuildingView(holding, building, basePath, templates, manager, { isGM, canEditBuildings }) {
+  const key = value => String(value ?? "").trim().toLowerCase();
+  const template = (key(building.templateId) && templates.find(row => key(row.id) === key(building.templateId)))
+    || (key(building.name) && templates.find(row => key(row.name) === key(building.name)));
+  const { img } = buildingAppearance(building, template);
+  const view = { ...building, basePath, img, hasImage: Boolean(img) };
+  if (!isMedicalBuilding(building)) return view;
+
+  const canRead = person => canReadResident(person, { isGM });
+  view.plannedWorkerRows = (holding.people?.list ?? []).filter(canRead).flatMap(person => {
+    const allocations = buildingWorkAllocationsForBuilding(person, building.id);
+    if (!allocations.length || !person.id) return [];
+    const { normalQd, overtimeQd } = workAllocationTotals(allocations);
+    return [{ id: person.id, name: person.name ?? "Житель", normalQd, overtimeQd,
+      qdLine: `${normalQd} QD${overtimeQd ? ` + ${overtimeQd} OT` : ""}` }];
+  });
+  view.laborCapacityValue = buildingLaborCapacityQd(building) ?? "";
+  view.laborPlannedQd = buildingReservedQd(holding, building.id, { canRead });
+  view.medicalSummary = manager._medicalBuildingSummary(holding, view, null, null, { isGM });
+  if (!isGM) view.medicalSummary.doctors = view.plannedWorkerRows.length;
+  view.medicalDoctorOptions = canEditBuildings ? manager._medicalDoctorOptions(holding, building, { isGM }) : [];
+  return view;
+}
 
 export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
   static instances = new Set();
@@ -57,7 +82,6 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     this.holdingId = String(holdingId ?? "");
     this.buildingId = String(buildingId ?? "");
     this.returnTo = returnTo;
-    this.activeUniqueBuildingTab = "unique";
     this._pendingWorkforceCommand = null;
     this._pendingWorkforceBusy = false;
     SkyholdUniqueBuildingApp.instances.add(this);
@@ -73,22 +97,19 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     this.revision = data.meta.revision;
     const manager = getSkyholdManager();
     const permissions = holdingPermissionContext(holding);
-    const canManageEditorTabs = permissions.isGM;
     const canEdit = permissions.canEditBuildings;
-    const prepared = building && manager ? manager._prepareBuildingRow(holding, building, buildingIndex, canEdit, null, { isGM: permissions.isGM }) : building;
-    if (prepared) this._prepareUniqueBuildingTabs(prepared, { canManageEditorTabs });
     return {
       ...context,
       holding,
       holdingIndex,
-      building: prepared,
+      building: building && manager ? uniqueBuildingView(holding, building, `holdings.${holdingIndex}.buildings.list.${buildingIndex}`,
+        data.catalog?.buildings ?? [], manager, permissions) : building,
       buildingIndex,
       hasBuilding: Boolean(building),
       canEdit,
-      canManageEditorTabs,
+      isGM: permissions.isGM,
       pendingWorkforceCommand: this._matchingPendingWorkforceCommand(holding, building),
-      pendingWorkforceBusy: Boolean(this._pendingWorkforceBusy),
-      constructionCrew: manager?._constructionCrew?.(holding) ?? { count: 0, dice: 0, names: "" }
+      pendingWorkforceBusy: Boolean(this._pendingWorkforceBusy)
     };
   }
 
@@ -121,38 +142,6 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
 
   get uniqueBuildingActions() {
     return {};
-  }
-
-  _prepareUniqueBuildingTabs(building, { canManageEditorTabs = false } = {}) {
-    const tabs = [
-      { id: "unique", label: "Уникальное", icon: "fa-solid fa-star" },
-      { id: "main", label: "Основное", icon: "fa-solid fa-sliders" },
-      { id: "construction", label: "Строительство", icon: "fa-solid fa-hammer" }
-    ];
-    if (!canManageEditorTabs || !tabs.some((tab) => tab.id === this.activeUniqueBuildingTab)) this.activeUniqueBuildingTab = "unique";
-    building.showUniqueBuildingTabs = canManageEditorTabs;
-    building.uniqueBuildingTabs = tabs.map((tab) => ({ ...tab, active: tab.id === this.activeUniqueBuildingTab }));
-    building.showUniqueBuildingBody = this.activeUniqueBuildingTab === "unique";
-    building.showEditorMain = canManageEditorTabs && this.activeUniqueBuildingTab === "main";
-    building.showEditorConstruction = canManageEditorTabs && this.activeUniqueBuildingTab === "construction";
-    building.showEditorWorkers = false;
-    building.showEditorProduction = false;
-    building.showEditorIncome = false;
-    building.showEditorDefense = false;
-    building.showEditorHousing = false;
-    building.showEditorStorage = false;
-    building.showEditorCulture = false;
-    building.showEditorText = false;
-  }
-
-  _onUniqueBuildingTab(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!game.user?.isGM) return;
-    const next = String(event.currentTarget?.dataset?.uniqueBuildingTab ?? "");
-    if (!next || next === this.activeUniqueBuildingTab) return;
-    this.activeUniqueBuildingTab = next;
-    this.requestRender();
   }
 
   _canEditBuilding() {

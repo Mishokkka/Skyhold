@@ -160,7 +160,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const id = String(holdingId ?? "");
     const instanceKey = `live:${id}`;
     const existing = this.instances.get(instanceKey);
-    if (existing) {
+    if (existing && !existing._tendayClosed) {
       if (workflow) existing.workflow = workflow;
       existing.qd = Math.max(40, Number(qd) || 40);
       existing.render({ force: true, focus: true });
@@ -169,7 +169,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const app = new this({ workflow, holdingId: id, qd, instanceKey });
     this.instances.set(instanceKey, app);
     const rendered = app.render({ force: true, focus: true });
-    Promise.resolve(rendered).then(() => app.prepare()).catch((error) => app._setError(error));
+    Promise.resolve(rendered).then(() => app._tendayClosed ? undefined : app.prepare()).catch((error) => app._setError(error));
     return app;
   }
 
@@ -178,7 +178,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const id = String(holdingId ?? "");
     const instanceKey = `history:${id}:${operationId}`;
     const existing = this.instances.get(instanceKey);
-    if (existing) {
+    if (existing && !existing._tendayClosed) {
       if (workflow) existing.workflow = workflow;
       existing.render({ force: true, focus: true });
       return existing;
@@ -225,7 +225,12 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     return this.workflow;
   }
 
+  render(...args) {
+    return this._tendayClosed ? this : super.render(...args);
+  }
+
   async prepare() {
+    if (this._tendayClosed) return;
     if (this.phase === "loading" && this._operationToken) return;
     if (this.phase === "applying") return;
     if (this.constructor.transportSessions.has(this.holdingId)) {
@@ -278,7 +283,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       this._setError(error);
     } finally {
       if (this._operationToken === token) this._operationToken = null;
-      this.requestRender({ focus: false });
+      if (!this._tendayClosed) this.requestRender({ focus: false });
     }
   }
 
@@ -287,6 +292,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
   }
 
   _setError(error) {
+    if (this._tendayClosed) return;
     console.error("FBL Skyhold | Tenday window failed", error);
     this.phase = "error";
     this.error = String(error?.message ?? error ?? "Неизвестная ошибка десятника.");
@@ -652,7 +658,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     } catch (error) {
       this._setError(error);
     } finally {
-      this.requestRender({ focus: false });
+      if (!this._tendayClosed) this.requestRender({ focus: false });
     }
   }
 
@@ -682,7 +688,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       console.error("FBL Skyhold | Tenday event decision failed", error);
       ui.notifications?.error?.("Не удалось обработать решение события. Подробности в консоли.");
     } finally {
-      this.requestRender({ focus: false });
+      if (!this._tendayClosed) this.requestRender({ focus: false });
     }
   }
 
@@ -694,6 +700,13 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     this.result = null;
     this.activeTab = "summary";
     return this.prepare();
+  }
+
+  async close(options = {}) {
+    this._tendayClosed = true;
+    this._renderSchedulerClosed = true;
+    this._operationToken = null;
+    return super.close(options);
   }
 
   async _onClose(options) {

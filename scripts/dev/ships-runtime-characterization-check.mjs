@@ -238,34 +238,50 @@ await assert.rejects(noRouteExecute(generate, { userId: gm.id }), /Нет гот
 assert.equal(noRouteCommits, 0);
 assert.equal(noRouteData.holdings[0].special.ships.offerPeriod, null);
 
-// Test the real economy entry point up to the financing boundary.
+// Test the real v74 economy entry point for ship return and awaiting-funds reporting.
 const boundary = fixture().holdings[0];
 departShip(boundary, boundary.special.ships.list[0], { operationId: "boundary", budgetCopper: 300, clockQd: 0 });
-const reachedFinance = new Error("finance-boundary");
 const owner = {
-  _safeNumber: (value) => value, _periodLabel: () => "Period",
-  _prepareFinanceForQd(holding, _qd, report) {
-    assert.equal(holding.storage.moneyCopper, 1100);
-    assert.equal(holding.special.ships.list[0].status, "docked");
-    assert.equal(report.ledger[0].qty, 420);
-    assert.equal(report.ledger[0].meta.internalTransfer, true);
-    throw reachedFinance;
-  }
+  _safeNumber: (value) => value, _periodLabel: () => "Period", _formatNumber: String,
+  _formatCopperCurrency: (value) => `${value} ММ`
 };
-await assert.rejects(FinanceEconomyDomain._runEconomyForQd.call(owner, boundary, 40), (error) => error === reachedFinance);
+const boundaryResult = await FinanceEconomyDomain._runTendayCycleV74.call(
+  owner,
+  { holdings: [boundary], catalog: { resources: [] } },
+  boundary,
+  { operationId: "ship-boundary" }
+);
+assert.equal(boundaryResult.ok, true);
+assert.equal(boundary.storage.moneyCopper, 1100);
+assert.equal(boundary.special.ships.list[0].status, "docked");
+const shipReturnLedger = boundaryResult.report.ledger.find((entry) => entry.operationId === "boundary:return");
+assert.equal(shipReturnLedger?.qty, 420);
+assert.equal(shipReturnLedger?.meta?.internalTransfer, true);
 
 const awaitingBoundary = fixture().holdings[0];
 const awaitingShip = awaitingBoundary.special.ships.list[0];
 awaitingShip.status = "away";
 awaitingShip.activeVoyage = { id: "awaiting", awaitingOutcome: true, waitingFunds: true, lastProcessedQd: 0, outcome: { expenseCopper: 70 } };
-const awaitingOwner = {
-  _safeNumber: (value) => value, _periodLabel: () => "Period",
-  _prepareFinanceForQd(_holding, _qd, report) {
-    assert.ok(report.work.some((row) => row.includes("исход рейса сохранён") && row.includes("70 ММ")));
-    throw reachedFinance;
-  }
-};
-await assert.rejects(FinanceEconomyDomain._runEconomyForQd.call(awaitingOwner, awaitingBoundary, 40), (error) => error === reachedFinance);
+const awaitingResult = await FinanceEconomyDomain._runTendayCycleV74.call(
+  owner,
+  { holdings: [awaitingBoundary], catalog: { resources: [] } },
+  awaitingBoundary,
+  { operationId: "ship-awaiting-boundary" }
+);
+assert.equal(awaitingResult.ok, true);
+assert.ok(awaitingResult.report.work.some((row) => row.includes("70 ММ") && row.includes("бортовой казне")));
+awaitingShip.onboardCopper = 70;
+const fundedAwaitingResult = await FinanceEconomyDomain._runTendayCycleV74.call(
+  owner,
+  { holdings: [awaitingBoundary], catalog: { resources: [] } },
+  awaitingBoundary,
+  { operationId: "ship-awaiting-funded-boundary" }
+);
+assert.equal(fundedAwaitingResult.ok, true);
+assert.equal(fundedAwaitingResult.report.ships.awaiting[0].waitingFunds, false,
+  "topped-up onboard treasury must clear waitingFunds in tenday awaiting report");
+assert.ok(fundedAwaitingResult.report.work.some((row) => row.includes("ожидает подведения итогов рейса")),
+  "funded awaiting ship must report ready-for-outcome instead of missing funds");
 
 // Real transport dispatcher: unchanged ID across timeout and authority switch.
 const savedGame = globalThis.game;

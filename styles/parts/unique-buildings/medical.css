@@ -54,22 +54,6 @@
   -webkit-text-fill-color: var(--fbls-text);
 }
 
-.fbl-skyhold-unique-building .fbls-building-editor-card,
-.fbl-skyhold-unique-building .fbls-building-editor-card h2,
-.fbl-skyhold-unique-building .fbls-building-editor-card h3,
-.fbl-skyhold-unique-building .fbls-building-editor-card h4,
-.fbl-skyhold-unique-building .fbls-building-editor-card label,
-.fbl-skyhold-unique-building .fbls-building-editor-card strong,
-.fbl-skyhold-unique-building .fbls-building-editor-card p,
-.fbl-skyhold-unique-building .fbls-building-editor-card span {
-  color: var(--fbls-text);
-}
-
-.fbl-skyhold-unique-building .fbls-building-editor-card label > span,
-.fbl-skyhold-unique-building .fbls-muted-line {
-  color: var(--fbls-muted);
-}
-
 .fbls-unique-medical-body {
   padding: 14px 16px 18px;
 }

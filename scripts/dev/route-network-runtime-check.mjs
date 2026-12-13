@@ -53,7 +53,7 @@ overflow.eventRegions[0].marketLinks = Array.from({ length: 300 }, (_, i) => ({ 
 assert.throws(() => mergeRouteNetwork(catalog, overflow), /лимит 300/);
 assert.deepEqual(network, original);
 
-checkCalendariaCharacterization();
+await checkCalendariaCharacterization();
 const mixed = mixedMarketRouteFixture();
 for (const isGM of [false, true]) for (const direction of ["inbound", "outbound"]) {
   const input = { holding: mixed.holding, market: mixed.market, data: { catalog: { eventRegions: mixed.regions } }, isGM, direction };

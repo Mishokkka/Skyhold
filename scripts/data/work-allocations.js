@@ -1,8 +1,6 @@
 import { buildingOperationalState } from "../core/building-state.js";
 import { isMedicalBuilding } from "../core/building-specials.js";
 import { buildingProductionOperations, productionOperationFunctionId } from "./access-guard.js";
-import { normalizeAgricultureBuilding } from "./agriculture.js";
-import { normalizeLivestockBuilding } from "./livestock.js";
 import { isPlainObject, makeId, toNumber } from "./utils.js";
 import { isResidentPresent } from "./resident-presence.js";
 import { DEFAULT_NORMAL_LABOR_QD, holdingNormalLaborQd, residentLaborCapacity, WORKING_DAYS_PER_TENDAY } from "./labor-budget.js";
@@ -125,15 +123,6 @@ export function validateWorkAllocationPlan(rows = [], {
   return { ok: issues.length === 0, rows: normalized, totals, issues };
 }
 
-function productionFunctionId(line = {}, index = 0) {
-  return `production:${text(line?.id) || `line-${index + 1}`}`;
-}
-
-function productionLine(building, functionId) {
-  const lines = building?.productionLines;
-  return Array.isArray(lines) ? lines.find((line, index) => productionFunctionId(line, index) === functionId) : undefined;
-}
-
 function v74Operation(building, functionId) {
   if (building?.production?.version !== 2) return undefined;
   return buildingProductionOperations(building).find((op) => productionOperationFunctionId(op) === functionId);
@@ -154,12 +143,11 @@ const V74_BLOCKED_REASON_LABELS = Object.freeze({
 export function functionDailyRate(building, functionId) {
   if (building?.production?.version === 2) {
     const op = v74Operation(building, functionId);
-    if (op) return whole(op.finance?.dailyRateCopper ?? op.dailyRateCopper) || whole(building?.wageDailyCopper);
+    const raw = op?.finance?.dailyRateCopper ?? op?.dailyRateCopper;
+    if (Number.isSafeInteger(raw) && raw >= 0) return raw;
     return whole(building?.wageDailyCopper);
   }
-  const rate = ["agriculture", "income", "livestock"].includes(functionId) ? building?.[functionId]?.wageDailyCopper
-    : productionLine(building, functionId)?.wageDailyCopper;
-  return whole(rate) || whole(building?.wageDailyCopper);
+  return whole(functionId === "income" ? building?.income?.wageDailyCopper : 0) || whole(building?.wageDailyCopper);
 }
 
 export function targetAllowsOvertime(building, functionId, { allowMedicalOvertime = true } = {}) {
@@ -170,11 +158,7 @@ export function targetAllowsOvertime(building, functionId, { allowMedicalOvertim
   }
   if (functionId === "medical") return Boolean(building && isMedicalBuilding(building) && allowMedicalOvertime
     && building.medical?.overtimeAllowed !== false);
-  return productionLine(building, functionId)?.overtime === true;
-}
-
-export function remainingCollectionQd(line) {
-  return Math.max(0, Math.ceil(toNumber(line?.collectQd, 0)) - Math.floor(toNumber(line?.collectProgressQd, 0)));
+  return false;
 }
 
 function buildingHasIncomeFunction(building = {}) {
@@ -207,7 +191,7 @@ function targetRow(building, functionId, label, {
   };
 }
 
-export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime = true, baseNormalQd, includeIdleCollection = false } = {}) {
+export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime = true, baseNormalQd } = {}) {
   const targets = [];
   for (const building of holding?.buildings?.list ?? []) {
     const state = buildingOperationalState(building);
@@ -244,43 +228,6 @@ export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime 
     }
     const mothballed = holding.finance?.buildingStates?.[building.id]?.mothballed === true;
     const medical = isMedicalBuilding(building);
-    const productionEnabled = !medical && building?.functions?.production !== false;
-    const agriculture = normalizeAgricultureBuilding(building?.agriculture, { building });
-    const lines = productionEnabled && !agriculture && Array.isArray(building?.productionLines) ? building.productionLines : [];
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index];
-      const collectionWork = line?.requiresCollection && whole(line?.collectQd) > 0;
-      if (text(line?.source || "workers") !== "workers" && !collectionWork) continue;
-      const functionId = productionFunctionId(line, index);
-      const label = text(line?.mode || line?.resource || line?.resourceId) || `Линия ${index + 1}`;
-      const target = targetRow(building, functionId, label, {
-        overtimeAllowed: line?.overtime === true,
-        mothballed,
-        dailyRateCopper: whole(line?.wageDailyCopper) || whole(building?.wageDailyCopper),
-        kind: "production"
-      });
-      const paused = line?.active === false;
-      const collectionAvailable = state.operational && line?.requiresCollection === true && collectionWork && Number(line?.pendingQty) > 0;
-      const collectionEligible = collectionAvailable || (includeIdleCollection && !paused && line?.requiresCollection === true && collectionWork);
-      targets.push({ ...target, paused, collectionAvailable,
-        available: target.available && ((!paused && text(line?.source || "workers") === "workers") || collectionEligible),
-        blockedReason: target.blockedReason || (paused && !collectionAvailable ? "Линия приостановлена" : "") });
-    }
-    if (productionEnabled && agriculture?.enabled) {
-      targets.push(targetRow(building, "agriculture", agriculture.kind === "field" ? "Полевые работы" : "Работы в саду", {
-        mothballed,
-        dailyRateCopper: whole(building?.wageDailyCopper),
-        kind: "agriculture"
-      }));
-    }
-    const livestock = normalizeLivestockBuilding(building?.livestock, { building });
-    if (productionEnabled && livestock?.enabled) {
-      targets.push(targetRow(building, "livestock", `Животноводство: ${livestock.profile.label}`, {
-        mothballed,
-        dailyRateCopper: whole(building?.wageDailyCopper),
-        kind: "livestock"
-      }));
-    }
     if (!medical && buildingHasIncomeFunction(building)) {
       targets.push(targetRow(building, "income", "Доход и услуги", {
         mothballed,
@@ -352,9 +299,9 @@ export function residentWorkUnavailable(holding, person) {
   return residentLaborUnavailableReason(holding, person) || reservedOccupation(holding, person)?.label || "";
 }
 
-function v2LaborState(holding, { strictWageCheck, baseNormalQd, workingDays, allowMedicalOvertime, useDaysOffBudget, includeIdleCollection = false }, collectingWarnings) {
+function v2LaborState(holding, { strictWageCheck, baseNormalQd, workingDays, allowMedicalOvertime, useDaysOffBudget }, collectingWarnings) {
   const budget = useDaysOffBudget ? holdingNormalLaborQd(holding, { workingDays, baseNormalQd }) : baseNormalQd;
-  const targets = buildWorkAllocationTargets(holding, { allowMedicalOvertime, baseNormalQd, includeIdleCollection });
+  const targets = buildWorkAllocationTargets(holding, { allowMedicalOvertime, baseNormalQd });
   const targetMap = new Map(targets.map((target) => [target.key, target]));
   const buildings = new Map((holding.buildings?.list ?? []).map((building) => [text(building.id), building]));
   const issues = [], warnings = [];
@@ -443,9 +390,9 @@ function v2LaborState(holding, { strictWageCheck, baseNormalQd, workingDays, all
 
 export function validateHoldingWorkAllocations(holding = {}, options = {}) {
   const { previousHolding = null, replacedPersonId, strictWageCheck = true, baseNormalQd, workingDays, allowMedicalOvertime, useDaysOffBudget,
-    checkedPersonIds = [], conserving = false, includeIdleCollection = false, allowBudgetRepair = false } = options;
+    checkedPersonIds = [], conserving = false, allowBudgetRepair = false } = options;
   const settings = { strictWageCheck, baseNormalQd: baseNormalQd ?? holdingNormalLaborQd(null, { workingDays }),
-    workingDays, allowMedicalOvertime, useDaysOffBudget: useDaysOffBudget ?? true, includeIdleCollection: Boolean(includeIdleCollection) };
+    workingDays, allowMedicalOvertime, useDaysOffBudget: useDaysOffBudget ?? true };
   const current = v2LaborState(holding, settings, true);
   let issues = current.issues;
   if (previousHolding) {

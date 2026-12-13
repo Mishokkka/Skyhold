@@ -3,7 +3,6 @@ import { SkyholdData } from "../../../data/store.js";
 import { traitBadges } from "../../../generators/trait-definitions.js";
 import { openBuildingWindow } from "../../lazy-apps.js";
 import { escapeHtml, rollD6Pool } from "../../../core/helpers.js";
-import { buildingOperationalState } from "../../../core/building-state.js";
 import { assignResidentsToFreeHousing } from "../../../engines/housing/assignment.js";
 import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../../common/window-focus-keeper.js";
 import { createHoldingChatMessage, foundryChatSpeaker } from "../../../integrations/foundry-runtime.js";
@@ -70,16 +69,6 @@ async _onOpenBuildingEditor(event) {
   const focus = rememberApplicationFocusReturn(this, event.currentTarget);
   return openBuildingWindow({ holdingId: this.activeHoldingId, buildingId,
     returnTo: () => restoreApplicationFocus({ _applicationFocusReturn: focus }, { root: this.element }) });
-},
-
-_workerPlannerDependencies() {
-  return {
-    safeNumber: (value, fallback = 0) => this._safeNumber(value, fallback),
-    buildingOperationalState,
-    workerEfficiencyForPerson: (holding, building, person) => this._workerEfficiencyForPerson?.(holding, building, person) ?? { value: 1 },
-    isSoldierResident: (person) => Boolean(this._isSoldierResident?.(person)),
-    isMilitaryResidentLike: (person) => Boolean(this._isMilitaryResidentLike?.(person))
-  };
 },
 
 _autoAssignResidentsToHousing(holding) {

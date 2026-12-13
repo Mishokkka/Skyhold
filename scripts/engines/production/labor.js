@@ -1,7 +1,8 @@
 import { residentLaborUnavailableReason, productionPreparationGoal } from "../../data/labor-model.js";
 import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity, holdingNormalLaborQd } from "../../data/labor-budget.js";
-import { normalizeWorkAllocation, workAllocationTargetKey } from "../../data/work-allocations.js";
+import { normalizeWorkAllocation, workAllocationTargetKey, workAllocationTotals } from "../../data/work-allocations.js";
 import { financeObligationBlockers } from "../economy/finance-obligations.js";
+import { laborWageRate } from "../economy/labor-wage-rate.js";
 import { militaryDailyWage } from "../economy/military-wages.js";
 import { workerAdmission } from "../workers/building-qualification.js";
 import { describeBuildingWorkTargets } from "./work-targets.js";
@@ -57,14 +58,24 @@ export function planProductionLabor(holding, options = {}) {
     }
     const assignments = [];
     const budget = residentLaborCapacity(person, baseNormalQd);
+    const totals = workAllocationTotals(person.workAllocations);
+    if (totals.normalQd > budget.normalQd || totals.overtimeQd > Math.min(budget.overtimeQd, Math.floor(totals.normalQd / 2))) {
+      continue;
+    }
     let normal = budget.normalQd;
     const candidates = (person.workAllocations ?? []).flatMap((raw, index) => {
       const assignment = normalizeWorkAllocation({ id: `slot-${index + 1}`, ...raw });
       const key = productionTargetKey(assignment);
       const target = byKey.get(key);
-      if (!target?.available || target.operationId === null) return [];
+      if (!target?.available) return [];
       const admission = workerAdmission({ ...buildingsById.get(target.sourceId), workerProfile: target.admissionProfile }, person);
       if (admission.hard && !admission.eligible && !admission.overridden) return [];
+      const wage = laborWageRate({
+        volunteer: worker.volunteer || assignment.volunteer === true,
+        wageOverrideCopper: worker.wageOverrideCopper,
+        dailyRateCopper: target.finance.dailyRateCopper
+      });
+      if (!wage.ok) return [];
       return [{ assignment, key, target, normalQd: 0 }];
     });
     const allocate = ({ target, key }, requested) => {

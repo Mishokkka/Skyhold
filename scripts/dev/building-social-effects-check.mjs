@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
-import { FinanceEconomyDomain } from "../apps/domains/finance/economy-domain.js";
+import { planProductionLabor } from "../engines/production/labor.js";
+import { runProductionCycleV74 } from "../engines/production/cycle.js";
+import { productionSeasonAtQd } from "../engines/production/agriculture.js";
+import { storeProductionOutput } from "../engines/production/storage.js";
+import { normalizeBuildingProduction } from "../engines/production/operations.js";
 import { buildingConfirmedSocialStatus, buildingConfirmedLeisureCapacity, buildingConfirmedHarmActive } from "../engines/economy/building-service.js";
 import { confirmSocialWork } from "./social-effects-fixtures.mjs";
 
@@ -73,25 +77,53 @@ export function checkBuildingSocialEffects() {
   const industry2 = structuredClone(industry); industry2.id = "factory2";
   holding.buildings.list = [industry, industry2];
   assert.equal(app._buildingMoraleSummary(holding).total, -4, "Harmful repeats are not diminished");
-  // Exercise the production trace writer: per-function staff and per-worker QD
-  // must originate in execution, not merely be invented by social fixtures.
-  const traceApp = { ...FinanceEconomyDomain, _safeNumber: app._safeNumber,
-    _buildingFunctions: (b) => b.functions };
-  const mixed = { ...venue("mixed"), functions: { production: true, culture: true } };
-  const traceHolding = { buildings: { list: [mixed] } };
-  traceApp._recordBuildingServiceActivity(traceHolding, { ledger: [{ sourceId: "mixed", qty: 1 }] }, {
-    periodIdentity: { periodKey: "tenday:1" },
-    spentWorkerQd: new Map(),
-    plannedAssignmentsByWorkerId: new Map([
-      ["cook", [{ sourceId: "mixed", functionId: "production:food", normalQd: 18, overtimeQd: 0 }]],
-      ["host", [{ sourceId: "mixed", functionId: "culture", normalQd: 10, overtimeQd: 0 }]]
-    ])
-  }, new Map([
-    ["cook::mixed::production:food", { workerId: "cook", sourceId: "mixed", functionId: "production:food", spent: 18 }]
-  ]));
-  assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction.culture, ["host"]);
-  assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction["production:food"], ["cook"]);
-  assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.host.culture, 10);
-  assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.cook["production:food"], 18);
+  // Exercise the live v74 production trace writer: per-function service staff and
+  // per-worker QD must originate in real execution, keeping craft separate from culture.
+  const mixed = {
+    ...venue("mixed"),
+    functions: { production: true, culture: true },
+    production: {
+      version: 2,
+      operations: [
+        {
+          id: "food", kind: "craft", label: "Кухня", enabled: true, visibility: "public", minQd: 0,
+          finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+          recipe: { outputs: [{ resourceId: "bread", qty: 1 }], workQdTotal: 2 }
+        },
+        {
+          id: "culture", kind: "service", label: "Зал", enabled: true, visibility: "public",
+          fulfillsFunctions: ["culture"], minQd: 4, revenueMode: "none",
+          finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }, prerequisites: [], prerequisitesAny: [], consumables: []
+        }
+      ]
+    }
+  };
+  mixed.production = normalizeBuildingProduction(mixed);
+  const traceHolding = {
+    storage: { moneyCopper: 1000, resources: [] },
+    people: { list: [
+      { id: "cook", name: "Повар", age: 30, volunteerLabor: true, attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
+        workAllocations: [{ id: "w-cook", sourceId: "mixed", functionId: "craft:food", normalQd: 18, overtimeQd: 0 }] },
+      { id: "host", name: "Хозяин", age: 30, volunteerLabor: true, attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 },
+        workAllocations: [{ id: "w-host", sourceId: "mixed", functionId: "service:culture", normalQd: 10, overtimeQd: 0 }] }
+    ] },
+    buildings: { list: [mixed] },
+    finance: {},
+    gm: { calendaria: { lastQd: 40 } }
+  };
+  const labor = planProductionLabor(traceHolding, { periodKey: "tenday:1", periodIndex: 1 });
+  const cycle = runProductionCycleV74(traceHolding, {
+    startQd: 0, periodKey: "tenday:1", targets: labor.targets, workers: labor.workers, funded: () => true
+  }, { seasonAtQd: productionSeasonAtQd, storeOutput: storeProductionOutput });
+  const kitchenOp = cycle.operations.find((row) => row.sourceId === "mixed" && row.functionId === "craft:food");
+  assert.equal(kitchenOp?.workQd, 18, "kitchen craft operation must execute the cook's 18 QD");
+  assert.deepEqual(kitchenOp?.workerIds, ["cook"], "kitchen craft operation must attribute work to the cook");
+  const breadQty = traceHolding.storage.resources
+    .filter((row) => row.resourceId === "bread")
+    .reduce((sum, row) => sum + row.qty, 0);
+  assert.equal(breadQty, 9, "18 QD at 2 QD/batch must produce 9 bread");
+  assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction["service:culture"], ["host"]);
+  assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.host["service:culture"], 10);
+  assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.cook, undefined, "craft work must not leak into serviceState");
   return { leisure: [15, 26, 36, 54], diverse: 75, confirmedWork: true };
 }

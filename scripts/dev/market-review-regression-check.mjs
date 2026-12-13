@@ -9,12 +9,10 @@ import { resolveMarketLogistics, shortestMarketRoute } from "../engines/market/l
 import { marketTransportRoutes } from "../engines/market/route-candidates.js";
 import { planMarketPurchase, prepareMarketQuote, resolveMarketOfferEconomics } from "../engines/market/pricing.js";
 import { summarizeTradeReport } from "../engines/economy/report.js";
-import { planInternalDemand, applyInternalDemandPlan } from "../engines/economy/internal-demand.js";
 import { settleMarketDemandReservations } from "../engines/market/demand.js";
 import { overlayMarketQuoteStock, reserveMarketStock } from "../engines/market/stock.js";
 import { itemQuantity } from "../engines/storage/item-quantity.js";
-import { FinanceTradeDomain } from "../apps/domains/finance/trade-domain.js";
-import { FinanceInternalDemandDomain } from "../apps/domains/finance/internal-demand-domain.js";
+import { settleProductionDemand } from "../engines/production/demand.js";
 import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 import { planMarketOutboundSale } from "../engines/market/outbound.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
@@ -38,24 +36,27 @@ for (const invalid of [
   assert.equal(plan.totalLoad, invalid.load * 1_000_000);
   assert.deepEqual(plan.shipmentBatches, [], "a quote already known to be impossible must not allocate a million shipment batches");
 }
-const itemHolding = { gm: { calendaria: { lastQd: 40 } }, storage: { moneyCopper: 0, resources: [],
-  items: [{ id: "item-1", name: "Tools", qty: 1, forSale: true, itemData: { system: { quantity: 1 } } }] } };
-const itemContext = { ...FinanceTradeDomain, ...FinanceInternalDemandDomain, _itemQuantity: itemQuantity,
-  _itemPriceCopper: () => 100, _safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback };
+const itemHolding = {
+  gm: { calendaria: { lastQd: 40 }, economy: { internalDemand: { populationBudgetPerResidentCopper: 1000 } } },
+  people: { list: [{ id: "buyer", name: "Житель", age: 30 }] },
+  storage: { moneyCopper: 0, resources: [],
+    items: [{ id: "item-1", name: "Tools", qty: 1, forSale: true, priceCopper: 100, itemData: { system: { quantity: 1 } } }] }
+};
+const shopService = {
+  sourceId: "shop", functionId: "service:shop", workQd: 18,
+  demandProfile: { sourceIds: ["population"], allowedTags: ["all"], allowedKinds: ["item"], roomId: "all",
+    throughputUnits: 10, sellerEfficiency: 2, priority: 500 }
+};
 for (let period = 0; period < 2; period++) {
-  const candidates = itemContext._internalDemandCandidates(itemHolding);
-  const plan = planInternalDemand({ pools: [{ id: "population", budgetCopper: 1000 }],
-    channels: [{ id: "shop", sourceIds: ["population"], throughputUnits: 10, sellerEfficiency: 2 }], candidates });
-  const applied = applyInternalDemandPlan({ plan, candidates, dependencies: {
-    candidateQuantity: (candidate) => itemQuantity(candidate.snapshot),
-    takeCandidate: (candidate, qty) => itemContext._reduceTradeCandidate({ kind: "item", row: candidate.snapshot }, qty),
-    addMoney: (amount) => { itemHolding.storage.moneyCopper += amount; }, appendLedger: () => {} } });
+  const applied = settleProductionDemand(itemHolding, [shopService], {
+    operationId: `item-demand-${period}`, excludedLotIds: new Set(), excludedItemIds: new Set()
+  });
   assert.equal(applied.ok, true);
   assert.equal(applied.soldUnits, period === 0 ? 1 : 0, "an exhausted Item cannot reappear in the next demand period");
   itemHolding.storage.items = JSON.parse(JSON.stringify(itemHolding.storage.items)).map(normalizeStorageItemRow);
 }
 assert.equal(itemHolding.storage.moneyCopper, 100);
-assert.equal(itemHolding.storage.items[0].itemData.system.quantity, 0);
+assert.equal(itemHolding.storage.items.length, 0);
 assert.equal(itemQuantity({ quantity: 0, itemData: { system: { quantity: 1 } } }), 0, "the legacy storage alias must also preserve an explicit zero");
 assert.equal(itemQuantity({ system: { quantity: 0 } }), 1, "the system document default remains separate from an explicit storage zero");
 

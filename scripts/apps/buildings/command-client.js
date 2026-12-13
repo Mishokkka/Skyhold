@@ -54,7 +54,7 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
             return null;
           }
           if (error.code === COMMAND_ERROR.CONFLICT) {
-            notify({ tone: "warning", message: conflictMessage });
+            notify({ tone: "warning", message: failureMessage(error, user?.()) });
             await refresh();
             return null;
           }

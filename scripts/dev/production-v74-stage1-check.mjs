@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { executeProductionOperation } from "../apps/production-operation-executor.js";
+import { executeWorkforcePlan } from "../apps/workforce-plan-executor.js";
+import { buildBuildingLaborWithdrawalCommand } from "../data/workforce-socket.js";
+import { workforceProductionGoalState } from "../apps/domains/workforce-task-state.js";
 import { buildWorkforceModel, createWorkforceDraft } from "../apps/domains/workforce-planner.js";
 import { TEMPLATE_CATALOG_VERSION } from "../data/building-template-version.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
@@ -17,8 +19,8 @@ import { prepareSingleTenday, prepareTenday } from "../workflows/tenday/prepare-
 const gm = { id: "gm", isGM: true }, player = { id: "player", isGM: false };
 
 async function checkWithdrawal() {
-  const building = { id: "mill", name: "Mill", productionLines: [{ id: "flour" }] };
-  const target = { sourceId: building.id, functionId: "production:flour" };
+  const building = { id: "mill", name: "Mill", production: { version: 2, operations: [{ id: "flour", kind: "craft" }] } };
+  const target = { sourceId: building.id, functionId: "craft:flour" };
   const goal = { ...target, visibility: "gm", preparedUnits: 7 };
   const holding = { id: "home", buildings: { list: [building] }, people: { list: [] },
     workforcePlan: { version: 2, productionGoals: [goal], locks: [] }, gm: { playersCanEditBuildings: true }, log: [] };
@@ -33,25 +35,24 @@ async function checkWithdrawal() {
   assert.deepEqual(holding, before);
 
   const originalGame = globalThis.game;
-  globalThis.game = { user: gm };
-  const command = { type: "deleteProductionLine", operationId: "delete-flour", expectedRevision: 4,
-    holdingId: holding.id, buildingId: building.id, lineId: "flour" };
-  const request = (user, payload = command) => executeProductionOperation(payload, { userId: user.id, remote: !user.isGM }, {
-    updateHolding: (_id, update) => update(holding, { meta: { revision: 4 } }), getUser: () => user,
-    skipTransaction: (result) => result, logic: {}, now: () => new Date(0)
-  });
+  globalThis.game = { user: gm, users: new Map([[gm.id, gm], [player.id, player]]) };
+  const command = buildBuildingLaborWithdrawalCommand({ operationId: "withdraw-flour", expectedRevision: 4,
+    holdingId: holding.id, buildingId: building.id, functionId: target.functionId, token: preview.token });
+  const store = { updateHolding: (_id, update) => update(holding, { meta: { revision: 4 } }), skipTransaction: result => result };
+  const request = (user, payload = command) => executeWorkforcePlan(payload, { senderId: user.id, store });
   try {
     await assert.rejects(request(player), { code: COMMAND_ERROR.FORBIDDEN, message: LABOR_WITHDRAWAL_UNAVAILABLE });
     assert.deepEqual(holding, before);
     holding.workforcePlan.productionGoals = [{ ...goal, preparedUnits: 8 }];
     const updated = planBuildingLaborWithdrawal(holding, target.sourceId, target.functionId);
     assert.notEqual(updated.token, preview.token);
-    await assert.rejects(request(gm, { ...command, laborToken: preview.token }), { code: COMMAND_ERROR.CONFLICT });
+    await assert.rejects(request(gm, { ...command, token: "" }), { code: COMMAND_ERROR.INVALID });
     await assert.rejects(request(gm), { code: COMMAND_ERROR.CONFLICT });
     assert.equal(holding.workforcePlan.productionGoals.length, 1);
-    assert.equal((await request(gm, { ...command, laborToken: updated.token })).ok, true);
+    assert.equal((await request(gm, { ...command, token: updated.token })).ok, true);
     assert.deepEqual(holding.workforcePlan.productionGoals, []);
-    assert.deepEqual(building.productionLines, []);
+    assert.equal(building.production.operations[0].id, "flour");
+    assert.equal((await request(gm, { ...command, token: updated.token })).ok, true);
   } finally {
     globalThis.game = originalGame;
   }
@@ -109,13 +110,9 @@ function checkWorkTargets() {
   assert.ok(!describeBuildingWorkTargets(holding, building).some((row) => row.functionId === "culture"));
 
   holding.workforcePlan = { productionGoals: [{ ...target, preparedUnits: 1 }], locks: [{ ...target, personId: "worker" }] };
-  const service = { _financePlanInputs: (projected) => {
-    assert.deepEqual(projected.buildings.list[0].production.operations.map((row) => row.id), ["brew"]);
-    assert.deepEqual(projected.workforcePlan.productionGoals, []);
-    assert.deepEqual(projected.workforcePlan.locks, []);
-    return { workers: [], buildings: [], oldBlockers: { workers: {}, buildings: {} } };
-  } };
-  buildWorkforceModel(holding, createWorkforceDraft(holding), service, { isGM: false });
+  const model = buildWorkforceModel(holding, createWorkforceDraft(holding), {}, { isGM: false });
+  assert.ok(!model.tasks.some(row => row.functionId === target.functionId));
+  assert.deepEqual(workforceProductionGoalState(building, "craft:missing", 10), { allowed: false, effectiveNeed: 0, warning: "" });
   building.production.operations.push({ id: "other", kind: "service", fulfillsFunctions: ["culture"] });
   assert.throws(() => describeBuildingWorkTargets(holding, building), /Duplicate provider/);
   assert.throws(() => resolveCanonicalFunctionProvider(building, "culture"), /Duplicate provider/);

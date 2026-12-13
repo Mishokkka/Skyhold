@@ -28,10 +28,7 @@ import { BASE_HOLDING } from "../data/schema/base-holding.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
 import { clone } from "../data/utils.js";
-import { FinanceEconomyDomain } from "../apps/domains/finance/economy-domain.js";
-import { FinanceAgricultureDomain } from "../apps/domains/finance/agriculture-domain.js";
 import { FinanceInternalDemandDomain } from "../apps/domains/finance/internal-demand-domain.js";
-import { FinanceLivestockDomain } from "../apps/domains/finance/livestock-domain.js";
 import { runFoodConsumption } from "../engines/economy/food-consumption.js";
 import { foodRationTierLabel, normalizeFoodRationUnits, resolveFoodRation } from "../engines/economy/food-rations.js";
 import {
@@ -324,18 +321,6 @@ export function checkFoodBatchCharacterization() {
   assert.equal(hungerHolding.gm.food.hungerLevel, 2, "an underfed tenday must persist the common Hunger level");
   assert.equal(hunger.hungerFactor, 0.9, "the food result must expose the resulting production and satisfaction factor");
 
-  const efficiencyOwner = {
-    _workerType: () => "",
-    _workerTypeEffectForPerson: () => ({ value: 0 }),
-    _workerTraitEffect: () => ({ value: 0 }),
-    _workerBackgroundEffect: () => ({ value: 0 }),
-    _buildingEfficiencyModifier: () => ({ value: 0 })
-  };
-  assert.equal(
-    FinanceEconomyDomain._personBuildingEfficiency.call(efficiencyOwner, hungerHolding, {}, { id: "worker" }),
-    0.9,
-    "persisted Hunger must reduce worker production efficiency"
-  );
   const demandConfig = {
     moraleScale: 40,
     minimumSatisfactionFactor: 0.5,
@@ -348,23 +333,6 @@ export function checkFoodBatchCharacterization() {
     "persisted Hunger must reduce satisfaction and the population demand pool"
   );
   assert.equal(settlementHungerFactor(hungerHolding), 0.9);
-  const seasonalOwner = {
-    _agricultureWorkUnitsPerQd: FinanceAgricultureDomain._agricultureWorkUnitsPerQd,
-    _livestockWorkUnitsPerQd: FinanceLivestockDomain._livestockWorkUnitsPerQd,
-    _activeAssignedBuildingPeople: () => [{ id: "worker" }],
-    _personDailyWorkQdLimit: () => 2
-  };
-  assert.equal(
-    FinanceAgricultureDomain._agricultureAvailableWorkQd.call(seasonalOwner, hungerHolding, {}, 40),
-    18,
-    "Hunger must reduce effective agriculture QD"
-  );
-  assert.equal(
-    FinanceLivestockDomain._livestockAvailableWorkQd.call(seasonalOwner, hungerHolding, {}, 40),
-    18,
-    "Hunger must reduce effective livestock QD"
-  );
-
   hungerHolding.storage.resources = [preparedRow("recovery", "bread", "outdoors", [{ id: "recovery-batch", qty: 20, ageQd: 0 }])];
   const recovery = runFoodConsumption({ holding: hungerHolding, qd: 40, report: foodReport(), dependencies: foodDependencies });
   assert.equal(recovery.effectiveTier, "normal", "normal food supports recovery from accumulated underfeeding");

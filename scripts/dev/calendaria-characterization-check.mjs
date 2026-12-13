@@ -11,7 +11,8 @@ import {
   parseCalendariaDateInput,
   resolveCalendariaSeason
 } from "../integrations/calendaria-bridge.js";
-import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
+import { FinanceEconomyDomain } from "../apps/domains/finance/economy-domain.js";
+import { normalizeBuildingProduction } from "../engines/production/operations.js";
 
 const MONTHS = [
   ["Хладоход", "winter", "Ухудно (2 половина)"],
@@ -31,7 +32,7 @@ function restoreGlobal(name, value, existed) {
 
 
 /** Verifies public month numbering, calendar time bounds and settlement seasons with an isolated Calendaria fixture. */
-export function checkCalendariaCharacterization() {
+export async function checkCalendariaCharacterization() {
   const calendar = {
     days: { hoursPerDay: 24 },
     monthsArray: MONTHS.map(([name], index) => ({
@@ -107,9 +108,9 @@ export function checkCalendariaCharacterization() {
     assert.equal(snapshot.nativeSeason?.name, "Зарость (1 половина)", "snapshot must retain the native season for diagnostics");
     assert.equal(timestampInput?.month, 8, "timestamp conversion must receive Calendaria's public month number");
     assert.equal(
-      BuildingProductionDomain._currentProductionSeasonKey(snapshot),
+      resolveCalendariaSeason({ year: 881, month: 8, day: 18 }, calendar)?.key,
       "winter",
-      "production must use the canonical season key derived from the current month"
+      "Calendaria bridge must resolve the canonical season key derived from the current month"
     );
     const settlementSnapshot = getCalendariaSeasonSnapshot({ year: 881, month: 2, day: 18, hour: 0, minute: 0 });
     assert.equal(settlementSnapshot?.season?.key, "spring", "an arbitrary settlement date must resolve independently from the current world date");
@@ -124,12 +125,62 @@ export function checkCalendariaCharacterization() {
       "winter",
       "legacy off-by-one structured dates must fall back to their stored month text"
     );
+
+    // Live v74 tenday path must pass settlement Calendaria season into agriculture instead of falling back to lastQd=0 (spring).
+    const makeSeasonHolding = (lastDateTime) => {
+      const field = {
+        id: "season-field", name: "Поле", constructionStatus: "built", lifecycle: "active", condition: "intact",
+        visibility: "public", labor: { version: 2, capacityQd: 36 }, functions: { production: true },
+        production: {
+          version: 2,
+          operations: [{
+            id: "plot", kind: "agriculture", label: "Посев", enabled: true, visibility: "public",
+            cropId: "wheat", autoSow: true, phase: "empty", phaseProgressQd: 0,
+            finance: { dailyRateCopper: 6, operatingUpkeepCopper: 0 },
+            crops: [{
+              id: "wheat", resourceId: "grain", name: "Зерно", outputQty: 10, seeds: [],
+              sowingSeasons: ["spring"], sowingWorkQd: 2, growingQd: 8, harvestWorkQd: 2,
+              expiryRule: "never", readyExpiryQd: 0
+            }]
+          }]
+        }
+      };
+      field.production = normalizeBuildingProduction(field);
+      return {
+        id: "season-test",
+        gm: { calendaria: { lastQd: 0, lastDateTime } },
+        people: { list: [{ id: "farmer", name: "Пахарь", age: 30, volunteerLabor: true,
+          workAllocations: [{ id: "w1", sourceId: "season-field", functionId: "agriculture:plot", normalQd: 4, overtimeQd: 0 }] }] },
+        buildings: { list: [field] },
+        storage: { moneyCopper: 100, resources: [] }
+      };
+    };
+    const harness = { _periodLabel: () => "десятник", _formatNumber: String, _formatCopperCurrency: (value) => `${value} ММ` };
+    const winterHolding = makeSeasonHolding({ year: 881, month: 8, day: 18, hour: 0, minute: 0 });
+    const winterRun = await FinanceEconomyDomain._runTendayCycleV74.call(
+      harness, { holdings: [winterHolding], catalog: { resources: [] } }, winterHolding,
+      { operationId: "cal-season-winter", rationUnitsPerResident: 0 }
+    );
+    assert.equal(winterRun.ok, true);
+    const winterOp = winterHolding.buildings.list[0].production.operations[0];
+    assert.equal(winterOp.phase, "empty", "winter Calendaria date must block spring sowing even when lastQd is 0");
+    assert.ok(winterRun.report.production.operations[0].warnings.includes("season"),
+      "winter Calendaria block must report season warning");
+
+    const springHolding = makeSeasonHolding({ year: 881, month: 2, day: 1, hour: 0, minute: 0 });
+    const springRun = await FinanceEconomyDomain._runTendayCycleV74.call(
+      harness, { holdings: [springHolding], catalog: { resources: [] } }, springHolding,
+      { operationId: "cal-season-spring", rationUnitsPerResident: 0 }
+    );
+    assert.equal(springRun.ok, true);
+    const springOp = springHolding.buildings.list[0].production.operations[0];
+    assert.notEqual(springOp.phase, "empty", "spring Calendaria date must allow spring sowing in v74 tenday");
   } finally {
     restoreGlobal("CALENDARIA", previousCalendaria, hadCalendaria);
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  checkCalendariaCharacterization();
+  await checkCalendariaCharacterization();
   console.log("FBL Skyhold Calendaria: date input, calendar bounds and production seasons passed.");
 }

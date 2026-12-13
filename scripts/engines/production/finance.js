@@ -12,6 +12,19 @@ export function hasProductionPeriodReceipt(holding, operationId) {
     run.operationId === `${operationId}:settlement`));
 }
 
+export function buildingBaseUpkeepMonthlyCopper(holding, building = {}) {
+  const templateId = String(building?.templateId ?? building?.id ?? "").trim();
+  if (templateId !== "laputa-excavated-crypt") {
+    return Math.max(0, Math.floor(Number(building?.baseUpkeepMonthlyCopper) || 0));
+  }
+  const roomId = String(building?.id ?? "").trim();
+  const occupied = [...(holding?.storage?.resources ?? []), ...(holding?.storage?.items ?? [])].some((row) => (
+    String(row?.roomId ?? row?.storageRoomId ?? "") === roomId
+    && Math.max(0, Number(row?.qty ?? row?.quantity ?? row?.count) || 0) > 0
+  ));
+  return occupied ? 18 : 0;
+}
+
 export function buildProductionFinanceInputs(holding, labor, { periodKey, periodIndex } = {}) {
   const priorBlockers = financeObligationBlockers({ finance: holding.finance, currentPeriodKey: periodKey,
     currentPeriodIndex: periodIndex, includeCurrent: false });
@@ -59,7 +72,7 @@ export function buildProductionFinanceInputs(holding, labor, { periodKey, period
       name: building.name,
       visibility: building.visibility ?? "public",
       built: building.lifecycle === "active" || building.built === true,
-      baseUpkeepMonthlyCopper: building.baseUpkeepMonthlyCopper,
+      baseUpkeepMonthlyCopper: buildingBaseUpkeepMonthlyCopper(holding, building),
       functions
     };
   });

@@ -11,14 +11,16 @@ function fixture() {
   return { id: "source", visibility: "public", gm: { playersCanEditBuildings: true },
     people: { list: ["worker", "other", "hidden"].map((id) => ({ id, name: id, age: 30, ageGroup: "Вз",
       visibility: id === "hidden" ? "gm" : "public", workAssignment: "mill",
-      workAllocations: [{ schemaVersion: 1, id: `work-${id}`, sourceId: "mill", functionId: "production:logs", normalQd: 4, overtimeQd: 0 }] })) },
-    buildings: { list: [{ id: "mill", name: "Mill", templateId: "lumbermill", lifecycle: "built", status: "built",
-      constructionStatus: "built", condition: "normal", workersMax: 1, workersMin: 0, wageDailyCopper: 12,
+      workAllocations: [{ schemaVersion: 1, id: `work-${id}`, sourceId: "mill", functionId: "craft:logs", normalQd: 4, overtimeQd: 0 }] })) },
+    buildings: { list: [{ id: "mill", name: "Mill", templateId: "lumbermill", lifecycle: "active", status: "Построено",
+      constructionStatus: "built", condition: "intact", workersMax: 1, workersMin: 0, wageDailyCopper: 12,
       labor: { version: 2, capacityQd: null }, functions: { production: true },
-      productionLines: [{ id: "logs", source: "workers", active: true, workQd: 1, outputQty: 1, resourceId: "wood" }] }] },
+      production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Лес", enabled: true, visibility: "public",
+        finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+        recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1 } }] } }] },
     workforcePlan: { version: 2,
-      productionGoals: [{ sourceId: "mill", functionId: "production:logs", preparedUnits: 3 }],
-      locks: ["worker", "other", "hidden"].map((personId) => ({ personId, sourceId: "mill", functionId: "production:logs" })) } };
+      productionGoals: [{ sourceId: "mill", functionId: "craft:logs", preparedUnits: 3 }],
+      locks: ["worker", "other", "hidden"].map((personId) => ({ personId, sourceId: "mill", functionId: "craft:logs" })) } };
 }
 
 function assertRemainingPlan(holding, original) {

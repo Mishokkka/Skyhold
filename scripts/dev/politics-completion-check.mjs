@@ -13,8 +13,6 @@ import { politicsDecisionContext } from "../apps/politics-decision-context.js";
 import { executePoliticsOperation } from "../apps/politics-operation-executor.js";
 import { createPoliticsSocketApi } from "../data/politics-socket.js";
 import { politicsPermissionContext } from "../data/politics-permissions.js";
-import { FinanceAgricultureDomain } from "../apps/domains/finance/agriculture-domain.js";
-import { FinanceLivestockDomain } from "../apps/domains/finance/livestock-domain.js";
 import { setPoliticsRuntimeEffects, politicsProductionBonus } from "../engines/politics/runtime-effects.js";
 import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
 import { stableDataHash } from "../data/storage-commit.js";
@@ -197,17 +195,6 @@ function checkEconomyContext() {
   holding.gm.moraleSnapshot = { ration: { fullySupplied: false } };
   holding.log = [{ type: "tenday", payload: { economy: { food: { needed: 10, eaten: 10, effectiveTier: 10, selectedTier: 10 } } } }];
   assert.equal(politicsDecisionContext(holding, null, { data }).rationFullySupplied, false, "production uses the previous actual snapshot, not a new forecast");
-  const workerOwner = { ...FinanceAgricultureDomain, ...FinanceLivestockDomain,
-    _activeAssignedBuildingPeople: () => [{ id: "worker" }], _buildingCompositionStatus: () => ({ met: true }),
-    _personBuildingEfficiency: () => 1, _personDailyWorkQdLimit: () => 2 };
-  for (const method of ["_agricultureAvailableWorkQd", "_livestockAvailableWorkQd"]) {
-    setPoliticsRuntimeEffects(holding, { productionPercent: 5 });
-    assert.equal(workerOwner[method](holding, {}, 40), 21);
-    setPoliticsRuntimeEffects(holding, { productionPercent: -5 });
-    assert.equal(workerOwner[method](holding, {}, 40), 19);
-    setPoliticsRuntimeEffects(holding, { productionPercent: -100 });
-    assert.equal(workerOwner[method](holding, {}, 40), 0);
-  }
   let units = 0;
   let total = 0;
   for (let index = 0; index < 20; index++) { const bonus = politicsProductionBonus(1, 5, units); units = bonus.remainderUnits; total += bonus.total; }

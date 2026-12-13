@@ -105,58 +105,10 @@ function v74FixedIncomeForBuilding(holding, building, plannedQdByTarget, blocker
 }
 
 export const FinanceTreasuryDomain = {
-_prepareLegacyTreasuryTotals(holding, workerContext = null) {
-  if (!holding) return { salary: 0, salaryTenDay: 0, salaryMonth: 0, upkeepMonth: 0, incomeTenDay: 0, projectedBalanceMonth: 0, population: 0, peopleRows: 0, buildingsRows: 0, specialRows: 0, storageRows: 0 };
-
-  const people = (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding));
-  const buildings = holding.buildings?.list ?? [];
-  const salary = 0;
-  const upkeepMonth = buildings.reduce((sum, building) => {
-    if (this._buildingStatus(building).value !== "built") return sum;
-    return sum + this._safeNumber(building.upkeep, 0);
-  }, 0);
-  const incomeTenDay = buildings.reduce((sum, building) => sum + this._buildingMoneyIncome(building, holding, workerContext), 0);
-
-  return {
-    salary,
-    salaryTenDay: salary * 10,
-    salaryMonth: salary * 30,
-    upkeepMonth,
-    incomeTenDay,
-    projectedBalanceMonth: incomeTenDay * 3 - salary * 30 - upkeepMonth,
-    population: people.length,
-    peopleRows: people.length,
-    buildingsRows: buildings.length,
-    specialRows: holding.special?.list?.length ?? 0,
-    storageRows: holding.storage?.resources?.length ?? 0
-  };
-},
-
 _canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
   if (!holding) return null;
   const identity = financePeriodIdentity(holding, 40);
-  const buildings = holding.buildings?.list ?? [];
-  const v74Buildings = buildings.filter((building) => building?.production?.version === 2);
-  const hasLegacyBuilding = v74Buildings.length < buildings.length;
-  let inputs;
-  if (hasLegacyBuilding) {
-    if (typeof this._financePlanInputs !== "function") return null;
-    inputs = this._financePlanInputs(holding, 40, identity, { legacyBuildingsOnly: true });
-  }
-  if (!hasLegacyBuilding) {
-    inputs = buildProductionFinanceInputs(holding, planProductionLabor(holding, identity), identity);
-  } else if (v74Buildings.length) {
-    const labor = planProductionLabor(holding, identity);
-    const v74 = buildProductionFinanceInputs({ ...holding, buildings: { ...holding.buildings, list: v74Buildings } },
-      { targets: labor.targets, workers: labor.workers }, identity);
-    const workers = new Map(inputs.workers.map((worker) => [String(worker.id), worker]));
-    for (const worker of v74.workers) {
-      const id = String(worker.id);
-      const legacy = workers.get(id);
-      workers.set(id, legacy ? { ...legacy, assignments: [...legacy.assignments, ...worker.assignments] } : worker);
-    }
-    inputs = { ...inputs, buildings: [...inputs.buildings, ...v74.buildings], workers: [...workers.values()] };
-  }
+  const inputs = buildProductionFinanceInputs(holding, planProductionLabor(holding, identity), identity);
   const hiddenBuildings = hiddenBuildingIds(holding, !publicOnly);
   const hiddenPeople = new Set(publicOnly ? (holding.people?.list ?? []).filter((person) => person?.visibility === "gm")
     .map((person) => String(person.id)) : []);
@@ -222,9 +174,6 @@ _canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
   const financeContext = typeof this._financeExecutionContext === "function"
     ? this._financeExecutionContext(projection, { oldBlockers, plannedWorkers: scopedWorkers, periodQd: 40 })
     : null;
-  const workerContext = hasLegacyBuilding && typeof this._economyWorkerContext === "function"
-    ? this._economyWorkerContext(viewHolding, { financeContext })
-    : null;
   const blockedWorkers = new Set(financeContext?.blockedWorkerIds ?? []);
   const plannedQdByTarget = new Map();
   for (const worker of scopedWorkers) {
@@ -236,12 +185,7 @@ _canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
     }
   }
   const moneyBuildings = (viewHolding.buildings?.list ?? []).flatMap((building) => {
-    if (building?.production?.version === 2) {
-      const income = v74FixedIncomeForBuilding(viewHolding, building, plannedQdByTarget, projection.blockers ?? oldBlockers);
-      return income ? [{ name: building.name || "Без названия", income }] : [];
-    }
-    if (financeContext && !this._financeFunctionAllowed(financeContext, building, "income")) return [];
-    const income = this._buildingMoneyIncome(building, viewHolding, workerContext);
+    const income = v74FixedIncomeForBuilding(viewHolding, building, plannedQdByTarget, projection.blockers ?? oldBlockers);
     return income ? [{ name: building.name || "Без названия", income }] : [];
   });
   const incomeTenDayCopper = moneyBuildings.reduce((sum, row) => sum + row.income, 0);
@@ -312,10 +256,7 @@ _financeSummary(holding, totalsArg = null, workerContext = null, options = {}) {
   const scopedHolding = publicOnly ? publicTreasuryHolding(holding) : holding;
   const scopedContext = publicOnly ? null : workerContext;
   const totals = totalsArg ?? this._prepareTotals(holding, scopedContext, { publicOnly });
-  const moneyBuildings = totals.financeProjection?.moneyBuildings ?? (scopedHolding?.buildings?.list ?? [])
-    .map((building) => ({ name: building.name || "Без названия", income: this._buildingMoneyIncome(building, scopedHolding, scopedContext) }))
-    .filter((item) => item.income);
-
+  const moneyBuildings = totals.financeProjection?.moneyBuildings ?? [];
   const treasury = this._moneyContext(holding);
   const resources = Array.isArray(holding?.storage?.resources) ? holding.storage.resources : [];
   const items = Array.isArray(holding?.storage?.items) ? holding.storage.items : [];

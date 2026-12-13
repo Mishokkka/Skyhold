@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-// These existing-world recipe and service regressions keep their pre-transition labor contracts.
-// Hybrid staff/QD behavior is exercised separately by the hybrid-labor suite.
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
@@ -11,11 +9,10 @@ import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js
 import { resourceBasePriceCopper, resourceDef } from "../core/resources.js";
 import { inferBuildingSpecialKind } from "../core/building-specials.js";
 import { workerBackgroundGroupMembers } from "../engines/workers/building-qualification.js";
-import { cancelProductionBatch } from "../engines/economy/production-cancellation.js";
-import { productionBatchLife } from "../engines/economy/production-batch-life.js";
 import { beginPerishableStoragePeriod, expireProductionIngredients, finishPerishableStoragePeriod } from "../engines/economy/perishable-storage.js";
 import { addResourceBatches, setResourceBatchPeriodStep, takeResourceBatches } from "../core/resource-batches.js";
-import { productionLineEconomics } from "../engines/economy/production-economics.js";
+import { cancelCraftBatch, stepCraftOperation } from "../engines/production/craft.js";
+import { storeProductionOutput } from "../engines/production/storage.js";
 import { prepareSingleTendayV74 } from "../engines/production/tenday-v74.js";
 import { checkProductionHerdBalance } from "./production-herd-balance-check.mjs";
 import { prepareResourceCatalogEditor } from "../data/resources/resource-editor.js";
@@ -23,17 +20,21 @@ import { prepareResourceCatalogEditor } from "../data/resources/resource-editor.
 const quantity = (holding, id) => holding.storage.resources.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
 const report = () => ({ periodQd: 40, periodLabel: "проверка", produced: [], consumed: [], skipped: [], income: [], formulas: [], work: [], ledger: [], treasury: { spent: 0, deficit: 0, lines: [] } });
 const craftOps = (building) => (building?.production?.operations ?? []).filter((op) => op.kind === "craft");
-const craftLineView = (op) => ({
-  id: op.id,
-  active: op.enabled !== false,
-  source: "workers",
-  resourceId: op.recipe?.outputs?.[0]?.resourceId ?? "",
-  outputQty: op.recipe?.outputs?.[0]?.qty ?? 0,
-  workQd: op.recipe?.workQdTotal ?? 1,
-  expenses: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
-    .map((cost) => `${cost.resourceId} ${cost.qty}`).join(", "),
-  wageDailyCopper: op.finance?.dailyRateCopper ?? 0
-});
+
+function craftMarginCopper(op, building) {
+  const output = op.recipe?.outputs?.[0];
+  const revenue = (output?.qty ?? 0) * resourceBasePriceCopper(output?.resourceId ?? "");
+  const costs = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])];
+  for (const cost of costs) {
+    if (!Number.isFinite(resourceBasePriceCopper(cost.resourceId)) || resourceBasePriceCopper(cost.resourceId) <= 0) {
+      return { available: false, marginMin: 0 };
+    }
+  }
+  const inputCost = costs.reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0);
+  const dailyRate = op.finance?.dailyRateCopper ?? building.wageDailyCopper ?? 0;
+  const laborCost = ((op.recipe?.workQdTotal ?? 1) * dailyRate) / 2;
+  return { available: true, marginMin: revenue - inputCost - laborCost };
+}
 
 function fixture(id, opId) {
   const building = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id));
@@ -89,37 +90,35 @@ export async function checkProductionReview() {
       assert.ok(quantity(holding, op.recipe.outputs[0].resourceId) > 0, `Pharmacy produces ${op.recipe.outputs[0].resourceId}`);
     }
 
-    const expired = fixture("cheesery", "line-2-aged-cheese");
-    const expiredLine = { resourceId: "aged-cheese", active: true, workInputsReserved: true,
-      workReservedInputs: { version: 1, openedAtQd: 0, processingShelfLifeQd: 120, entries: [] } };
-    expired.gm.calendaria.lastQd = 960;
-    assert.equal(cancelProductionBatch(expired, expiredLine, {}).expired, true);
-    assert.equal(productionBatchLife(expired, { ...expiredLine, resourceId: "wood", workInputsReserved: true }).expired, false);
+    // v74 craft batch cancellation: spoiled inputs are discarded, fresh inputs preserve their exact age.
+    {
+      const recipe = { outputs: [{ resourceId: "aged-cheese", qty: 1 }], inputs: [{ resourceId: "milk", qty: 2 }], fuel: [], workQdTotal: 4, agingQd: 40, shelfLifeQd: 120 };
+      const op = { id: "cheese", kind: "craft", enabled: true, visibility: "public", recipe, activeBatches: [] };
+      const spoiledHolding = {
+        gm: { calendaria: { lastQd: 0 } }, buildings: { list: [] },
+        storage: { resources: [{ id: "milk-row", resourceId: "milk", roomId: "outdoors", qty: 2, batches: [{ id: "raw", qty: 2, ageQd: 0 }] }] }
+      };
+      const started = stepCraftOperation(spoiledHolding, { id: "b" }, op, { currentQd: 1, workQd: 1, funded: true, reservationQd: 0 });
+      assert.equal(started.started.length, 1);
+      const batchId = started.operation.activeBatches[0].batchId;
+      const spoiledResult = cancelCraftBatch(spoiledHolding, started.operation, batchId, { currentQd: 40 }, { storeOutput: storeProductionOutput });
+      assert.equal(spoiledResult.ok, true);
+      assert.equal(spoiledResult.refunds.length, 0, "Cancellation cannot restore spoiled raw milk");
+      assert.equal(spoiledResult.discardedQty, 2);
 
-    const processing = { resourceId: "aged-cheese", active: true, workInputsReserved: true,
-      workReservedInputs: { version: 1, openedAtQd: 0, processingShelfLifeQd: 120, entries: [
-        { kind: "resource", qty: 2, resource: { resourceId: "milk" }, batches: [{ id: "raw", ageQd: 40, qty: 2 }] }
-      ] } };
-    const processingHolding = { gm: { calendaria: { lastQd: 40 } } };
-    assert.equal(productionBatchLife(processingHolding, processing).expired, false, "Working cheese has its own deadline, not raw-milk shelf life");
-    assert.equal(cancelProductionBatch(processingHolding, processing).discardedQty, 2, "Cancellation cannot restore spoiled raw milk");
-    const resin = { resourceId: "wood", active: true, workInputsReserved: true,
-      workReservedInputs: { version: 1, openedAtQd: 0, entries: [{
-        kind: "resource", qty: 2, resource: { resourceId: "custom", name: "Смола", categoryTag: "luxury", shelfLifeQd: 8 },
-        batches: [{ id: "raw-resin", ageQd: 8, qty: 2 }]
-      }] } };
-    assert.equal(cancelProductionBatch(processingHolding, resin, { addResource: assert.fail }).discardedQty, 2,
-      "an explicit deadline also applies to non-food ingredients");
-    const freshRefunds = [];
-    const fresh = { resourceId: "food-dairy", workInputsReserved: true, workReservedInputs: { version: 1, openedAtQd: 40, entries: [
-      { kind: "resource", qty: 2, resource: { resourceId: "milk" }, batches: [{ id: "fresh", ageQd: 1, qty: 2 }] }
-    ] } };
-    assert.equal(cancelProductionBatch(processingHolding, fresh, { addResource: (_holding, row, qty) => freshRefunds.push({ row, qty }) }).ok, true);
-    assert.equal(freshRefunds[0].row.batches[0].ageQd, 1, "Fresh cancellation preserves raw ingredient age");
-    const malformed = { resourceId: "food-dairy", workInputsReserved: true, workReservedInputs: { version: 1, openedAtQd: 40, entries: [
-      { kind: "resource", qty: 3, resource: { resourceId: "milk" }, batches: [{ id: "partial", ageQd: 1, qty: 1 }] }
-    ] } };
-    assert.throws(() => cancelProductionBatch(processingHolding, malformed), /receipt is incomplete/, "Spoilage handling cannot conceal an incomplete refund receipt");
+      const freshHolding = {
+        gm: { calendaria: { lastQd: 40 } }, buildings: { list: [] },
+        storage: { resources: [{ id: "milk-row", resourceId: "milk", roomId: "outdoors", qty: 2, batches: [{ id: "fresh", qty: 2, ageQd: 1 }] }] }
+      };
+      const freshStarted = stepCraftOperation(freshHolding, { id: "b" }, op, { currentQd: 41, workQd: 1, funded: true, reservationQd: 40 });
+      const freshBatchId = freshStarted.operation.activeBatches[0].batchId;
+      const freshResult = cancelCraftBatch(freshHolding, freshStarted.operation, freshBatchId, { currentQd: 40 }, { storeOutput: storeProductionOutput });
+      assert.equal(freshResult.ok, true);
+      assert.equal(freshResult.refunds.length, 1);
+      const restoredMilk = freshResult.holding.storage.resources.find((row) => row.resourceId === "milk" && row.qty > 0);
+      assert.equal(restoredMilk?.batches?.[0]?.ageQd, 1, "Fresh cancellation preserves raw ingredient age");
+      assert.equal(freshResult.operation.activeBatches.length, 0);
+    }
 
     const stock = { storage: { resources: [{ id: "milk", resourceId: "milk", qty: 0, batches: [] }] } };
     const milk = stock.storage.resources[0];
@@ -200,27 +199,15 @@ export async function checkProductionReview() {
       assert.match(editorRow.unitExplanation, /Смысл 1 ЕД/);
     }
     const mill = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "mill");
-    const feed = craftLineView(craftOps(mill).find((row) => row.recipe?.outputs?.[0]?.resourceId === "animal-feed"));
-    const margin = feed.outputQty * resourceBasePriceCopper("animal-feed") - 6 * resourceBasePriceCopper("grain") - feed.workQd * mill.wageDailyCopper / 2;
-    assert.ok(20 / feed.workQd * margin - (mill.baseUpkeepMonthlyCopper + mill.operatingUpkeepMonthlyCopper) / 3 > 0,
+    const feedOp = craftOps(mill).find((row) => row.recipe?.outputs?.[0]?.resourceId === "animal-feed");
+    const feedMargin = craftMarginCopper(feedOp, mill).marginMin;
+    assert.ok(20 / feedOp.recipe.workQdTotal * feedMargin - (mill.baseUpkeepMonthlyCopper + mill.operatingUpkeepMonthlyCopper) / 3 > 0,
       "One ordinary feed worker covers materials, wages, and mill overhead");
 
-    const bakery = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "bakery");
-    const bread = craftLineView(craftOps(bakery)[0]);
-    const base = productionLineEconomics(bread, bakery);
-    const sale = productionLineEconomics(bread, bakery, { channel: "ordinary" });
-    assert.ok(base.marginMin > 0 && sale.marginMin < 0, "Preview distinguishes recipe margin from ordinary-seller losses");
-    assert.equal(productionLineEconomics(bread, bakery, { channel: "seller", sellerEfficiency: 2 }).revenue, base.revenue);
-    assert.equal(productionLineEconomics(bread, bakery, { channel: "contract", unitPrice: 7 }).revenue, bread.outputQty * 7);
-    assert.equal(productionLineEconomics({ ...bread, formula: "1d6" }, bakery).available, false);
-    const protein = productionLineEconomics({ ...bread, expenses: "Белковое сырьё 2" }, bakery);
-    assert.ok(protein.available && protein.inputMax > protein.inputMin, "Material groups expose a real price range");
-
     for (const building of DEFAULT_BUILDING_TEMPLATES) for (const op of craftOps(building)) {
-      const line = craftLineView(op);
-      const result = productionLineEconomics(line, building);
-      assert.ok(result.available, `${building.id}/${line.id}: all shipped v74 recipes have priced inputs`);
-      if (building.id !== "greenhouse-complex") assert.ok(result.marginMin >= 0, `${building.id}/${line.id}: covers raw inputs and ordinary production labor at base prices`);
+      const result = craftMarginCopper(op, building);
+      assert.ok(result.available, `${building.id}/${op.id}: all shipped v74 recipes have priced inputs`);
+      if (building.id !== "greenhouse-complex") assert.ok(result.marginMin >= 0, `${building.id}/${op.id}: covers raw inputs and ordinary production labor at base prices`);
     }
     checkProductionHerdBalance();
   } finally {

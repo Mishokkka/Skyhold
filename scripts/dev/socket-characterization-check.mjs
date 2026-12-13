@@ -163,7 +163,9 @@ export async function checkSocketCharacterization() {
       labor: { version: 2, capacityQd: 36 },
       wageDailyCopper: 12,
       functions: { production: true },
-      productionLines: [{ id: "line", active: true, source: "workers" }]
+      production: { version: 2, operations: [{ id: "line", kind: "craft", label: "Основная", enabled: true, visibility: "public",
+        minQd: 0, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+        recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }] }
     });
     const forgedExplicitAdmission = clone(explicitHardCurrent);
     forgedExplicitAdmission.holdings[0].people.list[0].workAssignment = "";
@@ -171,7 +173,7 @@ export async function checkSocketCharacterization() {
       schemaVersion: 1,
       id: "hard-plan",
       sourceId: "socket-project",
-      functionId: "production:line",
+      functionId: "craft:line",
       normalQd: 1,
       overtimeQd: 0
     }];

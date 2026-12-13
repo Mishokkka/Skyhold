@@ -1,9 +1,9 @@
+import { buildProductionWorkSchedule } from "../engines/production/labor.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { FinanceEconomyDomain } from "../apps/domains/finance/economy-domain.js";
-import { FinanceInternalDemandDomain } from "../apps/domains/finance/internal-demand-domain.js";
 import { hiddenBuildingIds, residentHasHiddenWork } from "../data/access-guard.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { normalizePerson } from "../data/normalizers/resident.js";
@@ -300,9 +300,6 @@ export function checkWorkAllocationCharacterization() {
   assert.equal(plannedAssignmentQd(financeContext.plannedAssignmentsByWorkerId.get("split"), "workshop", "craft:forge"), 14);
   assert.equal(financeContext.plannedWorkSlotsByWorkerId.get("split").size, 22, "finance execution must preserve the one-QD-one-function schedule");
 
-  const splitPerson = { id: "split", name: "Split" };
-  const workshop = { id: "workshop", name: "Workshop" };
-  const inn = { id: "inn", name: "Inn" };
   const crossFunctionAssignments = [
     { sourceId: "workshop", functionId: "craft:forge", normalQd: 10, overtimeQd: 4 },
     { sourceId: "inn", functionId: "service:host", normalQd: 8, overtimeQd: 0 }
@@ -314,52 +311,14 @@ export function checkWorkAllocationCharacterization() {
     plannedWorkers: [{ id: "split", assignments: crossFunctionAssignments }],
     periodQd: 40
   });
-  const workerContext = {
-    financeContext: crossFunctionContext,
-    buildingWorkers: new Map([
-      [workshop, { economyAssignedPeople: [splitPerson] }],
-      [inn, { economyAssignedPeople: [splitPerson] }]
-    ])
-  };
-  const qdHarness = {
-    ...FinanceEconomyDomain,
-    _safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback
-  };
-  const budgets = new Map();
-  for (let step = 0; step < 40; step += 1) qdHarness._accrueWorkerBudgets({}, budgets, workerContext, step);
-  const forgeBudgetKey = qdHarness._workerBudgetKey("split", "workshop", "craft:forge");
-  const incomeBudgetKey = qdHarness._workerBudgetKey("split", "inn", "service:host");
-  assert.equal(budgets.get(forgeBudgetKey)?.available, 14);
-  assert.equal(budgets.get(incomeBudgetKey)?.available, 8);
-  const overspendIncome = qdHarness._spendBuildingWorkerQd({}, inn, budgets, 9, workerContext, "service:host");
-  assert.deepEqual(overspendIncome, { ok: false, spent: 0 }, "an incomplete collection must neither spend partial QD nor borrow another workplace's time");
-  assert.equal(budgets.get(incomeBudgetKey)?.available, 8, "failed collection preserves the allowed assignment's QD for another attempt");
-  assert.equal(budgets.get(forgeBudgetKey)?.available, 14, "failed income work must leave forge QD untouched");
-  assert.deepEqual(qdHarness._spendBuildingWorkerQd({}, workshop, budgets, 14, workerContext, "craft:forge"), { ok: true, spent: 14 });
+  const schedule = buildProductionWorkSchedule([{ id: "split", assignments: crossFunctionAssignments }]);
+  const scheduled = key => schedule.reduce((sum, step) => sum + (step.get(key)?.workQd ?? 0), 0);
+  assert.equal(scheduled("workshop::craft:forge"), 14);
+  assert.equal(scheduled("inn::service:host"), 8);
+  assert.equal(schedule.filter(step => step.size).length, 22);
+  assert.ok(schedule.every(step => step.size <= 1));
+  assert.equal(crossFunctionContext.plannedWorkSlotsByWorkerId.get("split").size, 22);
 
-  const incomeWorker = { id: "seller", name: "Seller" };
-  const incomeBuilding = {
-    id: "inn",
-    name: "Inn",
-    income: { trade: { enabled: true, throughputUnitsPerWorker: 10, demandBudgetPerWorkerCopper: 10 } }
-  };
-  const incomeWorkerContext = {
-    financeContext: {
-      plannedAssignmentsByWorkerId: new Map([[incomeWorker.id, [allocation("income-work", "inn", "income", 9)]]])
-    }
-  };
-  const incomeHarness = {
-    ...FinanceInternalDemandDomain,
-    _buildingStatus: () => ({ value: "built" }),
-    _buildingFunctions: () => ({ income: true }),
-    _financeFunctionAllowed: () => true,
-    _activeAssignedBuildingPeople: () => [incomeWorker],
-    _plannedWorkerFunctionQd: FinanceEconomyDomain._plannedWorkerFunctionQd,
-    _personBuildingEfficiency: () => 2
-  };
-  const incomeChannels = incomeHarness._internalDemandChannels({ buildings: { list: [incomeBuilding] } }, incomeWorkerContext.financeContext, 1, incomeWorkerContext);
-  assert.equal(incomeChannels.channels[0].throughputUnits, 10, "9 of 18 income QD must provide half of seller throughput scaled by efficiency");
-  assert.equal(incomeChannels.channels[0].sellerEfficiency, 2, "allocation share must scale throughput without diluting seller skill");
 
   // M3: Incremental budget repair after a days-off cap decrease (e.g., cap 8 QD, existing plan 10 + 8 = 18 QD).
   {
