@@ -19,40 +19,6 @@
     {{#if isShipReview}}
       {{> "modules/fbl-skyhold/templates/parts/ui-review-ships.hbs" shipReview}}
     {{else}}
-    <section class="fbls-ui-review-section" aria-label="Новая подборка элементов">
-      <header class="fbls-card-header fbls-ui-review-section-header">
-        <div><h2 class="fbls-ui-review-section-title"><i class="fa-solid fa-shapes" aria-hidden="true"></i> Принятые решения</h2></div>
-        <span class="fbls-chip">{{proposalCount}} решений</span>
-      </header>
-      <div class="fbls-toolbar fbls-review-editor-options">
-        <label class="fbls-field"><span>Пример</span><select class="fbls-control" data-review-editor-setting="kind" aria-label="Пример редактора">{{#each editorView.kinds}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-        <label class="fbls-field"><span>Доступ</span><select class="fbls-control" data-review-editor-setting="permission" aria-label="Доступ в примере">{{#each editorView.permissions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-        <label class="fbls-field"><span>Сравнение</span><select class="fbls-control" data-review-editor-setting="comparison" aria-label="Вид сравнения">{{#each editorView.comparisons}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-        <button type="button" class="fbls-button fbls-button-role" data-review-editor-width aria-pressed="{{#if editorView.narrow}}true{{else}}false{{/if}}" data-fbls-tooltip="Обычный образец 940 px; узкий 620 px — текущий минимум редактора.">Узкое окно · 620 px</button>
-      </div>
-      <div class="fbls-cluster fbls-review-editor-navigation" role="group" aria-label="Предложения по вкладкам">{{#each proposals}}<button type="button" class="fbls-subnav-tab {{#if active}}active{{/if}}" data-review-editor-proposal="{{id}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}">{{title}}</button>{{/each}}</div>
-      <div class="fbls-ui-review-grid {{#if editorView.narrow}}is-narrow{{/if}}" data-review-editor-gallery data-review-editor-comparison="{{editorView.comparison}}">
-        {{#each proposals}}
-          <article class="fbls-ui-review-card" data-review-card="{{id}}" data-review-editor-card="{{id}}" {{#unless active}}hidden{{/unless}}>
-            <header class="fbls-card-header fbls-ui-review-card-header">
-              <div><h3 class="fbls-ui-review-card-title">{{title}}</h3><small>{{where}}</small></div><span class="fbls-chip">{{status}}</span>
-            </header>
-            {{#if isLivestock}}<label class="fbls-field"><span>Стадо в примере</span><select class="fbls-control" data-review-editor-setting="flock" aria-label="Стадо в примере">{{#each flockOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
-            <div class="fbls-review-editor-comparison">
-              <section class="fbls-review-editor-side" data-review-editor-side="before" aria-label="Исходная компоновка: {{title}}"><h4 class="fbls-ui-review-sample-label">Исходная компоновка</h4><div class="fbls-review-editor-viewport"><div class="fbl-skyhold fbl-skyhold-building-editor fbls-review-editor-frame"><div class="fbls-building-editor-shell"><div class="fbls-building-editor-grid compact-v2 tabbed-editor">{{{sampleHtml}}}</div></div></div></div></section>
-              <section class="fbls-review-editor-side" data-review-editor-side="after" aria-label="Принятый вид: {{title}}"><h4 class="fbls-ui-review-sample-label">Принятый вид</h4><div class="fbls-review-editor-viewport"><div class="fbl-skyhold fbl-skyhold-building-editor fbls-review-editor-frame fbls-review-editor-after" data-review-editor-after="{{tab}}"><div class="fbls-building-editor-shell"><div class="fbls-building-editor-grid compact-v2 tabbed-editor">{{{sampleHtml}}}</div></div></div></div></section>
-            </div>
-            <details class="fbls-ui-review-detail"><summary>Что именно меняется</summary><p><strong>Сейчас:</strong> {{before}}</p><p><strong>После:</strong> {{after}}</p><p><strong>Проверить:</strong> {{caution}}</p></details>
-            <div class="fbls-action-group fbls-ui-review-choices" role="group" aria-label="Решение: {{title}}">
-              {{#each choices}}
-                <button type="button" class="fbls-button compact" data-review-id="{{../id}}" data-review-choice="{{id}}" aria-pressed="{{#if selected}}true{{else}}false{{/if}}" aria-label="{{label}}: {{../title}}">{{label}}</button>
-              {{/each}}
-            </div>
-            <input type="text" class="fbls-ui-review-note" data-review-note="{{id}}" value="{{note}}" maxlength="240" placeholder="Условие или свой вариант" aria-label="Комментарий: {{title}}">
-          </article>
-        {{/each}}
-      </div>
-    </section>
 
     <details class="fbls-ui-review-archive"><summary>Принятые ранее: строки и карточки зданий (6 пунктов)</summary>{{#each approvedRows}}<article class="fbls-ui-review-card {{#if demoViewOnly}}is-view-only{{/if}}" data-review-card="{{id}}"><h3>{{title}}</h3><span class="fbls-chip">{{status}}</span>{{> "modules/fbl-skyhold/templates/parts/ui-review-row-card-samples.hbs"}}</article>{{/each}}</details>
 
@@ -96,4 +62,3 @@
     <button type="button" class="fbls-button" data-review-copy><i class="fa-solid fa-copy" aria-hidden="true"></i> Скопировать решения</button>
   </footer>
 </div>
-

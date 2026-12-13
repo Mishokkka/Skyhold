@@ -2,9 +2,9 @@ import { describeBuildingWindowV74 } from "../domains/building/building-window-m
 import { BuildingWindowBaseV74, buildingControlCommand, buildingTemplate, readBuildingForm } from "./window-v74.js";
 
 export class BuildingWindowV74 extends BuildingWindowBaseV74 {
-  static DEFAULT_OPTIONS = { window: { title: "Здание", icon: "fa-solid fa-house" } };
+  static DEFAULT_OPTIONS = { ...BuildingWindowBaseV74.DEFAULT_OPTIONS, window: { resizable: true, title: "Здание", icon: "fa-solid fa-house" } };
   static PARTS = { content: { template: buildingTemplate("building-window") } };
-  actions = { "v74-tab": "onTab", "v74-workforce": "onWorkforce", "v74-unique": "onUnique" };
+  actions = { "v74-command": "onControlCommand", "v74-tab": "onTab", "v74-workforce": "onWorkforce", "v74-unique": "onUnique" };
 
   constructor({ buildingId, ...context }, options) {
     super(context, options);

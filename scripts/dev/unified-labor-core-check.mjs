@@ -153,9 +153,9 @@ test("days-off preview and labor eligibility agree on ship absence and shore dut
   }
 });
 
-test("v73 schema, days-off budget, and military wage calculations remain compatible", () => {
-  assert.equal(SKYHOLD_SCHEMA_VERSION, 73);
-  assert.equal(TEMPLATE_CATALOG_VERSION, 20);
+test("v74 schema, days-off budget, and military wage calculations remain compatible", () => {
+  assert.equal(SKYHOLD_SCHEMA_VERSION, 74);
+  assert.equal(TEMPLATE_CATALOG_VERSION, 21);
   const home = holding(resident({ workAllocations: [allocation("mill", 8, 4)] }));
   home.gm = { labor: { daysOffPerTenday: 5 } };
   assert.equal(normalLaborQdPerTenday(home), 8);

@@ -582,7 +582,8 @@ const network = {
   content: {
     ...previousNetwork.content,
     buildings: previousNetwork.content.buildings.map((building) => ({
-      ...building, workersMin: 0, labor: { version: 2, capacityQd: building.id === "sky-dock" ? 18 : 0 }
+      ...building, workersMin: 0, labor: { version: 2, capacityQd: building.id === "sky-dock" ? 18 : 0 },
+      production: { version: 2, operations: [] }
     })),
     resources: library.content.resources,
     regions,

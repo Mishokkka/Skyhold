@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
+import { productionOperationFunctionId } from "../data/access-guard.js";
 import { normalizeCatalogPartition } from "../data/normalizers.js";
 import { normalizeResourceId } from "../core/resources.js";
 import { buildingConfirmedLeisureCapacity } from "../engines/economy/building-service.js";
@@ -7,10 +8,10 @@ import { buildingConfirmedLeisureCapacity } from "../engines/economy/building-se
 export function checkBuildingCatalogLeisure() {
   const rows = DEFAULT_BUILDING_TEMPLATES;
   const byId = new Map(rows.map((row) => [row.id, row]));
-  assert.equal(TEMPLATE_CATALOG_VERSION, 20);
+  assert.equal(TEMPLATE_CATALOG_VERSION, 21);
   assert.equal(rows.length, 126);
   assert.equal(byId.size, 126);
-  assert.ok(rows.every((row) => row.templateVersion === 20));
+  assert.ok(rows.every((row) => row.templateVersion === TEMPLATE_CATALOG_VERSION));
   const expected = { "festival-square": [10, 1, 2, 18, 9], alehouse: [12, 1, 5 / 3, 18, 10],
     "game-house": [20, 2, 2, 36, 18], "performance-house": [30, 3, 2, 54, 27], "promenade-garden": [20, 1, 1, 18, 18],
     "city-theatre": [60, 6, 2, 432, 60], museum: [40, 4, 2, 288, 40] };
@@ -24,13 +25,16 @@ export function checkBuildingCatalogLeisure() {
     assert.equal(row.repeatSettlementEffects, false, "Leisure never grants repeat development or reputation");
     assert.ok(row.workersMax >= workers);
     assert.deepEqual(row.labor, { version: 2, capacityQd }, id);
+    const service = row.production.operations.find((operation) => operation.fulfillsFunctions?.includes("culture"));
+    assert.ok(service, id);
+    const functionId = productionOperationFunctionId(service);
     const people = Array.from({ length: row.workersMax }, (_, index) => ({
       id: `worker-${index}`, attributes: { wits: 4 }, traits: ["Грамотный"],
-      workAllocations: [{ id: `shift-${index}`, sourceId: id, functionId: "culture", normalQd: 18 }]
+      workAllocations: [{ id: `shift-${index}`, sourceId: id, functionId, normalQd: 18 }]
     }));
     const building = { ...row, constructionStatus: "built", requiredBuildingIds: [], requiredAnyBuildingIds: [],
-      serviceState: { periodKey: "tenday:1", activeWorkerIdsByFunction: { culture: people.map(({ id }) => id) },
-        workedQdByWorkerAndFunction: Object.fromEntries(people.map(({ id }) => [id, { culture: 18 }])) } };
+      serviceState: { periodKey: "tenday:1", activeWorkerIdsByFunction: { [functionId]: people.map(({ id }) => id) },
+        workedQdByWorkerAndFunction: Object.fromEntries(people.map(({ id }) => [id, { [functionId]: 18 }])) } };
     const center = { id: "center", templateId: "construction-center", constructionStatus: "built" };
     const holding = { gm: { calendaria: { lastQd: 40 } }, buildings: { list: [building, center] }, people: { list: people } };
     assert.equal(buildingConfirmedLeisureCapacity(holding, building), delivered,

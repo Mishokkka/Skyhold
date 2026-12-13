@@ -39,7 +39,6 @@ export const NavigationEventActions = {
   click: {
     "people-subtab": "_onPeopleSubtab",
     tab: "_onTabClick",
-    "building-category": "_onBuildingCategory",
     "special-subtab": "_onSpecialSubtab",
     "open-market": "_onOpenMarket",
     "open-banks": "_onOpenBanks",
@@ -60,7 +59,6 @@ export const NavigationEventActions = {
   publicClick: [
     "people-subtab",
     "tab",
-    "building-category",
     "special-subtab",
     "open-market",
     "open-banks",
@@ -206,13 +204,6 @@ async _onShowMoraleHelp(event) {
   });
 },
 
-_onBuildingCategory(event) {
-  event.preventDefault();
-  const category = event.currentTarget?.dataset?.category || "all";
-  this.activeBuildingCategory = category;
-  this.requestRender();
-},
-
 _onStorageSubtab(event) {
   event.preventDefault();
   const tab = event.currentTarget?.dataset?.storageTab || "resources";
@@ -318,7 +309,6 @@ _onTabClick(event) {
     this.editingPersonId = null;
     this.expandedPersonId = null;
   }
-  if (tab !== "buildings") this.expandedBuildingId = null;
   this.requestRender();
 },
 
@@ -331,8 +321,6 @@ _onSelectHolding(event) {
   this.activeTab = "overview";
   this.editingPersonId = null;
   this.expandedPersonId = null;
-  this.expandedBuildingId = null;
-  this.activeBuildingCategory = "all";
   this.requestRender();
 },
 

@@ -9,7 +9,7 @@ import { withResourceCatalog } from "../../../core/resources.js";
 import { adjustResidentAttributesForAgeTransition, ageGroupFromAge, ageThresholdsFor, raceKeyFromResident } from "../../../generators/resident-rules.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { buildingMinOperationalQd } from "../../../data/labor-model.js";
-import { buildingServiceBlockReasons, traceFunctionQd, traceFunctionWorkerIds } from "../../../engines/economy/building-service.js";
+import { buildingServiceBlockReasons, serviceFuelBlockReason, traceFunctionQd, traceFunctionWorkerIds } from "../../../engines/economy/building-service.js";
 import { buildingCompositionStatus, workerMatchesCompositionRequirement } from "../../../engines/workers/building-qualification.js";
 import { SCHOOL_MILESTONE_REPORT_PREFIX } from "../../../engines/tenday/operation-payload.js";
 import { addCalendariaQd, calendariaDateKey, formatCalendariaDateTime, getCalendariaSnapshot, parseCalendariaDateInput, timestampForCalendariaDate } from "../../../integrations/calendaria-bridge.js";
@@ -23,6 +23,9 @@ import { createHoldingChatMessage, foundryChatSpeaker } from "../../../integrati
 import { buildTendayOperationPayload } from "../../../engines/tenday/operation-payload.js";
 import { openTendayApp, openTendayHistory } from "../../lazy-apps.js";
 import { prepareTenday } from "../../../workflows/tenday/prepare-single.js";
+import { productionOperationFunctionId } from "../../../data/access-guard.js";
+import { resolveCanonicalFunctionProvider } from "../../../engines/production/building-queries.js";
+import { projectPublicTendayChatV74, tendayProductionReportRows } from "../../../engines/production/projection.js";
 
 export const EconomyEventActions = {
   click: {
@@ -99,7 +102,7 @@ async _prepareTendayOperation({ dataView, operationId, preparedAt, ...input } = 
     roomLabel: this._storageRoomLabel.bind(this),
     formatNumber: this._formatNumber.bind(this),
     periodLabel: (qd) => this._periodLabel(qd),
-    runEconomy: this._runEconomyForQd.bind(this),
+    runCycle: this._runTendayCycleV74.bind(this),
     readiness: this._tendayReadinessContext.bind(this),
     schoolContext: this._schoolEducationContext.bind(this),
     advanceRecovery: this._advanceResidentRecovery.bind(this),
@@ -250,26 +253,32 @@ _schoolEducationContext(holding, periodKey) {
     const name = String(building?.name ?? "").toLowerCase();
     if (building.functions?.culture !== true || !(id.includes("school") || name.includes("школ"))) continue;
     const state = building.serviceState;
-    if (!periodKey || state?.periodKey !== periodKey || state?.fuelBlocked === true) continue;
+    if (!periodKey || state?.periodKey !== periodKey) continue;
+    const provider = resolveCanonicalFunctionProvider(building, "culture");
+    const canonicalFnId = provider ? productionOperationFunctionId(provider) : "culture";
+    if (serviceFuelBlockReason(state, canonicalFnId)) continue;
     const service = buildingServiceBlockReasons(holding, building, "culture");
     const nonLaborReasons = (service.reasons ?? []).filter((reason) => !["workers-missing", "qd-missing", "result-missing", "service-stopped", "composition-missing"].includes(reason.code));
     if (nonLaborReasons.length) continue;
-    const recordedIds = traceFunctionWorkerIds(state, "culture");
+    const primaryIds = traceFunctionWorkerIds(state, canonicalFnId);
+    const traceFnId = primaryIds.length || canonicalFnId === "culture" ? canonicalFnId : "culture";
+    const recordedIds = primaryIds.length ? primaryIds : traceFunctionWorkerIds(state, traceFnId);
     if (!recordedIds.length) continue;
     const workerQd = state?.workedQdByWorkerAndFunction;
     const workedPeople = recordedIds.map((workerId) => peopleById.get(workerId)).filter((person) => {
       if (!person || person.dead || !isResidentInPopulation(person, holding)) return false;
       if (this._safeNumber(person.injuredDays, 0) > 0) return false;
       if (workerQd && typeof workerQd === "object") {
-        return traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, "culture") > 0;
+        return traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, traceFnId) > 0;
       }
       return true;
     });
     if (!workedPeople.length) continue;
     const totalWorkedQd = workerQd && typeof workerQd === "object"
-      ? workedPeople.reduce((sum, person) => sum + traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, "culture"), 0)
-      : workedPeople.length === recordedIds.length ? traceFunctionQd(state, "culture") : 0;
-    if (totalWorkedQd < Math.max(1, buildingMinOperationalQd(building))) continue;
+      ? workedPeople.reduce((sum, person) => sum + traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, traceFnId), 0)
+      : workedPeople.length === recordedIds.length ? traceFunctionQd(state, traceFnId) : 0;
+    const requiredQd = Math.max(1, provider ? this._safeNumber(provider.minQd, 0) : buildingMinOperationalQd(building));
+    if (totalWorkedQd < requiredQd) continue;
     const adults = workedPeople.filter((person) => ageGroupFromAge(person.age, person.race, person.subrace) !== "Ре");
     if (!adults.length) continue;
     const composition = buildingCompositionStatus(building, adults, { excludeGroups: ["ЧУДОТВОРЕЦ"] });
@@ -277,7 +286,7 @@ _schoolEducationContext(holding, periodKey) {
     for (const person of adults) {
       if (!composition.requirements.length || composition.requirements.some((rule) => workerMatchesCompositionRequirement(person, rule))) {
         teachers.add(person.id);
-        if (building.visibility !== "gm") publicSchool = true;
+        if (building.visibility !== "gm" && provider?.visibility !== "gm") publicSchool = true;
       }
     }
   }
@@ -417,27 +426,34 @@ async _onCalendariaLastDateChange(event) {
 },
 
 async _postTendaySummaryChat(holding, prepared = {}) {
-  const report = prepared?.report ?? {};
+  const rawReport = prepared?.report ?? {};
+  const isPublic = holding.visibility !== "gm";
+  const report = isPublic ? projectPublicTendayChatV74(holding, rawReport) : rawReport;
+  const production = tendayProductionReportRows(report);
   const changeSet = prepared?.changeSet ?? {};
   const money = changeSet?.money ?? { before: 0, after: 0, delta: 0 };
-  const moneyDelta = this._safeNumber(money.delta, 0);
+  const moneyDelta = isPublic ? report.ledgerTotals.moneyIn - report.ledgerTotals.moneyOut : this._safeNumber(money.delta, 0);
   const moneyDeltaText = `${moneyDelta > 0 ? "+" : moneyDelta < 0 ? "−" : ""}${this._formatCopperCurrency(Math.abs(moneyDelta))}`;
   const food = report?.food ?? {};
-  const publicEvents = (prepared?.events?.events ?? []).filter((event) => String(event?.visibility ?? "public") !== "gm");
+  const publicEvents = (prepared?.events?.events ?? []).filter((event) => !isPublic || String(event?.visibility ?? "public") !== "gm");
   const publicTitles = publicEvents.slice(0, 3).map((event) => String(event?.title ?? "Событие"));
   const publicEventText = publicTitles.length
     ? `${publicTitles.join("; ")}${publicEvents.length > publicTitles.length ? `; ещё ${publicEvents.length - publicTitles.length}` : ""}`
-    : (prepared?.events?.events?.length ? "Результат доступен GM." : "Активных событий нет.");
+    : "Активных событий нет.";
   const construction = report?.construction ?? {};
-  const skipped = report?.skipped ?? [];
+  const skipped = [...production.skipped, ...(report.skipped ?? [])];
+  const producedCount = production.produced.length + (report.produced ?? []).length;
+  const consumedCount = production.consumed.length + (report.consumed ?? []).length;
+  const treasuryText = isPublic ? `по открытым записям: ${moneyDeltaText}`
+    : `${this._formatCopperCurrency(money.before)} → ${this._formatCopperCurrency(money.after)} (${moneyDeltaText})`;
   await createHoldingChatMessage(holding, {
     speaker: foundryChatSpeaker({ alias: holding.name || "Владение" }),
     content: `
       <div class="fbls-chat-card fbls-chat-tenday-summary">
         <h3>Десятник №${escapeHtml(prepared?.clock?.afterPeriod ?? "—")}: ${escapeHtml(holding.name || "Владение")}</h3>
-        <p><strong>Казна:</strong> ${escapeHtml(this._formatCopperCurrency(money.before))} → ${escapeHtml(this._formatCopperCurrency(money.after))} (${escapeHtml(moneyDeltaText)}).</p>
-        <p><strong>Пища:</strong> съедено ${this._safeNumber(food.eaten, 0)} из ${this._safeNumber(food.needed, 0)}${this._safeNumber(food.hungryResidentDays, 0) > 0 ? `; голод ${this._safeNumber(food.hungryResidentDays, 0)} человеко-дней` : ""}.</p>
-        <p><strong>Хозяйство:</strong> производственных изменений ${(report.produced ?? []).length}, расходных ${(report.consumed ?? []).length}; стройки ${this._safeNumber(construction.attempts, 0)}, завершено ${this._safeNumber(construction.completed, 0)}${skipped.length ? `; не выполнено ${skipped.length}` : ""}.</p>
+        <p><strong>Казна:</strong> ${escapeHtml(treasuryText)}.</p>
+        ${isPublic ? "" : `<p><strong>Пища:</strong> съедено ${this._safeNumber(food.eaten, 0)} из ${this._safeNumber(food.needed, 0)}${this._safeNumber(food.hungryResidentDays, 0) > 0 ? `; голод ${this._safeNumber(food.hungryResidentDays, 0)} человеко-дней` : ""}.</p>`}
+        <p><strong>Хозяйство:</strong> производственных изменений ${producedCount}, расходных ${consumedCount}${isPublic ? "" : `; стройки ${this._safeNumber(construction.attempts, 0)}, завершено ${this._safeNumber(construction.completed, 0)}`}${skipped.length ? `; не выполнено ${skipped.length}` : ""}.</p>
         <p><strong>События:</strong> ${escapeHtml(publicEventText)}</p>
       </div>
     `

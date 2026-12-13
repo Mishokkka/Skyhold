@@ -186,7 +186,7 @@ export function createConstructionOperationExecutor({
         throw constructionError("На проект назначена другая стройбригада.", COMMAND_ERROR.CONFLICT);
       }
 
-      const crew = logic._constructionCrew(holding, operation.crewId);
+      const crew = logic._constructionCrew(holding, operation.crewId, { user: { isGM: true } });
       if (!crew?.count || !crew?.dice) throw constructionError("Стройбригада пуста.", COMMAND_ERROR.INVALID);
       const period = constructionPeriodForHolding(holding);
       const gate = constructionAttemptGate({ holding, crewId: crew.id, crew, period });

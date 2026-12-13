@@ -579,7 +579,7 @@ _buildingMoneyIncome(building, holdingArg = null, workerContext = null, linesArg
     if (this._isMoneyResource(line.resource)) total += line.total;
   }
   const legacy = this._buildingProductionSummary(building, holding ? buildingWorkerIds(holding, building?.id, "production").length : 0, holding, workerContext);
-  const text = `${building?.productionResource ?? ""} ${building?.production ?? ""}`;
+  const text = `${building?.productionResource ?? ""} ${typeof building?.production === "string" ? building.production : ""}`;
   if (!total && (legacy.isMoney || this._isMoneyResource(text))) total += legacy.total || this._safeNumber(building?.productionAmount, 0);
   return total;
 },
@@ -589,6 +589,9 @@ _isMoneyResource(value) {
 },
 
 _buildingHasOvertimeProduction(building) {
+  if (building?.production?.version === 2) {
+    return (building.production.operations ?? []).some((op) => op?.enabled !== false && op?.overtimeAllowed === true);
+  }
   if (!Array.isArray(building?.productionLines)) return false;
   return building.productionLines.some((line) => line?.active !== false && String(line?.source ?? "workers") === "workers" && Boolean(line?.overtime));
 }

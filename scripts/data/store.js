@@ -42,7 +42,7 @@ const splitStorage = createSkyholdSplitStorage({ assertWriteAuthority: () => gmW
 const enqueueSkyholdWrite = createWriteQueue();
 let storageOperationExecutor = null;
 let marketOperationExecutor = null;
-let constructionOperationExecutor = null;
+let buildingOperationExecutor = null;
 
 const SKIP_TRANSACTION = Symbol("fbl-skyhold-skip-transaction");
 
@@ -290,10 +290,10 @@ const socketApi = createSkyholdSocketApi({
     return marketOperationExecutor(operation, context);
   },
   executeConstructionOperation: (operation, context) => {
-    if (typeof constructionOperationExecutor !== "function") {
-      throw new Error("FBL Skyhold | Construction operation executor is not registered.");
+    if (typeof buildingOperationExecutor !== "function") {
+      throw new Error("FBL Skyhold | Building operation executor is not registered.");
     }
-    return constructionOperationExecutor(operation, context);
+    return buildingOperationExecutor(operation, context);
   }
 });
 
@@ -311,11 +311,11 @@ export function registerMarketOperationExecutor(executor) {
   marketOperationExecutor = executor;
 }
 
-export function registerConstructionOperationExecutor(executor) {
+export function registerBuildingOperationExecutor(executor) {
   if (typeof executor !== "function") {
-    throw new TypeError("FBL Skyhold | Construction operation executor must be a function.");
+    throw new TypeError("FBL Skyhold | Building operation executor must be a function.");
   }
-  constructionOperationExecutor = executor;
+  buildingOperationExecutor = executor;
 }
 
 export function requestMarketOperation(operation) {
@@ -338,7 +338,7 @@ export function requestStorageOperation(operation) {
   return socketApi.requestStorageOperation(operation);
 }
 
-export function requestConstructionOperation(operation) {
+export function requestBuildingOperation(operation) {
   return socketApi.requestConstructionOperation(operation);
 }
 

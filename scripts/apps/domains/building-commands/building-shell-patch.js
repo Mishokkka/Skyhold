@@ -58,7 +58,14 @@ export function buildingShellPatch(building, args, sections) {
   const patch = {};
   for (const [field, value] of Object.entries(args)) {
     if (Object.hasOwn(fieldRules, field)) patch[field] = fieldRules[field](value, field);
-    else if (field === "special" && value === null) patch.special = null;
+    else if (field === "special") {
+      if (value === null) patch.special = null;
+      else {
+        const nextSpecial = { ...building[field], ...section(value, sections[field]) };
+        const kind = String(nextSpecial.kind ?? "").trim();
+        patch.special = kind ? { ...nextSpecial, kind } : null;
+      }
+    }
     else if (Object.hasOwn(sections, field)) patch[field] = { ...building[field], ...section(value, sections[field]) };
   }
   if (Object.hasOwn(args, "labor")) {

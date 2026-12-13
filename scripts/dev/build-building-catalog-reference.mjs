@@ -20,7 +20,6 @@ const FUNCTIONS = {
 };
 const SEASONS = { spring: "весна", summer: "лето", autumn: "осень", winter: "зима" };
 const LEISURE_KINDS = { gathering: "общение", feast: "трапеза", games: "игры", spectacle: "представления", bath: "баня", park: "прогулки", stage: "театр", museum: "музей" };
-const SOURCE_LABELS = { workers: "труд", time: "время", content: "содержимое" };
 const COVERAGE_LABELS = { population: "население", buildings: "здания", targeted: "адресная", settlement: "поселение" };
 
 function formatService(service) {
@@ -99,46 +98,25 @@ function formatStorage(storage) {
   return parts.join("; ");
 }
 
-function formatIncome(income) {
-  if (!income) return "";
-  const parts = [];
-  if (income.base) parts.push(`база ${income.base} ММ`);
-  if (income.perWorker) parts.push(`+${income.perWorker} ММ/раб.`);
-  if (income.formula) parts.push(`формула: ${safe(income.formula)}`);
-  if (income.trade?.enabled) {
-    const t = income.trade;
-    const sources = (t.sourceIds ?? []).join("+") || t.demandSource || "—";
-    const budget = [t.demandBudgetBaseCopper ? `база ${t.demandBudgetBaseCopper}` : "", t.demandBudgetPerWorkerCopper ? `+${t.demandBudgetPerWorkerCopper}/раб.` : ""].filter(Boolean).join(" ");
-    parts.push(`торговля (${sources}${budget ? `, бюджет ${budget} ММ` : ""}, пропуск ${t.throughputUnitsPerWorker ?? 0} ед./раб.)`);
-    if (t.service?.enabled) {
-      parts.push(`услуга ${t.service.categoryTag || "—"}: ${t.service.basePriceCopper} ММ × ${t.service.unitsPerWorker}/раб.`);
-    }
-  }
-  if (income.wageDailyCopper) parts.push(`ставка ${income.wageDailyCopper} ММ/д`);
-  if (income.operatingUpkeepMonthlyCopper) parts.push(`экспл. ${income.operatingUpkeepMonthlyCopper} ММ/мес`);
-  if (income.illegal) parts.push("нелегально");
-  return parts.join("; ");
+function formatIngredients(rows = []) {
+  return rows.map(({ resourceId, name, qty }) => `${qty} ${safe(resourceId === "custom" ? name : resourceLabel(resourceId))}`).join(", ");
 }
 
-function formatProductionLine(line) {
-  const name = safe(line.name || line.resource || line.resourceId || line.id);
-  const outputLabel = line.resourceId && line.resourceId !== "custom"
-    ? resourceLabel(line.resourceId)
-    : (line.resource || line.resourceId);
-  const out = `${line.outputQty ?? 0} ${safe(outputLabel)}`;
-  const timing = [];
-  if (line.source) timing.push(SOURCE_LABELS[line.source] ?? line.source);
-  if (line.workQd) timing.push(`${line.workQd} QD`);
-  if (line.waitDays) timing.push(`выдержка ${line.waitDays} д.`);
-  if (line.collectQd) timing.push(`сбор ${line.collectQd} QD`);
-  if (line.batchCapacity) timing.push(`вмест. ${line.batchCapacity}${line.batchStartQty ? ` (от ${line.batchStartQty})` : ""}`);
-  const expenses = safe(line.expenses || line.costsText);
-  const mode = expenses && line.expenseMode === "perUnit" ? " [на ед.]" : "";
-  const extra = [];
-  if (line.wageDailyCopper) extra.push(`ставка ${line.wageDailyCopper}`);
-  if (line.requiresGmConfirmation) extra.push("подтв. ГМ");
-  if (line.active === false) extra.push("выкл. по умолч");
-  return `${name} → **${out}** (${timing.join(", ")})${expenses ? `; сырьё${mode}: ${expenses}` : ""}${extra.length ? `; ${extra.join(", ")}` : ""}`;
+function formatCraft({ recipe }) {
+  const timing = [`${recipe.workQdTotal} QD`, recipe.agingQd ? `выдержка ${recipe.agingQd} QD` : "",
+    recipe.shelfLifeQd ? `срок годности ${recipe.shelfLifeQd} QD` : ""].filter(Boolean).join(", ");
+  return [`→ **${formatIngredients(recipe.outputs)}** (${timing})`,
+    recipe.inputs.length ? `сырьё: ${formatIngredients(recipe.inputs)}` : "",
+    recipe.fuel.length ? `топливо: ${formatIngredients(recipe.fuel)}` : ""].filter(Boolean).join("; ");
+}
+
+function formatServiceOperation(operation) {
+  const profile = operation.demandProfile;
+  return [operation.fulfillsFunctions.map((functionId) => FUNCTIONS[functionId] ?? functionId).join(", "),
+    `минимум ${operation.minQd} QD`,
+    operation.revenueMode === "fixed" ? `выручка: ${operation.fixedIncomeCopper} ММ` : "",
+    operation.revenueMode === "internal-demand" ? `торговля: ${profile.sourceIds?.join("+") || profile.demandSource || "внутренний спрос"}` : "",
+    operation.consumables.length ? `расходники: ${formatIngredients(operation.consumables)}` : ""].filter(Boolean).join("; ");
 }
 
 function formatAgriculture(ag) {
@@ -155,15 +133,13 @@ function formatAgriculture(ag) {
 }
 
 function formatLivestock(livestock) {
-  if (!livestock?.enabled) return "";
-  const options = (livestock.speciesOptions ?? [livestock.speciesId]).filter(Boolean).join(", ");
   const profile = livestock.profile ?? {};
   const details = [];
   if (profile.capacity) details.push(`вмест. ${profile.capacity}`);
   if (profile.headsPerFeedUnit) details.push(`корм 1 ед./${profile.headsPerFeedUnit} гол.`);
   if (profile.maturityQd) details.push(`рост ${profile.maturityQd} QD`);
   if (profile.woolPerHead) details.push(`шерсть ${profile.woolPerHead}/гол.`);
-  return `виды: ${options || "—"} (по умолч. ${livestock.speciesId || "—"})${details.length ? `; ${details.join(", ")}` : ""}`;
+  return `вид: ${safe(profile.label || livestock.speciesId)}${details.length ? `; ${details.join(", ")}` : ""}`;
 }
 
 let text = `# Каталог зданий v${TEMPLATE_CATALOG_VERSION}\n\n`
@@ -241,17 +217,17 @@ for (const row of rows) {
     const storageText = formatStorage(row.storage);
     if (storageText) text += `- **Склад:** ${sentence(storageText)}\n`;
   }
-  if (row.functions?.income) {
-    const incomeText = formatIncome(row.income);
-    if (incomeText) text += `- **Доход:** ${sentence(incomeText)}\n`;
+  const operationFormatters = {
+    craft: ["Производство", formatCraft], agriculture: ["Земледелие", formatAgriculture],
+    livestock: ["Животные", formatLivestock], service: ["Услуга", formatServiceOperation]
+  };
+  for (const operation of row.production.operations) {
+    const [kind, format] = operationFormatters[operation.kind];
+    const details = [format(operation), operation.enabled === false ? "выкл. по умолчанию" : "",
+      operation.finance?.dailyRateCopper ? `ставка ${operation.finance.dailyRateCopper} ММ/д` : "",
+      operation.finance?.operatingUpkeepCopper ? `экспл. ${operation.finance.operatingUpkeepCopper} ММ/десятник` : ""].filter(Boolean).join("; ");
+    text += `- **${kind} — ${safe(operation.label || operation.id)}:** ${sentence(details)}\n`;
   }
-  for (const line of row.productionLines ?? []) {
-    text += `- **Производство:** ${sentence(formatProductionLine(line))}\n`;
-  }
-  const agText = formatAgriculture(row.agriculture);
-  if (agText) text += `- **Земледелие:** ${sentence(agText)}\n`;
-  const liveText = formatLivestock(row.livestock);
-  if (liveText) text += `- **Животные:** ${sentence(liveText)}\n`;
 
   const prose = [safe(row.description), safe(row.effect), safe(row.notes)].filter(Boolean).join(" ");
   if (prose) text += `\n${prose}\n`;

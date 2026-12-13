@@ -6,7 +6,7 @@ import { appendProductionExpense } from "../../core/production-expenses.js";
 import { normalizeAgricultureBuilding } from "../../data/agriculture.js";
 import { normalizeLivestockBuilding } from "../../data/livestock.js";
 import { COMMAND_ERROR } from "../../data/command-result.js";
-import { SkyholdData, requestConstructionOperation, requestWorkforceOperation } from "../../data/store.js";
+import { SkyholdData, requestBuildingOperation as requestConstructionOperation, requestWorkforceOperation } from "../../data/store.js";
 import { buildResidentAllocationAddCommand, buildResidentAllocationRemovalCommand } from "../../data/workforce-socket.js";
 import { makeId } from "../../data/utils.js";
 import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds } from "../../data/access-guard.js";

@@ -5,7 +5,7 @@ import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { SkyholdData } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
+import { canReadConstructionCrew, canReadResident, findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { droppedLocksForAllocationChange } from "../../data/labor-mutations.js";
 import { escapeHtml, fieldValue, joinList, splitList } from "../../core/helpers.js";
@@ -86,7 +86,9 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
     if (!manager) return { ...context, ...ruleContext, canEdit, holding, holdingIndex, hasHolding: true, error: "", crews: [], hasCrews: false };
     const renderContext = this._crewRenderContext(holding, manager);
     const { eligiblePeople, occupiedAll, crewIndexById } = renderContext;
-    const crews = manager._constructionCrews(holding).map((crew) => {
+    const crews = manager._constructionCrews(holding)
+      .filter((crew) => canReadConstructionCrew(holding, crew, game.user))
+      .map((crew) => {
       const ownIds = new Set([String(crew.leaderId ?? ""), ...(crew.memberIds ?? []).map((id) => String(id ?? ""))].filter(Boolean));
       const crewIndex = crewIndexById.get(String(crew.id)) ?? -1;
       const crewBasePath = `holdings.${holdingIndex}.constructionCrews.${crewIndex}`;

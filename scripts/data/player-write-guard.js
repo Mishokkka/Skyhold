@@ -1,16 +1,6 @@
 import { clone, isPlainObject, toNumber } from "./utils.js";
 import { isKnownHoldingOperationType } from "./operations.js";
-import { advanceBuildingProject, buildingOperationalState } from "../core/building-state.js";
-import { resourceMatchesMaterialGroup } from "../core/material-groups.js";
-import { isMoneyResource, normalizeResourceId, resourceDef, storageResourceId } from "../core/resources.js";
-import {
-  aggregateConstructionCosts,
-  constructionCostsForStageRange,
-  constructionCrewEligibility,
-  constructionHasLegacyPrepayment,
-  normalizeConstructionCosts
-} from "../engines/economy/construction-stages.js";
-import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
+import { storageResourceId } from "../core/resources.js";
 import { constructionLeaderQualification } from "../engines/workers/construction-leadership.js";
 import { holdingWorkerAdmissionIssues } from "../engines/workers/building-qualification.js";
 import {
@@ -18,8 +8,7 @@ import {
   protectedResourceBatchIds,
   reservedResourceBatchQuantities,
   resourceBatchTotal,
-  syncResourceRowBatches,
-  takeResourceBatches
+  syncResourceRowBatches
 } from "../core/resource-batches.js";
 import { residentActiveQd } from "./labor-primitives.js";
 import { validateHoldingWorkAllocations } from "./work-allocations.js";
@@ -99,9 +88,7 @@ export function validatePlayerPatch(current, patch, _userId = null) {
 
   if (!isPlayerActionAllowed(action, holding)) return { ok: false, error: `Действие игрока запрещено настройками владения: ${action}.` };
 
-  const denied = paths.filter((path) => action === "construction"
-    ? !isPlayerConstructionWritablePath(path, current)
-    : !isPlayerWritablePath(path, current, current));
+  const denied = paths.filter((path) => !isPlayerWritablePath(path, current, current));
   if (denied.length) {
     const sample = denied.slice(0, 5).join(", ");
     return { ok: false, error: `Игрок не имеет права менять эти данные: ${sample}` };
@@ -174,7 +161,7 @@ export function isPlayerWritablePath(path, current, proposed) {
   const canEditSpecial = holding?.gm?.playersCanEditSpecial === true;
 
   if (canEditOverview && isPlayerOverviewPath(rest)) return true;
-  if (canEditBuildings && isPlayerBuildingPath(rest)) return true;
+  if (canEditBuildings && isPlayerAssignmentPath(rest)) return true;
   if (canUseStorage && isPlayerStoragePath(rest)) return true;
   if (canEditResidents && isPlayerResidentPath(rest)) return true;
   if (canEditDefense && isPlayerDefensePath(rest)) return true;
@@ -183,44 +170,7 @@ export function isPlayerWritablePath(path, current, proposed) {
   return false;
 }
 
-function playerConstructionRestPathKind(rest = "") {
-  const text = String(rest ?? "");
-  if (/^buildings\.list\.\d+\.(buildProgress|lifecycle|constructionStatus|status|condition|repairOf|repairProgress|repairTarget)$/.test(text)) return "building";
-  if (/^buildings\.list\.\d+\.(constructionMaterials|repair)(\.|$)/.test(text)) return "building";
-  if (/^constructionCrews\.\d+\.(lastConstructionPeriod|lastConstructionOperationId)$/.test(text)) return "attempt";
-  if (/^constructionCrews\.\d+\.(builderRerollMonth|builderRerollLastLeaderId|builderRerollLastAt)$/.test(text)) return "crew";
-  if (/^storage\.resources\.\d+\.(?:qty|batches(?:\.\d+(?:\.(?:id|qty|ageQd))?)?)$/.test(text)) return "storage";
-  if (/^storage\.moneyCopper$/.test(text)) return "storage";
-  if (/^storage\.log(?:\.\d+)?(?:\.|$)/.test(text)) return "storage";
-  return "";
-}
-
-function isPlayerConstructionRestPath(rest = "") {
-  return Boolean(playerConstructionRestPathKind(rest));
-}
-
-function isPlayerConstructionPatchShape(paths = []) {
-  const kinds = new Set();
-  for (const path of paths) {
-    if (isIgnorablePlayerDiff(path)) continue;
-    const rest = String(path ?? "").replace(/^holdings\.\d+\./, "");
-    const kind = playerConstructionRestPathKind(rest);
-    if (!kind) return false;
-    kinds.add(kind);
-  }
-  return kinds.has("attempt");
-}
-
-function isPlayerConstructionWritablePath(path, current) {
-  const match = String(path ?? "").match(/^holdings\.(\d+)\.(.+)$/);
-  if (!match) return false;
-  const holding = current?.holdings?.[Number(match[1])];
-  if (!holding || holding.visibility === "gm" || holding?.gm?.playersCanEditBuildings !== true) return false;
-  return isPlayerConstructionRestPath(match[2]);
-}
-
 function inferPlayerPatchAction(paths = []) {
-  if (isPlayerConstructionPatchShape(paths)) return "construction";
   const actions = new Set();
   for (const path of paths) {
     if (isIgnorablePlayerDiff(path)) continue;
@@ -239,7 +189,7 @@ function inferPlayerPatchAction(paths = []) {
 
 function normalizePatchAction(value = "") {
   const text = String(value ?? "");
-  return ["noop", "overview", "buildings", "construction", "storage", "residents", "defense", "battle", "special", "mixed"].includes(text) ? text : "";
+  return ["noop", "overview", "buildings", "storage", "residents", "defense", "battle", "special", "mixed"].includes(text) ? text : "";
 }
 
 function patchActionForPath(path = "") {
@@ -249,7 +199,7 @@ function patchActionForPath(path = "") {
   if (/^gm\.defense(\.|$)/.test(rest)) return "defense";
   if (/^storage\./.test(rest) && isPlayerStoragePath(rest)) return "storage";
   if (/^special\./.test(rest) && isPlayerSpecialPath(rest)) return "special";
-  if (/^buildings\.|^constructionCrews|^constructionCrewIds(\.\d+)?$/.test(rest) && isPlayerBuildingPath(rest)) return "buildings";
+  if (/^constructionCrews|^constructionCrewIds(\.\d+)?$/.test(rest) && isPlayerAssignmentPath(rest)) return "buildings";
   if (/^people\.list\.\d+\.(workAssignment|role|home)$/.test(rest)) return "buildings";
   if (/^people\.list\.\d+\.workAllocations(\.|$)/.test(rest)) return "buildings";
   if (/^people\./.test(rest) && isPlayerResidentPath(rest)) return "residents";
@@ -269,7 +219,6 @@ function isPlayerActionSideEffect(action = "", path = "") {
       || /^people\.list\.\d+\.workAllocations(\.|$)/.test(rest)
       || /^log(?:\.\d+)?(?:\.|$)/.test(rest);
   }
-  if (action === "construction") return isPlayerConstructionRestPath(rest);
   return false;
 }
 
@@ -277,7 +226,6 @@ function isPlayerActionAllowed(action = "", holding = {}) {
   if (action === "noop") return true;
   if (action === "overview") return holding?.gm?.playersCanEditOverview === true;
   if (action === "buildings") return holding?.gm?.playersCanEditBuildings === true;
-  if (action === "construction") return false;
   if (action === "storage") return holding?.gm?.playersCanUseStorage === true;
   if (action === "residents") return holding?.gm?.playersCanEditResidents === true;
   if (action === "defense") return holding?.gm?.playersCanEditDefense === true;
@@ -349,17 +297,12 @@ function isIgnorablePlayerDiff(path) {
     || path.startsWith("meta.storageCommit.");
 }
 
-function isPlayerBuildingPath(rest) {
+function isPlayerAssignmentPath(rest) {
   const text = String(rest ?? "");
   if (text.startsWith("gm.")) return false;
   if (/^people\.list\.\d+\.(workAssignment|role|home)$/.test(text)) return true;
   if (/^people\.list\.\d+\.workAllocations(\.|$)/.test(text)
     && !/^people\.list\.\d+\.workAllocations\.\d+\.(volunteer|volunteerReason)$/.test(text)) return true;
-  if (/^buildings\.list\.\d+\.(name|visibility|img|image|icon|constructionCrewId)$/.test(text)) return true;
-  if (/^buildings\.list\.\d+\.productionLines\.\d+\.(active|storageRoomId)$/.test(text)) return true;
-  if (/^buildings\.list\.\d+\.agriculture\.config\.(enabled|activeCropId|outputRoomId|gmPriority|sow|harvest)$/.test(text)) return true;
-  if (/^buildings\.list\.\d+\.housing\.notes$/.test(text)) return true;
-  if (/^buildings\.list\.\d+\.religion\.(faith|customFaith|notes)$/.test(text)) return true;
   if (/^constructionCrews\.\d+\.(name|memberIds|leaderId|distributed|distributedIds|distributedLeaderId)(?:\.\d+)?$/.test(text)) return true;
   if (/^constructionCrewIds(\.\d+)?$/.test(text)) return true;
   if (/^log(?:\.\d+)?(?:\.|$)/.test(text)) return true;
@@ -419,9 +362,8 @@ function validatePlayerPatchSemantics(current, proposed, action, holdingIndex, p
 
   if (action === "storage") return validatePlayerStorageSemantics(holding, nextHolding, paths);
   if (action === "special") return validatePlayerSpecialSemantics(holding, nextHolding);
-  if (action === "construction") return validatePlayerConstructionSemantics(holding, nextHolding, paths);
   if (action === "buildings" || action === "defense") {
-    const buildingCheck = validatePlayerBuildingSemantics(current, holding, nextHolding, paths);
+    const buildingCheck = validatePlayerAssignmentSemantics(holding, nextHolding, paths);
     if (!buildingCheck.ok) return buildingCheck;
     if (action === "buildings" && paths.some((path) => /^holdings\.\d+\.log(?:\.|$)/.test(String(path ?? "")))) {
       return validateHoldingOperationLogAppendOnly(holding?.log, nextHolding?.log, { allowedTypes: new Set(["worker-assignment"]) });
@@ -693,359 +635,6 @@ function validatePlayerStorageSemantics(holding = {}, nextHolding = {}, paths = 
   return { ok: true };
 }
 
-function changedConstructionIndexes(paths = [], pattern) {
-  return new Set(paths
-    .map((path) => String(path ?? "").replace(/^holdings\.\d+\./, "").match(pattern)?.[1])
-    .filter((value) => value !== undefined)
-    .map(Number));
-}
-
-function constructionCostKeyForGuard(row = {}) {
-  const group = String(row?.resourceGroup ?? "").trim();
-  const resourceId = String(row?.resourceId ?? row?.id ?? "").trim();
-  const name = String(row?.name ?? row?.label ?? resourceId ?? "Материал").trim().toLocaleLowerCase("ru");
-  const identity = group ? `group:${group}` : `resource:${resourceId}:${name}`;
-  const roomId = row?.roomId === undefined && row?.storageRoomId === undefined
-    ? ""
-    : String(row?.roomId ?? row?.storageRoomId ?? "").trim();
-  return `${identity}:room:${roomId}`;
-}
-
-function subtractConstructionCostsForGuard(source = [], spent = []) {
-  const rows = aggregateConstructionCosts(source);
-  const byKey = new Map(rows.map((row) => [constructionCostKeyForGuard(row), row]));
-  for (const cost of normalizeConstructionCosts(spent)) {
-    const row = byKey.get(constructionCostKeyForGuard(cost));
-    if (!row || row.qty < cost.qty) return null;
-    row.qty -= cost.qty;
-  }
-  return rows.filter((row) => row.qty > 0);
-}
-
-function constructionCostIncreaseForGuard(beforeRaw = [], afterRaw = []) {
-  const before = aggregateConstructionCosts(beforeRaw);
-  const after = aggregateConstructionCosts(afterRaw);
-  const afterByKey = new Map(after.map((row) => [constructionCostKeyForGuard(row), row]));
-  const beforeByKey = new Map(before.map((row) => [constructionCostKeyForGuard(row), row]));
-  for (const row of before) {
-    const next = afterByKey.get(constructionCostKeyForGuard(row));
-    if (!next || next.qty < row.qty) return { ok: false, rows: [] };
-  }
-  const rows = after
-    .map((row) => ({ ...row, qty: row.qty - (beforeByKey.get(constructionCostKeyForGuard(row))?.qty ?? 0) }))
-    .filter((row) => row.qty > 0);
-  return { ok: true, rows: aggregateConstructionCosts(rows) };
-}
-
-function sourceConstructionMaterialStateForGuard(holding = {}, building = {}) {
-  const current = building?.constructionMaterials && typeof building.constructionMaterials === "object"
-    ? building.constructionMaterials
-    : null;
-  const target = Math.max(1, Math.floor(toNumber(building?.buildTarget, 1)));
-  const progress = Math.min(target, Math.max(0, Math.floor(toNumber(building?.buildProgress, 0))));
-  if (current) {
-    return {
-      version: 1,
-      mode: current.mode === "legacy-prepaid" ? "legacy-prepaid" : "staged",
-      target: Math.max(1, Math.floor(toNumber(current.target, target))),
-      totalCosts: normalizeConstructionCosts(current.totalCosts?.length ? current.totalCosts : building.materialCosts),
-      spent: aggregateConstructionCosts(current.spent),
-      prepaidRemaining: aggregateConstructionCosts(current.prepaidRemaining),
-      cancelled: current.cancelled === true,
-      cancelOperationId: String(current.cancelOperationId ?? "").trim(),
-      refund: aggregateConstructionCosts(current.refund)
-    };
-  }
-
-  const totalCosts = normalizeConstructionCosts(building?.materialCosts);
-  const prepaid = constructionHasLegacyPrepayment(holding, building);
-  return {
-    version: 1,
-    mode: prepaid ? "legacy-prepaid" : "staged",
-    target,
-    totalCosts,
-    spent: prepaid ? constructionCostsForStageRange(totalCosts, target, 1, progress) : [],
-    prepaidRemaining: prepaid ? constructionCostsForStageRange(totalCosts, target, progress + 1, target) : [],
-    cancelled: false,
-    cancelOperationId: "",
-    refund: []
-  };
-}
-
-function canonicalConstructionMaterialStateForGuard(state = {}, spent = state.spent, prepaidRemaining = state.prepaidRemaining) {
-  return {
-    version: 1,
-    mode: state.mode === "legacy-prepaid" ? "legacy-prepaid" : "staged",
-    target: Math.max(1, Math.floor(toNumber(state.target, 1))),
-    totalCosts: normalizeConstructionCosts(state.totalCosts),
-    spent: aggregateConstructionCosts(spent),
-    prepaidRemaining: aggregateConstructionCosts(prepaidRemaining),
-    cancelled: state.cancelled === true,
-    cancelOperationId: String(state.cancelOperationId ?? "").trim(),
-    refund: aggregateConstructionCosts(state.refund)
-  };
-}
-
-function storageChargesForConstruction(holding = {}, nextHolding = {}) {
-  const beforeRows = Array.isArray(holding?.storage?.resources) ? holding.storage.resources : [];
-  const afterRows = Array.isArray(nextHolding?.storage?.resources) ? nextHolding.storage.resources : [];
-  if (beforeRows.length !== afterRows.length) return { ok: false, rows: [], error: "Строительный бросок не может добавлять или удалять строки хранилища." };
-  const rows = [];
-  for (let index = 0; index < beforeRows.length; index += 1) {
-    const before = beforeRows[index];
-    const after = afterRows[index];
-    const canonicalBefore = syncResourceRowBatches(clone(before));
-    const beforeQtyRaw = Number(canonicalBefore?.qty ?? 0);
-    const afterQtyRaw = Number(after?.qty ?? 0);
-    if (!Number.isInteger(beforeQtyRaw) || !Number.isInteger(afterQtyRaw) || beforeQtyRaw < 0 || afterQtyRaw < 0) {
-      return { ok: false, rows: [], error: "Строительные материалы в хранилище должны оставаться целыми и неотрицательными." };
-    }
-    if (afterQtyRaw > beforeQtyRaw) return { ok: false, rows: [], error: "Строительный бросок не может добавлять материалы в хранилище." };
-    const expectedRow = clone(canonicalBefore);
-    takeResourceBatches(expectedRow, beforeQtyRaw - afterQtyRaw, { holding });
-    if (!sameJson(expectedRow, after)) return { ok: false, rows: [], error: "Строительный бросок должен списывать партии материалов по FIFO и не может заменять строки хранилища." };
-    if (afterQtyRaw < beforeQtyRaw) {
-      rows.push({
-        resourceId: String(before?.resourceId ?? before?.id ?? "custom"),
-        name: String(before?.name ?? before?.label ?? "Ресурс"),
-        roomId: normalizeStorageRoomId(before?.roomId ?? before?.storageRoomId),
-        qty: beforeQtyRaw - afterQtyRaw,
-        sourceRow: before,
-        money: false
-      });
-    }
-  }
-  const beforeMoney = Number(holding?.storage?.moneyCopper ?? 0);
-  const afterMoney = Number(nextHolding?.storage?.moneyCopper ?? 0);
-  if (!Number.isInteger(beforeMoney) || !Number.isInteger(afterMoney) || beforeMoney < 0 || afterMoney < 0) {
-    return { ok: false, rows: [], error: "Казна строительства должна оставаться целой и неотрицательной." };
-  }
-  if (afterMoney > beforeMoney) return { ok: false, rows: [], error: "Строительный бросок не может увеличивать казну." };
-  if (afterMoney < beforeMoney) {
-    rows.push({ resourceId: "money", name: "Деньги", roomId: "", qty: beforeMoney - afterMoney, sourceRow: null, money: true });
-  }
-  return { ok: true, rows };
-}
-
-function constructionChargeMatchesCost(charge = {}, cost = {}) {
-  const hasRoom = cost?.roomId !== undefined || cost?.storageRoomId !== undefined;
-  if (hasRoom && normalizeStorageRoomId(charge.roomId) !== normalizeStorageRoomId(cost.roomId ?? cost.storageRoomId)) return false;
-  const group = String(cost?.resourceGroup ?? "").trim();
-  if (group) {
-    if (charge.money || charge?.sourceRow?.noAutoConsume === true) return false;
-    const id = storageResourceId(charge?.sourceRow);
-    const definition = id === "custom" ? null : resourceDef(id);
-    return definition?.noAutoConsume !== true && resourceMatchesMaterialGroup(charge.sourceRow, group, definition);
-  }
-  const expectedMoney = isMoneyResource(cost?.resourceId, cost?.id, cost?.name);
-  if (expectedMoney || charge.money) return expectedMoney && charge.money;
-  const chargeId = storageResourceId(charge);
-  const costId = normalizeResourceId(cost?.resourceId, cost?.id, cost?.name);
-  if (chargeId !== costId) return false;
-  if (chargeId !== "custom") return true;
-  return String(charge?.name ?? "").trim().toLocaleLowerCase("ru") === String(cost?.name ?? "").trim().toLocaleLowerCase("ru");
-}
-
-function constructionChargesCoverCosts(chargesRaw = [], costsRaw = []) {
-  const charges = chargesRaw.map((row) => ({ ...row, qty: Math.max(0, Math.floor(toNumber(row?.qty, 0))) })).filter((row) => row.qty > 0);
-  const costs = normalizeConstructionCosts(costsRaw);
-  const chargeTotal = charges.reduce((sum, row) => sum + row.qty, 0);
-  const costTotal = costs.reduce((sum, row) => sum + row.qty, 0);
-  if (chargeTotal !== costTotal) return false;
-  if (!costTotal) return true;
-
-  const source = 0;
-  const firstCharge = 1;
-  const firstCost = firstCharge + charges.length;
-  const sink = firstCost + costs.length;
-  const capacity = Array.from({ length: sink + 1 }, () => Array(sink + 1).fill(0));
-  charges.forEach((row, index) => { capacity[source][firstCharge + index] = row.qty; });
-  costs.forEach((row, index) => { capacity[firstCost + index][sink] = row.qty; });
-  for (let chargeIndex = 0; chargeIndex < charges.length; chargeIndex += 1) {
-    for (let costIndex = 0; costIndex < costs.length; costIndex += 1) {
-      if (constructionChargeMatchesCost(charges[chargeIndex], costs[costIndex])) {
-        capacity[firstCharge + chargeIndex][firstCost + costIndex] = costTotal;
-      }
-    }
-  }
-
-  let flow = 0;
-  while (true) {
-    const parent = Array(sink + 1).fill(-1);
-    parent[source] = source;
-    const queue = [source];
-    while (queue.length && parent[sink] < 0) {
-      const node = queue.shift();
-      for (let next = 0; next <= sink; next += 1) {
-        if (parent[next] < 0 && capacity[node][next] > 0) {
-          parent[next] = node;
-          queue.push(next);
-        }
-      }
-    }
-    if (parent[sink] < 0) break;
-    let amount = Number.POSITIVE_INFINITY;
-    for (let node = sink; node !== source; node = parent[node]) amount = Math.min(amount, capacity[parent[node]][node]);
-    for (let node = sink; node !== source; node = parent[node]) {
-      capacity[parent[node]][node] -= amount;
-      capacity[node][parent[node]] += amount;
-    }
-    flow += amount;
-  }
-  return flow === costTotal;
-}
-
-function validateConstructionRerollFields(crew = {}, nextCrew = {}) {
-  const keys = ["builderRerollMonth", "builderRerollLastLeaderId", "builderRerollLastAt"];
-  if (!keys.some((key) => String(crew?.[key] ?? "") !== String(nextCrew?.[key] ?? ""))) return { ok: true };
-  const month = String(nextCrew?.builderRerollMonth ?? "").trim();
-  const leaderId = String(nextCrew?.builderRerollLastLeaderId ?? "").trim();
-  const usedAt = String(nextCrew?.builderRerollLastAt ?? "").trim();
-  if (!month || month === String(crew?.builderRerollMonth ?? "").trim()
-    || leaderId !== String(crew?.leaderId ?? "").trim()
-    || !Number.isFinite(Date.parse(usedAt))) {
-    return { ok: false, error: "Строительный бросок содержит некорректную отметку переброса Builder." };
-  }
-  return { ok: true };
-}
-
-function validatePlayerConstructionSemantics(holding = {}, nextHolding = {}, paths = []) {
-  if (!isPlayerConstructionPatchShape(paths)) {
-    return { ok: false, error: "Строительная операция содержит посторонние изменения." };
-  }
-  const buildingIndexes = changedConstructionIndexes(paths, /^buildings\.list\.(\d+)\./);
-  const crewIndexes = changedConstructionIndexes(paths, /^constructionCrews\.(\d+)\./);
-  if (buildingIndexes.size > 1 || crewIndexes.size !== 1) {
-    return { ok: false, error: "Один строительный бросок может менять только один проект и одну бригаду." };
-  }
-
-  const crewIndex = Array.from(crewIndexes)[0];
-  const crew = holding?.constructionCrews?.[crewIndex];
-  const nextCrew = nextHolding?.constructionCrews?.[crewIndex];
-  if (!crew || !nextCrew || String(crew.id ?? "") !== String(nextCrew.id ?? "")) return { ok: false, error: "Стройбригада не найдена при проверке строительной операции." };
-  const eligibility = constructionCrewEligibility({ holding, crewId: String(crew.id ?? "") });
-  if (!eligibility.ok) return { ok: false, error: eligibility.message };
-
-  const expectedPeriod = Math.floor(Math.max(0, toNumber(holding?.gm?.calendaria?.lastQd, 0)) / 40) + 1;
-  const oldPeriod = Math.max(0, Math.floor(toNumber(crew.lastConstructionPeriod, 0)));
-  const nextPeriod = Math.max(0, Math.floor(toNumber(nextCrew.lastConstructionPeriod, 0)));
-  if (oldPeriod >= expectedPeriod || nextPeriod !== expectedPeriod) {
-    return { ok: false, error: "Стройбригада уже использовала бросок этого десятника или передала неверный период." };
-  }
-  const operationId = String(nextCrew.lastConstructionOperationId ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(operationId)) {
-    return { ok: false, error: "Строительный бросок не содержит корректный operationId." };
-  }
-  if (operationId === String(crew.lastConstructionOperationId ?? "").trim()) {
-    return { ok: false, error: "Новая строительная попытка должна иметь новый operationId." };
-  }
-  const rerollCheck = validateConstructionRerollFields(crew, nextCrew);
-  if (!rerollCheck.ok) return rerollCheck;
-
-  if (!buildingIndexes.size) {
-    const hasNonCrewChange = paths.some((path) => {
-      const rest = String(path ?? "").replace(/^holdings\.\d+\./, "");
-      return !["attempt", "crew"].includes(playerConstructionRestPathKind(rest));
-    });
-    const hasAssignedProject = (holding?.buildings?.list ?? []).some((row) => {
-      if (String(row?.constructionCrewId ?? "") !== String(crew.id ?? "")) return false;
-      const state = buildingOperationalState(row);
-      if (state.repairActive) return true;
-      const progress = Math.max(0, Math.floor(toNumber(row?.buildProgress, 0)));
-      const target = Math.max(1, Math.floor(toNumber(row?.buildTarget, 1)));
-      return ["planned", "building"].includes(state.lifecycle) && progress < target && row?.constructionMaterials?.cancelled !== true;
-    });
-    if (hasNonCrewChange || !hasAssignedProject) return { ok: false, error: "Неуспешный бросок не привязан к доступному проекту этой бригады." };
-    return { ok: true };
-  }
-
-  const buildingIndex = Array.from(buildingIndexes)[0];
-  const building = holding?.buildings?.list?.[buildingIndex];
-  const nextBuilding = nextHolding?.buildings?.list?.[buildingIndex];
-  if (!building || !nextBuilding) return { ok: false, error: "Проект не найден при проверке строительной операции." };
-  if (String(building.constructionCrewId ?? "") !== String(crew.id ?? "")
-    || String(nextBuilding.constructionCrewId ?? "") !== String(nextCrew.id ?? "")) {
-    return { ok: false, error: "Строительный бросок сделан не назначенной на проект бригадой." };
-  }
-
-  if (nextBuilding?.constructionMaterials?.cancelled === true) {
-    return { ok: false, error: "Обычный строительный бросок не может отменять проект." };
-  }
-
-  const storageCheck = validatePlayerStorageSemantics(holding, nextHolding, paths);
-  if (!storageCheck.ok) return storageCheck;
-  const chargeResult = storageChargesForConstruction(holding, nextHolding);
-  if (!chargeResult.ok) return chargeResult;
-  const logDelta = storageLogAppendDelta(holding?.storage?.log, nextHolding?.storage?.log);
-  if (!logDelta.ok) return logDelta;
-  const appended = logDelta.appended;
-  if (appended.some((row) => String(row?.kind ?? "") !== "construction-material"
-    || toNumber(row?.qty, 0) >= 0
-    || String(row?.operationId ?? "") !== operationId)) {
-    return { ok: false, error: "Списание строительства не подтверждено корректной записью лога." };
-  }
-  const logCharges = appended.map((row) => ({
-    resourceId: String(row?.resourceId ?? row?.id ?? "custom"),
-    name: String(row?.name ?? "Ресурс"),
-    roomId: isMoneyResource(row?.resourceId, row?.id, row?.name) ? "" : normalizeStorageRoomId(row?.roomId ?? row?.storageRoomId),
-    qty: Math.abs(Math.floor(toNumber(row?.qty, 0))),
-    sourceRow: null,
-    money: isMoneyResource(row?.resourceId, row?.id, row?.name)
-  }));
-  if (!constructionChargesCoverCosts(chargeResult.rows, logCharges) || !constructionChargesCoverCosts(logCharges, chargeResult.rows)) {
-    return { ok: false, error: "Лог строительства не совпадает с фактическим списанием хранилища." };
-  }
-
-  const operational = buildingOperationalState(building);
-  const repairActive = operational.repairActive === true;
-  const oldProgress = Math.max(0, Math.floor(toNumber(repairActive ? (building?.repair?.progress ?? building?.repairProgress) : building?.buildProgress, 0)));
-  const nextProgress = Math.max(0, Math.floor(toNumber(repairActive ? (nextBuilding?.repair?.progress ?? nextBuilding?.repairProgress) : nextBuilding?.buildProgress, 0)));
-  const target = Math.max(1, Math.floor(toNumber(repairActive ? (building?.repair?.target ?? building?.repairTarget) : building?.buildTarget, 1)));
-  if (nextProgress < oldProgress || nextProgress > target) return { ok: false, error: "Строительный прогресс уменьшен или превышает цель проекта." };
-  const appliedStages = nextProgress - oldProgress;
-  const expectedBuilding = clone(building);
-  const expectedProgress = advanceBuildingProject(expectedBuilding, appliedStages);
-  if (String(nextBuilding?.status ?? "") !== String(building?.status ?? "")) {
-    expectedBuilding.status = expectedProgress.completed ? "Построено" : (repairActive ? "Ремонтируется" : "Строится");
-  }
-
-  if (repairActive) {
-    if (chargeResult.rows.length || appended.length) return { ok: false, error: "Текущий ремонт не должен списывать строительные материалы." };
-    if (!sameJson(expectedBuilding, nextBuilding)) return { ok: false, error: "Изменения ремонта не соответствуют результату одной строительной попытки." };
-    return { ok: true };
-  }
-
-  const state = sourceConstructionMaterialStateForGuard(holding, building);
-  if (state.cancelled) return { ok: false, error: "Отменённый проект не может принимать строительный бросок." };
-  state.target = target;
-  const stageCosts = constructionCostsForStageRange(state.totalCosts, target, oldProgress + 1, nextProgress);
-  let expectedState;
-  if (state.mode === "legacy-prepaid") {
-    if (chargeResult.rows.length || appended.length) return { ok: false, error: "Ранее оплаченный проект не должен повторно списывать материалы." };
-    const prepaidRemaining = subtractConstructionCostsForGuard(state.prepaidRemaining, stageCosts);
-    if (!prepaidRemaining) return { ok: false, error: "Прогресс ранее оплаченного проекта превышает оставшиеся оплаченные стадии." };
-    expectedState = canonicalConstructionMaterialStateForGuard(state, [...state.spent, ...stageCosts], prepaidRemaining);
-  } else {
-    const nextState = nextBuilding?.constructionMaterials;
-    const increase = constructionCostIncreaseForGuard(state.spent, nextState?.spent);
-    if (!increase.ok || increase.rows.some((row) => String(row?.resourceGroup ?? "").trim())) {
-      return { ok: false, error: "Учёт фактически потраченных строительных материалов повреждён." };
-    }
-    if (!constructionChargesCoverCosts(chargeResult.rows, stageCosts)
-      || !constructionChargesCoverCosts(chargeResult.rows, increase.rows)
-      || !constructionChargesCoverCosts(increase.rows, chargeResult.rows)) {
-      return { ok: false, error: "Списание материалов не соответствует стоимости завершённых стадий." };
-    }
-    expectedState = canonicalConstructionMaterialStateForGuard(state, nextState?.spent, state.prepaidRemaining);
-  }
-  expectedBuilding.constructionMaterials = expectedState;
-  if (!sameJson(expectedBuilding, nextBuilding)) {
-    const mismatch = diffPatchPaths(expectedBuilding, nextBuilding).slice(0, 5).join(", ");
-    return { ok: false, error: `Изменения проекта не соответствуют результату одной строительной попытки: ${mismatch}` };
-  }
-  return { ok: true };
-}
-
 function storageLogAppendDelta(beforeRaw = [], afterRaw = []) {
   const before = Array.isArray(beforeRaw) ? beforeRaw : [];
   const after = Array.isArray(afterRaw) ? afterRaw : [];
@@ -1073,23 +662,14 @@ function validateStorageLogAppendOnly(beforeRaw = [], afterRaw = []) {
   return result.ok ? { ok: true } : result;
 }
 
-function validatePlayerBuildingSemantics(_current = {}, holding = {}, nextHolding = {}, paths = []) {
-  const before = Array.isArray(holding?.buildings?.list) ? holding.buildings.list : [];
-  const after = Array.isArray(nextHolding?.buildings?.list) ? nextHolding.buildings.list : [];
-  const beforeById = new Map(before.map((row) => [String(row?.id ?? ""), row]).filter(([id]) => Boolean(id)));
-  const beforeIds = before.map((row) => String(row?.id ?? ""));
-  const afterIds = after.map((row) => String(row?.id ?? ""));
-  if (!sameJson(beforeIds, afterIds)) {
-    return { ok: false, error: "Игрок не может добавлять, удалять или переставлять постройки через общий patch." };
-  }
-
+function validatePlayerAssignmentSemantics(holding = {}, nextHolding = {}, paths = []) {
+  const after = holding?.buildings?.list ?? [];
   const residents = Array.isArray(nextHolding?.people?.list) ? nextHolding.people.list : [];
   const residentsById = new Map(residents.map((row) => [String(row?.id ?? ""), row]).filter(([id]) => Boolean(id)));
   const priorAssignments = new Map((holding?.people?.list ?? []).map((row) => [String(row.id ?? ""), String(row.workAssignment ?? "")]));
   const residentIds = new Set(residentsById.keys());
   const explicitResidentIds = new Set(residents.filter((row) => residentActiveQd(row) > 0).map((row) => String(row.id)));
   const crewRows = Array.isArray(nextHolding?.constructionCrews) ? nextHolding.constructionCrews : [];
-  const crewIds = new Set(crewRows.map((row) => String(row?.id ?? "")).filter(Boolean));
   const defense = nextHolding?.gm?.defense ?? {};
   const defenseChanged = !sameJson(holding?.gm?.defense, nextHolding?.gm?.defense);
   const defenseResidentIds = new Set();
@@ -1139,23 +719,6 @@ function validatePlayerBuildingSemantics(_current = {}, holding = {}, nextHoldin
     assignmentOwnerByResidentId.set(personId, owner);
     return "";
   };
-
-  for (const row of after) {
-    const id = String(row?.id ?? "");
-    if (!id) return { ok: false, error: "Постройка игрока должна иметь id." };
-    const old = beforeById.get(id);
-    if (!old) return { ok: false, error: "Игрок не может создавать постройки через общий patch." };
-    const unavailable = hidden.has(id);
-    const buildingError = (message) => ({ ok: false, error: unavailable ? "Назначение недоступно. Его может проверить ГМ." : message });
-    if (String(old.templateId ?? "") !== String(row?.templateId ?? "")) {
-      return buildingError(`Игрок не может менять templateId существующей постройки: ${row?.name ?? id}`);
-    }
-
-    const crewId = String(row?.constructionCrewId ?? "");
-    if (crewId && !crewIds.has(crewId)) {
-      return buildingError(`Назначенная стройбригада не найдена: ${row?.name ?? id}`);
-    }
-  }
 
   const beforeCrews = Array.isArray(holding?.constructionCrews) ? holding.constructionCrews : [];
   if (!sameJson(beforeCrews.map((row) => String(row?.id ?? "")), crewRows.map((row) => String(row?.id ?? "")))) {

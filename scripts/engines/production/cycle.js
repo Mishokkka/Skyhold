@@ -4,6 +4,7 @@ import { stepCraftOperation } from "./craft.js";
 import { stepAgricultureOperation } from "./agriculture.js";
 import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
 import { stepServiceOperation } from "./service.js";
+import { canReadWorkTarget } from "../../data/access-guard.js";
 
 export function runProductionCycleV74(holding, { startQd, periodKey, targets, workers, excludedLotIds = new Set(), funded }, deps) {
   const schedule = buildProductionWorkSchedule(workers);
@@ -14,7 +15,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     return { target, building, index, key: productionTargetKey(target), workQd: 0, dayWorkQd: 0, extraWorkQd: 0,
       workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
   });
-  const outputs = [];
+  const outputs = [], inputs = [];
   for (let step = 0; step < 40; step++) {
     const currentQd = startQd + step + 1;
     const season = deps.seasonAtQd(currentQd);
@@ -26,14 +27,21 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
       const workQd = slot?.workQd ?? 0;
       const isFunded = funded(target);
       const source = { sourceId: target.sourceId, functionId: target.functionId, visibility: target.visibility };
-      const operationDeps = { ...deps, user: { isGM: target.visibility === "gm" }, storeOutput(draft, resource, qty) {
+      const location = (roomId) => ({ ...source, roomId,
+        visibility: canReadWorkTarget(holding, { ...source, sourceId: roomId }, { isGM: false }) ? source.visibility : "gm" });
+      const operationDeps = { ...deps, user: { isGM: target.visibility === "gm" }, onConsume(receipt) {
+        for (const row of [...receipt.refundableInputs, ...receipt.fuelConsumedOnStart]) {
+          inputs.push({ ...location(row.sourceRoomId), resourceId: row.resourceId,
+            ...(row.name ? { name: row.name } : {}), qty: -row.qty, currentQd });
+        }
+      }, storeOutput(draft, resource, qty) {
         const input = resource.batches?.length === 1 && !resource.batches[0].id
           ? { ...resource, batches: undefined, ageQd: resource.batches[0].ageQd } : { ...resource };
         if (input.batches === undefined) delete input.batches;
         const placements = deps.storeOutput(draft, input, qty);
         for (const placement of placements) {
-          if (placement.qty > 0) outputs.push({ ...source, resourceId: resource.resourceId, name: resource.name,
-            qty: placement.qty, roomId: placement.roomId, currentQd });
+          if (placement.qty > 0) outputs.push({ ...location(placement.roomId), resourceId: resource.resourceId,
+            ...(resource.name ? { name: resource.name } : {}), qty: placement.qty, currentQd });
         }
         return placements;
       } };
@@ -42,7 +50,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
       if (!target.available) state.warnings.add(target.blockedReason);
       else if (!isFunded) state.warnings.add("unfunded");
       if (op.kind === "craft") {
-        const result = stepCraftOperation(holding, building, op, options, operationDeps);
+        const result = stepCraftOperation(holding, building, op, { ...options, reservationQd: startQd + step }, operationDeps);
         building.production.operations[index] = result.operation;
         state.workQd += result.workQdUsed;
         state.started.push(...result.started);
@@ -71,7 +79,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         for (const id of slot?.workerIds ?? []) state.serviceWorkerQd.set(id, (state.serviceWorkerQd.get(id) ?? 0) + 1);
         if (step !== 39) continue;
         const result = stepServiceOperation(holding, building, op, { ...options, workQd: state.dayWorkQd,
-          workerQd: Object.fromEntries(state.serviceWorkerQd) });
+          workerQd: Object.fromEntries(state.serviceWorkerQd) }, operationDeps);
         if (result.blockedReason) state.warnings.add(result.blockedReason);
         else {
           state.ready = { ...result, ...source, workerIds: [...state.workerIds] };
@@ -85,5 +93,5 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     ...target, workQd, workerIds: [...workerIds], warnings: [...warnings], caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready
   }));
   const services = operations.flatMap((row) => row.ready ? [row.ready] : []);
-  return { outputs, operations, services };
+  return { outputs, inputs, operations, services };
 }

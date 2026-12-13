@@ -10,7 +10,8 @@ import { resourceBasePriceCopper } from "../core/resources.js";
  * Values assume base prices and timely use/sale; exclude rations, transport and capital.
  */
 function simulate(building, breeders) {
-  const profile = normalizeLivestockBuilding(building.livestock, { building }).profile;
+  const v74Op = (building.production?.operations ?? []).find((op) => op.kind === "livestock");
+  const profile = v74Op?.profile ?? normalizeLivestockBuilding(building.livestock, { building }).profile;
   let state = normalizeLivestockState({ capacity: profile.capacity, adults: breeders, breedingMales: 1 }, profile);
   const years = [];
   for (let year = 0; year < 3; year += 1) {

@@ -227,14 +227,30 @@ async function checkSequential() {
     _commitCalendariaEconomyAdvance: () => ({}), _advanceResidentRecovery: () => ({ recovered: 0 }),
     _appendEconomyStorageLog: (holding, report) => report,
     _prepareTendayRandomEvents: () => ({ entries: [], events: [], warnings: [] }),
-    async _runEconomyForQd(holding, qd, options) {
-      const periodIndex = holding.gm.calendaria.lastQd / 40 + 1;
+    _schoolEducationContext: () => null,
+    async _runTendayCycleV74(_data, holding, options) {
+      const startQd = Number(holding.gm?.calendaria?.lastQd) || 0;
+      const periodIndex = startQd / 40 + 1;
       const prepared = preparePoliticsPeriod(holding, { periodIndex, context: { ...context, available: !holding.politics.unresolvedRevolt } });
       const result = finishPoliticsPeriod(holding, prepared, { operationId: options.operationId });
       assert.equal(result.ok, true);
-      return { produced: [], consumed: [], skipped: [], income: [], formulas: [], work: [], ledger: [],
-        food: { needed: 10, eaten: 10, hungryResidentDays: 0, lines: [] }, treasury: { spent: prepared.charges.reduce((sum, row) => sum + row.copper, 0), lines: [] },
-        politics: { effects: prepared.effects, charges: prepared.charges, influenceGained: result.results.reduce((sum, row) => sum + row.gained, 0), expiredDecreeIds: result.results.flatMap((row) => row.expiredDecreeIds) } };
+      const endQd = startQd + 40;
+      holding.gm.calendaria.lastQd = endQd;
+      return {
+        ok: true,
+        clock: { startQd, endQd },
+        report: {
+          produced: [], consumed: [], skipped: [], income: [], formulas: [], work: [], ledger: [],
+          food: { needed: 10, eaten: 10, hungryResidentDays: 0, lines: [] },
+          treasury: { spent: prepared.charges.reduce((sum, row) => sum + row.copper, 0), lines: [] },
+          politics: {
+            effects: prepared.effects,
+            charges: prepared.charges,
+            influenceGained: result.results.reduce((sum, row) => sum + row.gained, 0),
+            expiredDecreeIds: result.results.flatMap((row) => row.expiredDecreeIds)
+          }
+        }
+      };
     } };
   const before = stableDataHash(data);
   const batch = await owner._prepareTendayOperation({ holdingId: source.id, qd: 120, dataView: data, operationId: "batch", preparedAt: "fixed" });

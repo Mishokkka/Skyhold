@@ -86,15 +86,17 @@ const mainSource = readFileSync(path.join(root, "scripts/main.js"), "utf8");
 const templatePreloadSource = readFileSync(path.join(root, "scripts/apps/template-preload.js"), "utf8");
 const lazyAppsSource = readFileSync(path.join(root, "scripts/apps/lazy-apps.js"), "utf8");
 const uniqueBuildingBaseSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
-const templateBrowserSource = readFileSync(path.join(root, "scripts/apps/editors/template-browser.js"), "utf8");
+const templateBrowserSource = readFileSync(path.join(root, "scripts/apps/buildings/template-browser-v74.js"), "utf8");
 assert.doesNotMatch(mainSource, /\bloadTemplates\s*\(/, "main.js must not use the deprecated loadTemplates global");
 assert.match(mainSource, /ensureSkyholdTemplateGroup\("core"\)/, "main.js must eagerly preload only the core template group");
 assert.match(templatePreloadSource, /preloadFoundryTemplates\(paths\)/, "template groups must load through the V13/V14 adapter");
 assert.doesNotMatch(templatePreloadSource, /\bglobalThis\.loadTemplates\b|\bwindow\.loadTemplates\b/, "template groups must not use a deprecated global loader");
-assert.match(lazyAppsSource, /loadBuildingEditorClass[\s\S]{0,300}ensureSkyholdTemplateGroup\("buildingEditor"\)/, "building editor must load its partials before first render");
+const buildingWindowSource = readFileSync(path.join(root, "scripts/apps/buildings/window-v74.js"), "utf8");
+assert.match(buildingWindowSource, /ensureSkyholdTemplateGroup\("buildingsV74"\)/);
+assert.match(buildingWindowSource, /_preRender\(context, options\) \{\s*await prepareBuildingAssets/);
 assert.match(lazyAppsSource, /openMassCombatApp[\s\S]{0,360}ensureSkyholdTemplateGroup\("massCombat"\)/, "mass combat must load its partials before first render");
 assert.match(uniqueBuildingBaseSource, /_prepareContext\(options\)[\s\S]{0,120}ensureSkyholdTemplateGroup\("uniqueBuilding"\)/, "unique building windows must load their partials before first render");
-assert.match(templateBrowserSource, /class SkyholdBuildingTemplateEditor[\s\S]{0,500}_prepareContext\(options\)[\s\S]{0,120}ensureSkyholdTemplateGroup\("buildingEditor"\)/, "building template editor must load shared editor partials before first render");
+assert.match(templateBrowserSource, /class TemplateBrowserV74 extends BuildingWindowBaseV74/);
 
 const manifest = JSON.parse(readFileSync(path.join(root, "module.json"), "utf8"));
 assert.equal(Number.parseInt(manifest.compatibility?.minimum, 10), 13, "module must keep Foundry V13 as its minimum");
@@ -168,6 +170,11 @@ try {
       const source = readFileSync(file, "utf8");
       for (const match of source.matchAll(/{{>\s*["']([^"']+)["']/g)) {
         const spec = match[1];
+        if (group === "core" && spec.endsWith("/buildings/tab-cards.hbs")) {
+          assert.match(readFileSync(path.join(root, "scripts/apps/building-routes.js"), "utf8"), /prepareBuildingTab[\s\S]*await prepareBuildingAssets/);
+          assertTemplateClosure("buildingsV74", [path.join(root, "templates/buildings/tab-cards.hbs")]);
+          continue;
+        }
         assert.ok(registered.has(spec), `${group} template group must preload transitive partial ${spec}`);
         const relativeSpec = spec.replace(/^modules\/fbl-skyhold\//, "");
         queue.push(path.join(root, relativeSpec));
@@ -175,18 +182,17 @@ try {
     }
   };
   assertTemplateClosure("core", [path.join(root, "templates/skyhold-app.hbs")]);
-  assertTemplateClosure("buildingEditor", [path.join(root, "templates/building-editor.hbs")]);
+  assertTemplateClosure("buildingsV74", [path.join(root, "templates/buildings/building-window.hbs"), path.join(root, "templates/buildings/template-browser.hbs")]);
   assertTemplateClosure("uiReview", [path.join(root, "templates/ui-review-app.hbs")]);
   assertTemplateClosure("uniqueBuilding", [
     path.join(root, "templates/unique-buildings/medical.hbs"),
     path.join(root, "templates/unique-buildings/fasti-shop.hbs")
   ]);
   assertTemplateClosure("massCombat", [path.join(root, "templates/mass-combat.hbs")]);
-  await templatePreload.ensureSkyholdTemplateGroup("buildingEditor");
-  await templatePreload.ensureSkyholdTemplateGroup("buildingEditor");
+  await templatePreload.ensureSkyholdTemplateGroup("buildingsV74");
+  await templatePreload.ensureSkyholdTemplateGroup("buildingsV74");
   assert.equal(templateLoadCalls.length, 2, "a lazy template group must load once in addition to the direct adapter fixture");
-  assert.ok(templateLoadCalls[1].every((entry) => entry.includes("/templates/parts/building-editor/")
-    || entry === "modules/fbl-skyhold/templates/parts/save-status.hbs"), "building editor lazy preload must contain only its own partials and the shared save chip");
+  assert.ok(templateLoadCalls[1].every((entry) => entry.includes("/templates/buildings/")));
   assert.deepEqual(api.foundryChatSpeaker({ alias: "Skyhold" }), { alias: "Skyhold" });
   assert.deepEqual(api.foundryWhisperRecipients("GM"), [{ id: "gm" }]);
   assert.deepEqual(await api.createFoundryChatMessage({ content: "ok" }), { data: { content: "ok" }, options: {} });

@@ -89,7 +89,7 @@
    - Единый клиентский протокол команд:
      - действия с подтверждением (`demolition`, `construction.cancel`, `cancelCraftBatch`, `cancelAllCraftBatches`, `gm-template-modify.delete`, трудозатратные правки `gm-building-modify`) сначала вызывают `preview: true`, затем те же `args` с `confirmed: true` и полученным `token`;
      - на каждое намерение генерируется новый `operationId`; кнопка блокируется на время выполнения (защита от двойного клика);
-     - на `CONFLICT` окно перерисовывается, черновик формы сохраняется, предпросмотр запрашивается заново;
+     - на `CONFLICT` окно перерисовывается, черновик формы сохраняется; новый предпросмотр — только по явному повторному действию пользователя;
      - на `OUTCOME_UNKNOWN` автоповтор запрещён (только явный ручной повтор с тем же `operationId` и предупреждение без технических кодов).
 3. **Навигация, фокус и загрузка/CSS:**
    - Сохранение владельца окна, вкладки, скролла и фокуса при перерисовке, закрытии дочернего окна и возврате из `openWorkforcePlanner({ holdingId, sourceId, functionId, returnTo })` (`window-focus-keeper.js`).
@@ -122,17 +122,25 @@
 5. **Обновление тестов на 3В-1:** обновить `split-storage-characterization-check.mjs`, `building-catalog-migration-characterization-check.mjs`, `build-building-catalog-reference.mjs` и `content-pack-characterization-check.mjs` под схему `74` / каталог `21`.
 
 ### Подшаг 3В-2 — Живой десятник
+   - Часы и порча принадлежат одному циклу: не вкладывать `tenday-v74` в старый расчёт. Перенести обработку учреждений и резолюций, сохранить `residentPresenceDaysById` (`economy-domain.js:1592, 1620`) и форму `transportReview`, которую читает `tenday-app.js`.
+   - В `ledger.js` сохранять `functionId` и историческую `visibility`; сериализовать `production` в `operation-payload.js` и `change-set.js`. В `economy-events.js:440` строить публичную проекцию до подсчёта строк и итогов чата.
+   - Сквозной тест: 40/80 QD → Apply → reload → история, чат и склад у ГМа и игрока. Повторить просмотр после удаления скрытой платной службы публичного здания, включая погашение перенесённого долга.
+
 1. Подключить `v74` производственный цикл в `scripts/workflows/tenday/prepare-single.js` и `scripts/apps/domains/events/economy-events.js`, сохранив readiness, calendar gate, сдвиг каждого периода, выздоровление/возраст, отложенные события, форму транспортного стопа и контракт `transport-operation-executor.js`.
 2. Обновить `sequential.js`, `change-set.js`, `operation-payload.js`, `tenday-app.js`: preview, Apply и исторический отчёт показывают одинаковый результат с корректной проекцией ГМ/игрок; на Apply проверяются календарь, `sourceHash`, `dependencyHash`, отсутствие пересимуляции и дублей чата; при стопе на периоде №2 — ноль записей периода №1, рынков, перевозок и чата.
 3. **Обновление тестов на 3В-2:** обновить `scripts/dev/transport-tenday-check.mjs:264` под `D1` на живом адаптере (привоз `startQd + 4`, прямой корм, цепочка «зерно → мельница → корм → стадо», без изменения ожиданий для еды, стройки и торговли); сохранить `finance-runtime-characterization-check.mjs:611`.
 
 ### Подшаг 3В-3 — Труд, соседние системы и журнал склада
-1. `work-allocations.js` → `describeBuildingWorkTargets`; обновить `workforce-planner.js` **и** `workforce-task-state.js`; сверить `workforce-plan-executor.js`, `workforce-socket.js`, `workforce-plan.js`, `labor-mutations.js`.
+1. `work-allocations.js` (ставки и OT) → `describeBuildingWorkTargets`; обновить `scripts/apps/domains/workforce-planner.js` **и** `workforce-task-state.js`; сверить `workforce-plan-executor.js`, `workforce-socket.js`, `workforce-plan.js`, `labor-mutations.js`. `WorkforcePlannerApp.open` принимает `{ sourceId, functionId, returnTo }` и обновляет цель и возврат даже у уже открытого окна.
 2. Перевести реальные чтения legacy-полей в `politics-decision-context.js`, `settlement/control.js`, `mass-combat/targets.js`, `random-events.js`, `building/rows-domain.js`.
-3. `storage-domain.js`: фильтровать происхождение `(sourceId, functionId, visibility)` до группировки, названий и итогов (вкл. снос скрытого здания).
+   В `politics-decision-context.js` исключить двойное начисление культуры от службы и старой функции.
+3. `scripts/apps/domains/finance/storage-domain.js`: вызвать `projectStorageLogV74` до обрезки до 80 строк, группировки, названий и итогов; учитывать `(sourceId, functionId, visibility)` даже после сноса скрытого здания. В `scripts/apps/domains/finance/treasury-domain.js` заменить старый финансовый адаптер и дотянуть проекцию/итоги с учётом скрытых функций публичных зданий.
 4. **Обновление тестов на 3В-3:** `workforce:check`, `workers:check`, `events:check`, `suite:combat`, `suite:economy`.
 
 ### Подшаг 3В-4 — Маршруты UI, сокет команд, уникальные окна и удаление старого guard
+   - В `socket.js` разделить транспортный `requestId` каждого запроса и логический `operationId` действия: запоздалый preview не закрывает commit. На commit преобразовать `TIMEOUT` в `OUTCOME_UNKNOWN`. Второй, неавторитетный ГМ также отправляет команды authority-GM, без локальной записи.
+   - Перевести `unique-buildings/base-app.js:175` на команды до удаления веток `player-write-guard.js:424`; сохранить проверки стройбригад (`:1160`). Обновить подключение в `scripts/main.js:38`, снять безусловную загрузку `buildingEditor` в `ui-review-app.js:96`.
+
 1. Подключить `building-operation-executor.js` к authority-GM сокет-маршруту (`store.js` / `socket.js`) и передать реальный `dispatch` / `openWorkforcePlanner` / `openUniqueBuilding` в окна из 3Б.
 2. Переключить все маршруты `skyhold-app.js`, `skyhold-tab-buildings.hbs`, `skyhold-tab-gm.hbs`, `building-events.js`, `child-window-domain.js`, `lazy-apps.js`, `template-preload.js`, `lazy-styles.js` (контекстное меню, стройка/отмена/бросок, создание из шаблона, назначение работников, порядок карточек, снос).
 3. `template-browser.js`: переключить на новый браузер/паспорт/ГМ-редактор шаблонов (`gm-template-modify`) и dispatch уникальных окон.
@@ -140,6 +148,7 @@
 5. GM-стенд (`ui-review-app.js`, `ui-review-editor-*`, `ui-review-building-samples.js`, `templates/ui-review-app.hbs`): заменить или снять **только** старые образцы зданий, сохранив корабли и прочие несвязанные образцы.
 6. **Синхронно** с переключением последнего вызывающего UI удалить ветки зданий/стройки из `player-write-guard.js` (сохранив жителей, склад, оборону и пр.).
 7. **Обновление тестов и полная приёмка 3В:**
+   - Обязательны также `npm run production:v74:stage3b:check` и `npm run compat:check`.
    - Перенести проверки из `repository-contracts.mjs` (CSS, уникальные окна, точное покрытие action, Apply, нормализация и guard) и обновить `building-editor-*`, `unique-building-editor-check.mjs`.
    - Полный прогон: `npm run check`, `npm run ui:check`, `npm run css:check`, `npm run tenday:check`, `npm run content:check`, `npm run workforce:check`, `npm run lazy:check`, `npm run perf:budget`, `npm run docs:check`, `npm run lint`, `npm run production:v74-stage1:check`, `npm run production:v74:stage2:check`, `npm run production:v74:stage3a:check`.
 
@@ -147,15 +156,58 @@
 
 ## Этап 4 — Чистка недостижимого кода и финальный полиш
 
-- Удалять **только** после проверки достижимости из runtime, тестов, генератора каталога и документации: `building-editor.js`, `building-editor-layout.js`, `templates/building-editor.hbs`, `templates/parts/building-editor/`, старые CSS-владельцы и legacy-циклы `production-cycle.js`, `agriculture-period.js`, `livestock-period.js` (одноимённые доменные/данные файлы, нужные `v74`, не удалять по имени!).
-- Полиш карточек, «Паспорта чертежа», предупреждений и возврата из планировщика на узких окнах.
-- Финал: `npm run check`, `npm run ui:check`, `npm run css:check`, `npm run perf:budget`, `npm run lint`, `npm run docs:check`, все `production:v74` чеки (`npm run package` — только по явному запросу на релизный архив).
+Рекомендуемая разбивка после мержа PR #39: **PR 4A-1** (недостижимый UI/HBS/CSS) → **PR 4A-2** (отцепление v73-якорей и удаление legacy-циклов) → **PR 4B** (финальный UI-полиш v74).
+
+### 4A-1. Чистка полностью недостижимого UI, шаблонов и CSS (0 живых импортеров)
+1. **Сначала перенести живые CSS-классы из старых файлов (критично — не ломать живые окна!):**
+   - Из `styles/parts/current/skyhold-current-building-editor.css` вынести в собственные владельцы **14 живых классов** редактора аудиодорожки (`templates/building-audio-track-editor.hbs`: `.fbl-skyhold-building-audio-editor`, `.fbls-building-audio-*`) и уникальных окон `medical`/`fasti-shop` (`.fbls-editor-hero`, `.fbls-building-editor-card`, `.fbls-icon-button`).
+   - Из `styles/parts/current/skyhold-current-building-editor-workers.css` вынести **8 живых классов** (`templates/unique-buildings/parts/medical-effective-types.hbs`: `.fbls-effective-type-line`, `.fbls-worker-profile-*`) в `styles/parts/unique-buildings/medical.css`.
+   - Сохранить живые классы: весь `styles/parts/current/skyhold-current-building-toolbar.css` (10/10 живые — панель стройбригад в `skyhold-tab-buildings.hbs`), `.fbls-building-context-menu` и `.fbls-construction-card-actions` из `skyhold-current-building.css`, а также `styles/parts/unique-buildings/{medical,fasti-shop}.css`.
+2. **Удалить 19 недостижимых runtime JS-файлов:**
+   - Старый редактор зданий: `scripts/apps/editors/building-editor.js`, `scripts/apps/domains/building-editor-layout.js`, `scripts/apps/domains/building-editor-pickers.js`, `scripts/apps/domains/building-editor-tabs.js`, `scripts/apps/editors/production-economics-preview.js`, `scripts/apps/editors/worker-profile-editor.js` (если отдельный ГМ-редактор профилей не нужен сверх JSON-поля `workerProfile`).
+   - Старый браузер шаблонов и мигратор каталога: `scripts/apps/editors/template-browser.js`, `scripts/apps/domains/building/template-browser-model.js`, `scripts/apps/editors/helpers.js`, `scripts/apps/editors/building-catalog-migration.js`, `scripts/workflows/buildings/catalog-migration.js`.
+   - Отцепленные образцы `ui-review`: `scripts/apps/domains/ui-review-building-samples.js`, `scripts/apps/domains/ui-review-editor-layout.js`, `scripts/apps/domains/ui-review-editor-samples.js`.
+   - Старые исполнители операций стройки/производства: `scripts/apps/construction-operation-executor.js`, `scripts/apps/production-operation-executor.js`, `scripts/workflows/economy/construction-cancellation.js`, `scripts/engines/economy/production-cancellation.js`, `scripts/engines/economy/production-economics.js`.
+3. **Удалить 24 недостижимых HBS-шаблона:**
+   - `templates/building-editor.hbs` и вся папка `templates/parts/building-editor/` (18 файлов);
+   - `templates/building-template-browser.hbs`, `templates/building-catalog-migration.hbs`;
+   - `templates/parts/ui-review-building-current.hbs`, `templates/parts/ui-review-building-proposed.hbs`, `templates/unique-buildings/parts/editor-tabs.hbs`.
+4. **Удалить/подчистить старые CSS-владельцы:**
+   - Убрать из `styles/parts/skyhold-current-owners.css` и удалить мёртвые файлы старого редактора (`skyhold-current-building-editor*.css`, `skyhold-current-production-editor.css`, `skyhold-current-building-cards.css`, `skyhold-current-building-card-details.css`), а также неподключённый `styles/skyhold-template-browser.css` + 4 файла `styles/template-browser/*.css`.
+   - Подчистить мёртвые классы в `building-development.css`, `building-subsystems.css`, `skyhold-current-building.css`; убрать `.fbl-skyhold-building-editor` из `skyhold-foundry-bridge.css` и allowlist в `scripts/dev/css-audit.mjs`.
+5. **Синхронно обновить тесты UI/редактора и `lazy-boundary-check.mjs`** (`building-editor-persistence-check.mjs`, `building-editor-window-check.mjs`, `template-browser-characterization-check.mjs`, `building-catalog-preview-check.mjs`, `building-catalog-migration-characterization-check.mjs`, `ui-behavior-characterization-check.mjs`, `resource-picker-characterization-check.mjs`, `save-status-characterization-check.mjs`, `repository-contracts.mjs`).
+
+### 4A-2. Отцепление v73-якорей и удаление legacy-циклов
+1. **Отцепить `unique-buildings/base-app.js` от `manager._prepareBuildingRow(...)`** (дать компактный проектор для уникальных окон):
+   - После этого удалить `scripts/apps/domains/building/agriculture-domain.js`, `scripts/apps/domains/building/livestock-domain.js`, мёртвые методы `_prepareBuildingRows` / `_prepareBuildingTabs` (+ self-only старой карточки) в `rows-domain.js` и legacy-методы `_prepareProductionLines` / `_pendingProductionRows` / `_productionLinesText` / `_buildingIncomeSummary` / `_productionLine` / `_buildingProductionSummary` в `building/production-domain.js`.
+2. **Убрать legacy v73-фоллбэки (`productionLines` / `building.agriculture` / `building.livestock`)** в `scripts/apps/domains/workforce-task-state.js` и `scripts/data/work-allocations.js`:
+   - После этого удалить `scripts/engines/economy/production-capacity.js` и `scripts/engines/economy/production-timing.js`.
+3. **Удалить мёртвый v73-цикл из `scripts/apps/domains/finance/economy-domain.js`** (~40+ методов: 13 уже невызываемых `_runEconomyForQd`, `_runTradeForQd`, `_runTreasuryCostsForQd`, `_collectProductionLine`, `_summarize*` + их self-only хелперы) и `_runInternalDemandTrade` из `internal-demand-domain.js`, а также мёртвый `_workerPlannerDependencies` из `building-events.js`:
+   - После этого удалить `scripts/apps/domains/finance/agriculture-domain.js`, `scripts/apps/domains/finance/livestock-domain.js`, `scripts/apps/domains/finance/trade-domain.js`, а также legacy-циклы `scripts/engines/economy/production-cycle.js`, `production-batch-life.js`, `production-goals.js`, `production-inputs.js`, `agriculture-period.js`, `livestock-period.js`.
+4. **Запрет на удаление живых одноимённых/смежных файлов и методов (ловушки!):**
+   - **НЕ удалять живые модули `v74`:** `scripts/data/agriculture.js`, `scripts/data/livestock.js`, `scripts/data/building-legacy-fields.js`, `scripts/data/building-development-tree.js`, `scripts/engines/economy/building-service.js`, `agriculture.js`, `livestock.js`, `construction*.js`, `finance-*.js`, `ledger.js`, `perishable-storage.js`, `personnel-office.js`, `internal-demand.js`, `trade.js`.
+   - **НЕ удалять живые методы:** `_onOpenBuildingEditor` в `building-events.js` (вызывается из `templates/parts/storage/rooms.hbs`), `_internalDemandSatisfactionFactor` в `internal-demand-domain.js` (вызывается из `_runTendayCycleV74`), живые 20 методов `economy-domain.js` (`_runTendayCycleV74`, `_tendayReadinessContext`, `_projectTendayFood`, `_financePlanInputs`, `_financeExecutionContext`, `_economyWorkerContext`, `_recordHiringAgencyResolution`, `_summarizeEconomyReport` и др.), живые методы `rows-domain.js` (`_medicalCapacityForBuilding`, `_medicalAssignments`, `_buildingStatus`, `_holdingIndexForBuilding`, `_findHoldingForBuilding`), `production-domain.js` (`_reputationSummary`, `_defenseSummary`, `_buildingMoneyIncome`, `_isMoneyResource`), `meta-domain.js`, `development-domain.js`, `worker-domain.js`.
+   - **Оставить вне Этапа 4:** `scripts/data.js` (фасад 24 dev-тестов), `scripts/data/gm-rolls.js`, `scripts/data/laputa-import.js`, `scripts/engines/workers/assignment-planner.js` (тесты экипажей кораблей).
+   - `lazy-apps.js`, `store.js`, `socket.js` уже без мёртвых экспортов — не трогать.
+5. **Синхронно обновить тесты циклов и документацию** (`production-capacity-check.mjs`, `production-time-check.mjs`, `production-review-regression-check.mjs`, `agriculture-characterization-check.mjs`, `livestock-runtime-characterization-check.mjs`, `economy-characterization-check.mjs`, `README.md`, `docs/production-contract.md`).
+
+### 4B. Финальный UI-полиш новых окон v74
+- **Карточки зданий** (`templates/buildings/tab-cards.hbs`, `styles/parts/buildings-v74/cards.css`): выделить `idleReason` как `fbls-callout info`; оформить `<details><summary>Действия со зданием</summary>`; проверить перенос длинных заголовков (`min-inline-size: 0`) и расширить колонку метрик `.fbls-v74-metrics dl` (`minmax(min(100%, 7.5rem), 1fr)` + `overflow-wrap: anywhere`) для русских подписей на узких окнах.
+- **«Паспорт чертежа»** (`templates/buildings/blueprint-passport.hbs`, `template-model-v74.js`): добавить краткую сводку стройки (этапы, сложность, материалы), содержания (базовое/рабочее) и требований развития/построек; улучшить читаемость строк работ.
+- **Вкладка «Производство», предупреждения и возврат из планировщика** (`production.hbs`, `notice.hbs`, `window.css`, `building-window.js`): скрывать/дизейблить `runLimit`, когда режим не `"runLimit"`; улучшить перенос `<form class="fbls-toolbar">` на узкой ширине (`~520px`); визуально сгруппировать баннер `OUTCOME_UNKNOWN` и кнопку «Повторить отправку»; проверить `scrollIntoView({ block: "nearest" })` после возврата из `WorkforcePlanner`.
+- **Финальная приёмка Этапа 4:** `npm run check`, `npm run ui:check`, `npm run css:check`, `npm run compat:check`, `npm run lazy:check`, `npm run perf:budget`, `npm run lint`, `npm run docs:check`, все `production:v74` чеки (`npm run package` — только по явному запросу на релизный архив).
 
 ---
 
 ## Чеклист живого смоук-теста в Foundry V13/V14 (после 3В, на одноразовых копиях мира)
 
 > Никаких миграций, импортов Actors или Apply в рабочем игровом мире — только одноразовые тестовые копии для Foundry `13.351` / Forbidden Lands `13.0.5` и контрольной пары V14 (`14.364` / `14.0.4`), отдельные клиенты ГМа и игрока.
+
+Дополнительные проверки на обеих версиях:
+- Два ГМа: отправить действие от неавторитетного, задержать ответ preview до commit; проверить одну запись у authority-GM и предупреждение при таймауте commit.
+- Изменить одно поле без отзыва труда одновременно у двух ГМов. После конфликта проверить черновик и отсутствие записи до повторного нажатия «Сохранить».
+- После десятника удалить скрытую службу публичного здания. Перезагрузить мир и заново открыть историю: списание и последующая оплата долга видны ГМу, но не игроку в истории, чате и складском журнале.
+- Разделить лот на резерв и остаток; отменить партию на границе 40 QD. Сравнить возраст обеих частей и одновременную порчу при сроке 40 QD.
 
 1. **Схема и старт:**
    - Свежий мир `v74` открывается со всеми 3 пресетами (`Laputa`, `Restoration`, `Magnific`) и каталогом `124 + 2`.

@@ -175,11 +175,13 @@ function checkStorageFormat() {
   assert.match(source, /from "\.\/building-template-version\.js"/);
   assert.doesNotMatch(source, /building-templates\.js/);
   assert.doesNotMatch(versionSource, /\bimport\b|\bfrom\b/);
-  assert.equal(TEMPLATE_CATALOG_VERSION, 20);
-  assert.equal(SKYHOLD_SCHEMA_VERSION, 73);
-  const world = { meta: { schemaVersion: 73, templateCatalogVersion: 20, sharedMarkets: { enabled: true } }, holdings: [], catalog: {} };
+  assert.equal(TEMPLATE_CATALOG_VERSION, 21);
+  assert.equal(SKYHOLD_SCHEMA_VERSION, 74);
+  const world = { meta: { schemaVersion: 74, templateCatalogVersion: 21, sharedMarkets: { enabled: true } }, holdings: [], catalog: {} };
   assert.doesNotThrow(() => assertSupportedWorldData(world));
-  assert.throws(() => assertSupportedWorldData({ ...world, meta: { ...world.meta, schemaVersion: 74 } }), { code: "unsupported-world-data" });
+  for (const meta of [{ schemaVersion: 73, templateCatalogVersion: 20 }, { schemaVersion: 75 }]) {
+    assert.throws(() => assertSupportedWorldData({ ...world, meta: { ...world.meta, ...meta } }), { code: "unsupported-world-data" });
+  }
 }
 
 function checkCraft() {

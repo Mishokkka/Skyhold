@@ -29,6 +29,7 @@ function prerequisitesMet(template, built) {
 }
 
 export function checkBuildingDevelopmentTreeCharacterization() {
+  const byId = new Map(DEFAULT_BUILDING_TEMPLATES.map((template) => [template.id, template]));
   const ordinary = DEFAULT_BUILDING_TEMPLATES.filter((template) => !STORY_TEMPLATE_IDS.has(template.id));
   assert.equal(ordinary.length, 124, "The current catalog has 124 ordinary templates");
   assert.deepEqual(
@@ -120,13 +121,14 @@ export function checkBuildingDevelopmentTreeCharacterization() {
   });
   const migratedGatehouse = migrated.catalog.buildings.find((template) => template.id === "gatehouse");
   assert.deepEqual(migratedGatehouse.requirements, { food: 999, technology: 999, culture: 999, war: 999 }, "ordinary normalization must preserve a customized catalog");
-  assert.deepEqual(migratedGatehouse.requiredAnyBuildingIds, [], "ordinary normalization must preserve customized prerequisites until explicit Preview/Apply");
-  assert.equal(migratedGatehouse.wageDailyCopper, 777, "ordinary normalization must preserve customized wages until explicit Preview/Apply");
-  const catalogPlan = planBuildingCatalogMigration({ currentData: migrated, operationId: "development-tree-catalog", replaceCatalog: true });
-  const plannedGatehouse = catalogPlan.targetData.catalog.buildings.find((template) => template.id === "gatehouse");
-  assert.deepEqual(plannedGatehouse.requirements, { food: 0, technology: 22, culture: 0, war: 28 }, "explicit catalog migration installs the recalibrated Gatehouse threshold");
-  assert.deepEqual(plannedGatehouse.requiredAnyBuildingIds, ["guard-tower", "ramparts"], "explicit catalog migration refreshes any-of prerequisites");
-  assert.equal(plannedGatehouse.wageDailyCopper, 18, "explicit catalog migration installs the approved wage default");
+  assert.deepEqual(migratedGatehouse.requiredAnyBuildingIds, [], "ordinary normalization must preserve customized prerequisites");
+  assert.equal(migratedGatehouse.wageDailyCopper, 777, "ordinary normalization must preserve customized wages");
+  const defaultGatehouse = byId.get("gatehouse");
+  assert.deepEqual(defaultGatehouse.requirements, { food: 0, technology: 22, culture: 0, war: 28 }, "v21 retains the approved Gatehouse threshold");
+  assert.deepEqual(defaultGatehouse.requiredAnyBuildingIds, ["guard-tower", "ramparts"]);
+  assert.equal(defaultGatehouse.wageDailyCopper, 18);
+  assert.throws(() => planBuildingCatalogMigration({ currentData: migrated, operationId: "development-tree-catalog", replaceCatalog: true }),
+    { code: "catalog-migration-retired" });
 
   const legacyBuiltBath = {
     id: "laputa-bath",
@@ -163,22 +165,18 @@ export function checkBuildingDevelopmentTreeCharacterization() {
   });
   const migratedBath = migratedLaputa.holdings[0].buildings.list.find((building) => building.id === "laputa-bath");
   const migratedProject = migratedLaputa.holdings[0].buildings.list.find((building) => building.id === "laputa-project");
-  assert.equal(migratedBath.operatingUpkeepMonthlyCopper, 3, "normal loading must preserve the old built instance before explicit migration");
+  assert.equal(migratedBath.operatingUpkeepMonthlyCopper, 3, "normal loading must preserve the old built instance without applying catalog defaults");
   assert.equal(migratedBath.wageDailyCopper, 1, "normal loading must not silently rewrite an old instance wage");
   assert.equal(migratedBath.materialCosts[0].qty, 777, "normal loading must preserve old construction records");
   assert.equal(migratedProject.wageDailyCopper, 777, "D1-A must preserve the frozen economy snapshot of an already-started project");
   assert.deepEqual(migratedProject.requiredBuildingIds, ["old-prerequisite"], "D1-A must preserve an already-started project's prerequisites");
-  const laputaPlan = planBuildingCatalogMigration({ currentData: migratedLaputa, operationId: "development-tree-instances", replaceCatalog: true });
-  assert.equal(laputaPlan.canApply, true, "Resolved old buildings must produce an applicable Preview");
-  const plannedBath = laputaPlan.targetData.holdings[0].buildings.list.find((building) => building.id === "laputa-bath");
-  const plannedProject = laputaPlan.targetData.holdings[0].buildings.list.find((building) => building.id === "laputa-project");
-  assert.equal(plannedBath.operatingUpkeepMonthlyCopper, 144, "explicit migration installs the approved Bathhouse operation cost");
-  assert.equal(plannedBath.wageDailyCopper, 18, "explicit migration installs the approved Bathhouse wage");
-  assert.equal(plannedBath.constructionStatus, "built", "a completed building remains completed without repaying materials");
-  assert.equal(plannedProject.wageDailyCopper, 18, "an explicit migration converts a started project's mechanics without granting an upgrade");
-  assert.deepEqual(plannedProject.requiredAnyBuildingIds, ["arsenal", "powder-magazine"]);
-  assert.equal(plannedProject.materialsAllocated, false, "migration must not invent prepayment for an unfinished project");
-  assert.deepEqual(plannedProject.constructionMaterials?.prepaidRemaining ?? [], [], "only recorded material credit may survive");
+  assert.equal(migratedBath.constructionStatus, "built", "a completed building remains completed without repaying materials");
+  assert.notEqual(migratedProject.materialsAllocated, true, "normalization must not invent prepayment for an unfinished project");
+  assert.deepEqual(migratedProject.constructionMaterials?.prepaidRemaining ?? [], [], "only recorded material credit may survive");
+  assert.equal(byId.get("bathhouse").operatingUpkeepMonthlyCopper, 144);
+  assert.equal(byId.get("bathhouse").wageDailyCopper, 18);
+  assert.equal(byId.get("artillery-platform").wageDailyCopper, 18);
+  assert.deepEqual(byId.get("artillery-platform").requiredAnyBuildingIds, ["arsenal", "powder-magazine"]);
 
   const currentVersionLaputa = normalizeSkyholdData({
     meta: { schemaVersion: SKYHOLD_SCHEMA_VERSION, templateCatalogVersion: TEMPLATE_CATALOG_VERSION, sharedMarkets: { enabled: true, version: 1, clockTenday: 0, demand: {}, stock: {} } },

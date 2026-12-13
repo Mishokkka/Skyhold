@@ -211,8 +211,8 @@ export async function checkSocketCharacterization() {
     legacyHiddenWork.holdings[0].buildings.list.push({ id: "visible", name: "Открытая постройка" });
     const renamePublicBuilding = clone(legacyHiddenWork);
     renamePublicBuilding.holdings[0].buildings.list[1].name = "Новое название";
-    assert.equal(validatePlayerPatch(legacyHiddenWork, buildPlayerPatch(legacyHiddenWork, renamePublicBuilding), "player-1").ok, true,
-      "an existing failed admission on a hidden building must not prevent renaming a different building");
+    assert.equal(validatePlayerPatch(legacyHiddenWork, buildPlayerPatch(legacyHiddenWork, renamePublicBuilding), "player-1").ok, false,
+      "even public building names require the v74 command channel");
 
     const exactCrewAssignment = clone(guardCurrent);
     exactCrewAssignment.holdings[0].people.list[0].workAssignment = "construction:crew-a";
@@ -445,7 +445,8 @@ export async function checkSocketCharacterization() {
     const constructionPending = api.requestConstructionOperation(constructionOperation);
     const constructionRequest = emitted.at(-1);
     assert.equal(constructionRequest.type, "playerConstructionOperationRequest", "player construction rolls must use the dedicated authority-GM protocol");
-    assert.equal(constructionRequest.requestId, constructionOperation.operationId, "construction transport must retain the operation id");
+    assert.notEqual(constructionRequest.requestId, constructionOperation.operationId);
+    assert.equal(constructionRequest.operationId, constructionOperation.operationId);
     assert.equal(constructionRequest.expectedRevision, constructionOperation.expectedRevision, "construction transport must retain the expected revision");
     assert.equal(constructionRequest.targetGmId, "gm-1", "construction rolls must target one active authority GM");
     assert.equal("patch" in constructionRequest, false, "construction commands must not tunnel a client-computed patch");
@@ -543,7 +544,7 @@ export async function checkSocketCharacterization() {
         `${type} must reject a duplicate pending ID without replacing its original caller`);
       assert.equal(retryEmitted.length, 1, `${type} must emit the pending request only once`);
       await retryApi.handleSkyholdSocketPayload({
-        type: `player${type}OperationResponse`, requestId: operation.operationId,
+        type: `player${type}OperationResponse`, requestId: retryEmitted.at(-1).requestId,
         operationId: operation.operationId, gmId: "gm-1", userId: "player-1",
         ok: true, result: { ok: true, operationId: operation.operationId }
       }, "gm-1");
@@ -558,7 +559,7 @@ export async function checkSocketCharacterization() {
       const afterFailure = retryApi[method](transportOperation);
       afterFailure.catch(() => {});
       await retryApi.handleSkyholdSocketPayload({
-        type: `player${type}OperationResponse`, requestId: transportOperation.operationId,
+        type: `player${type}OperationResponse`, requestId: retryEmitted.at(-1).requestId,
         operationId: transportOperation.operationId, gmId: "gm-1", userId: "player-1",
         ok: true, result: { ok: true }
       }, "gm-1");
@@ -566,8 +567,9 @@ export async function checkSocketCharacterization() {
       let attempts = 0;
       globalThis.game.socket = { emit() { if (++attempts === 2) throw new Error("disconnected during retry"); } };
       await assert.rejects(retryApi[method]({ ...operation, operationId: `retry-failure-${type.toLowerCase()}` }),
-        (error) => error?.code === "socket-unavailable",
-        `${type} must reject its promise when a timed retry loses the socket`);
+        (error) => error?.code === (type === "Construction" ? "outcome-unknown" : "socket-unavailable"),
+        `${type} must reject on transport loss`);
+      assert.equal(attempts, type === "Construction" ? 1 : 2);
       globalThis.game.socket = { emit(_channel, payload) { retryEmitted.push(payload); } };
     }
     for (const failAttempt of [1, 2]) {

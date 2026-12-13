@@ -117,8 +117,12 @@ function checkV74StartupBoundary(files) {
 }
 checkV74StartupBoundary(staticJs);
 checkV74StartupBoundary(reachable(buildingCardsV74, staticJsImports));
-for (const file of reachable([jsEntry], allJsImports)) {
-  assert.ok(!normalize(file).startsWith("scripts/apps/buildings/"), `${normalize(file)} must remain disconnected from the v73 runtime`);
+const live = new Set([...reachable([jsEntry], allJsImports)].map(normalize));
+for (const name of ["tab-v74", "building-window", "template-browser-v74"]) {
+  assert.ok(live.has(`scripts/apps/buildings/${name}.js`), `${name} must be connected by lazy navigation`);
+}
+for (const name of ["building-editor", "template-browser", "building-catalog-migration"]) {
+  assert.ok(!live.has(`scripts/apps/editors/${name}.js`), `${name} must be unreachable after cutover`);
 }
 for (const file of runtimeJs.filter((candidate) => normalize(candidate).startsWith("scripts/apps/buildings/"))) {
   assert.ok(allJsImports(file).every((dependency) => !["scripts/apps/building-operation-executor.js", "scripts/data/store.js"].includes(normalize(dependency))),

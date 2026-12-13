@@ -65,26 +65,32 @@ export async function prepareSingleTenday(input, deps) {
       message: "Перед расчётом хозяйства обработайте зависимые рейсы и разберите происшествия этого десятника. Решения сохраняются; груз и деньги будут проведены вместе с десятником." };
   }
 
-  beginPerishableStoragePeriod(previewHolding, sharedTransportDraft);
-  let rawReport;
-  try {
-    rawReport = await deps.runEconomy(previewHolding, periodQd, { operationId, createdAt: preparedAt, data: executionData });
-    finishPerishableStoragePeriod({
-      holding: previewHolding,
-      elapsedQd: periodQd,
-      report: rawReport,
-      appendLedger: appendEconomyLedger,
-      formatNumber: (value) => deps.formatNumber(value)
-    });
-  } catch (error) {
-    cancelPerishableStoragePeriod(previewHolding);
-    throw error;
+  let rawReport, clock;
+  if (typeof deps.runCycle === "function") {
+    const simulated = await deps.runCycle(executionData, previewHolding, { operationId, preparedAt });
+    if (!simulated.ok) return simulated;
+    ({ report: rawReport, clock } = simulated);
+  } else {
+    beginPerishableStoragePeriod(previewHolding, sharedTransportDraft);
+    try {
+      rawReport = await deps.runEconomy(previewHolding, periodQd, { operationId, createdAt: preparedAt, data: executionData });
+      finishPerishableStoragePeriod({
+        holding: previewHolding,
+        elapsedQd: periodQd,
+        report: rawReport,
+        appendLedger: appendEconomyLedger,
+        formatNumber: (value) => deps.formatNumber(value)
+      });
+    } catch (error) {
+      cancelPerishableStoragePeriod(previewHolding);
+      throw error;
+    }
   }
   const foodAvailable = Number(rawReport?.food?.availableBeforeConsumption);
   const readiness = await deps.readiness(sourceSnapshot, {
     foodProjection: Number.isFinite(foodAvailable) ? { available: foodAvailable, needed: rawReport?.food?.needed } : null
   });
-  const schoolPeriodKey = financePeriodIdentity(previewHolding, periodQd).periodKey;
+  const schoolPeriodKey = financePeriodIdentity(sourceSnapshot, periodQd).periodKey;
   const periodSchool = deps.schoolContext(previewHolding, schoolPeriodKey);
   const recovery = deps.advanceRecovery(previewHolding, Math.floor(periodQd / 4));
   if (recovery.recovered) rawReport.work.push(`Выздоровело жителей: ${recovery.recovered}.`);
@@ -98,7 +104,7 @@ export async function prepareSingleTenday(input, deps) {
   const aging = calendarAdvance?.aging ?? localAging;
   if (aging?.changed) rawReport.work.push(`Возрастные категории изменились: ${aging.changed}.`);
   if (aging?.educated) rawReport.work.unshift(...aging.education);
-  const clock = advanceTendayClock(previewHolding, periodQd);
+  clock ??= advanceTendayClock(previewHolding, periodQd);
   advanceSharedMarketClock(previewHolding);
   const marketStockRecovery = recoverMarketStock({
     holding: previewHolding,

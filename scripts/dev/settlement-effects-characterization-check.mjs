@@ -121,9 +121,9 @@ export function checkSettlementEffectsCharacterization() {
 
   const sheriff = person("sheriff", { name: "Шериф", role: "Шериф", background: "солдат" });
   const deputy = person("deputy", { background: "солдат",
-    workAllocations: [{ id: "dep-1", sourceId: "sheriff-post-instance", functionId: "defense", normalQd: 18, overtimeQd: 0 }] });
+    workAllocations: [{ id: "dep-1", sourceId: "sheriff-post-instance", functionId: "service:service", normalQd: 18, overtimeQd: 0 }] });
   const deputy2 = person("deputy-2", {
-    workAllocations: [{ id: "dep-2", sourceId: "sheriff-post-instance", functionId: "defense", normalQd: 18, overtimeQd: 0 }] });
+    workAllocations: [{ id: "dep-2", sourceId: "sheriff-post-instance", functionId: "service:service", normalQd: 18, overtimeQd: 0 }] });
   const population = [sheriff, deputy, deputy2, ...Array.from({ length: 22 }, (_value, index) => person(`citizen-${index + 1}`))];
   const sheriffPost = canonicalBuilding("sheriff-post", "sheriff-post-instance");
   const controlled = settlementControlSummary({ people: { list: population }, buildings: { list: [sheriffPost] }, finance: {} }, { rawMorale: -12 });
@@ -140,7 +140,7 @@ export function checkSettlementEffectsCharacterization() {
 
   for (const row of population.slice(1, 7)) {
     row.attributes = { ...row.attributes, wits: 4 };
-    row.workAllocations = [{ id: `hq-${row.id}`, sourceId: "hq", functionId: "defense", normalQd: 18, overtimeQd: 0 }];
+    row.workAllocations = [{ id: `hq-${row.id}`, sourceId: "hq", functionId: "service:service", normalQd: 18, overtimeQd: 0 }];
   }
   population[1].background = "солдат";
   population[2].background = "ветеран";

@@ -31,6 +31,7 @@ function productionFields(holding, operation, user, policy) {
     if (operation.kind === "craft" && ["enabled", "runLimit", "drainOnly"].includes(key)) return [];
     if (key === "orders") return policy.livestockOrders.map((order) => buildingField(`orders.${order}`, operation.orders[order]));
     if (key === "preferredRoomId") return [buildingField(key, operation.preferredRoomId, { options: choices([
+      ["auto", "Автовыбор"],
       ["outdoors", "Под открытым небом"],
       ...(holding.buildings?.list ?? []).filter((row) => isAvailableProductionStorageRoom(holding, row, user))
         .map((row) => [row.id, row.name])
@@ -85,7 +86,7 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
     overview: selected === "overview", production: selected === "production", rules: selected === "rules",
     sections: describeProductionSections(operations, (op) =>
       productionRow(holding, op, user, policy, targets.get(productionOperationFunctionId(op)), bundleQd)),
-    fields: describeInstanceFields(building, policy), editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
+    fields: describeInstanceFields(building, policy, { holding, user }), editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
     canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind: inferBuildingSpecialKind(building),
     actions: presentBuildingActions(card.actions),
     canDiscardHerd: operations.some((op) => op.kind === "livestock" && (op.herd.adults || op.herd.young.length)),

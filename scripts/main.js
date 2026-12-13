@@ -5,7 +5,7 @@ import { canCurrentUserOpenSkyhold, registerSettings } from "./data/settings.js"
 import {
   getSkyholdDataPerformanceMetrics,
   handleSkyholdSocketPayload,
-  registerConstructionOperationExecutor,
+  registerBuildingOperationExecutor,
   registerMarketOperationExecutor,
   registerStorageOperationExecutor,
   resetSkyholdDataPerformanceMetrics
@@ -20,7 +20,6 @@ import {
 import { SkyholdApp } from "./apps/skyhold-app.js";
 import { rerenderLoadedSkyholdApps } from "./apps/lazy-apps.js";
 import { executeStorageOperation } from "./apps/storage-operation-executor.js";
-import { executeConstructionOperation } from "./apps/construction-operation-executor.js";
 import { detectCalendaria, getCalendariaSnapshot, getLastCalendariaSnapshot, installCalendariaBridge } from "./integrations/calendaria-bridge.js";
 import { ensureSkyholdTemplateGroup } from "./apps/template-preload.js";
 import {
@@ -35,7 +34,10 @@ import { installSkyholdWindowFocusKeeper } from "./apps/common/window-focus-keep
 
 let apiInstalled = false;
 registerStorageOperationExecutor(executeStorageOperation);
-registerConstructionOperationExecutor(executeConstructionOperation);
+registerBuildingOperationExecutor(async (operation, context) => {
+  const { executeBuildingOperation } = await import("./apps/building-operation-executor.js");
+  return executeBuildingOperation(operation, context);
+});
 registerMarketOperationExecutor(async (operation, context) => {
   if (String(operation?.type ?? "").startsWith("transport-")) {
     const { executeTransportOperation } = await import("./apps/transport-operation-executor.js");

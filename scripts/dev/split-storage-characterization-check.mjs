@@ -93,6 +93,8 @@ function interruptedMeta(previous, next, { writeId = "interrupted" } = {}) {
 async function checkUnsupportedWorldData(current) {
   const oldSchema = clone(current);
   oldSchema.meta.schemaVersion -= 1;
+  const v73 = clone(oldSchema);
+  v73.meta.templateCatalogVersion = 20;
   const oldCatalog = clone(current);
   oldCatalog.meta.templateCatalogVersion -= 1;
   const newer = clone(current);
@@ -117,6 +119,8 @@ async function checkUnsupportedWorldData(current) {
   }
   for (const harness of [
     settingsHarness(oldSchema),
+    settingsHarness(v73, { legacy: current }),
+    settingsHarness({ meta: {}, holdings: [], catalog: {} }, { legacy: v73 }),
     settingsHarness(oldCatalog),
     settingsHarness(newer),
     settingsHarness(missingSharedMarkets),
@@ -137,6 +141,15 @@ async function checkUnsupportedWorldData(current) {
   await assert.rejects(() => storage.persistData(oldSchema), { code: UNSUPPORTED_WORLD_DATA },
     "A direct save cannot normalize an unsupported proposal into the current format");
   assert.deepEqual(cached.writes, []);
+  const empty = settingsHarness({ meta: {}, holdings: [], catalog: {} }, { legacy: {} });
+  const fresh = createSkyholdSplitStorage({ settings: empty.settings });
+  const world = fresh.getData();
+  assert.equal(world.meta.schemaVersion, 74);
+  assert.equal(world.meta.templateCatalogVersion, 21);
+  assert.deepEqual(empty.writes, [], "Reading a fresh world must not write settings");
+  await fresh.persistData(world);
+  assert.equal(empty.values.get(SETTING_META).schemaVersion, 74);
+  assert.equal(empty.values.get(SETTING_META).templateCatalogVersion, 21);
   cached.values.set(SETTING_META, oldSchema.meta);
   assert.throws(() => storage.getData(), { code: UNSUPPORTED_WORLD_DATA }, "An old format must invalidate an otherwise matching cache token");
   await assert.rejects(() => storage.persistData(current), { code: UNSUPPORTED_WORLD_DATA });
@@ -322,8 +335,10 @@ export async function checkSplitStorageCharacterization() {
     const oldPending = { ...rollbackMeta, schemaVersion: rollbackMeta.schemaVersion - 1 };
     const currentSnapshot = settingsHarness({ meta: oldPending, holdings: recoveryPrevious.holdings, catalog: recoveryPrevious.catalog },
       { legacy: recoveryPrevious });
-    assert.equal(createSkyholdSplitStorage({ settings: currentSnapshot.settings }).getData().meta.schemaVersion, recoveryPrevious.meta.schemaVersion,
-      "Validate the selected current rollback snapshot instead of the rejected pending metadata");
+    const oldPendingStorage = createSkyholdSplitStorage({ settings: currentSnapshot.settings });
+    assert.throws(() => oldPendingStorage.getData(), { code: UNSUPPORTED_WORLD_DATA },
+      "A current rollback snapshot must not mask incompatible pending split metadata");
+    await assert.rejects(() => oldPendingStorage.persistData(recoveryPrevious), { code: UNSUPPORTED_WORLD_DATA });
     assert.deepEqual(currentSnapshot.writes, []);
 
     const metadataHarness = settingsHarness(recoveryPrevious, { failWriteKey: SETTING_HOLDINGS });
@@ -393,6 +408,14 @@ export async function checkSplitStorageCharacterization() {
     const mixedRecovered = createSkyholdSplitStorage({ settings: mixedHarness.settings }).getData();
     assert.equal(mixedRecovered.meta.revision, 20, "a mixed interrupted dual-partition commit must use the coherent rollback snapshot");
     assert.equal(mixedRecovered.holdings[0].name, "Before interrupted write", "mixed recovery must not expose half of a dual-partition commit");
+    const oldSnapshot = clone(recoveryPrevious);
+    Object.assign(oldSnapshot.meta, { schemaVersion: 73, templateCatalogVersion: 20 });
+    const incompatibleHarness = settingsHarness({ meta: mixedMeta, holdings: mixedNext.holdings, catalog: recoveryPrevious.catalog },
+      { legacy: oldSnapshot });
+    const incompatibleStorage = createSkyholdSplitStorage({ settings: incompatibleHarness.settings });
+    assert.throws(() => incompatibleStorage.getData(), { code: UNSUPPORTED_WORLD_DATA });
+    await assert.rejects(() => incompatibleStorage.persistData(mixedNext), { code: UNSUPPORTED_WORLD_DATA });
+    assert.deepEqual(incompatibleHarness.writes, [], "An incompatible rollback snapshot cannot be read or overwritten");
 
     const equalRevisionLegacy = committedDefaultRoot({ revision: 0 });
     delete equalRevisionLegacy.meta.storageCommit;

@@ -15,6 +15,20 @@ function failureMessage(error, user) {
   return "Не удалось выполнить действие. Проверьте введённые данные.";
 }
 
+function committedMessage(command, result) {
+  if (command.type === "construction" && command.action === "roll" && Array.isArray(result?.rolls)) {
+    const rolls = result.rolls.join(", ");
+    const progress = `${result.oldProgress} → ${result.nextProgress}/${result.target}`;
+    const tail = [
+      result.completed ? "Завершено." : "",
+      result.missingText ? `Не хватило материалов: ${result.missingText}.` : "",
+      result.rerollNote || ""
+    ].filter(Boolean).join(" ");
+    return `Бросок строительства (${result.dicePool}к6): [${rolls}], прогресс ${progress}.${tail ? ` ${tail}` : ""}`;
+  }
+  return "Изменения сохранены.";
+}
+
 export function createBuildingCommandClient({ dispatch, refresh, confirm, notify = () => {}, user, newId = () => makeId("building-action") }) {
   let busy = false;
   let replay;
@@ -25,11 +39,10 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
     return result;
   }
 
-  async function execute(intent, request, stage, button, retrying = false) {
+  async function execute(intent, request, stage, button) {
     busy = true;
     if (button) button.disabled = true;
     try {
-      let refreshed = false;
       while (true) {
         let result;
         try {
@@ -40,16 +53,9 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
             notify({ tone: "warning", message: unknownMessage, canRetry: true });
             return null;
           }
-          if (error.code === COMMAND_ERROR.CONFLICT && !refreshed) {
-            refreshed = true;
+          if (error.code === COMMAND_ERROR.CONFLICT) {
             notify({ tone: "warning", message: conflictMessage });
-            const revision = await refresh();
-            if (!retrying && intent.preview && Number.isSafeInteger(revision)) {
-              intent.command = { ...intent.command, expectedRevision: revision };
-              request = { ...intent.command, preview: true };
-              stage = "preview";
-              continue;
-            }
+            await refresh();
             return null;
           }
           notify({ tone: "error", message: failureMessage(error, user?.()) });
@@ -66,7 +72,7 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
           continue;
         }
         intent.onCommitted?.(result);
-        notify({ tone: "info", message: "Изменения сохранены." });
+        notify({ tone: "info", message: committedMessage(intent.command, result) });
         await refresh();
         return result;
       }
@@ -92,7 +98,7 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
       if (busy || !replay) return Promise.resolve(null);
       const { intent, request, stage } = replay;
       replay = null;
-      return execute(intent, request, stage, button, true);
+      return execute(intent, request, stage, button);
     }
   };
 }

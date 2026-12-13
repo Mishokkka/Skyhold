@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 
 const DEVELOPMENT_KEYS = ["food", "technology", "culture", "war"];
 const FUNCTION_KEYS = ["production", "income", "defense", "housing", "storage", "culture"];
-const PRODUCTION_SOURCES = new Set(["workers", "time", "content"]);
-const PRODUCTION_PERIODS = new Set(["qd", "day", "tenday"]);
-const EXPENSE_MODES = new Set(["cycle", "unit"]);
-const AUTO_COLLECT_MODES = new Set(["none", "building", "worker"]);
 const CONSTRUCTION_STATUSES = new Set(["planned", "building", "paused", "damaged", "heavilyDamaged", "destroyed", "built"]);
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -98,7 +94,7 @@ function checkRawTemplate(entry, resourceById) {
   }
 }
 
-function checkNormalizedTemplate(entry, resourceById, templateIds, parseResourceCosts, catalogVersion) {
+function checkNormalizedTemplate(entry, resourceById, templateIds, catalogVersion) {
   const template = entry.template;
   assertTemplate(template.templateVersion === catalogVersion, entry, `templateVersion must equal catalog version ${catalogVersion}`);
   assertTemplate(["public", "gm"].includes(template.visibility), entry, "visibility must be public or gm");
@@ -129,27 +125,17 @@ function checkNormalizedTemplate(entry, resourceById, templateIds, parseResource
     assertKnownResource(cost.resourceId, entry, `materialCosts "${cost.id}"`, resourceById, "useInConstruction");
   }
 
-  assertTemplate(Array.isArray(template.productionLines), entry, "normalized productionLines must be an array");
-  assertUniqueRows(template.productionLines, entry, "normalized productionLines");
-  for (const line of template.productionLines) {
-    const field = `productionLines "${line.id}"`;
-    assertTemplate(typeof line.active === "boolean", entry, `${field}.active must be boolean`);
-    assertTemplate(PRODUCTION_SOURCES.has(line.source), entry, `${field} has unknown source "${line.source}"`);
-    assertTemplate(PRODUCTION_PERIODS.has(line.period), entry, `${field} has unknown period "${line.period}"`);
-    assertTemplate(EXPENSE_MODES.has(line.expenseMode), entry, `${field} has unknown expenseMode "${line.expenseMode}"`);
-    assertTemplate(AUTO_COLLECT_MODES.has(line.autoCollect), entry, `${field} has unknown autoCollect "${line.autoCollect}"`);
-    assertKnownResource(line.resourceId, entry, field, resourceById, "useInProduction");
-    assertFiniteNumber(line.outputQty, entry, `${field}.outputQty`, { min: 0 });
-    assertFiniteNumber(line.workQd, entry, `${field}.workQd`, { min: 1 });
-    assertFiniteNumber(line.collectQd, entry, `${field}.collectQd`, { min: 0 });
-    assertFiniteNumber(line.pendingQty, entry, `${field}.pendingQty`, { min: 0 });
-    if (line.source === "content") assertTemplate(String(line.contentId ?? "").trim(), entry, `${field} with source=content requires contentId`);
-
-    const expenses = String(line.expenses ?? "").trim();
-    if (expenses) {
-      const costs = parseResourceCosts(expenses);
-      assertTemplate(costs.length > 0, entry, `${field}.expenses could not be parsed`);
-      for (const cost of costs) assertKnownResource(cost.resourceId, entry, `${field}.expenses`, resourceById, "useInProduction");
+  assertTemplate(!Object.hasOwn(template, "productionLines"), entry, "legacy lines must not survive normalization");
+  assertTemplate(template.production?.version === 2, entry, "expected v74 production");
+  assertUniqueRows(template.production.operations, entry, "production.operations");
+  for (const operation of template.production.operations) {
+    assertTemplate(typeof operation.enabled === "boolean", entry, "operation.enabled must be boolean");
+    assertTemplate(["service", "craft", "agriculture", "livestock"].includes(operation.kind), entry, "unknown operation kind");
+    if (operation.kind !== "craft") continue;
+    assertFiniteNumber(operation.recipe.workQdTotal, entry, "workQdTotal", { min: 1 });
+    for (const row of [...operation.recipe.inputs, ...operation.recipe.outputs]) {
+      if (row.resourceId) assertKnownResource(row.resourceId, entry, operation.id, resourceById, "useInProduction");
+      assertFiniteNumber(row.qty, entry, "qty", { min: 0 });
     }
   }
 
@@ -175,7 +161,6 @@ export function checkBuildingTemplateCatalog({
   deprecatedIds,
   normalizedTemplates,
   builtinResources,
-  parseResourceCosts,
   normalizeSkyholdData,
   defaultData
 }) {
@@ -241,7 +226,7 @@ export function checkBuildingTemplateCatalog({
   const templateIds = new Set(templateOrder);
   for (const template of normalizedTemplates) {
     const source = sourceById.get(String(template?.id ?? ""));
-    checkNormalizedTemplate({ file: source?.file, template }, resourceById, templateIds, parseResourceCosts, catalogVersion);
+    checkNormalizedTemplate({ file: source?.file, template }, resourceById, templateIds, catalogVersion);
   }
 
   assert.ok(deprecatedIds instanceof Set, "scripts/data/building-templates.js: DEPRECATED_TEMPLATE_IDS must be a Set");

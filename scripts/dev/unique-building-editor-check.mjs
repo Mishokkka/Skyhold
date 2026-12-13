@@ -1,38 +1,60 @@
 import assert from "node:assert/strict";
-import { SkyholdData } from "../data/store.js";
+import { SkyholdData, registerBuildingOperationExecutor, requestBuildingOperation } from "../data/store.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { createSkyholdSplitStorage } from "../data/split-storage.js";
 import { prepareSkyholdCommit } from "../data/commit-preparation.js";
 import { MODULE_ID, SETTING_DATA, SETTING_META, SETTING_HOLDINGS, SETTING_CATALOG } from "../data/constants.js";
+import { instantiateBuildingV74 } from "../data/v74/building-catalog.js";
+import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
+import { registerSkyholdAppClass } from "../apps/registry.js";
 
-// Run the real editor factory and split persistence with in-memory settings;
-// this does not start Foundry or touch world data.
-const previous = Object.fromEntries(["foundry", "game"].map(key => [key, globalThis[key]]));
-const original = { get: SkyholdData.get, transaction: SkyholdData.transaction };
+// Run the real unique-building registry, command executor and split persistence
+// with in-memory settings; this does not start Foundry or touch world data.
+const previous = Object.fromEntries(["foundry", "game", "ui", "Handlebars"].map(key => [key, globalThis[key]]));
+const original = { get: SkyholdData.get, view: SkyholdData.view, transaction: SkyholdData.transaction };
 const rendered = [];
 class Application {
   render() { rendered.push(this); return Promise.resolve(this); }
 }
 
 try {
-  globalThis.game = { user: { isGM: true } };
-  globalThis.foundry = { applications: { api: { ApplicationV2: Application, HandlebarsApplicationMixin: Base => Base } },
-    utils: { setProperty(target, path, value) {
-      const parts = path.split("."), last = parts.pop();
-      for (const part of parts) target = target[part] ??= {};
-      target[last] = value;
-    } } };
+  const gmUser = { id: "gm-1", isGM: true, active: true };
+  const playerUser = { id: "player-1", isGM: false, active: true };
+  const users = new Map([[gmUser.id, gmUser], [playerUser.id, playerUser]]);
+  globalThis.ui = { notifications: { warn() {}, error() {}, info() {} } };
+  globalThis.Handlebars = { partials: {}, registerHelper() {} };
+  globalThis.game = {
+    user: gmUser,
+    users: Object.assign([...users.values()], {
+      get: id => users.get(id),
+      contents: [...users.values()]
+    })
+  };
+  globalThis.foundry = {
+    applications: {
+      api: { ApplicationV2: Application, HandlebarsApplicationMixin: Base => Base },
+      handlebars: { loadTemplates: async () => {} }
+    }
+  };
   const { registerBuiltinUniqueBuildings } = await import("../apps/unique-buildings/builtins.js");
-  const { SkyholdBuildingTemplateBrowser } = await import("../apps/editors/template-browser.js");
+  const { openUniqueBuilding } = await import("../apps/unique-buildings/registry.js");
   const { SkyholdMedicalBuildingApp } = await import("../apps/unique-buildings/medical-app.js");
+  const { SkyholdFastiShopApp } = await import("../apps/unique-buildings/fasti-shop-app.js");
   registerBuiltinUniqueBuildings();
-  const root = normalizeSkyholdData(structuredClone(DEFAULT_SKYHOLD_DATA));
-  for (const kind of ["medical", "fasti-shop"]) root.catalog.buildings.push({
+
+  const seed = structuredClone(DEFAULT_SKYHOLD_DATA);
+  for (const kind of ["medical", "fasti-shop"]) seed.catalog.buildings.push({
     id: `audit-${kind}`, name: `Original ${kind}`, special: { kind }, img: "before.webp", materialCosts: []
   });
+  const root = normalizeSkyholdData(seed);
   const holding = root.holdings[0];
-  holding.buildings.list.push({ id: "audit-instance", name: "Original instance", special: { kind: "medical" }, materialCosts: [] });
+  holding.gm.playersCanEditBuildings = false;
+  holding.buildings.list.push(
+    { id: "audit-instance", name: "Original instance", img: "med.webp", special: { kind: "medical" },
+      functions: { medical: true }, medical: { enabled: true, maxPatients: 4 }, materialCosts: [] },
+    { id: "audit-fasti", name: "Original fasti", img: "fasti.webp", special: { kind: "fasti-shop" }, materialCosts: [] }
+  );
   const values = new Map([[SETTING_DATA, root], [SETTING_META, root.meta], [SETTING_HOLDINGS, root.holdings], [SETTING_CATALOG, root.catalog]]);
   const settings = {
     get(moduleId, key) { assert.equal(moduleId, MODULE_ID); return structuredClone(values.get(key)); },
@@ -41,8 +63,15 @@ try {
   let storage = createSkyholdSplitStorage({ settings });
   const scopes = [];
   SkyholdData.get = () => storage.getData();
+  SkyholdData.view = () => storage.getData();
   SkyholdData.transaction = async (updater, options) => {
-    const draft = storage.getData(), result = await updater(draft);
+    const draft = storage.getData();
+    let skipped = false;
+    let skippedValue;
+    const result = await updater(draft, {
+      skip(value) { skipped = true; skippedValue = value; return value; }
+    });
+    if (skipped) return skippedValue;
     const prepared = prepareSkyholdCommit(draft, options);
     await storage.persistData(prepared.data, { normalized: true, scope: prepared.scope });
     scopes.push(options.scope);
@@ -50,42 +79,121 @@ try {
     storage = createSkyholdSplitStorage({ settings });
     return result;
   };
+  const executeBuilding = createBuildingOperationExecutor({ whisper: async () => {} });
+  registerBuildingOperationExecutor(executeBuilding);
+
   const event = currentTarget => ({ currentTarget, preventDefault() {}, stopPropagation() {} });
-  const browser = new SkyholdBuildingTemplateBrowser({ holdingId: holding.id });
+
+  // 1. Unique building templates edit through gm-template-modify with catalog isolation and GM gate.
   for (const kind of ["medical", "fasti-shop"]) {
-    await browser._onEditTemplate(event({ dataset: { templateId: `audit-${kind}` } }));
-    const app = rendered.at(-1);
-    assert.equal(app.templateId, `audit-${kind}`, "the real browser must open the unique template subclass");
-    app.requestRender = () => null;
-    const readTemplate = () => SkyholdData.get().catalog.buildings.find(row => row.id === app.templateId);
+    const templateId = `audit-${kind}`;
+    const readTemplate = () => SkyholdData.get().catalog.buildings.find(row => row.id === templateId);
     const holdingsBefore = structuredClone(SkyholdData.get().holdings);
-    await app._onFieldChange(event({ dataset: { field: "catalog.buildings.0.name" }, value: `Edited ${kind}` }));
+
+    const patchName = await requestBuildingOperation({
+      type: "gm-template-modify", action: "patch", expectedRevision: SkyholdData.get().meta.revision,
+      args: { templateId, patch: { name: `Edited ${kind}` } }
+    });
+    assert.equal(patchName.ok, true);
     assert.equal(readTemplate().name, `Edited ${kind}`, "editing a unique template field must survive a fresh split-storage read");
-    await app._onAddBuildingMaterial(event({}));
+
+    const patchMaterials = await requestBuildingOperation({
+      type: "gm-template-modify", action: "patch", expectedRevision: SkyholdData.get().meta.revision,
+      args: { templateId, patch: { materialCosts: [{ resourceId: "timber", qty: 2 }] } }
+    });
+    assert.equal(patchMaterials.ok, true);
     assert.equal(readTemplate().materialCosts.length, 1, "structural template changes must persist in the catalog");
-    await app._onClearBuildingImage(event({}));
+
+    const patchImage = await requestBuildingOperation({
+      type: "gm-template-modify", action: "patch", expectedRevision: SkyholdData.get().meta.revision,
+      args: { templateId, patch: { img: "" } }
+    });
+    assert.equal(patchImage.ok, true);
     assert.equal(readTemplate().img, "", "unique template image changes must persist in the catalog");
     assert.deepEqual(SkyholdData.get().holdings, holdingsBefore, "template changes cannot rewrite placed buildings");
     assert.deepEqual(scopes.slice(-3), ["catalog", "catalog", "catalog"]);
-    game.user.isGM = false;
+
     const writeCount = scopes.length;
-    await app._onFieldChange(event({ dataset: { field: "catalog.buildings.0.name" }, value: "Forbidden edit" }));
-    await app._onAddBuildingMaterial(event({}));
+    await assert.rejects(executeBuilding({
+      operationId: `player-template-${kind}`, type: "gm-template-modify", action: "patch",
+      expectedRevision: SkyholdData.get().meta.revision,
+      args: { templateId, patch: { name: "Forbidden edit" } }
+    }, { senderId: playerUser.id, remote: true }));
     assert.equal(scopes.length, writeCount, "players must never mutate unique templates");
-    game.user.isGM = true;
   }
-  const app = new SkyholdMedicalBuildingApp({ holdingId: holding.id, buildingId: "audit-instance" });
+
+  // 2. Real unique-building factory opens the right subclasses for placed instances.
+  const openedFasti = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-fasti" });
+  assert.ok(openedFasti instanceof SkyholdFastiShopApp, "factory must open SkyholdFastiShopApp for fasti-shop");
+  const app = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance" });
+  assert.ok(app instanceof SkyholdMedicalBuildingApp, "factory must open SkyholdMedicalBuildingApp for medical");
   app.requestRender = () => null;
+
+  // 3. GM edits placed medical instance through command pipeline with holdings-only scope.
   const catalogBefore = structuredClone(SkyholdData.get().catalog);
   await app._onFieldChange(event({ dataset: { field: "holdings.0.buildings.list.0.name" }, value: "Edited instance" }));
-  await app._onAddBuildingMaterial(event({}));
+  await app._onFieldChange(event({ dataset: { field: "holdings.0.buildings.list.0.medical.maxPatients", type: "number" }, value: "9" }));
+  await app._onLaborFieldChange(event({ dataset: { buildingLaborField: "capacityQd" }, value: "16" }));
+  await app._onClearBuildingImage(event({}));
   const instance = SkyholdData.get().holdings[0].buildings.list.find(row => row.id === "audit-instance");
   assert.equal(instance.name, "Edited instance");
-  assert.equal(instance.materialCosts.length, 1);
-  assert.deepEqual(scopes.slice(-2), ["holdings", "holdings"]);
+  assert.equal(instance.medical.maxPatients, 9);
+  assert.equal(instance.labor.capacityQd, 16);
+  assert.equal(instance.img, "");
+  assert.deepEqual(scopes.slice(-4), ["holdings", "holdings", "holdings", "holdings"]);
   assert.deepEqual(SkyholdData.get().catalog, catalogBefore, "placed-building edits must leave templates unchanged");
+
+  // 4. Player gate: read-only holding blocks all unique edits; editable holding allows only instance fields, never GM fields.
+  game.user = playerUser;
+  const writesWhenLocked = scopes.length;
+  await app._onFieldChange(event({ dataset: { field: "holdings.0.buildings.list.0.name" }, value: "Blocked rename" }));
+  await app._onFieldChange(event({ dataset: { field: "holdings.0.buildings.list.0.medical.maxPatients", type: "number" }, value: "99" }));
+  await app._onLaborFieldChange(event({ dataset: { buildingLaborField: "capacityQd" }, value: "99" }));
+  assert.equal(scopes.length, writesWhenLocked, "players cannot edit unique buildings when playersCanEditBuildings is disabled");
+
+  // Enable player building edits through a real holdings transaction.
+  game.user = gmUser;
+  await SkyholdData.transaction((draft) => {
+    draft.holdings[0].gm.playersCanEditBuildings = true;
+  }, { scope: "holdings", reason: "test-enable-player-edit" });
+  game.user = playerUser;
+  app.buildingClient = null;
+  app.revision = SkyholdData.get().meta.revision;
+  const playerSocketEmit = () => {};
+  game.socket = { emit: playerSocketEmit };
+  const writesBeforeGmOnly = scopes.length;
+  await app._onFieldChange(event({ dataset: { field: "holdings.0.buildings.list.0.medical.maxPatients", type: "number" }, value: "99" }));
+  await app._onLaborFieldChange(event({ dataset: { buildingLaborField: "capacityQd" }, value: "99" }));
+  assert.equal(scopes.length, writesBeforeGmOnly, "players must never mutate GM-only medical or labor fields");
+
+  const playerRename = await executeBuilding({
+    operationId: "player-unique-rename", type: "instance-edit", action: "patch",
+    holdingId: holding.id, buildingId: "audit-instance",
+    expectedRevision: SkyholdData.get().meta.revision, args: { name: "Player renamed" }
+  }, { senderId: playerUser.id, remote: true });
+  assert.equal(playerRename.ok, true);
+  assert.equal(SkyholdData.get().holdings[0].buildings.list.find(row => row.id === "audit-instance").name, "Player renamed");
+
+  // PR #39 audit regression: Lazaret medical worker assignment resolves v74 service:care via fulfillsFunctions
+  const lazaret = instantiateBuildingV74("lazaret", { id: "lazaret-1", lifecycle: "active", condition: "intact" });
+  const doctor = { id: "doc-1", name: "Лекарь", age: 30, visibility: "public", attributes: { wits: 4, empathy: 4 }, skills: { healing: 3 }, workAllocations: [] };
+  await SkyholdData.transaction((draft) => {
+    draft.holdings[0].buildings.list.push(lazaret);
+    draft.holdings[0].people.list.push(doctor);
+  }, { scope: "holdings", localAuthority: true });
+  const workforceCommands = [];
+  registerSkyholdAppClass({ instance: { _confirmAction: async () => true, rendered: false }, prototype: {} });
+  game.user = gmUser;
+  const lazaretApp = openUniqueBuilding({ holdingId: holding.id, buildingId: "lazaret-1", kind: "medical" });
+  assert.ok(lazaretApp instanceof SkyholdMedicalBuildingApp);
+  lazaretApp._executePlayerWorkforceCommand = async (command) => { workforceCommands.push(command); return true; };
+  await lazaretApp._onBuildingWorkerChange(event({ dataset: { buildingWorkerField: "medical" }, value: "doc-1" }));
+  assert.equal(workforceCommands.length, 1, "Lazaret medical assignment must resolve service:care target");
+  assert.equal(workforceCommands[0].functionId, "service:care");
+  assert.equal(workforceCommands[0].personId, "doc-1");
+  registerSkyholdAppClass(null);
 } finally {
   Object.assign(SkyholdData, original);
   Object.assign(globalThis, previous);
 }
-console.log("Unique building editors: actual template factory, field/list/image persistence after reload, GM/player gates and placed-building partition isolation passed.");
+console.log("Unique building editors: actual registry factory, command-routed field/image persistence after reload, GM/player gates and partition isolation passed.");

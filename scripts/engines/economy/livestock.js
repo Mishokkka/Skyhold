@@ -18,6 +18,8 @@ function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
+const compareCohorts = (left, right) => left.ageQd - right.ageQd || left.id.localeCompare(right.id, "ru");
+
 function normalizeCohorts(rows = []) {
   const normalized = (Array.isArray(rows) ? rows : [])
     .map((row, index) => ({
@@ -27,7 +29,7 @@ function normalizeCohorts(rows = []) {
       bornSeasonKey: text(row?.bornSeasonKey)
     }))
     .filter((row) => row.id && row.qty > 0)
-    .sort((left, right) => left.ageQd - right.ageQd || left.id.localeCompare(right.id, "ru"));
+    .sort(compareCohorts);
   while (normalized.length > MAX_YOUNG_COHORTS) {
     let bestIndex = 0;
     let bestDifference = Number.POSITIVE_INFINITY;
@@ -47,7 +49,7 @@ function normalizeCohorts(rows = []) {
       bornSeasonKey: left.bornSeasonKey || right.bornSeasonKey
     });
   }
-  return normalized;
+  return normalized.sort(compareCohorts);
 }
 
 export function livestockStateSignature(state = {}) {

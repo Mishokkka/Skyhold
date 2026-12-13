@@ -26,5 +26,5 @@ export function acceptsStorageSocketRequest(payload, senderId) {
 export function acceptsGmSocketResponse(payload, senderId, pending) {
   return Boolean(socketSender(senderId)?.isGM && payload.gmId === senderId
     && payload.userId === globalThis.game?.user?.id && pending?.authorities?.has(senderId)
-    && payload.operationId === payload.requestId);
+    && payload.operationId === (pending.operationId ?? payload.requestId));
 }

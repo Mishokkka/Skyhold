@@ -15,7 +15,7 @@ import {
   isCanonicalResourceId,
   resourceMigrationTarget
 } from "./market-pack-resource-ids.mjs";
-import { allResourceDefs, normalizeResourceCatalogRow, normalizeResourceRow, parseResourceCosts } from "../core/resources.js";
+import { allResourceDefs, normalizeResourceCatalogRow, normalizeResourceRow } from "../core/resources.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PACK_PATHS = [
@@ -101,11 +101,13 @@ export function checkEconomyResourceCatalogCharacterization() {
     assert.ok(isCanonicalResourceId(resourceId), `building templates must use canonical resource ${resourceId} directly`);
   }
   const inn = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "inn");
-  const proteinLines = inn.productionLines.filter((row) => row.resourceId === "food-protein");
-  const flourGrainLine = inn.productionLines.find((row) => row.id === "line-4");
-  const grainLine = inn.productionLines.find((row) => row.id === "line-grain-porridge");
+  const recipes = inn.production.operations.filter((row) => row.kind === "craft");
+  const proteinLines = recipes.filter((row) => row.recipe.outputs.some(({ resourceId }) => resourceId === "food-protein"));
+  const costs = ({ recipe }) => [...recipe.inputs, ...recipe.fuel].map(({ resourceId, qty }) => ({ resourceId, qty }));
+  const flourGrainLine = recipes.find((row) => row.id === "line-4");
+  const grainLine = recipes.find((row) => row.id === "line-grain-porridge");
   assert.deepEqual(
-    proteinLines.map((line) => parseResourceCosts(line.expenses).map(({ resourceId, qty }) => ({ resourceId, qty }))),
+    proteinLines.map(costs),
     [
       [{ resourceId: "meat", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }],
       [{ resourceId: "fish", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }],
@@ -114,9 +116,9 @@ export function checkEconomyResourceCatalogCharacterization() {
     "the Inn must expose three explicit and mutually exclusive protein recipes rather than silently substituting a resource group"
   );
   // P08 explicitly replaces egg-and-flour meals with two simpler alternatives.
-  assert.deepEqual(parseResourceCosts(flourGrainLine.expenses).map(({ resourceId, qty }) => ({ resourceId, qty })), [{ resourceId: "flour", qty: 8 }, { resourceId: "fuel-solid", qty: 1 }]);
-  assert.deepEqual(parseResourceCosts(grainLine.expenses).map(({ resourceId, qty }) => ({ resourceId, qty })), [{ resourceId: "grain", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }]);
-  for (const line of [flourGrainLine, grainLine]) assert.deepEqual([line.resourceId, line.outputQty, line.workQd], ["food-grain", 10, 2]);
+  assert.deepEqual(costs(flourGrainLine), [{ resourceId: "flour", qty: 8 }, { resourceId: "fuel-solid", qty: 1 }]);
+  assert.deepEqual(costs(grainLine), [{ resourceId: "grain", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }]);
+  for (const line of [flourGrainLine, grainLine]) assert.deepEqual([line.recipe.outputs[0].resourceId, line.recipe.outputs[0].qty, line.recipe.workQdTotal], ["food-grain", 10, 2]);
 
   for (const relativePath of PACK_PATHS) {
     const raw = JSON.parse(readFileSync(path.join(root, relativePath), "utf8"));

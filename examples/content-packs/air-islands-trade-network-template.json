@@ -19,6 +19,10 @@
         "labor": {
           "version": 2,
           "capacityQd": 0
+        },
+        "production": {
+          "version": 2,
+          "operations": []
         }
       },
       {
@@ -32,6 +36,10 @@
         "labor": {
           "version": 2,
           "capacityQd": 0
+        },
+        "production": {
+          "version": 2,
+          "operations": []
         }
       },
       {
@@ -48,6 +56,10 @@
         "labor": {
           "version": 2,
           "capacityQd": 18
+        },
+        "production": {
+          "version": 2,
+          "operations": []
         }
       }
     ],

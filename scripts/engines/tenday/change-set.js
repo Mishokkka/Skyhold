@@ -154,7 +154,20 @@ function buildingSnapshot(building = {}) {
     ? Math.max(0, finiteNumber(building?.repair?.target ?? building?.repairTarget ?? building?.buildTarget, 0))
     : Math.max(0, finiteNumber(building?.buildTarget, 0));
   const pendingQty = (building?.productionLines ?? []).reduce((sum, line) => sum + Math.max(0, finiteNumber(line?.pendingQty, 0)), 0);
-  return { state, progress, target, pendingQty };
+  const operations = Array.isArray(building?.production?.operations) ? building.production.operations : [];
+  let craftBatches = 0;
+  let livestockCount = 0;
+  const agriculturePhases = [];
+  for (const op of operations) {
+    if (op?.kind === "craft") craftBatches += Array.isArray(op.activeBatches) ? op.activeBatches.length : 0;
+    else if (op?.kind === "livestock") {
+      livestockCount += Math.max(0, finiteNumber(op.herd?.adults, 0))
+        + (Array.isArray(op.herd?.young) ? op.herd.young.reduce((sum, row) => sum + Math.max(0, finiteNumber(row?.qty, 0)), 0) : 0);
+    } else if (op?.kind === "agriculture") {
+      agriculturePhases.push(`${op.id}:${op.phase ?? "empty"}:${finiteNumber(op.phaseProgressQd, 0)}:${finiteNumber(op.harvestedQty, 0)}`);
+    }
+  }
+  return { state, progress, target, pendingQty, craftBatches, livestockCount, agricultureState: agriculturePhases.join("|") };
 }
 
 function buildingRows(before = {}, after = {}, formatNumber = defaultFormatNumber) {
@@ -183,6 +196,29 @@ function buildingRows(before = {}, after = {}, formatNumber = defaultFormatNumbe
     }
     if (changedNumber(oldState.pendingQty, nextState.pendingQty)) {
       changes.push(numberChange("pending", "Готово к сбору", oldState.pendingQty, nextState.pendingQty, formatNumber));
+    }
+    if (changedNumber(oldState.craftBatches, nextState.craftBatches)) {
+      changes.push(numberChange("craftBatches", "Партии в работе", oldState.craftBatches, nextState.craftBatches, formatNumber));
+    }
+    if (changedNumber(oldState.livestockCount, nextState.livestockCount)) {
+      changes.push(numberChange("livestock", "Поголовье", oldState.livestockCount, nextState.livestockCount, formatNumber));
+    }
+    if (oldState.agricultureState !== nextState.agricultureState) {
+      const phaseLabel = (building) => (building?.production?.operations ?? [])
+        .filter((op) => op?.kind === "agriculture")
+        .map((op) => {
+          const label = { empty: "Пусто", sowing: "Посев", growing: "Рост", ready: "Готово к уборке", harvesting: "Уборка" }[op.phase] ?? op.phase ?? "Пусто";
+          const progress = finiteNumber(op.phaseProgressQd, 0);
+          const harvested = finiteNumber(op.harvestedQty, 0);
+          const details = [];
+          if (progress > 0 || ["sowing", "growing", "harvesting"].includes(op.phase)) details.push(`${formatNumber(progress)} QD`);
+          if (harvested > 0) details.push(`собрано: ${formatNumber(harvested)}`);
+          return details.length ? `${label} (${details.join(", ")})` : label;
+        })
+        .join(", ");
+      const beforeText = phaseLabel(oldBuilding);
+      const afterText = phaseLabel(nextBuilding);
+      changes.push({ ...textChange("agriculture", "Поле", beforeText, afterText), beforeText, afterText });
     }
     if (changes.length) rows.push({ id: key, name: String(nextBuilding?.name ?? oldBuilding?.name ?? "Здание"), changes });
   }

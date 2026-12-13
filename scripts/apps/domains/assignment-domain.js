@@ -1,4 +1,5 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
+import { canReadConstructionCrew, canReadWorkTarget } from "../../data/access-guard.js";
 import { constructionContributionDetail, normalizeConstructionDiceRules } from "../../engines/workers/construction-dice.js";
 import { hasSergeantTraining } from "../../data/military-resident-rules.js";
 import { splitList } from "../../core/helpers.js";
@@ -119,7 +120,9 @@ _assignPersonToBuilding(holding, personId, buildingId, options = {}) {
   const admission = this._buildingWorkerAdmission?.(building, person) ?? { eligible: true, hard: false, overridden: false };
   if (admission.hard && !admission.eligible && !admission.overridden && !options.allowAdmissionOverride) return false;
 
-  const targets = buildWorkAllocationTargets(holding).filter((row) => row.sourceId === String(building.id) && row.available);
+  const targets = buildWorkAllocationTargets(holding).filter((row) => row.sourceId === String(building.id)
+    && row.available
+    && (options.isGM !== false || row.visibility !== "gm"));
   if (!options.functionId && targets.length > 1 && options.allowFirstTarget !== true) {
     if (options.out) options.out.reason = "Выберите рабочую функцию здания в общем плане работ.";
     return false;
@@ -253,24 +256,27 @@ _constructionCrews(holding) {
     distributedIds: Array.isArray(crew.distributedIds) ? crew.distributedIds.map((id) => String(id ?? "")).filter(Boolean) : [],
     lastConstructionPeriod: Math.max(0, Math.floor(this._safeNumber(crew.lastConstructionPeriod, 0))),
     lastConstructionOperationId: String(crew.lastConstructionOperationId ?? ""),
+    visibility: crew.visibility === "gm" ? "gm" : "public",
     isDefault: index === 0
   }));
   const ids = Array.isArray(holding?.constructionCrewIds) ? holding.constructionCrewIds.map((id) => String(id ?? "")).filter(Boolean) : [];
-  return [{ id: "legacy", name: "Стройбригада", memberIds: ids, leaderId: "", suitableWorkerTypes: "Строитель, Силач, Умелец", distributed: false, distributedIds: [], isDefault: true }];
+  return [{ id: "legacy", name: "Стройбригада", memberIds: ids, leaderId: "", suitableWorkerTypes: "Строитель, Силач, Умелец", distributed: false, distributedIds: [], visibility: "public", isDefault: true }];
 },
 
-_constructionCrew(holding, crewId = null) {
-  const crews = this._constructionCrews(holding);
-  const target = crewId ? (crews.find((crew) => String(crew.id) === String(crewId)) ?? crews[0]) : crews[0];
+_constructionCrew(holding, crewId = null, { user = globalThis.game?.user } = {}) {
+  const crews = this._constructionCrews(holding).filter((crew) => canReadConstructionCrew(holding, crew, user));
+  const target = crewId ? (crews.find((crew) => String(crew.id) === String(crewId)) ?? null) : (crews[0] ?? null);
   return {
     ...this._prepareConstructionCrew(holding, target),
-    busyLines: this._constructionCrewBusyLines(holding, crews)
+    busyLines: this._constructionCrewBusyLines(holding, crews, { user })
   };
 },
 
-_constructionCrewBusyLines(holding, crewsArg = null) {
-  const crews = Array.isArray(crewsArg) ? crewsArg : this._constructionCrews(holding);
-  const buildings = Array.isArray(holding?.buildings?.list) ? holding.buildings.list : [];
+_constructionCrewBusyLines(holding, crewsArg = null, { user = globalThis.game?.user } = {}) {
+  const crews = (Array.isArray(crewsArg) ? crewsArg : this._constructionCrews(holding))
+    .filter((crew) => canReadConstructionCrew(holding, crew, user));
+  const buildings = (Array.isArray(holding?.buildings?.list) ? holding.buildings.list : [])
+    .filter((building) => canReadWorkTarget(holding, { sourceId: building?.id, visibility: building?.visibility }, user));
   return crews.map((crew) => {
     const crewId = String(crew?.id ?? "");
     const projects = buildings.filter((building) => {

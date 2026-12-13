@@ -9,14 +9,18 @@
     {{#each cards}}
       <article class="fbls-v74-card fbls-stack" data-v74-card="{{buildingId}}">
         <header class="fbls-card-header">
-          {{#if img}}<img class="fbls-v74-building-icon" src="{{img}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
+          {{#if img}}<img data-fbls-persistent-image="building:{{buildingId}}" class="fbls-v74-building-icon" src="{{img}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
           <h3>{{name}}</h3>
           <button type="button" class="fbls-button-role" data-action="v74-open-building" data-building-id="{{buildingId}}" title="Открыть здание">Открыть</button>
         </header>
         <div class="fbls-cluster">{{#each badges}}<span class="fbls-chip">{{this}}</span>{{/each}}</div>
         {{#if notes}}<p>{{notes}}</p>{{/if}}
         {{#if idleReason}}<p>{{idleReason}}</p>{{/if}}
-        {{#each targets}}<section><h4>{{label}}</h4>{{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}</section>{{/each}}
+        {{#each targets}}<section><h4>{{label}}</h4>{{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
+          <button type="button" class="fbls-button-role" data-action="v74-workforce" data-building-id="{{../buildingId}}" data-function-id="{{functionId}}" title="Открыть план работ: {{label}}">План работ</button>
+        </section>{{/each}}
+        <details>
+          <summary>Действия со зданием</summary>
         <div class="fbls-action-group">
           {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=actions buildingId=buildingId blocked=../notice.canRetry}}
           {{#if moveUp}}<button type="button" class="fbls-button-role" data-action="v74-move-up" data-building-id="{{buildingId}}"
@@ -24,6 +28,7 @@
           {{#if moveDown}}<button type="button" class="fbls-button-role" data-action="v74-move-down" data-building-id="{{buildingId}}"
             title="Ниже в списке" aria-label="Ниже в списке" {{#if ../notice.canRetry}}disabled{{/if}}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>{{/if}}
         </div>
+        </details>
       </article>
     {{else}}
       <p class="fbls-empty-state">Пока нет зданий.</p>

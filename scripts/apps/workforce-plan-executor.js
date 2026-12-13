@@ -1,4 +1,4 @@
-import { canReadHolding, canReadResident, hiddenBuildingIds } from "../data/access-guard.js";
+import { canReadHolding, canReadResident, canReadWorkTarget, hiddenBuildingIds } from "../data/access-guard.js";
 import { COMMAND_ERROR, commandError, commandFailure } from "../data/command-result.js";
 import { allocationTotalQd } from "../data/labor-primitives.js";
 import {
@@ -65,11 +65,15 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
     const people = new Map((holding.people?.list ?? []).map((row) => [String(row.id), row]));
     const buildings = new Map((holding.buildings?.list ?? []).map((row) => [String(row.id), row]));
     const hidden = hiddenBuildingIds(holding, isGM);
+    const isHiddenRow = (row) => !canReadWorkTarget(holding, row, sender);
     const kind = raw.kind ?? "save-plan";
     let receipt;
     if (kind === "withdraw-building-labor") {
       const building = buildings.get(raw.buildingId);
-      if (!building || hidden.has(raw.buildingId)) fail(COMMAND_ERROR.FORBIDDEN, "Здание недоступно.");
+      if (!building || hidden.has(raw.buildingId)
+        || (raw.functionId && !canReadWorkTarget(holding, { sourceId: raw.buildingId, functionId: raw.functionId }, sender))) {
+        fail(COMMAND_ERROR.FORBIDDEN, "Здание недоступно.");
+      }
       const current = planBuildingLaborWithdrawal(holding, raw.buildingId, raw.functionId ?? "");
       if (!canReadBuildingLaborWithdrawal(holding, current, sender)) fail(COMMAND_ERROR.FORBIDDEN, LABOR_WITHDRAWAL_UNAVAILABLE);
       if (current.token !== raw.token) fail(COMMAND_ERROR.CONFLICT, "Распределение труда изменилось. Обновите предпросмотр.");
@@ -81,7 +85,8 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
     } else if (kind === "remove-resident-allocation") {
       const person = people.get(raw.personId);
       const building = buildings.get(raw.buildingId);
-      if (!canReadResident(person, sender) || !building || hidden.has(raw.buildingId)) {
+      if (!canReadResident(person, sender) || !building || hidden.has(raw.buildingId)
+        || (raw.functionId && !canReadWorkTarget(holding, { sourceId: raw.buildingId, functionId: raw.functionId }, sender))) {
         fail(COMMAND_ERROR.FORBIDDEN, "Назначение недоступно. Обновите окно или обратитесь к ГМу.");
       }
       const check = mutateResidentBuildingLabor(holding, { personId: raw.personId, buildingId: raw.buildingId,
@@ -97,7 +102,8 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
       if (!isGM && raw.allowAdmissionOverride !== undefined) fail(COMMAND_ERROR.FORBIDDEN, "Допусками к работе управляет ГМ.");
       const person = people.get(raw.personId);
       const building = buildings.get(raw.buildingId);
-      if (!canReadResident(person, sender) || !building || hidden.has(raw.buildingId)) {
+      if (!canReadResident(person, sender) || !building || hidden.has(raw.buildingId)
+        || !canReadWorkTarget(holding, { sourceId: raw.buildingId, functionId: raw.functionId }, sender)) {
         fail(COMMAND_ERROR.FORBIDDEN, "Назначение недоступно. Обновите окно или обратитесь к ГМу.");
       }
       const targetLockKey = workforceLockKey({ personId: raw.personId, sourceId: raw.buildingId, functionId: raw.functionId });
@@ -131,11 +137,12 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
       if (planError) fail(COMMAND_ERROR.FORBIDDEN, planError);
       const updates = Object.entries(allocationsByPersonId).map(([personId, tuples]) => {
         const person = people.get(personId);
-        if (!canReadResident(person, sender) || tuples.some(([id]) => !buildings.has(id) || hidden.has(id))) {
+        if (!canReadResident(person, sender)
+          || tuples.some(([id, fnId]) => !buildings.has(id) || !canReadWorkTarget(holding, { sourceId: id, functionId: fnId }, sender))) {
           fail(COMMAND_ERROR.FORBIDDEN, "Назначение недоступно. Обновите окно или обратитесь к ГМу.");
         }
         const savedRows = person.workAllocations ?? [];
-        const publicSaved = savedRows.filter((row) => !hidden.has(String(row?.sourceId ?? "").trim()));
+        const publicSaved = savedRows.filter((row) => !isHiddenRow(row));
         const drafts = publicSaved.filter((row) => allocationTotalQd(row) === 0);
         const previous = new Map([...drafts, ...publicSaved.filter((row) => allocationTotalQd(row) > 0)].map((row) => [workforceKey(row), row]));
         const matched = new Set();
@@ -146,7 +153,7 @@ export async function executeWorkforcePlan(raw, { senderId, store } = {}) {
           return { ...existing, ...row };
         });
         nextAllocations.push(...drafts.filter((row) => !matched.has(row)));
-        return { personId, nextAllocations: mergePublicWorkAllocations(savedRows, nextAllocations, hidden),
+        return { personId, nextAllocations: mergePublicWorkAllocations(savedRows, nextAllocations, isHiddenRow),
           admissionOverrideBuildingIds: admissionOverrideBuildingIds?.[personId] };
       });
       const updatesById = new Map(updates.map((row) => [String(row.personId), row.nextAllocations]));

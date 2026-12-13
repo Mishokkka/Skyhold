@@ -1,4 +1,4 @@
-import { LAPUTA_IMPORT } from "./presets/laputa.js";
+import { LAPUTA_IMPORT } from "./v74/presets.js";
 import { mergeHoldingDefaults } from "./normalizers.js";
 import { BASE_HOLDING } from "./schema/base-holding.js";
 import { clone } from "./utils.js";

@@ -5,25 +5,23 @@ import { transportSourceToken } from "../apps/domains/transport-context.js";
 
 const withoutCommandLog = holdings => holdings.map(({ log: _log, ...holding }) => holding);
 
-// A later booking sails first. Food and raw materials arrive before their household phases.
+// A later booking sails first. Arriving food feeds this period; raw materials arrive into storage (D1 for craft).
 for (const resourceId of ["bread", "wood"]) for (const reverse of [false, true]) {
   const f = fixture(), feeder = { ...f.carrier, id: "slow-feeder", from: "a", to: "b", travelQd: 12 };
   book(f, f.holding, "slow", [feeder, f.carrier], { resourceId });
   book(f, f.holding, "direct", [f.carrier], { resourceId: "test-freight" });
   if (reverse) f.holding.special.transportV2.orders.reverse();
-  const h = harness(f.data), production = h.workflow._runProductionAndLivestockForQd;
-  let wood = 0;
-  h.workflow._runProductionAndLivestockForQd = function(holding, ...args) {
-    wood = holding.storage.resources.filter(row => row.resourceId === "wood").reduce((sum, row) => sum + row.qty, 0);
-    return production.call(this, holding, ...args);
-  };
+  const h = harness(f.data);
   const prepared = await h.prepare();
   assert.equal(prepared.ok, true);
   assert.ok(prepared.preparedHolding.special.transportV2.orders.every(order => order.status === "delivered"));
   const slow = prepared.preparedHolding.special.transportV2.orders.find(order => order.id === "slow");
   assert.equal(slow.stages[1].receipts[0].arrivalQd, 21);
   if (resourceId === "bread") { assert.equal(prepared.report.food.hungryResidentDays, 0); assert.equal(prepared.report.food.eaten, 10); }
-  else assert.equal(wood, 10, "raw materials are present when production starts");
+  else {
+    const storedWood = prepared.preparedHolding.storage.resources.filter(row => row.resourceId === "wood").reduce((sum, row) => sum + row.qty, 0);
+    assert.equal(storedWood, 10, "arriving raw materials are delivered into storage and ready for next tenday production");
+  }
   await h.apply(prepared); h.reload();
   assert.ok(h.holding().special.transportV2.orders.every(order => order.received.length === 1));
 }
@@ -48,11 +46,18 @@ for (const reverse of [false, true]) {
   const fast = { ...slow, id: "fast-outbound", travelQd: 1 };
   book(f, f.holding, "slow-sale", [slow, carrier], { resourceId: "wood", direction: "outbound" });
   book(f, f.holding, "fast-sale", [fast, carrier], { resourceId: "test-freight", direction: "outbound" });
-  const h = harness(f.data), initialCash = h.holding().storage.moneyCopper, finance = h.workflow._prepareFinanceForQd;
-  let financeCash;
-  h.workflow._prepareFinanceForQd = function(holding, ...args) { financeCash = holding.storage.moneyCopper; return finance.call(this, holding, ...args); };
+  f.holding.storage.moneyCopper = 0;
+  f.holding.finance = {
+    obligations: [{
+      id: "sale-funded-debt", kind: "other", recipientKind: "other", recipientId: "creditor", sourceId: "creditor",
+      periodKey: "tenday:0", periodIndex: 0, dueCopper: 100, paidCopper: 0, waivedCopper: 0, status: "unpaid"
+    }]
+  };
+  const h = harness(f.data);
   const prepared = await h.prepare();
-  assert.equal(prepared.ok, true); assert.equal(financeCash, initialCash + 100);
+  assert.equal(prepared.ok, true);
+  assert.equal(prepared.report.finance.paidCopper, 100, "connecting outbound sales (+100) fund household finance in the same period");
+  assert.equal(prepared.report.finance.outstandingCopper, 0);
   assert.ok(prepared.preparedHolding.special.transportV2.orders.every(order => order.status === "delivered"));
   await h.apply(prepared);
 }

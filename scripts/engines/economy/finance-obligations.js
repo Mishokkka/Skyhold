@@ -95,6 +95,8 @@ function refreshObligation(obligation = {}, options = {}) {
 }
 
 function obligationTerms(obligation = {}) {
+  const meta = cloneValue(obligation.meta ?? {});
+  delete meta.visibility;
   return {
     kind: text(obligation.kind, "other"),
     recipientKind: text(obligation.recipientKind, "other"),
@@ -106,7 +108,7 @@ function obligationTerms(obligation = {}) {
     dueCopper: whole(obligation.dueCopper),
     gmPriority: financeObligationPriority(obligation),
     dependsOnObligationIds: stringList(obligation.dependsOnObligationIds),
-    meta: cloneValue(obligation.meta ?? {})
+    meta
   };
 }
 
@@ -397,6 +399,11 @@ export function mergeFinanceObligations(finance = {}, obligations = []) {
       conflicts.push({ id, code: "immutable-terms", existing: cloneValue(match.row), proposed });
       continue;
     }
+    const existingVisibility = match.row.meta?.visibility;
+    const proposedVisibility = proposed.meta?.visibility;
+    if (existingVisibility !== "gm" && (proposedVisibility === "gm" || (!existingVisibility && proposedVisibility === "public"))) {
+      match.row.meta = { ...(match.row.meta && typeof match.row.meta === "object" ? match.row.meta : {}), visibility: proposedVisibility };
+    }
     existing.push(id);
   }
   return { ok: conflicts.length === 0, finance: next, added, existing, conflicts };
@@ -462,7 +469,9 @@ export function planCurrentFinanceObligations({
         normalQd: wage.normalQd,
         overtimeQd: wage.overtimeQd,
         halfCopperUnits: wage.halfCopperUnits,
-        assignments: wage.assignments
+        assignments: wage.assignments,
+        ...((worker?.visibility === "gm" || (Array.isArray(worker?.assignments) && worker.assignments.some((row) => row?.visibility === "gm")))
+          ? { visibility: "gm" } : {})
       }
     }));
   }
@@ -496,7 +505,7 @@ export function planCurrentFinanceObligations({
         gmPriority: building?.baseGmPriority ?? building?.gmPriority,
         createdAt,
         operationId: normalizedOperationId,
-        meta: { recipientName: text(building?.name) }
+        meta: { recipientName: text(building?.name), ...(building.visibility && { visibility: building.visibility }) }
       });
       obligations.push(baseObligation);
     }
@@ -533,7 +542,8 @@ export function planCurrentFinanceObligations({
         ],
         createdAt,
         operationId: normalizedOperationId,
-        meta: { recipientName: text(building?.name), functionName: text(fn?.name) }
+        meta: { recipientName: text(building?.name), functionName: text(fn?.name),
+          ...((building.visibility || fn.visibility) && { visibility: building.visibility === "gm" || fn.visibility === "gm" ? "gm" : "public" }) }
       }));
     }
   }

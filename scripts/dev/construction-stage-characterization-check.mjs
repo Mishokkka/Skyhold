@@ -665,14 +665,14 @@ export async function checkConstructionStageCharacterization() {
     });
     assert.equal(applied.appliedStages, 1);
     const patch = buildPlayerPatch(current, proposed);
-    assert.equal(patch.action, "construction", "an atomic building plus storage spend must use the authority construction action");
+    assert.equal(patch.action, "noop", "building and construction mutations must no longer map to a writable generic player patch action");
     const validation = validatePlayerPatch(current, patch, "player");
     assert.equal(validation.ok, false, "generic player patches must never carry a paid construction result computed by the client");
 
     const forged = clone(proposed);
     forged.holdings[0].storage.resources[0].qty = 11;
     const forgedPatch = buildPlayerPatch(current, forged);
-    assert.equal(forgedPatch.action, "construction");
+    assert.equal(forgedPatch.action, "noop");
     assert.equal(validatePlayerPatch(current, forgedPatch, "player").ok, false, "construction authority must reject inventory creation");
 
     const excessive = clone(proposed);
@@ -738,7 +738,7 @@ export async function checkConstructionStageCharacterization() {
     });
     assert.equal(result.appliedStages, 0);
     const patch = buildPlayerPatch(current, proposed);
-    assert.equal(patch.action, "construction", "a zero-success attempt marker must not fall through to generic building edits");
+    assert.equal(patch.action, "noop", "a zero-success attempt marker must not fall through to generic building edits");
     assert.equal(patch.changes.some((change) => change.path.includes("buildings.list")), false, "an already initialized zero-success project may change only its crew marker");
     const validation = validatePlayerPatch(current, patch, "player");
     assert.equal(validation.ok, false, "even a zero-success attempt marker must use the dedicated authority-GM command");
@@ -764,7 +764,7 @@ export async function checkConstructionStageCharacterization() {
     assert.equal(result.appliedStages, 1);
     assert.deepEqual(result.charged, []);
     const patch = buildPlayerPatch(current, proposed);
-    assert.equal(patch.action, "construction", "a zero-cost completed stage must retain the construction authority action");
+    assert.equal(patch.action, "noop", "a zero-cost completed stage must not map to a writable generic player patch action");
     const validation = validatePlayerPatch(current, patch, "player");
     assert.equal(validation.ok, false, "zero-cost construction stages must still be rolled by the authority GM");
   }

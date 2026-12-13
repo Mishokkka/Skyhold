@@ -8,13 +8,20 @@ export function buildingBattleRoles(building = {}) {
   const defense = building.defense && typeof building.defense === "object" ? building.defense : {};
   const storage = building.storage && typeof building.storage === "object" ? building.storage : {};
   const housing = building.housing && typeof building.housing === "object" ? building.housing : {};
-  if (truthy(functions.defense) || truthy(defense.base) || truthy(defense.perStep) || truthy(defense.maxDice)) roles.add("defense");
-  if (truthy(functions.storage) || truthy(storage.capacity)) roles.add("storage");
-  if (truthy(functions.housing) || truthy(housing.capacity)) roles.add("housing");
-  if (truthy(functions.production) || (building.productionLines ?? []).some((line) => line?.active !== false)) roles.add("production");
-  if (truthy(functions.income)) roles.add("commerce");
-  if (truthy(functions.culture) || building.religion?.religious) roles.add("civic");
-  if (building.specialKind === "medical") roles.add("medical");
+  const ops = building.production?.version === 2 && Array.isArray(building.production.operations)
+    ? building.production.operations.filter((op) => op?.enabled !== false)
+    : [];
+  const fulfilled = new Set(ops.filter((op) => op?.kind === "service").flatMap((op) => op?.fulfillsFunctions ?? []));
+  const hasActiveProduction = building.production?.version === 2
+    ? ops.some((op) => op?.kind !== "service")
+    : (building.productionLines ?? []).some((line) => line?.active !== false);
+  if (truthy(functions.defense) || fulfilled.has("defense") || truthy(defense.base) || truthy(defense.perStep) || truthy(defense.maxDice)) roles.add("defense");
+  if (truthy(functions.storage) || fulfilled.has("storage") || truthy(storage.capacity)) roles.add("storage");
+  if (truthy(functions.housing) || fulfilled.has("housing") || truthy(housing.capacity)) roles.add("housing");
+  if (truthy(functions.production) || hasActiveProduction) roles.add("production");
+  if (truthy(functions.income) || fulfilled.has("income")) roles.add("commerce");
+  if (truthy(functions.culture) || fulfilled.has("culture") || building.religion?.religious) roles.add("civic");
+  if (building.specialKind === "medical" || fulfilled.has("medical")) roles.add("medical");
   return roles;
 }
 

@@ -51,6 +51,24 @@ export function checkContentPackCharacterization() {
   assert.equal(pack.content.marketEconomy.organizations[0].merchant.countryShares[0].sharePct, 35, "merchant presence must survive pack normalization");
   assert.equal(pack.content.doctrines[0].contentVersion, 2, "pack version must become the default entry version");
   assert.throws(() => normalizeContentPack({ schema: "other", id: "bad", source: "bad" }), /Unsupported content pack schema/, "foreign schemas must be rejected");
+  {
+    const oldBuilding = { ...versionTwo.content.buildings[0] };
+    delete oldBuilding.production;
+    const data = dataFixture();
+    const before = structuredClone(data);
+    const cleanPlan = planContentPackImport({ data, rawPack: versionTwo });
+    for (const [badBuilding, message] of [[oldBuilding, /production\.version: 2/],
+      [{ ...versionTwo.content.buildings[0], serviceProjects: [] }, /устаревшие поля serviceProjects/]]) {
+      const rawPack = { ...versionTwo, content: { ...versionTwo.content, buildings: [badBuilding] } };
+      assert.throws(() => planContentPackImport({ data, rawPack }), message);
+      const oldPlan = { ...cleanPlan, pack: { ...cleanPlan.pack, content: { ...cleanPlan.pack.content, buildings: [badBuilding] } } };
+      assert.match(applyContentPackImport({ data, plan: oldPlan }).message, message);
+      const changedPlan = structuredClone(cleanPlan);
+      changedPlan.changes.find((row) => row.kind === "buildings").incoming = badBuilding;
+      assert.equal(applyContentPackImport({ data, plan: changedPlan }).ok, false);
+      assert.deepEqual(data, before, "Rejected building imports cannot modify any content");
+    }
+  }
 
   const loreTemplatePath = path.join(root, "examples/content-packs/air-islands-trade-network-template.json");
   const loreTemplateRaw = JSON.parse(readFileSync(loreTemplatePath, "utf8"));
@@ -251,6 +269,107 @@ export function checkContentPackCharacterization() {
   assert.equal(replaced.ok, true, "explicit incoming conflict choice must apply");
   assert.equal(replaceData.catalog.eventRegions[0].contentSource, pack.source, "resolved conflict must retain source metadata for future upgrades");
   assert.equal(replaceData.catalog.eventRegions[0].marketProfile, "aerial", "resolved region conflict must retain market metadata");
+
+  const poultryData = dataFixture();
+  const poultryPack = {
+    schema: CONTENT_PACK_SCHEMA,
+    formatVersion: 1,
+    id: "poultry-cohort-idempotency",
+    source: "poultry-pack",
+    version: 1,
+    content: {
+      buildings: [{
+        id: "poultry-coop",
+        name: "Птичник",
+        labor: { version: 2, capacityQd: 10 },
+        production: {
+          version: 2,
+          operations: [{
+            id: "coop",
+            kind: "livestock",
+            speciesId: "poultry",
+            herd: {
+              adults: 2,
+              young: ["a", "a+", "a+0", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"].map((id) => ({ id, qty: 1, ageQd: 0 }))
+            }
+          }]
+        }
+      }]
+    }
+  };
+  const poultryPlan = planContentPackImport({ data: poultryData, holdingId: "holding-1", rawPack: poultryPack });
+  const poultryApplied = applyContentPackImport({ data: poultryData, plan: poultryPlan });
+  assert.equal(poultryApplied.ok, true, "idempotent livestock cohort normalization must allow Preview -> Apply without hash drift");
+
+  // CodeRabbit PR #39 R2 regression: enforce 500-row limits for buildings and resources before validation/apply (no silent truncation)
+  const makeBuildingRow = (index, extra = {}) => ({
+    id: `pack-bld-${index}`,
+    name: `Постройка ${index}`,
+    labor: { version: 2, capacityQd: 0 },
+    production: { version: 2, operations: [] },
+    ...extra
+  });
+  const makeResourceRow = (index) => ({ id: `pack-res-${index}`, label: `Ресурс ${index}`, category: "materials", unitLoad: 1, basePriceCopper: 1 });
+  const limitPackBase = { schema: CONTENT_PACK_SCHEMA, formatVersion: 1, id: "limit-check", source: "limit-pack", version: 1 };
+
+  const ok500Buildings = { ...limitPackBase, content: { buildings: Array.from({ length: 500 }, (_, i) => makeBuildingRow(i)) } };
+  assert.equal(planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: ok500Buildings }).counts.add, 500, "exactly 500 buildings must be accepted");
+
+  const over500Buildings = {
+    ...limitPackBase,
+    content: {
+      buildings: Array.from({ length: 501 }, (_, i) => makeBuildingRow(i, i === 0 ? { requiredBuildingIds: ["pack-bld-500"] } : {}))
+    }
+  };
+  assert.throws(() => planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: over500Buildings }), /maximum of 500 buildings/i, "501 buildings must fail explicitly at Preview instead of truncating");
+
+  const ok500Resources = { ...limitPackBase, content: { resources: Array.from({ length: 500 }, (_, i) => makeResourceRow(i)) } };
+  assert.equal(planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: ok500Resources }).counts.add, 500, "exactly 500 resources without buildings must be accepted");
+
+  const over500ResourcesOnly = { ...limitPackBase, content: { resources: Array.from({ length: 501 }, (_, i) => makeResourceRow(i)) } };
+  assert.throws(() => planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: over500ResourcesOnly }), /maximum of 500 resources/i, "501 resources without buildings must fail explicitly at Preview");
+
+  const over500ResourcesWithRef = {
+    ...limitPackBase,
+    content: {
+      resources: Array.from({ length: 501 }, (_, i) => makeResourceRow(i)),
+      buildings: [makeBuildingRow(0, {
+        production: {
+          version: 2,
+          operations: [{ id: "op", kind: "craft", recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "pack-res-500", qty: 1 }], workQdTotal: 1 } }]
+        }
+      })]
+    }
+  };
+  assert.throws(() => planContentPackImport({ data: dataFixture(), holdingId: "holding-1", rawPack: over500ResourcesWithRef }), /maximum of 500 resources/i, "501 resources referenced by a building must fail explicitly at Preview");
+
+  const applyGuardData = dataFixture();
+  const applyGuardBefore = JSON.stringify(applyGuardData);
+  const forgedApply = applyContentPackImport({
+    data: applyGuardData,
+    plan: { baseRevision: applyGuardData.meta.revision, holdingId: "holding-1", pack: over500Buildings, changes: [] }
+  });
+  assert.equal(forgedApply.ok, false, "Apply must also reject an independently supplied oversized pack");
+  assert.equal(JSON.stringify(applyGuardData), applyGuardBefore, "rejected oversized Apply must not mutate world data");
+
+  // CodeRabbit PR #39 R3 regression: string "false" for install.replaceResources must match normalizer semantics (=== true)
+  const strFalseData = dataFixture();
+  strFalseData.catalog.resources.push({ id: "installed-custom-ore", label: "Руда", category: "materials", unitLoad: 1, basePriceCopper: 3 });
+  const strFalsePack = {
+    ...limitPackBase,
+    id: "replace-resources-string-false",
+    install: { replaceResources: "false" },
+    content: {
+      buildings: [makeBuildingRow(0, {
+        production: {
+          version: 2,
+          operations: [{ id: "smelt", kind: "craft", recipe: { inputs: [{ resourceId: "installed-custom-ore", qty: 1 }], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1 } }]
+        }
+      })]
+    }
+  };
+  assert.equal(planContentPackImport({ data: strFalseData, holdingId: "holding-1", rawPack: strFalsePack }).counts.add, 1,
+    "non-boolean replaceResources='false' must preserve existing world resources during Preview validation");
 
   const importer = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const template = readFileSync(path.join(root, "templates/content-pack-importer.hbs"), "utf8");

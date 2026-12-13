@@ -1,1 +1,1 @@
-export const SKYHOLD_SCHEMA_VERSION = 73;
+export const SKYHOLD_SCHEMA_VERSION = 74;

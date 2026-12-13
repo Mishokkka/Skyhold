@@ -1,8 +1,10 @@
+import { storageEffectiveShelfLifeQd } from "../engines/storage/specialization.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
 import { createBuildingCommandClient } from "../apps/buildings/command-client.js";
+import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
 import { describeBuildingWindowV74 } from "../apps/domains/building/building-window-model-v74.js";
 import { parseBuildingFields } from "../apps/domains/building/edit-fields-v74.js";
@@ -173,7 +175,7 @@ for (const user of [player, gm]) {
     name: "Новое название", icon: "fa-solid fa-hammer", img: "", notes: "Заметки", description: "Описание",
     visibility: "public", lifecycle: "active", condition: "intact", "repair.fromCondition": "intact",
     operations: owner.buildings.list[0].production.operations, "functions.storage": true, "functions.housing": true,
-    "storage.profileCapacityMultiplier": 0.9, "storage.preservationMultiplier": 2, "storage.shelfLifeMultiplier": 2,
+    "storage.profileCapacityMultiplier": 0.9, "storage.shelfLifeMultiplier": 2,
     buildDifficulty: -1, buildTarget: 1, workerProfile: null
   };
   const patch = parseBuildingFields(controls.map(({ path, type }) => toEntry(path, type, Object.hasOwn(fixtures, path) ? fixtures[path]
@@ -184,6 +186,13 @@ for (const user of [player, gm]) {
     confirm: () => true, user: () => user, notify: ({ tone, message }) => assert.notEqual(tone, "error", message) });
   assert.ok((await send(test, client, shopIntent(model.editType, "patch", patch)))?.ok);
   assert.equal(test.readState().holding.buildings.list[0].name, fixtures.name);
+  if (user.isGM) {
+    assert.ok(!paths(controls).includes("storage.preservationMultiplier"));
+    const room = { ...test.readState().holding.buildings.list[0].storage, profileEffectFactor: 1 };
+    const milk = { resourceId: "milk", shelfLifeQd: 40 };
+    assert.equal(storageEffectiveShelfLifeQd({ ...room, shelfLifeMultiplier: 1 }, milk, 40), 40);
+    assert.equal(storageEffectiveShelfLifeQd(room, milk, 40), 80);
+  }
   if (user.isGM) assert.equal(test.readState().holding.buildings.list[0].buildDifficulty, -1);
   const production = describeBuildingWindowV74(test.readState(), shop.id, "production");
   const settings = { preferredRoomId: "outdoors", recipeId: recipe.id, cropId: crop.id, enabled: true, autoSow: false,
@@ -259,9 +268,16 @@ for (const user of [player, gm]) {
     },
     refresh: () => test.readState().revision, confirm: () => true, user: () => gm, notify: (notice) => notices.push(notice)
   });
-  assert.ok((await send(test, client, intent("gm-template-modify", "delete", { templateId: "closed" }))).ok);
+  const remove = intent("gm-template-modify", "delete", { templateId: "closed" });
+  assert.equal(await send(test, client, remove), null);
+  assert.equal(commands.length, 2);
+  assert.equal(test.writes, 0);
+  assert.match(notices.at(-1).message, /Данные изменились/);
+  assert.ok((await send(test, client, remove)).ok);
   assert.deepEqual(commands.map(({ preview, confirmed }) => [Boolean(preview), Boolean(confirmed)]), [[true, false], [false, true], [true, false], [false, true]]);
-  assert.equal(new Set(commands.map(({ operationId }) => operationId)).size, 1);
+  assert.equal(commands[0].operationId, commands[1].operationId);
+  assert.equal(commands[2].operationId, commands[3].operationId);
+  assert.notEqual(commands[0].operationId, commands[2].operationId);
   assert.equal(commands[2].expectedRevision, 11);
   const patch = intent("gm-template-modify", "patch", { templateId: visiblePlan.id, patch: { name: "Уточнённый чертёж" } });
   unknown = true;
@@ -338,13 +354,15 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   unbind();
 }
 
-{
-  const test = harness();
+for (const user of [player, gm]) {
+  const test = harness(user);
+  const requests = [];
   let planner;
   const fields = { notes: { name: "notes", type: "textarea", value: "", dataset: { v74Type: "string" } } };
   const form = { dataset: { v74Form: "instance", v74Submit: "instance" }, elements: [fields.notes] };
   const app = new BuildingWindowV74({ holdingId: initialHolding.id, buildingId: shop.id, ports: {
-    ...test, openWorkforcePlanner: (options) => { planner = options; }, confirm: () => true
+    ...test, dispatch: (request) => { requests.push(request); return test.dispatch(request); },
+    openWorkforcePlanner: (options) => { planner = options; }, confirm: () => true
   } });
   const focusEvents = [];
   let active;
@@ -368,6 +386,16 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   assert.equal(test.writes, 0);
   assert.equal(fields.notes.value, "Несохранённая идея");
   assert.match(app.html, /Данные изменились/);
+  assert.equal(app.snapshot.revision, test.readState().revision);
+  if (user.isGM) {
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].type, "gm-building-modify");
+    assert.equal(requests[0].action, "patch");
+    assert.equal(requests[0].preview, true);
+    await app.submitBuildingForm(form, {});
+    assert.equal(test.writes, 1);
+    assert.equal(test.readState().holding.buildings.list[0].notes, "Несохранённая идея");
+  }
   const tab = { dataset: { fblsTabValue: "production" }, getAttribute() {}, closest() {} };
   await app.onTab({ currentTarget: tab });
   assert.equal(app.tab, "production");
@@ -494,6 +522,72 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   catalogOnly.pendingFocus = { element: insideButton, selector: "button" };
   await catalogOnly._onRender({}, { focus: true });
   assert.equal(stolenFocus, true, "explicit return with focus:true must restore focus");
+
+  // PR #39 audit UI model regression checks:
+  // 1. constructionCrewId renders as a select dropdown hiding GM-only crews from players
+  const uiOwner = structuredClone(initialHolding);
+  uiOwner.people.list = [
+    { id: "pub-w", name: "Строитель", visibility: "public" },
+    { id: "gm-w", name: "Секретный мастер", visibility: "gm" }
+  ];
+  uiOwner.constructionCrews = [
+    { id: "crew-pub", name: "Общая бригада", leaderId: "pub-w", memberIds: [] },
+    { id: "crew-gm", name: "Секретная бригада", leaderId: "gm-w", memberIds: [] }
+  ];
+  uiOwner.buildings.list[0].production.operations[0].preferredRoomId = "auto";
+  const playerCrewModel = describeBuildingWindowV74({ holding: uiOwner, catalog: { buildings: [] }, revision: 1, user: player }, shop.id, "overview");
+  const playerCrewField = playerCrewModel.fields.flatMap(({ fields }) => fields).find((f) => f.path === "constructionCrewId");
+  assert.equal(playerCrewField.select, true, "constructionCrewId must render as a select dropdown");
+  assert.deepEqual(playerCrewField.options.map((o) => o.value), ["", "crew-pub"], "players must only see public crews");
+  const gmCrewModel = describeBuildingWindowV74({ holding: uiOwner, catalog: { buildings: [] }, revision: 1, user: gm }, shop.id, "rules");
+  const gmCrewField = gmCrewModel.fields.flatMap(({ fields }) => fields).find((f) => f.path === "constructionCrewId");
+  assert.deepEqual(gmCrewField.options.map((o) => o.value), ["", "crew-pub", "crew-gm"], "GM sees all crews in dropdown");
+  assert.equal(gmCrewModel.fields.some((group) => group.title === "Дополнительные поля"), false, "audio and medical must be grouped in GM form");
+
+  // 2. preferredRoomId select includes "auto" and selects it when active
+  const prodModel = describeBuildingWindowV74({ holding: uiOwner, catalog: { buildings: [] }, revision: 1, user: player }, shop.id, "production");
+  const roomField = prodModel.sections[0].rows[0].fields.find((f) => f.path === "preferredRoomId");
+  assert.equal(roomField.options[0].value, "auto");
+  assert.equal(roomField.options[0].selected, true);
+
+  // 3. Inactive storage/housing GM fields carry activation hint
+  const noStorageShop = shell("plain", { name: "Без склада", functions: { production: true, storage: false, housing: false } });
+  const hintHolding = { ...uiOwner, buildings: { list: [noStorageShop] } };
+  const hintModel = describeBuildingWindowV74({ holding: hintHolding, catalog: { buildings: [] }, revision: 1, user: gm }, noStorageShop.id, "rules");
+  const storageCapField = hintModel.fields.flatMap(({ fields }) => fields).find((f) => f.path === "storage.capacity");
+  assert.match(storageCapField.hint, /включите соответствующую функцию/);
+
+  // 4. command-client surfaces construction roll details in notice
+  let rollNotice = null;
+  const rollClient = createBuildingCommandClient({
+    dispatch: async () => ({ ok: true, dicePool: 3, rolls: [6, 2, 6], oldProgress: 1, nextProgress: 3, target: 4, completed: false }),
+    refresh: async () => 2,
+    confirm: async () => true,
+    notify: (entry) => { rollNotice = entry; }
+  });
+  await rollClient.run({ type: "construction", action: "roll", holdingId: "holding", buildingId: "shop", expectedRevision: 1, args: { crewId: "crew-pub" } });
+  assert.match(rollNotice.message, /3к6.*\[6, 2, 6\].*1 → 3\/4/);
+
+  // 5. Buildings tab top crew card (busyLines) hides GM-only crews and GM-only projects from players
+  const crewHost = {
+    ...AssignmentDomain,
+    _safeNumber: (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d),
+    _workerType: () => "Строитель",
+    _attributeSummary: () => "",
+    _constructionMoraleModifier: () => ({ value: 0, reason: "" }),
+    _traitBadges: () => []
+  };
+  const crewCardHolding = structuredClone(uiOwner);
+  crewCardHolding.buildings.list.push(
+    shell("gm-proj", { name: "Секретный бункер", visibility: "gm", lifecycle: "planned", constructionCrewId: "crew-pub" })
+  );
+  const playerCrewCard = crewHost._constructionCrew(crewCardHolding, null, { user: player });
+  assert.deepEqual(playerCrewCard.busyLines.map((row) => row.id), ["crew-pub"], "player crew card must exclude crews with GM-only members");
+  assert.equal(playerCrewCard.busyLines[0].label, "свободна", "player crew card must not leak GM-only project name");
+  assert.equal(playerCrewCard.busyLines[0].busy, false);
+  const gmCrewCard = crewHost._constructionCrew(crewCardHolding, null, { user: gm });
+  assert.deepEqual(gmCrewCard.busyLines.map((row) => row.id), ["crew-pub", "crew-gm"], "GM sees all crews in crew card");
+  assert.match(gmCrewCard.busyLines[0].label, /Секретный бункер/, "GM sees assigned GM-only project in crew card");
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

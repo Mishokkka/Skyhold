@@ -1,10 +1,9 @@
-import { normalizeProductionLine, normalizeResourceId } from "../../core/resources.js";
+import { normalizeResourceId } from "../../core/resources.js";
+import { normalizeBuildingProduction } from "../../engines/production/operations.js";
+import { LEGACY_BUILDING_FIELDS } from "../building-legacy-fields.js";
 import { inferBuildingSpecialKind, isMedicalBuilding, SPECIAL_BUILDING_KINDS } from "../../core/building-specials.js";
 import { normalizeBuildingOperationalState } from "../../core/building-state.js";
 import { BROAD_WORKER_TYPE_MAP, CANONICAL_WORKER_TYPES, LEGACY_WORKER_TYPE_MAP } from "../worker-types.js";
-import { normalizeAgricultureBuilding } from "../agriculture.js";
-import { normalizeLivestockBuilding } from "../livestock.js";
-import { normalizeInternalDemandTrade } from "../economy/internal-demand.js";
 import { isPlainObject, makeId, toBoolean, toNumber } from "../utils.js";
 import { normalizeBuildingWorkerProfile } from "../../engines/workers/building-qualification.js";
 import { normalizeBuildingLabor } from "../labor-model.js";
@@ -105,12 +104,8 @@ export function normalizeBuilding(building, options = {}) {
     building.audio.volume = Math.min(1, Math.max(0, toNumber(building.audio.volume, 0.45)));
     building.audio.loop = toBoolean(building.audio.loop, true);
   }
-  building.production = String(building.production ?? building.produces ?? "");
-  building.productionResource = String(building.productionResource ?? "");
-  building.productionAmount = toNumber(building.productionAmount, 0);
-  building.productionPerWorker = toNumber(building.productionPerWorker, 0);
-  building.productionFormula = String(building.productionFormula ?? "");
-  building.productionPerDay = toNumber(building.productionPerDay, 0);
+  for (const field of LEGACY_BUILDING_FIELDS) delete building[field];
+  building.production ??= { version: 2, operations: [] };
 
   const rawFunctions = isPlainObject(building.functions) ? building.functions : {};
   const hadFunctionFlag = {};
@@ -123,12 +118,6 @@ export function normalizeBuilding(building, options = {}) {
   delete building.functions.special;
   delete building.functions.trade;
 
-  if (!Array.isArray(building.productionLines)) {
-    const resource = String(building.productionResource ?? "").trim();
-    const legacy = String(building.production ?? "").trim();
-    building.productionLines = resource ? [{ id: makeId("prod"), active: true, mode: "Всегда", resource, base: building.productionAmount, perWorker: building.productionPerWorker, formula: building.productionFormula, expenses: "" }] : [];
-    if (!resource && legacy && !/нет|—|-/.test(legacy.toLowerCase())) building.productionLines = [{ id: makeId("prod"), active: true, mode: "Всегда", resource: legacy, base: 0, perWorker: 0, formula: "", expenses: "" }];
-  }
   if (!Array.isArray(building.contents)) building.contents = [];
   building.contents = building.contents.map((item) => ({
     id: String(item?.id || makeId("content")),
@@ -137,79 +126,6 @@ export function normalizeBuilding(building, options = {}) {
     capacity: Math.max(0, toNumber(item?.capacity ?? item?.max ?? 0)),
     notes: String(item?.notes ?? "")
   }));
-  const livestock = normalizeLivestockBuilding(building.livestock, { building });
-  if (livestock) building.livestock = livestock;
-  else delete building.livestock;
-  const agriculture = normalizeAgricultureBuilding(building.agriculture, {
-    building: hadFunctionFlag.production ? building : { ...building, functions: undefined },
-    includeInactive: true
-  });
-  if (agriculture) {
-    building.agriculture = agriculture;
-    if (!hadFunctionFlag.production) building.functions.production = true;
-  } else delete building.agriculture;
-
-  building.productionLines = ensureUniqueRowIds(building.productionLines.map((line) => {
-    const normalized = normalizeProductionLine(line, makeId);
-    normalized.active = toBoolean(line?.active, true);
-    normalized.base = toNumber(line?.base, 0);
-    normalized.perWorker = toNumber(line?.perWorker, 0);
-    normalized.source = ["workers", "time", "content"].includes(String(normalized.source ?? "")) ? normalized.source : "workers";
-    normalized.period = ["qd", "day", "tenday"].includes(String(normalized.period ?? "")) ? normalized.period : "day";
-    normalized.contentId = String(line?.contentId ?? line?.contentKey ?? normalized.contentId ?? "");
-    normalized.outputQty = floorNonNegativeQuantity(line?.outputQty ?? line?.output ?? line?.quantity ?? normalized.outputQty, normalized.outputQty || 1);
-    normalized.workQd = Math.max(1, ceilNonNegativeQuantity(line?.workQd ?? line?.workerQD ?? line?.cycleQd ?? line?.cycleQD ?? normalized.workQd, normalized.workQd || 1));
-    normalized.expenseMode = ["cycle", "unit"].includes(String(line?.expenseMode ?? normalized.expenseMode ?? "cycle")) ? String(line?.expenseMode ?? normalized.expenseMode ?? "cycle") : "cycle";
-    normalized.requiresCollection = toBoolean(line?.requiresCollection ?? line?.collect ?? normalized.requiresCollection, false);
-    normalized.collectQd = ceilNonNegativeQuantity(line?.collectQd ?? line?.collectionQd ?? normalized.collectQd, normalized.collectQd || 0);
-    normalized.autoCollect = ["none", "building", "worker"].includes(String(line?.autoCollect ?? normalized.autoCollect ?? "none")) ? String(line?.autoCollect ?? normalized.autoCollect ?? "none") : "none";
-    normalized.overtime = toBoolean(line?.overtime ?? line?.overwork ?? normalized.overtime, false);
-    normalized.workProgressUnits = floorNonNegativeQuantity(line?.workProgressUnits ?? normalized.workProgressUnits, 0);
-    normalized.workInputsReserved = toBoolean(line?.workInputsReserved ?? normalized.workInputsReserved, false);
-    normalized.workReservedOutputQty = floorNonNegativeQuantity(line?.workReservedOutputQty ?? normalized.workReservedOutputQty, 0);
-    normalized.workReservedFormula = String(line?.workReservedFormula ?? normalized.workReservedFormula ?? "");
-    if (isPlainObject(line?.workReservedInputs)) normalized.workReservedInputs = structuredClone(line.workReservedInputs);
-    const timing = normalized.workReservedInputs?.timing;
-    const workTargetUnits = timing?.workTargetUnits ?? normalized.workQd * 10_000;
-    if (timing?.phase !== "waiting" && normalized.workProgressUnits >= workTargetUnits) normalized.workProgressUnits %= workTargetUnits;
-    if (!normalized.workInputsReserved || normalized.workReservedOutputQty <= 0) {
-      normalized.workInputsReserved = false;
-      normalized.workProgressUnits = 0;
-      normalized.workReservedOutputQty = 0;
-      normalized.workReservedFormula = "";
-      delete normalized.workReservedInputs;
-    }
-    normalized.requiresGmConfirmation = toBoolean(line?.requiresGmConfirmation ?? normalized.requiresGmConfirmation, false);
-    normalized.wageDailyCopper = floorNonNegativeQuantity(line?.wageDailyCopper ?? normalized.wageDailyCopper, 0);
-    normalized.operatingUpkeepMonthlyCopper = floorNonNegativeQuantity(line?.operatingUpkeepMonthlyCopper ?? normalized.operatingUpkeepMonthlyCopper, 0);
-    normalized.pendingQty = floorNonNegativeQuantity(line?.pendingQty ?? line?.storedQty ?? line?.readyQty ?? normalized.pendingQty, normalized.pendingQty || 0);
-    normalized.storageRoomId = String(line?.storageRoomId ?? line?.roomId ?? normalized.storageRoomId ?? "outdoors") || "outdoors";
-    return normalized;
-  }), "prod");
-  if (!isPlainObject(building.productionSelection)) building.productionSelection = {};
-  building.productionSelection.exclusive = toBoolean(building.productionSelection.exclusive, false);
-  building.productionSelection.gmConfirmed = toBoolean(building.productionSelection.gmConfirmed, false);
-  if (building.productionSelection.exclusive) {
-    let foundActive = false;
-    for (const line of building.productionLines) {
-      if (line.active === false) continue;
-      if (!foundActive) foundActive = true;
-      else line.active = false;
-    }
-  }
-  if (!building.productionSelection.gmConfirmed) {
-    for (const line of building.productionLines) if (line.requiresGmConfirmation) line.active = false;
-  }
-  building.fuelAlternatives = (Array.isArray(building.fuelAlternatives) ? building.fuelAlternatives : [])
-    .map((row) => ({
-      resourceId: normalizeResourceId(row?.resourceId, row?.name),
-      qty: ceilNonNegativeQuantity(row?.qty, 0),
-      label: String(row?.label ?? row?.name ?? "")
-    }))
-    .filter((row) => row.resourceId !== "custom" && row.qty > 0);
-  const fuelIds = new Set(building.fuelAlternatives.map((row) => row.resourceId));
-  building.fuelChoice = String(building.fuelChoice ?? "");
-  if (building.fuelAlternatives.length && !fuelIds.has(building.fuelChoice)) building.fuelChoice = building.fuelAlternatives[0].resourceId;
 
   if (!isPlainObject(building.storage)) building.storage = {};
   building.storage.capacity = Math.max(0, toNumber(building.storage.capacity ?? building.storageCapacity ?? 0, 0));
@@ -245,16 +161,6 @@ export function normalizeBuilding(building, options = {}) {
   building.housing.quality = Math.max(0, toNumber(building.housing.quality ?? building.housingQuality ?? 0, 0));
   building.housing.notes = String(building.housing.notes ?? "");
 
-  if (!isPlainObject(building.income)) building.income = {};
-  building.income.base = toNumber(building.income.base, 0);
-  building.income.perWorker = toNumber(building.income.perWorker, 0);
-  building.income.formula = String(building.income.formula ?? "");
-  building.income.risk = toNumber(building.income.risk, 0);
-  building.income.illegal = toBoolean(building.income.illegal, false);
-  building.income.wageDailyCopper = floorNonNegativeQuantity(building.income.wageDailyCopper, 0);
-  building.income.operatingUpkeepMonthlyCopper = floorNonNegativeQuantity(building.income.operatingUpkeepMonthlyCopper, 0);
-  building.income.trade = normalizeInternalDemandTrade(building.income.trade, { building });
-  if (!hadFunctionFlag.income && (building.income.base || building.income.perWorker || /деньг|монет|money|coin/i.test(`${building.productionResource} ${building.production}`))) building.functions.income = true;
 
   if (!isPlainObject(building.defense)) building.defense = {};
   building.defense.base = toNumber(building.defense.base, 0);
@@ -320,29 +226,6 @@ export function normalizeBuilding(building, options = {}) {
   } else {
     delete building.control;
   }
-  if (!Array.isArray(building.serviceProjects)) building.serviceProjects = [];
-  building.serviceProjects = building.serviceProjects.map((project) => ({
-    id: String(project?.id || makeId("service-project")),
-    kind: String(project?.kind ?? "project"),
-    title: String(project?.title ?? "Проект"),
-    status: ["planned", "active", "paused", "completed", "cancelled"].includes(String(project?.status ?? ""))
-      ? String(project.status)
-      : "planned",
-    progressQd: floorNonNegativeQuantity(project?.progressQd, 0),
-    targetQd: Math.max(1, floorNonNegativeQuantity(project?.targetQd, 1)),
-    participantIds: [...new Set((Array.isArray(project?.participantIds) ? project.participantIds : [])
-      .map((id) => String(id ?? "").trim()).filter(Boolean))],
-    targetIds: [...new Set((Array.isArray(project?.targetIds) ? project.targetIds : [])
-      .map((id) => String(id ?? "").trim()).filter(Boolean))],
-    resourceCosts: (Array.isArray(project?.resourceCosts) ? project.resourceCosts : []).map((cost) => ({
-      resourceId: normalizeResourceId(cost?.resourceId, cost?.name),
-      qty: ceilNonNegativeQuantity(cost?.qty, 0)
-    })).filter((cost) => cost.resourceId !== "custom" && cost.qty > 0),
-    notes: String(project?.notes ?? ""),
-    gmDecisionStatus: ["none", "pending", "approved", "rejected"].includes(String(project?.gmDecisionStatus ?? ""))
-      ? String(project.gmDecisionStatus)
-      : "none"
-  }));
   // Reasons are derived from current workers, QD, finance and dependencies.
   delete building.blockReasons;
   building.upkeep = toNumber(building.upkeep, 0);
@@ -470,7 +353,6 @@ export function normalizeBuilding(building, options = {}) {
 
 
     if (!building.workerRole) building.workerRole = def.workerRole;
-    if (!Array.isArray(building.productionLines)) building.productionLines = [];
   }
   delete building.workersAssigned;
   delete building.assignedWorkerIds;
@@ -482,7 +364,6 @@ export function normalizeBuilding(building, options = {}) {
   );
   if (workerProfile) building.workerProfile = { ...workerProfile, workersMin: 0 };
   else delete building.workerProfile;
-  building.activation.minWorkers = 0;
   building.labor = normalizeBuildingLabor(building.labor, building);
   if (!Array.isArray(building.workerAdmissionOverrideIds)) building.workerAdmissionOverrideIds = [];
   building.workerAdmissionOverrideIds = [...new Set(building.workerAdmissionOverrideIds.map((id) => String(id ?? "")).filter(Boolean))];
@@ -504,5 +385,6 @@ export function normalizeBuilding(building, options = {}) {
   building.repairOf = String(building.repairOf ?? "");
   building.constructionCrewId = String(building.constructionCrewId ?? building.crewId ?? "");
   normalizeBuildingOperationalState(building);
+  building.production = normalizeBuildingProduction(building);
   building.status = building.constructionStatus === "built" ? "Построено" : building.status;
 }

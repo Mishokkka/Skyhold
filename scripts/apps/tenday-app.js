@@ -6,6 +6,7 @@ import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
 import { hydrateTendayOperation, SCHOOL_MILESTONE_REPORT_PREFIX } from "../engines/tenday/operation-payload.js";
+import { projectTendayReportV74, tendayProductionReportRows } from "../engines/production/projection.js";
 import { normalizeFoodRationUnits } from "../engines/economy/food-rations.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -97,6 +98,7 @@ function economySections(report = {}, owner = null) {
   return [
     { key: "ledger-truncated", title: "Сокращённый журнал", icon: "fa-solid fa-list", rows: report?.ledgerTruncated ? [`Показано ${report.ledger?.length ?? 0} из ${report.ledgerCount ?? 0} операций; денежные итоги включают весь период.`] : [] },
     { key: "food", title: "Питание", icon: "fa-solid fa-bowl-food", rows: report?.foodSummary?.lines ?? [] },
+    { key: "notices", title: "Обратите внимание", icon: "fa-solid fa-circle-info", rows: report?.notices ?? [] },
     { key: "production", title: "Произведено", icon: "fa-solid fa-gears", rows: report?.produced ?? [] },
     { key: "income", title: "Доход", icon: "fa-solid fa-coins", rows: report?.income ?? [] },
     { key: "consumption", title: "Расходы производства", icon: "fa-solid fa-box-open", rows: report?.consumed ?? [] },
@@ -308,13 +310,30 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const context = await super._prepareContext(options);
     const data = SkyholdData.view();
     const currentHolding = (data?.holdings ?? []).find((row) => String(row?.id ?? "") === this.holdingId) ?? null;
+    const isGM = Boolean(game.user?.isGM);
+    if (!currentHolding || (!isGM && currentHolding.visibility === "gm")) {
+      return { ...context, isError: true, holdingMissing: true, error: "Отчёт недоступен." };
+    }
     const prepared = this.prepared;
     const stale = this._isStale(data);
     const phase = stale ? "stale" : this.phase;
     const rawReport = prepared?.report ?? {};
-    const report = game.user?.isGM ? rawReport : { ...rawReport, work: (rawReport.work ?? [])
-      .filter((row) => !String(row).replace(/^Десятник \d+: /u, "").startsWith(SCHOOL_MILESTONE_REPORT_PREFIX)) };
-    const changeSet = prepared?.changeSet ?? {};
+    const canViewPolitics = currentHolding?.gm?.playersCanViewPolitics !== false;
+    const report = isGM ? { ...rawReport } : {
+      ...projectTendayReportV74(currentHolding, rawReport, game.user),
+      work: (rawReport.work ?? []).filter((row) => {
+        const text = String(row).replace(/^Десятник \d+: /u, "");
+        if (text.startsWith(SCHOOL_MILESTONE_REPORT_PREFIX)) return false;
+        if (!canViewPolitics && text.startsWith("Политика:")) return false;
+        if (text.includes("создана подсказка для решения ГМа о кандидатах")) return false;
+        return true;
+      })
+    };
+    if (report.production && (rawReport.production || !isGM)) {
+      for (const [key, rows] of Object.entries(tendayProductionReportRows(report))) report[key] = [...(report[key] ?? []), ...rows];
+    }
+    const rawChanges = prepared?.changeSet ?? {};
+    const changeSet = isGM ? rawChanges : { clock: rawChanges.clock, date: rawChanges.date };
     const owner = this.workflow;
     const changes = {
       core: [
@@ -345,14 +364,14 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       { key: "shipments", title: "Поставки", icon: "fa-solid fa-truck-fast", rows: changes.shipments, entities: true },
       { key: "ships", title: "Корабли", icon: "fa-solid fa-ship", rows: changes.ships, entities: true }
     ].filter((group) => group.rows.length > 0);
-    const eventPlans = (prepared?.events?.entries ?? []).map((entry) => ({
+    const eventPlans = (isGM ? prepared?.events?.entries ?? [] : []).map((entry) => ({
       index: entry.index,
       reputationDice: Math.max(0, finiteNumber(entry?.reputation?.reputation, 0)),
       controlDice: Math.max(0, finiteNumber(entry?.control?.crimeDeficit, 0)),
       generalAvailable: Boolean(entry?.general)
     }));
     const liveDecisions = new Map((currentHolding?.gm?.lastRoll?.events ?? []).map((event) => [String(event?.decisionId ?? ""), event]));
-    const eventResults = (prepared?.events?.events ?? []).map((event) => {
+    const eventResults = (prepared?.events?.events ?? []).filter((event) => isGM || event.visibility !== "gm").map((event) => {
       const decisionId = String(event?.decisionId ?? "");
       const liveDecision = liveDecisions.get(decisionId) ?? null;
       const effectStatus = String(liveDecision?.effectStatus ?? event?.effectStatus ?? ((event.effects ?? []).length ? "pending" : "none"));
@@ -382,7 +401,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         rollText: event.roll && event.totalWeight ? `${event.roll}/${event.totalWeight}` : "—"
       };
     });
-    const attention = prepared ? attentionRows(prepared) : [];
+    const attention = prepared && isGM ? attentionRows(prepared) : [];
     const status = resultStatus(prepared, phase);
     const sections = economySections(report, owner);
     const moneyDelta = finiteNumber(changeSet?.money?.delta, 0);
@@ -412,8 +431,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       holdingName: prepared?.holdingName ?? currentHolding?.name ?? "Владение",
       holdingMissing: !currentHolding,
       hasPrepared,
-      isTransportReview: Boolean(prepared?.transportReview || transportPending),
-      transportMessage: prepared?.message || "Предыдущее решение ещё не подтверждено. Проверьте его результат повторно.",
+      isTransportReview: isGM && Boolean(prepared?.transportReview || transportPending),
+      transportMessage: isGM ? prepared?.message || "Предыдущее решение ещё не подтверждено. Проверьте его результат повторно." : "",
       transportError: this.error,
       transportBusy,
       canRefreshTransport: !transportPending && !transportBusy,
@@ -430,7 +449,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         { value: 10, label: "Обычный · 10 ед.", selected: rationUnitsPerResident === 10 },
         { value: 15, label: "Усиленный · 15 ед.", selected: rationUnitsPerResident === 15 }
       ],
-      canApply: phase === "preview" && Boolean(currentHolding) && !transportPending && !transportBusy,
+      canApply: isGM && phase === "preview" && Boolean(currentHolding) && !transportPending && !transportBusy,
       operationId: prepared?.operationId ?? this.result?.operationId ?? "",
       periodLabel: prepared?.periodLabel ?? "десятник",
       clock: prepared?.clock ?? null,
@@ -453,7 +472,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       eventResults,
       eventCount,
       eventEffectsPending: eventResults.filter((event) => event.effectStatus === "pending").reduce((sum, event) => sum + (event.effects?.length ?? 0), 0),
-      dueEvents: (prepared?.dueEvents ?? []).map((event) => ({
+      dueEvents: (isGM ? prepared?.dueEvents ?? [] : []).map((event) => ({
         ...event,
         dueText: event?.dueLabel || `QD ${event?.dueQd ?? "—"}`,
         hasEffects: Boolean(event?.hasEffects || (event?.effects ?? []).some((effect) => Math.abs(finiteNumber(effect?.amount, 0)) > 0.0001))
@@ -462,18 +481,18 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       outcomesLocked: phase === "preview" || phase === "stale" || phase === "applying",
       metrics: {
         clock: prepared?.clock ? `${prepared.clock.before} → ${prepared.clock.after} QD` : "—",
-        moneyBefore: owner?._formatCopperCurrency?.(changeSet?.money?.before ?? 0) ?? String(changeSet?.money?.before ?? 0),
-        moneyAfter: owner?._formatCopperCurrency?.(changeSet?.money?.after ?? 0) ?? String(changeSet?.money?.after ?? 0),
-        moneyDelta: `${moneyDelta > 0 ? "+" : moneyDelta < 0 ? "−" : ""}${owner?._formatCopperCurrency?.(Math.abs(moneyDelta)) ?? Math.abs(moneyDelta)}`,
+        moneyBefore: isGM ? owner?._formatCopperCurrency?.(changeSet?.money?.before ?? 0) ?? String(changeSet?.money?.before ?? 0) : "—",
+        moneyAfter: isGM ? owner?._formatCopperCurrency?.(changeSet?.money?.after ?? 0) ?? String(changeSet?.money?.after ?? 0) : "—",
+        moneyDelta: isGM ? `${moneyDelta > 0 ? "+" : moneyDelta < 0 ? "−" : ""}${owner?._formatCopperCurrency?.(Math.abs(moneyDelta)) ?? Math.abs(moneyDelta)}` : "Доступно ГМу",
         moneyClass: moneyDelta > 0 ? "is-positive" : moneyDelta < 0 ? "is-negative" : "is-neutral",
-        foodText: `${finiteNumber(food.eaten, 0)} / ${finiteNumber(food.needed, 0)}`,
-        hungerText: hungerLevel > 0
+        foodText: isGM ? `${finiteNumber(food.eaten, 0)} / ${finiteNumber(food.needed, 0)}` : "—",
+        hungerText: !isGM ? "Доступно ГМу" : hungerLevel > 0
           ? `Голод ${hungerLevel}/10 · ${Math.round(hungerFactor * 100)}%`
           : "Все накормлены · 100%",
-        constructionText: `${finiteNumber(construction.attempts, 0)} попыток`,
-        constructionMeta: `${finiteNumber(construction.completed, 0)} завершено`,
+        constructionText: isGM ? `${finiteNumber(construction.attempts, 0)} попыток` : "—",
+        constructionMeta: isGM ? `${finiteNumber(construction.completed, 0)} завершено` : "Доступно ГМу",
         eventsText: phase === "result" || phase === "history" ? `${eventCount} событий` : `${eventPlans.length} общих проверок`,
-        eventsMeta: `${prepared?.dueEvents?.length ?? 0} подошло по плану`
+        eventsMeta: isGM ? `${prepared?.dueEvents?.length ?? 0} подошло по плану` : ""
       },
       chatFailed: phase === "result" && this.result?.chatPosted === false,
       chatError: this.result?.chatError ?? ""

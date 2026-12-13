@@ -47,10 +47,15 @@ function holdingFixture() {
         workersMax: 2,
         wageDailyCopper: 3,
         functions: { production: true },
-        productionLines: [
-          { id: "forge", active: true, source: "workers", mode: "Forge", overtime: true, wageDailyCopper: 3 },
-          { id: "carve", active: true, source: "workers", mode: "Carve", overtime: false, wageDailyCopper: 5 }
-        ]
+        production: {
+          version: 2,
+          operations: [
+            { id: "forge", kind: "craft", label: "Forge", enabled: true, visibility: "public", minQd: 0, overtimeAllowed: true,
+              finance: { dailyRateCopper: 3, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } },
+            { id: "carve", kind: "craft", label: "Carve", enabled: true, visibility: "public", minQd: 0, overtimeAllowed: false,
+              finance: { dailyRateCopper: 5, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }
+          ]
+        }
       }]
     },
     constructionCrews: [],
@@ -63,8 +68,8 @@ function holdingFixture() {
           name: "Split",
           workAssignment: "",
           workAllocations: [
-            allocation("forge-work", "workshop", "production:forge", 10, 4),
-            allocation("carve-work", "workshop", "production:carve", 8, 0)
+            allocation("forge-work", "workshop", "craft:forge", 10, 4),
+            allocation("carve-work", "workshop", "craft:carve", 8, 0)
           ]
         }
       ]
@@ -86,7 +91,7 @@ export function checkWorkAllocationCharacterization() {
   assert.equal(Object.hasOwn(normalizedBuilding, "maintenance"), false,
     "Normalization removes obsolete building maintenance data");
   const targetsList = buildWorkAllocationTargets(holdingWithLegacyBuilding);
-  assert.ok(targetsList.some((row) => row.functionId === "production:forge"));
+  assert.ok(targetsList.some((row) => row.functionId === "craft:forge"));
   assert.ok(targetsList.every((row) => row.functionId !== "maintenance"));
   assert.deepEqual(buildWorkAllocationTargets({}), [], "An empty holding has no general work target");
 
@@ -97,7 +102,7 @@ export function checkWorkAllocationCharacterization() {
     labor: { version: 2, capacityQd: 54 }, workersMax: 3
   };
   saved.buildings.list.push(hiddenShop);
-  const production = { sourceId: shop.id, functionId: "production:forge" };
+  const production = { sourceId: shop.id, functionId: "craft:forge" };
   const retired = { sourceId: hiddenShop.id, functionId: "maintenance" };
   const mixedAllocations = [
     allocation("general-work", "maintenance", "maintenance", 6),
@@ -111,7 +116,7 @@ export function checkWorkAllocationCharacterization() {
   const split = { ...saved.people.list[1], role: "План QD", workAllocations: mixedAllocations };
   const hiddenWorker = {
     id: "hidden-worker", role: "План QD", workAssignment: "",
-    workAllocations: [{ schemaVersion: WORK_ALLOCATION_SCHEMA_VERSION, ...allocation("hid", hiddenShop.id, "production:forge", 12, 0) }]
+    workAllocations: [{ schemaVersion: WORK_ALLOCATION_SCHEMA_VERSION, ...allocation("hid", hiddenShop.id, "craft:forge", 12, 0) }]
   };
   saved.people.list = [hiddenWorker, split];
   const savedSnapshot = clone(saved);
@@ -155,30 +160,30 @@ export function checkWorkAllocationCharacterization() {
   assert.equal(validateHoldingWorkAllocations(zeroQdOverflowHolding).ok, true);
 
   const targets = new Map([
-    ["workshop::production:forge", { key: "workshop::production:forge", overtimeAllowed: true }],
-    ["workshop::production:carve", { key: "workshop::production:carve", overtimeAllowed: false }]
+    ["workshop::craft:forge", { key: "workshop::craft:forge", overtimeAllowed: true }],
+    ["workshop::craft:carve", { key: "workshop::craft:carve", overtimeAllowed: false }]
   ]);
   const valid = validateWorkAllocationPlan([
-    allocation("forge-work", "workshop", "production:forge", 10, 4),
-    allocation("carve-work", "workshop", "production:carve", 8)
+    allocation("forge-work", "workshop", "craft:forge", 10, 4),
+    allocation("carve-work", "workshop", "craft:carve", 8)
   ], { targets });
   assert.equal(valid.ok, true, "one resident may split the 18 normal QD between functions and add eligible overtime");
   assert.deepEqual(valid.totals, { normalQd: 18, overtimeQd: 4, totalQd: 22 });
 
   const overbooked = validateWorkAllocationPlan([
-    allocation("forge-work", "workshop", "production:forge", 11, 5),
-    allocation("carve-work", "workshop", "production:carve", 8)
+    allocation("forge-work", "workshop", "craft:forge", 11, 5),
+    allocation("carve-work", "workshop", "craft:carve", 8)
   ], { targets });
   assert.equal(overbooked.issues.some((issue) => issue.code === "allocation-normal-cap"), true, "normal work above 18 QD must be rejected");
   const invalidOvertime = validateWorkAllocationPlan([
-    allocation("carve-work", "workshop", "production:carve", 18, 1)
+    allocation("carve-work", "workshop", "craft:carve", 18, 1)
   ], { targets });
   assert.equal(invalidOvertime.issues.some((issue) => issue.code === "allocation-overtime"), true, "overtime must be allowed by the selected function");
 
   const assignments = valid.rows;
   const slots = buildPlannedWorkSlots(assignments, 40);
   assert.equal(slots.size, 22, "every planned QD must occupy exactly one execution slot");
-  assert.equal([...slots.values()].filter((row) => row.sourceId === "workshop" && row.functionId === "production:forge").length, 14);
+  assert.equal([...slots.values()].filter((row) => row.sourceId === "workshop" && row.functionId === "craft:forge").length, 14);
   assert.equal([...slots.entries()].every(([step, row]) => row.overtime ? step % 4 === 2 : step % 4 < 2), true, "normal and overtime QD must use their own daily slots");
 
   const holding = holdingFixture();
@@ -200,24 +205,30 @@ export function checkWorkAllocationCharacterization() {
     workersMax: 1,
     wageDailyCopper: 4,
     functions: { income: true },
-    income: { base: 1 }
+    production: {
+      version: 2,
+      operations: [{
+        id: "host", kind: "service", label: "Трактир", enabled: true, visibility: "public",
+        fulfillsFunctions: ["income"], minQd: 0, finance: { dailyRateCopper: 4, operatingUpkeepCopper: 0 }
+      }]
+    }
   });
   crossBuilding.people.list[1].workAllocations = [
-    allocation("forge-work", "workshop", "production:forge", 10, 4),
-    allocation("inn-work", "inn", "income", 8, 0)
+    allocation("forge-work", "workshop", "craft:forge", 10, 4),
+    allocation("inn-work", "inn", "service:host", 8, 0)
   ];
   const crossBuildingChecked = validateHoldingWorkAllocations(crossBuilding);
   assert.equal(crossBuildingChecked.ok, true, "one resident may be present in the valid staffing of two buildings when their QD are split");
   assert.equal(crossBuildingChecked.plans.get("split").totals.normalQd, 18);
-  assert.equal(crossBuildingChecked.targetMap.has("workshop::production:forge"), true);
-  assert.equal(crossBuildingChecked.targetMap.has("inn::income"), true);
+  assert.equal(crossBuildingChecked.targetMap.has("workshop::craft:forge"), true);
+  assert.equal(crossBuildingChecked.targetMap.has("inn::service:host"), true);
   assert.deepEqual(buildingStaffingWorkerIds(crossBuilding, "workshop"), ["split"]);
   assert.deepEqual(buildingStaffingWorkerIds(crossBuilding, "inn"), ["split"], "a split resident must occupy capacity in every building receiving positive QD");
-  assert.match(crossBuildingChecked.targetMap.get("workshop::production:forge").label, /3 ММ\/день/, "the allocation picker must disclose the effective function wage");
+  assert.match(crossBuildingChecked.targetMap.get("workshop::craft:forge").label, /3 ММ\/день/, "the allocation picker must disclose the effective function wage");
 
   const overCapacity = clone(crossBuilding);
   overCapacity.people.list.push({ id: "inn-extra", name: "Inn Extra", workAssignment: "",
-    workAllocations: [allocation("inn-extra-work", "inn", "income", 12, 0)] });
+    workAllocations: [allocation("inn-extra-work", "inn", "service:host", 12, 0)] });
   const overCapacityChecked = validateHoldingWorkAllocations(overCapacity);
   assert.equal(overCapacityChecked.ok, false, "combined allocations exceeding building capacityQd must fail validation");
   assert.equal(overCapacityChecked.issues.some((issue) => issue.code === "allocation-capacity" && issue.buildingId === "inn"), true, "building capacityQd must be enforced");
@@ -240,7 +251,7 @@ export function checkWorkAllocationCharacterization() {
       return Number.isFinite(number) ? number : fallback;
     }
   };
-  assert.equal(assignmentHarness._assignPersonToBuilding(assignmentHolding, "slot-candidate", "inn", { functionId: "income", qd: 4 }), false,
+  assert.equal(assignmentHarness._assignPersonToBuilding(assignmentHolding, "slot-candidate", "inn", { functionId: "service:host", qd: 4 }), false,
     "direct assignment must reject a candidate when building capacityQd is full");
 
   const current = { meta: { revision: 4 }, holdings: [holding], catalog: { buildings: [] } };
@@ -261,7 +272,7 @@ export function checkWorkAllocationCharacterization() {
   const grantedFree = clone(proposed);
   Object.assign(grantedFree.holdings[0].people.list[1].workAllocations[0], { volunteer: true, volunteerReason: "Сюжетная договорённость" });
   const movedFree = clone(grantedFree);
-  movedFree.holdings[0].people.list[1].workAllocations[0].functionId = "production:carve";
+  movedFree.holdings[0].people.list[1].workAllocations[0].functionId = "craft:carve";
   assert.equal(validatePlayerPatch(grantedFree, buildPlayerPatch(grantedFree, movedFree)).ok, false, "a GM agreement cannot be transferred to another job");
   const adjustedFree = clone(grantedFree);
   adjustedFree.holdings[0].people.list[1].workAllocations[0].normalQd = 8;
@@ -272,8 +283,8 @@ export function checkWorkAllocationCharacterization() {
     maximumNormalQd: 18,
     maximumOvertimeQd: 9,
     assignments: [
-      { sourceId: "workshop", functionId: "production:forge", normalQd: 10, overtimeQd: 4, dailyRateCopper: 3 },
-      { sourceId: "workshop", functionId: "production:carve", normalQd: 8, overtimeQd: 0, dailyRateCopper: 5 }
+      { sourceId: "workshop", functionId: "craft:forge", normalQd: 10, overtimeQd: 4, dailyRateCopper: 3 },
+      { sourceId: "workshop", functionId: "craft:carve", normalQd: 8, overtimeQd: 0, dailyRateCopper: 5 }
     ]
   });
   assert.equal(weighted.ok, true);
@@ -286,15 +297,15 @@ export function checkWorkAllocationCharacterization() {
     plannedWorkers: [{ id: "split", assignments }],
     periodQd: 40
   });
-  assert.equal(plannedAssignmentQd(financeContext.plannedAssignmentsByWorkerId.get("split"), "workshop", "production:forge"), 14);
+  assert.equal(plannedAssignmentQd(financeContext.plannedAssignmentsByWorkerId.get("split"), "workshop", "craft:forge"), 14);
   assert.equal(financeContext.plannedWorkSlotsByWorkerId.get("split").size, 22, "finance execution must preserve the one-QD-one-function schedule");
 
   const splitPerson = { id: "split", name: "Split" };
   const workshop = { id: "workshop", name: "Workshop" };
   const inn = { id: "inn", name: "Inn" };
   const crossFunctionAssignments = [
-    { sourceId: "workshop", functionId: "production:forge", normalQd: 10, overtimeQd: 4 },
-    { sourceId: "inn", functionId: "income", normalQd: 8, overtimeQd: 0 }
+    { sourceId: "workshop", functionId: "craft:forge", normalQd: 10, overtimeQd: 4 },
+    { sourceId: "inn", functionId: "service:host", normalQd: 8, overtimeQd: 0 }
   ];
   const crossFunctionContext = FinanceEconomyDomain._financeExecutionContext.call({
     _safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback,
@@ -316,15 +327,15 @@ export function checkWorkAllocationCharacterization() {
   };
   const budgets = new Map();
   for (let step = 0; step < 40; step += 1) qdHarness._accrueWorkerBudgets({}, budgets, workerContext, step);
-  const forgeBudgetKey = qdHarness._workerBudgetKey("split", "workshop", "production:forge");
-  const incomeBudgetKey = qdHarness._workerBudgetKey("split", "inn", "income");
+  const forgeBudgetKey = qdHarness._workerBudgetKey("split", "workshop", "craft:forge");
+  const incomeBudgetKey = qdHarness._workerBudgetKey("split", "inn", "service:host");
   assert.equal(budgets.get(forgeBudgetKey)?.available, 14);
   assert.equal(budgets.get(incomeBudgetKey)?.available, 8);
-  const overspendIncome = qdHarness._spendBuildingWorkerQd({}, inn, budgets, 9, workerContext, "income");
+  const overspendIncome = qdHarness._spendBuildingWorkerQd({}, inn, budgets, 9, workerContext, "service:host");
   assert.deepEqual(overspendIncome, { ok: false, spent: 0 }, "an incomplete collection must neither spend partial QD nor borrow another workplace's time");
   assert.equal(budgets.get(incomeBudgetKey)?.available, 8, "failed collection preserves the allowed assignment's QD for another attempt");
   assert.equal(budgets.get(forgeBudgetKey)?.available, 14, "failed income work must leave forge QD untouched");
-  assert.deepEqual(qdHarness._spendBuildingWorkerQd({}, workshop, budgets, 14, workerContext, "production:forge"), { ok: true, spent: 14 });
+  assert.deepEqual(qdHarness._spendBuildingWorkerQd({}, workshop, budgets, 14, workerContext, "craft:forge"), { ok: true, spent: 14 });
 
   const incomeWorker = { id: "seller", name: "Seller" };
   const incomeBuilding = {
@@ -360,18 +371,23 @@ export function checkWorkAllocationCharacterization() {
         list: [{
           id: "workshop", name: "Мастерская", constructionStatus: "built", lifecycle: "active", condition: "intact",
           labor: { version: 2, capacityQd: 72 }, wageDailyCopper: 3, functions: { production: true },
-          productionLines: [
-            { id: "forge", active: true, source: "workers", overtime: true, wageDailyCopper: 3 },
-            { id: "carve", active: true, source: "workers", overtime: true, wageDailyCopper: 3 }
-          ]
+          production: {
+            version: 2,
+            operations: [
+              { id: "forge", kind: "craft", label: "Forge", enabled: true, visibility: "public", minQd: 0, overtimeAllowed: true,
+                finance: { dailyRateCopper: 3, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } },
+              { id: "carve", kind: "craft", label: "Carve", enabled: true, visibility: "public", minQd: 0, overtimeAllowed: true,
+                finance: { dailyRateCopper: 3, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }
+            ]
+          }
         }]
       },
       people: {
         list: [{
           id: "worker", name: "Работник", age: 30, dead: false, injuredDays: 0,
           workAllocations: [
-            allocation("a", "workshop", "production:forge", 10, 0),
-            allocation("b", "workshop", "production:carve", 8, 0)
+            allocation("a", "workshop", "craft:forge", 10, 0),
+            allocation("b", "workshop", "craft:carve", 8, 0)
           ]
         }]
       }
@@ -418,7 +434,7 @@ export function checkWorkAllocationCharacterization() {
 
     const dualCapBase = clone(repairBase);
     dualCapBase.people.list[0].workAllocations = [
-      allocation("a", "workshop", "production:forge", 14, 5) // normal 14/8, overtime 5/4 (5 <= floor(14/2)=7)
+      allocation("a", "workshop", "craft:forge", 14, 5) // normal 14/8, overtime 5/4 (5 <= floor(14/2)=7)
     ];
     const normalDownOvertimeUp = clone(dualCapBase);
     normalDownOvertimeUp.people.list[0].workAllocations[0].normalQd = 12; // normal improves 14->12

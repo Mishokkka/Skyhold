@@ -81,12 +81,12 @@ function checkDataModuleBoundaries(jsFiles) {
   assert.match(workerTypes, /export const LEGACY_WORKER_TYPE_MAP\s*=/, "worker-types.js must own legacy worker aliases");
   assert.match(workerTypes, /export const BROAD_WORKER_TYPE_MAP\s*=/, "worker-types.js must own broad worker aliases");
 
-  for (const presetPath of ["../presets/laputa.js", "../presets/restoration-settlement.js", "../presets/magnific.js"]) {
+  for (const presetPath of ["../v74/presets.js"]) {
     assert.ok(defaultData.includes(`from "${presetPath}"`), `default root must assemble campaign data from ${presetPath}`);
   }
   assert.doesNotMatch(defaultData, /id:\s*"(?:laputa|restoration-settlement|magnific)"/, "default root must not inline campaign holdings");
 
-  assert.match(laputaCompatibility, /export \{ LAPUTA_IMPORT \} from "\.\/presets\/laputa\.js"/, "laputa-import.js must remain a thin compatibility export");
+  assert.match(laputaCompatibility, /export \{ LAPUTA_IMPORT \} from "\.\/v74\/presets\.js"/, "laputa-import.js must remain a thin compatibility export");
   assert.doesNotMatch(laputaCompatibility, /source:\s*"Лапута\.xlsx"/, "Laputa campaign data must live only in presets/laputa.js");
   assert.match(laputaPreset, /export const LAPUTA_IMPORT\s*=/, "presets/laputa.js must own the Laputa campaign data");
 
@@ -508,7 +508,8 @@ function checkMarketBoundaries() {
   assert.match(app, /addEventListener\("contextmenu"[\s\S]{0,5000}step > 0 \? stock : 0/, "right-clicking market steppers must set the selected provider to maximum or zero");
   assert.match(app, /capturePersistentImages\(this\.element\)/, "every market rerender must retain already loaded offer images, including delivery controls");
   assert.match(imageFallback, /export function restorePersistentImages[\s\S]{0,900}replaceWith\(previous\)/, "shared image continuity must transplant loaded image nodes instead of reloading them");
-  assert.match(buildingTemplate, /data-fbls-persistent-image="building-production:/, "building production rows must identify resource images across manager rerenders");
+  assert.match(buildingTemplate, /buildings\/tab-cards\.hbs/);
+  assert.match(readFileSync(path.join(root, "templates/buildings/tab-cards.hbs"), "utf8"), /data-fbls-persistent-image="building:/);
   assert.match(skyholdApp, /restorePersistentImages\(root, this\._pendingPersistentImages\)/, "the holdings manager must restore persistent production resource images after rerender");
   assert.match(routeCss, /fbls-route-edge-editor-hero h2[^}]*color:\s*var\(--fbls-text\)/, "route edge names must keep explicit contrast in the dark editor");
   assert.match(routeEditor, /normalizeMarketRouteMap\(/, "route graph editor must persist semantic map fields through the canonical map normalizer");
@@ -595,7 +596,8 @@ function checkWorkerPlannerBoundaries() {
   for (const helper of ["isBuiltAssignableBuilding", "isCivilianWorkerCandidate", "workerAssignmentScore"]) {
     assert.match(engine, new RegExp(`export function ${helper}\\b`), `worker assignment must retain its live ${helper} helper`);
   }
-  assert.match(adapter, /import \{ buildBuildingLaborWithdrawalCommand \} from "\.\.\/\.\.\/\.\.\/data\/workforce-socket\.js"/, "building events must delegate withdrawal command construction to the workforce transport owner");
+  assert.match(adapter, /openBuildingWindow/);
+  assert.match(readFileSync(path.join(root, "scripts/apps/buildings/building-window.js"), "utf8"), /openWorkforcePlanner[\s\S]{0,120}sourceId[\s\S]{0,80}functionId/);
   assert.match(planner, /action === "accept-preview" && this\.preview/, "workforce proposals must require explicit acceptance into the draft");
   assert.match(planner, /async _save\(retry\)[\s\S]{0,200}this\.preview\) throw new Error/, "workforce saving must reject an unaccepted preview");
   assert.match(plannerTemplate, /data-action="workforce-accept-preview"/, "workforce UI must expose proposal acceptance");
@@ -947,11 +949,11 @@ function checkFloatingTooltipConsumers() {
   const helperFile = path.join(appRoot, "common/floating-tooltip.js");
   const helperSource = readFileSync(helperFile, "utf8");
   assert.match(helperSource, /className\s*=\s*["']fbl-skyhold fbls-floating-tooltip["']/, "body-level tooltips must carry the Skyhold theme scope");
-  const buildingEventsSource = readFileSync(path.join(appRoot, "domains/events/building-events.js"), "utf8");
-  assert.match(buildingEventsSource, /className\s*=\s*["']fbl-skyhold fbls-building-context-menu["']/, "building context menus must carry the Skyhold theme scope");
-  assert.match(buildingEventsSource, /action:\s*["']cancel-project["'][\s\S]{0,250}Отменить проект/, "unfinished construction must expose a distinct project-cancellation action");
-  assert.match(buildingEventsSource, /_confirmAction\?\.\([\s\S]{0,100}["']Отменить проект["']/, "project cancellation must use an explicit confirmation title");
-  assert.match(buildingEventsSource, /_confirmAction\?\.\(["']Удалить здание["'][\s\S]{0,180}материалы не возвращаются/, "built-building deletion must remain an explicitly non-refundable destructive action");
+  const buildingEventsSource = readFileSync(path.join(appRoot, "buildings/tab-v74.js"), "utf8");
+  assert.match(buildingEventsSource, /addEventListener\("contextmenu", showMenu\)/);
+  const actions = readFileSync(path.join(root, "scripts/apps/domains/building/tab-model-v74.js"), "utf8");
+  assert.match(actions, /"construction.cancel": "Отменить стройку"/);
+  assert.match(actions, /"demolition.demolish": "Снести здание"/);
   assert.match(readFileSync(path.join(root, "styles/parts/skyhold-core.css"), "utf8"), /\.fbls-floating-tooltip\s*\{[\s\S]{0,500}background:\s*var\(--fbls-surface-2\)/, "floating tooltips must use an opaque theme surface");
   assert.match(readFileSync(path.join(root, "styles/parts/current/skyhold-current-building.css"), "utf8"), /\.fbls-building-context-menu[\s\S]{0,500}background:\s*linear-gradient\([^;]*--fbls-surface-3[^;]*--fbls-surface-2/, "context menus must use an opaque theme surface");
   const appFiles = walk(appRoot, (file) => file.endsWith(".js") && file !== helperFile);
@@ -984,16 +986,18 @@ function checkFloatingTooltipConsumers() {
 function checkUniqueBuildingCharacterization() {
   const mainSource = readFileSync(path.join(root, "scripts/main.js"), "utf8");
   const uniqueBaseSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
-  const templateBrowserSource = readFileSync(path.join(root, "scripts/apps/editors/template-browser.js"), "utf8");
+  const templateBrowserSource = readFileSync(path.join(root, "scripts/apps/buildings/template-browser-v74.js"), "utf8");
   const buildingRowsSource = readFileSync(path.join(root, "scripts/apps/domains/building/rows-domain.js"), "utf8");
-  const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
+  const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/building-commands/construction.js"), "utf8");
   const medicalTemplateSource = readFileSync(path.join(root, "templates/unique-buildings/medical.hbs"), "utf8");
 
   assert.match(uniqueBaseSource, /static\s+instances\s*=\s*new\s+Set\(\)/, "unique building windows must be tracked for external rerenders");
   assert.match(mainSource, /SkyholdUniqueBuildingApp\.rerenderOpen\(\{\s*skipFocused:\s*true\s*\}\)/, "data changes must rerender open unique building windows");
-  assert.match(templateBrowserSource, /resolveUniqueBuilding\(template\)/, "unique building templates must route to their unique editor");
+  assert.match(templateBrowserSource, /ports.openUniqueBuilding/);
+  assert.match(uniqueBaseSource, /requestBuildingOperation/);
+  assert.doesNotMatch(uniqueBaseSource, /SkyholdData\.transaction/);
   assert.match(buildingRowsSource, /entry\.row\?\.visibility\s*!==\s*"gm"\s*\|\|\s*String\(entry\.row\?\.templateId/, "buildings created from hidden templates must remain visible once added to a holding");
-  assert.match(buildingEventsSource, /visibility:\s*"public"/, "building instances copied from templates must not inherit hidden template visibility");
+  assert.match(buildingEventsSource, /visibility: template.visibility \?\? "public"/, "a hidden blueprint must not leak its instance");
   assert.match(medicalTemplateSource, /{{#if canManageEditorTabs}}[\s\S]*data-action="pick-unique-building-image"/, "medical unique image controls must stay GM-only");
   assert.doesNotMatch(medicalTemplateSource, /\bcanEdit\b/, "medical unique tab must not expose controls through generic player edit mode");
 }
@@ -1023,7 +1027,7 @@ function checkExternalRerenderCharacterization() {
   assert.match(buildingEditorSource, /restoreApplicationFocus\(this,\s*\{\s*root:\s*manager\?\.element\s*\}\)/, "building editor must return focus after any pending manager rerender");
   assert.match(uniqueBuildingSource, /manager\?\._pendingExternalRerender[\s\S]{0,120}requestSkyholdAppRender\(\{\s*deferForActiveWindow:\s*false\s*\}\)/, "unique building close must refresh the manager only when an update was deferred");
   const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
-  assert.match(buildingEventsSource, /rememberApplicationFocusReturn\(editor,\s*event\.currentTarget\)/, "building cards must register their focus-return target before opening an editor");
+  assert.match(buildingEventsSource, /rememberApplicationFocusReturn\(this,\s*event\.currentTarget\)/, "building cards must register their focus-return target before opening an editor");
   assert.match(appSource, /activeManager !== app\.element \|\| activeControl/, "external manager rerenders must defer while another window or an editable control is active");
   assert.match(appSource, /addEventListener\("pointerdown"[\s\S]{0,500}_pendingExternalRerender/, "pending external data must refresh when the user deliberately returns to the manager surface");
   assert.match(mainSource, /Hooks\.on\("fblSkyholdDataChanged"[\s\S]{0,700}rerenderSkyhold\(\)/, "remote data changes must always reach the manager's defer-or-render policy");
@@ -1046,7 +1050,7 @@ function checkBuildingAudioTrackCharacterization() {
   const buildingEditorSource = readFileSync(path.join(root, "scripts/apps/editors/building-editor.js"), "utf8");
   const uniqueBaseSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
   const normalizerSource = readFileSync(path.join(root, "scripts/data/normalizers/building.js"), "utf8");
-  const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
+  const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/building-commands/construction.js"), "utf8");
   const blankTemplateSource = readFileSync(path.join(root, "scripts/apps/editors/helpers.js"), "utf8");
   const mainSource = readFileSync(path.join(root, "scripts/main.js"), "utf8");
   const audioEditorTemplate = readFileSync(path.join(root, "templates/building-audio-track-editor.hbs"), "utf8");
@@ -1069,8 +1073,8 @@ function checkBuildingAudioTrackCharacterization() {
   assert.match(normalizerSource, /building\.audio\.mode\s*=\s*mode/, "normalization must preserve building audio source mode");
   assert.match(normalizerSource, /building\.audio\.volume\s*=\s*Math\.min\(1,\s*Math\.max\(0,\s*toNumber/, "normalization must clamp building audio volume");
   assert.match(normalizerSource, /building\.audio\.loop\s*=\s*toBoolean\(building\.audio\.loop,\s*true\)/, "normalization must preserve building audio loop mode");
-  assert.match(buildingEventsSource, /function\s+audioConfigFromTemplate/, "buildings created from templates must normalize audio config through a dedicated copier");
-  assert.match(buildingEventsSource, /audio:\s*audioConfigFromTemplate\(templateCopy\)/, "buildings created from templates must inherit full audio config data");
+  assert.match(buildingEventsSource, /structuredClone\(template\)/, "construction must copy the complete blueprint, including audio");
+  assert.match(readFileSync(path.join(root, "scripts/apps/domains/building-commands/field-policy.js"), "utf8"), /audio: Object.freeze/);
   assert.match(blankTemplateSource, /audio:\s*\{\s*mode:\s*"file"[\s\S]*volume:\s*0\.45[\s\S]*loop:\s*true\s*\}/, "new custom building templates must include full audio config defaults");
 }
 
@@ -1149,6 +1153,10 @@ function checkTemplatePartials(hbsFiles) {
 
       if (targetRel.startsWith("templates/")) {
         const manifestRelativePath = targetRel.slice("templates/".length);
+        if (manifestRelativePath.startsWith("parts/building-editor/")) {
+          assert.match(rel(file), /(?:building-editor(?:\/.*)?|unique-buildings\/parts\/editor-tabs)\.hbs$/, "only retired templates may use legacy partials");
+          continue;
+        }
         assert.ok(
           mainText.includes(targetRel) || preloadManifestText.includes(`template("${manifestRelativePath}")`),
           `Handlebars partial is not registered in the template preload manifest: ${targetRel}`
@@ -1479,24 +1487,22 @@ function checkActionCoverage() {
   // The holding selector is a change action handled by a dedicated branch, not the click registry.
   assertExactActionCoverage("SkyholdApp", mainUsed, mainEntries, new Set(["select-holding"]));
 
-  const buildingEditorFile = path.join(appRoot, "editors/building-editor.js");
-  const buildingEntries = stringMapEntries(buildingEditorFile, "BUILDING_EDITOR_ACTIONS");
-  const buildingTemplates = [
-    path.join(templateRoot, "building-editor.hbs"),
-    ...readdirSync(path.join(templateRoot, "parts/building-editor")).filter((name) => name.endsWith(".hbs")).map((name) => path.join(templateRoot, "parts/building-editor", name))
-  ];
-  assertActionEntries("BuildingEditor", buildingEntries, [buildingEditorFile]);
-  assertExactActionCoverage("BuildingEditor", templateActions(buildingTemplates), buildingEntries);
+  const buildingFiles = walk(path.join(appRoot, "buildings"), (file) => file.endsWith(".js"));
+  const registered = new Map();
+  for (const file of buildingFiles) {
+    const source = readFileSync(file, "utf8");
+    for (const [, action, handler] of source.matchAll(/"(v74-[\w-]+)":\s*(?:"(\w+)"|(?:async )?\()/g)) {
+      if (handler) assert.match(source, new RegExp(`\\b${handler}\\(`), `${action} must resolve to a method`);
+      if (!registered.has(action)) registered.set(action, { action, source: file });
+    }
+  }
+  assertExactActionCoverage("BuildingsV74", templateActions(walk(path.join(templateRoot, "buildings"),
+    (file) => file.endsWith(".hbs"))), [...registered.values()]);
 
   const crewEditorFile = path.join(appRoot, "editors/crew-editor.js");
   const crewEntries = stringMapEntries(crewEditorFile, "CREW_EDITOR_ACTIONS");
   assertActionEntries("CrewEditor", crewEntries, [crewEditorFile]);
   assertExactActionCoverage("CrewEditor", templateActions([path.join(templateRoot, "crew-editor.hbs")]), crewEntries);
-
-  const templateBrowserFile = path.join(appRoot, "editors/template-browser.js");
-  const templateBrowserEntries = stringMapEntries(templateBrowserFile, "TEMPLATE_BROWSER_ACTIONS");
-  assertActionEntries("TemplateBrowser", templateBrowserEntries, [templateBrowserFile]);
-  assertExactActionCoverage("TemplateBrowser", templateActions([path.join(templateRoot, "building-template-browser.hbs")]), templateBrowserEntries);
 
   const massCombatFile = path.join(appRoot, "mass-combat.js");
   const massCombatEntries = stringMapEntries(massCombatFile, "clickActions");
@@ -1553,9 +1559,9 @@ export async function runRepositoryContracts() {
   const baseSchema = await import(pathToFileURL(path.join(root, "scripts/data/schema/base-holding.js")));
   const defaultData = await import(pathToFileURL(path.join(root, "scripts/data/defaults/default-skyhold-data.js")));
   const laputaCompatibility = await import(pathToFileURL(path.join(root, "scripts/data/laputa-import.js")));
-  const laputaPreset = await import(pathToFileURL(path.join(root, "scripts/data/presets/laputa.js")));
-  const restorationPreset = await import(pathToFileURL(path.join(root, "scripts/data/presets/restoration-settlement.js")));
-  const magnificPreset = await import(pathToFileURL(path.join(root, "scripts/data/presets/magnific.js")));
+  const laputaPreset = await import(pathToFileURL(path.join(root, "scripts/data/v74/presets.js")));
+  const restorationPreset = await import(pathToFileURL(path.join(root, "scripts/data/v74/presets.js")));
+  const magnificPreset = await import(pathToFileURL(path.join(root, "scripts/data/v74/presets.js")));
   const schemaVersion = await import(pathToFileURL(path.join(root, "scripts/data/schema-version.js")));
   const settings = await import(pathToFileURL(path.join(root, "scripts/data/settings.js")));
   const dataConstants = await import(pathToFileURL(path.join(root, "scripts/data/constants.js")));
@@ -1898,7 +1904,7 @@ export async function runRepositoryContracts() {
 
   const permissionGuardMatrix = [
     ["playersCanEditOverview", "canEditOverview", "holdings.0.overview.description"],
-    ["playersCanEditBuildings", "canEditBuildings", "holdings.0.buildings.list.0.name"],
+    ["playersCanEditBuildings", "canEditBuildings", "holdings.0.constructionCrews.0.name"],
     ["playersCanUseStorage", "canUseStorage", "holdings.0.storage.notes"],
     ["playersCanEditResidents", "canEditResidents", "holdings.0.people.notes"],
     ["playersCanEditDefense", "canEditDefense", "holdings.0.gm.defense.notes"],
@@ -2741,10 +2747,13 @@ export async function runRepositoryContracts() {
     type: "Test",
     primaryDev: "technology",
     functions: { production: true, income: false, defense: false, housing: false, storage: false, culture: false },
-    productionLines: [
-      { id: "line", resourceId: "wood", outputQty: 1, workQd: 1 },
-      { id: "line", resourceId: "stone", outputQty: 1, workQd: 1 }
-    ],
+    production: {
+      version: 2,
+      operations: [
+        { id: "line-1", kind: "craft", recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1 } },
+        { id: "line-2", kind: "craft", recipe: { outputs: [{ resourceId: "stone", qty: 1 }], workQdTotal: 1 } }
+      ]
+    },
     materialCosts: [
       { id: "material", name: "Cloth", resourceId: "cloth", qty: 1 },
       { id: "material", name: "Straw", resourceId: "straw", qty: 1 }
@@ -2752,9 +2761,12 @@ export async function runRepositoryContracts() {
   });
   const normalizedDuplicateCatalogRows = normalizers.normalizeSkyholdData(duplicateCatalogRowsData);
   const normalizedDuplicateTemplate = normalizedDuplicateCatalogRows.catalog.buildings.find((template) => template.id === "duplicate-nested-row-test");
-  assert.deepEqual(normalizedDuplicateTemplate.productionLines.map((line) => line.id), ["line", "line-2"], "normalization must repair duplicate production line ids deterministically");
+  assert.deepEqual(normalizedDuplicateTemplate.production.operations.map((op) => op.id), ["line-1", "line-2"], "v74 normalization must preserve unique production operation ids");
   assert.deepEqual(normalizedDuplicateTemplate.materialCosts.map((cost) => cost.id), ["material", "material-2"], "normalization must repair duplicate construction cost ids deterministically");
   assert.deepEqual(normalizedDuplicateTemplate.materialCosts.map((cost) => cost.resourceId), ["cloth", "straw"], "normalization must canonicalize construction resource ids");
+  const duplicateOperationIdsData = clone(duplicateCatalogRowsData);
+  duplicateOperationIdsData.catalog.buildings.at(-1).production.operations[1].id = "line-1";
+  assert.throws(() => normalizers.normalizeSkyholdData(duplicateOperationIdsData), /Повторяющийся ID операции/, "v74 normalization must reject duplicate production operation ids");
 
   const canonicalTagPatch = massCombatState.normalizeMassCombatPatch({ attackerShooters: 3, defenderSkirmishers: 2 });
   assert.deepEqual(canonicalTagPatch, { attackerShooters: 3, defenderSkirmishers: 2 }, "canonical mass-combat tag patches must normalize cleanly");
@@ -3848,22 +3860,31 @@ export async function runRepositoryContracts() {
   seasonData.holdings = [clone(baseSchema.BASE_HOLDING)];
   seasonData.holdings[0].id = "season-test";
   seasonData.holdings[0].buildings.list = [{
-    id: "woodcutters",
-    name: "Рубка дров",
+    id: "seasonal-field",
+    name: "Сезонное поле",
     type: "Производственное",
     functions: { production: true },
-    productionLines: [{
-      id: "line-1",
-      active: true,
-      source: "workers",
-      resourceId: "wood",
-      outputQty: 2,
-      workQd: 1,
-      seasons: { spring: true, summer: false, autumn: true, winter: false }
-    }]
+    production: {
+      version: 2,
+      operations: [{
+        id: "field-1",
+        kind: "agriculture",
+        cropId: "grain",
+        crops: [{
+          id: "grain",
+          resourceId: "grain",
+          outputQty: 4,
+          sowingSeasons: ["spring", "autumn"],
+          sowingWorkQd: 4,
+          growingQd: 20,
+          harvestWorkQd: 4,
+          expiryRule: "season-end"
+        }]
+      }]
+    }
   }];
   const seasonNormalized = normalizers.normalizeSkyholdData(seasonData);
-  assert.deepEqual(seasonNormalized.holdings[0].buildings.list[0].productionLines[0].seasons, { spring: true, summer: false, autumn: true, winter: false }, "production line seasons must survive normalization");
+  assert.deepEqual(seasonNormalized.holdings[0].buildings.list[0].production.operations[0].crops[0].sowingSeasons, ["spring", "autumn"], "v74 agriculture sowingSeasons must survive normalization");
 
   const currentFireplaceData = clone(defaultData.DEFAULT_SKYHOLD_DATA);
   currentFireplaceData.meta.schemaVersion = normalizers.SKYHOLD_SCHEMA_VERSION;

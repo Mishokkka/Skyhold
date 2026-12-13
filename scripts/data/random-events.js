@@ -1041,7 +1041,23 @@ export function eventRequirementFacts(holding = {}, { regionOptions = null } = {
         if (FEATURE_VALUES.has(key)) features.add(key);
       }
     }
-    if ((building?.productionLines ?? []).length) {
+    const ops = building?.production?.version === 2 && Array.isArray(building.production.operations)
+      ? building.production.operations.filter((op) => op?.enabled !== false)
+      : [];
+    for (const op of ops) {
+      if (op?.kind !== "service") {
+        features.add("production");
+        buildingFunctions.add("production");
+      } else {
+        for (const fn of op?.fulfillsFunctions ?? []) {
+          if (["production", "income", "defense", "housing", "storage", "culture"].includes(fn)) {
+            buildingFunctions.add(fn);
+            if (FEATURE_VALUES.has(fn)) features.add(fn);
+          }
+        }
+      }
+    }
+    if (building?.production?.version !== 2 && (building?.productionLines ?? []).length) {
       features.add("production");
       buildingFunctions.add("production");
     }

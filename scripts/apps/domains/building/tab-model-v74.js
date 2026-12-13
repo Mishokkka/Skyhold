@@ -22,7 +22,7 @@ export function describeBuildingsTabV74({ holding, user, workTargets, lastReport
   const cards = (holding?.buildings?.list ?? []).flatMap((building) => {
     const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport });
     return card ? [{ ...card, icon: building.icon || "fa-solid fa-house", img: building.img, notes: building.notes,
-      actions: presentBuildingActions(card.actions).filter(({ action }) => action !== "demolish") }] : [];
+      actions: presentBuildingActions(card.actions) }] : [];
   });
   const canReorder = buildingFieldPolicy(holding, user)?.actions
     .some(({ type, actions }) => type === "instance-edit" && actions.includes("reorder"));

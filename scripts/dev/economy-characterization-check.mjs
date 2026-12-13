@@ -312,10 +312,8 @@ export async function checkEconomyCharacterization() {
       contents: [{ id: "fractional-content", name: "Livestock", qty: 1.8 }]
     };
     normalizeBuilding(building);
-    assert.equal(building.productionLines[0].outputQty, 1);
-    assert.equal(building.productionLines[0].workQd, 2);
-    assert.equal(building.productionLines[0].collectQd, 2);
-    assert.equal(building.productionLines[0].pendingQty, 2);
+    assert.equal(Object.hasOwn(building, "productionLines"), false, "v74 normalization must strip retired legacy productionLines");
+    assert.equal(building.production?.version, 2, "v74 normalization must initialize production v2");
     assert.equal(building.materialCosts[0].qty, 2, "positive construction costs must round up");
     assert.equal(building.contents[0].qty, 1, "building content quantities must round down");
     assert.equal(normalizeEconomyLedgerEntry({ qty: -1.8 }).qty, -1, "signed economy ledger quantities must truncate toward zero");
@@ -332,16 +330,8 @@ export async function checkEconomyCharacterization() {
       workReservedFormula: "stale"
     }]);
     normalizeBuilding(brokenReservation);
-    assert.deepEqual(
-      [
-        brokenReservation.productionLines[0].workInputsReserved,
-        brokenReservation.productionLines[0].workReservedOutputQty,
-        brokenReservation.productionLines[0].workProgressUnits,
-        brokenReservation.productionLines[0].workReservedFormula
-      ],
-      [false, 0, 0, ""],
-      "normalization must discard an impossible reservation with no whole output"
-    );
+    assert.equal(Object.hasOwn(brokenReservation, "productionLines"), false,
+      "v74 normalization discards legacy productionLines and impossible legacy reservations");
   }
 
   {
@@ -839,44 +829,32 @@ export async function checkEconomyCharacterization() {
 
   {
     const holding = makeHolding();
+    holding.storage.moneyCopper = 1000;
+    holding.storage.resources = [resource("grain", 20, { id: "grain-stock", batches: [{ id: "grain-batch", qty: 20, ageQd: 0 }] })];
     holding.people.list = [
-      workerWithAllocation("tavern-worker", "Трактирщик", "tavern", "production:tavern-food", 18),
-      { id: "resident", name: "Житель" }
+      workerWithAllocation("tavern-worker", "Трактирщик", "tavern", "craft:tavern-food", 18),
+      { id: "resident", name: "Житель", age: 30 }
     ];
-    const milkLine = {
-      id: "pasture-milk",
-      active: true,
-      source: "time",
-      period: "day",
-      workQd: 1,
-      resourceId: "milk",
-      outputQty: 2,
-      requiresCollection: true,
-      pendingQty: 0,
-      collectQd: 0,
-      autoCollect: "worker"
-    };
-    const foodLine = {
-      id: "tavern-food",
-      active: true,
-      source: "workers",
-      workQd: 1,
-      resourceId: "food-dairy",
-      outputQty: 1,
-      expenses: "Milk 1",
-      expenseMode: "cycle"
-    };
-    holding.buildings.list = [
-      builtProductionBuilding("pasture", [milkLine], { name: "Пастбище" }),
-      builtProductionBuilding("tavern", [foodLine], { name: "Таверна" })
-    ];
+    holding.buildings.list = [{
+      id: "tavern", name: "Таверна", visibility: "public",
+      constructionStatus: "built", lifecycle: "active", condition: "intact",
+      labor: { version: 2, capacityQd: 36 }, functions: { production: true },
+      production: {
+        version: 2,
+        operations: [{
+          id: "tavern-food", kind: "craft", label: "Хлеб", enabled: true, visibility: "public",
+          minQd: 0, finance: { dailyRateCopper: 10, operatingUpkeepCopper: 0 },
+          recipe: { outputs: [{ resourceId: "bread", qty: 1 }], workQdTotal: 1, inputs: [{ resourceId: "grain", qty: 1 }], fuel: [] }
+        }]
+      }
+    }];
     const readiness = await economy._tendayReadinessContext(holding);
     assert.equal(readiness.foodStored, 0, "tenday readiness must distinguish current food reserves from forecast output");
     const execution = clone(holding);
-    const executed = await economy._runEconomyForQd(execution, 40);
-    assert.equal(readiness.foodProduced, 18, "Milk arrives after day 1 and all 18 planned QD process it into 18 food");
-    assert.equal(readiness.foodAvailable, executed.food.availableBeforeConsumption,
-      "Readiness must use the same staffed shifts and ingredient collection chain as actual execution");
+    const executed = await economy._runTendayCycleV74({ holdings: [execution], catalog: { resources: [] } }, execution, { operationId: "readiness-v74" });
+    assert.equal(readiness.foodProduced, 18, "All 18 planned QD process grain into 18 bread in v74");
+    assert.equal(readiness.foodAvailable, executed.report.food.availableBeforeConsumption,
+      "Readiness must use the same v74 production forecast as actual execution");
     assert.equal(readiness.alerts.some((alert) => alert.key === "food"), true, "A forecast shortage must remain visible");
   }
 
@@ -884,9 +862,9 @@ export async function checkEconomyCharacterization() {
     const holding = makeHolding();
     holding.people.list = [{ id: "local", name: "Мельник", age: 32 }];
     holding.buildings.list = [
-      { id: "hidden-project", name: "Тайный проект", visibility: "gm", constructionStatus: "planned" },
-      { id: "hidden-workshop", name: "Тайная кузница", visibility: "gm", constructionStatus: "built", workersMin: 1 },
-      { id: "public-project", name: "Открытый проект", constructionStatus: "planned" }
+      { id: "hidden-project", name: "Тайный проект", visibility: "gm", constructionStatus: "planned", production: { version: 2, operations: [] } },
+      { id: "hidden-workshop", name: "Тайная кузница", visibility: "gm", constructionStatus: "built", workersMin: 1, production: { version: 2, operations: [] } },
+      { id: "public-project", name: "Открытый проект", constructionStatus: "planned", production: { version: 2, operations: [] } }
     ];
     holding.storage.resources = [resource("bread", 16, { id: "flour-stock", batches: [{ id: "flour-batch", qty: 16, ageQd: 0 }] })];
     holding.special.transportV2 = { orders: [{

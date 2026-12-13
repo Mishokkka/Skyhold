@@ -69,8 +69,7 @@ const SkyholdAppActions = {
     "open-resource-catalog-editor": "_onOpenResourceCatalogEditor",
     "open-market-catalog-editor": "_onOpenMarketCatalogEditor",
     "open-content-pack-importer": "_onOpenContentPackImporter",
-    "open-ui-review": "_onOpenUiReview",
-    "open-building-catalog-migration": "_onOpenBuildingCatalogMigration"
+    "open-ui-review": "_onOpenUiReview"
   },
   publicClick: ["open-building-template-browser", "open-workforce-planner"]
 };
@@ -82,8 +81,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     this.activeHoldingId = null;
     this.editingPersonId = null;
     this.expandedPersonId = null;
-    this.expandedBuildingId = null;
-    this.activeBuildingCategory = "all";
     this.activeStorageTab = "resources";
     this.activeStorageRoomId = "outdoors";
     this.storageRoomRailCollapsed = false;
@@ -383,7 +380,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       storageRoomId: this.activeStorageRoomId,
       peopleTab: this.activePeopleTab,
       specialTab: this.activeSpecialTab,
-      buildingCategory: this.activeBuildingCategory,
       residentFilters: {
         type: this.residentFilters?.type ?? "all",
         work: this.residentFilters?.work ?? "all",
@@ -392,7 +388,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       },
       editingPersonId: this.editingPersonId,
       expandedPersonId: this.expandedPersonId,
-      expandedBuildingId: this.expandedBuildingId,
       storageBatchSelection: active.storage ? this.storageBatchSelection.get(activeHolding?.id) : null,
       storageSearchQuery: active.storage ? this.storageSearchQuery : "",
       generatorConfig: active.gm ? this.generatorConfig : null,
@@ -430,7 +425,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       authorityStatus: permissions.authorityStatus,
       writeAvailable: permissions.writeAvailable,
       canEditBuildings,
-      canReorderBuildings: canEdit && canEditBuildings,
       canUseStorage,
       canManagePeople,
       canManageDefense,
@@ -530,12 +524,11 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     canEditBuildings,
     canUseStorage,
     canManagePeople,
-    development,
     moraleState,
     headerTotals
   } = {}) {
     const accountingActive = Boolean(active?.storage && activeStorage?.accounting);
-    const needsWorkerContext = Boolean(active?.buildings || active?.defense || accountingActive);
+    const needsWorkerContext = Boolean(active?.defense || accountingActive);
     const workerContext = needsWorkerContext ? (this._economyWorkerContext?.(activeHolding) ?? null) : null;
     const totals = accountingActive ? this._prepareTotals(activeHolding, workerContext) : headerTotals;
     const finance = accountingActive
@@ -564,11 +557,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       residentTransfer: active?.gm ? this._residentTransferContext(activeHolding, data) : null,
       operationsTimeline: active?.gm ? buildHoldingOperationTimeline(activeHolding) : [],
       constructionCrew: active?.buildings ? this._constructionCrew(activeHolding) : null,
-      buildingTabs: active?.buildings ? this._prepareBuildingTabs(activeHolding) : [],
-      buildingTemplates: (active?.buildings || active?.gm)
-        ? this._buildingTemplateContext(activeHolding, data, { developmentSummary: development })
-        : { rows: [], available: [], locked: [], hasRows: false, availableCount: 0, lockedCount: 0 },
-      buildingCategoryOptions: active?.buildings ? this._buildingCategoryOptions() : [],
+      buildingsV74: active?.buildings && activeHolding
+        ? await (await import("./building-routes.js")).prepareBuildingTab(this, data, activeHolding.id) : null,
       residentFilterOptions: active?.people
         ? this._residentFilterOptions(activeHolding)
         : { types: [], work: [], home: [], morale: [] },
@@ -621,7 +611,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
 
   async _onRender(context, options) {
     await super._onRender(context, options);
-    try { this._closeBuildingContextMenu?.(); } catch (_error) {}
+    this._unbindBuildings?.();
+    this._unbindBuildings = null;
     try { this._closeResidentContextMenu?.(); } catch (_error) {}
     try { this._closeStorageContextMenu?.(); } catch (_error) {}
 
@@ -654,6 +645,10 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       this._shipViewState.bind(root);
     }
     this._bindDelegatedEvents(root, context);
+    if (context.buildingsV74) {
+      const { mountBuildingTab } = await import("./building-routes.js");
+      this._unbindBuildings = await mountBuildingTab(this, root.querySelector(".fbls-v74-buildings"));
+    }
     this._gmDisclosures ??= new DisclosureState();
     this._gmDisclosures.bind(root);
     this._syncResidentAppearanceTextareas(root);
@@ -956,10 +951,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
         if (target.closest?.(".fbls-person-editor.v2")) return dispatch(event, target, "_onPersonEditorWorkAssignmentChange");
         return dispatch(event, target, "_onWorkAssignmentChange");
       }
-      if (target.matches?.("[data-building-construction-crew]")) return dispatch(event, target, "_onBuildingConstructionCrewChange");
       if (target.matches?.("[data-generator-field]")) return dispatch(event, target, "_onGeneratorFieldChange");
       if (target.matches?.("[data-generator-person-field]")) return dispatch(event, target, "_onGeneratedPersonFieldChange");
-      if (target.matches?.("[data-building-worker-field]")) return dispatch(event, target, "_onBuildingWorkerChange");
       if (target.matches?.("[data-storage-money-field]")) return dispatch(event, target, "_onStorageMoneyChange");
       if (target.matches?.("[data-storage-batch-select]")) return dispatch(event, target, "_onStorageBatchSelectionChange");
       if (target.matches?.("[data-calendaria-last-field]")) return dispatch(event, target, "_onCalendariaLastDateChange");
@@ -989,19 +982,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
         if (!canManagePeople) return;
         return dispatch(event, personRow, "_onResidentContextMenu");
       }
-      if (!canEditBuildings) return;
-      const element = event.target?.closest?.("[data-action='open-building-editor']");
-      if (element && root.contains(element)) dispatch(event, element, "_onBuildingContextMenu");
-    }, listenerOptions);
-
-    root.addEventListener("dragstart", (event) => {
-      const element = event.target?.closest?.("[data-action='open-building-editor']");
-      if (element && root.contains(element)) dispatch(event, element, "_onBuildingDragStart");
-    }, listenerOptions);
-
-    root.addEventListener("dragend", (event) => {
-      const element = event.target?.closest?.("[data-action='open-building-editor']");
-      if (element && root.contains(element)) dispatch(event, element, "_onBuildingDragEnd");
     }, listenerOptions);
 
     root.addEventListener("dragover", (event) => {
@@ -1017,8 +997,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
         residentZone.classList.add("dragover");
         return;
       }
-      const buildingCard = event.target?.closest?.("[data-action='open-building-editor']");
-      if (buildingCard && root.contains(buildingCard)) dispatch(event, buildingCard, "_onBuildingDragOver");
     }, listenerOptions);
 
     root.addEventListener("dragleave", (event) => {
@@ -1026,8 +1004,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       if (storageZone && root.contains(storageZone) && !storageZone.contains(event.relatedTarget)) storageZone.classList.remove("dragover");
       const residentZone = event.target?.closest?.("[data-resident-drop-zone]");
       if (residentZone && root.contains(residentZone) && !residentZone.contains(event.relatedTarget)) residentZone.classList.remove("dragover");
-      const buildingCard = event.target?.closest?.("[data-action='open-building-editor']");
-      if (buildingCard && root.contains(buildingCard)) dispatch(event, buildingCard, "_onBuildingDragLeave");
     }, listenerOptions);
 
     root.addEventListener("drop", (event) => {
@@ -1035,8 +1011,6 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       if (storageZone && root.contains(storageZone)) return dispatch(event, storageZone, "_onStorageDrop");
       const residentZone = event.target?.closest?.("[data-resident-drop-zone]");
       if (residentZone && root.contains(residentZone)) return dispatch(event, residentZone, "_onResidentActorDrop");
-      const buildingCard = event.target?.closest?.("[data-action='open-building-editor']");
-      if (buildingCard && root.contains(buildingCard)) return dispatch(event, buildingCard, "_onBuildingDrop");
     }, listenerOptions);
   }
 
@@ -1064,7 +1038,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     this._residentAppearanceInputFields?.clear?.();
     this._hydratedResidentWorkSelect = null;
     try { this._closeResidentContextMenu?.(); } catch (_error) {}
-    try { this._closeBuildingContextMenu?.(); } catch (_error) {}
+    this._unbindBuildings?.();
+    this._unbindBuildings = null;
     try { this._closeStorageContextMenu?.(); } catch (_error) {}
     this._removeTitlebarRunbar?.();
     this._unbindWindowFrameSync();

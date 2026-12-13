@@ -4,6 +4,8 @@ import { normalizeMarketOffer } from "./market/market-catalog.js";
 import { normalizeMarketCondition, normalizeMarketCountry, normalizeMarketEconomy, normalizeMarketOrganization, normalizeMarketSizeProfile, normalizeMarketSpecialty } from "./market/economy.js";
 import { normalizeMarketRouteMap } from "./market/route-map.js";
 import { normalizeResourceCatalogRow } from "../core/resources.js";
+import { validateBuildingContentPackV74 } from "./v74/content-pack-validator.js";
+import { stableDataHash } from "./storage-commit.js";
 import { removedCatalogDependencies } from "./catalog-dependencies.js";
 
 export const CONTENT_PACK_SCHEMA = "fbl-skyhold.content-pack";
@@ -11,6 +13,7 @@ export const CONTENT_PACK_FORMAT_VERSION = 1;
 const CONTENT_KINDS = new Set(["buildings", "resources", "events.general", "events.external", "regions", "market.routeMap", "market.baseOffers", "market.countries", "market.specialties", "market.organizations", "market.sizeProfiles", "market.conditions", "doctrines"]);
 const RETIRABLE_CONTENT_KINDS = new Set([...CONTENT_KINDS].filter((kind) => kind !== "market.routeMap"));
 const ROUTE_MAP_CONTENT_ID = "world-market-route-map";
+const MAX_CONTENT_PACK_ROWS = 500;
 
 function boundedVersion(value, fallback = 1) {
   return Math.max(1, Math.min(1_000_000, Math.floor(toNumber(value, fallback))));
@@ -97,7 +100,27 @@ function normalizeRetirementEntry(row = null) {
   };
 }
 
-export function normalizeContentPack(raw = {}) {
+function assertContentPackRowLimits(content = {}) {
+  if (Array.isArray(content.buildings) && content.buildings.length > MAX_CONTENT_PACK_ROWS) {
+    throw new Error(`FBL Skyhold | Content pack exceeds maximum of ${MAX_CONTENT_PACK_ROWS} buildings.`);
+  }
+  if (Array.isArray(content.resources) && content.resources.length > MAX_CONTENT_PACK_ROWS) {
+    throw new Error(`FBL Skyhold | Content pack exceeds maximum of ${MAX_CONTENT_PACK_ROWS} resources.`);
+  }
+}
+
+function validatedBuildingRows(pack, data) {
+  const rows = pack.content?.buildings;
+  if (rows === undefined || Array.isArray(rows) && rows.length === 0) return [];
+  const result = validateBuildingContentPackV74(pack, {
+    knownTemplateIds: data?.catalog?.buildings?.map((row) => row.id),
+    knownResourceIds: pack.install?.replaceResources === true ? [] : data?.catalog?.resources?.map((row) => row.id)
+  });
+  if (!result.ok) throw new Error(result.errors.join("\n"));
+  return result.buildings;
+}
+
+export function normalizeContentPack(raw = {}, { data } = {}) {
   if (!raw || typeof raw !== "object") throw new TypeError("FBL Skyhold | Content pack must be an object.");
   const schema = String(raw.schema ?? "");
   if (schema !== CONTENT_PACK_SCHEMA) throw new Error(`FBL Skyhold | Unsupported content pack schema: ${schema || "missing"}.`);
@@ -108,6 +131,8 @@ export function normalizeContentPack(raw = {}) {
   if (!id || !source) throw new Error("FBL Skyhold | Content pack id and source are required.");
   const version = boundedVersion(raw.version, 1);
   const content = raw.content && typeof raw.content === "object" ? raw.content : {};
+  assertContentPackRowLimits(content);
+  const buildings = validatedBuildingRows({ ...raw, schema, formatVersion, id, content }, data);
   const installSource = raw.install && typeof raw.install === "object" ? raw.install : {};
   const events = content.events && typeof content.events === "object" ? content.events : {};
   const marketEconomy = content.marketEconomy && typeof content.marketEconomy === "object" ? content.marketEconomy : {};
@@ -120,7 +145,7 @@ export function normalizeContentPack(raw = {}) {
     sizeProfiles: [],
     conditions: []
   }, { locations: [] }).settings;
-  const mapRows = (rows, normalizer) => (Array.isArray(rows) ? rows : []).slice(0, 500).map(normalizer).filter(Boolean);
+  const mapRows = (rows, normalizer) => (Array.isArray(rows) ? rows : []).slice(0, MAX_CONTENT_PACK_ROWS).map(normalizer).filter(Boolean);
   return {
     schema: CONTENT_PACK_SCHEMA,
     formatVersion,
@@ -135,7 +160,7 @@ export function normalizeContentPack(raw = {}) {
       overwriteResources: installSource.overwriteResources === true
     },
     content: {
-      buildings: mapRows(content.buildings, (row) => normalizeBuildingEntry(row, source, version)),
+      buildings: mapRows(buildings, (row) => normalizeBuildingEntry(row, source, version)),
       resources: mapRows(content.resources, (row) => normalizeResourceEntry(row, source, version)),
       events: {
         general: mapRows(events.general, (row) => normalizeEventEntry(row, source, version)),
@@ -203,7 +228,7 @@ function changeFor(existing, incoming) {
 }
 
 export function planContentPackImport({ data, holdingId = "", rawPack } = {}) {
-  const pack = normalizeContentPack(rawPack);
+  const pack = normalizeContentPack(rawPack, { data });
   const holding = holdingId
     ? (data?.holdings ?? []).find((row) => String(row?.id ?? "") === String(holdingId))
     : data?.holdings?.[0];
@@ -321,6 +346,19 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
   if (!data || typeof data !== "object" || !plan?.pack) throw new TypeError("FBL Skyhold | A current data root and import plan are required.");
   const currentRevision = Math.max(0, toNumber(data?.meta?.revision, 0));
   if (currentRevision !== Math.max(0, toNumber(plan.baseRevision, 0))) return { ok: false, stale: true, message: "Данные изменились после предпросмотра импорта." };
+  try {
+    assertContentPackRowLimits(plan.pack.content);
+    const buildings = validatedBuildingRows(plan.pack, data);
+    const knownRows = new Map(buildings.map((row) => [row.id, row]));
+    for (const change of plan.changes ?? []) {
+      if (change.kind !== "buildings" || change.retire) continue;
+      if (!knownRows.has(change.id) || stableDataHash(knownRows.get(change.id)) !== stableDataHash(change.incoming)) {
+        return { ok: false, message: "Чертёж изменился после предпросмотра импорта. Повторите предпросмотр." };
+      }
+    }
+  } catch (error) {
+    return { ok: false, message: error.message };
+  }
   const holding = (data?.holdings ?? []).find((row) => String(row?.id ?? "") === String(plan.holdingId ?? ""));
   if (!holding) return { ok: false, message: "Целевое владение не найдено." };
   const applied = [];

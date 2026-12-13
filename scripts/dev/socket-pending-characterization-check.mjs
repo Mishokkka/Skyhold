@@ -18,8 +18,8 @@ export async function checkSocketPendingCharacterization() {
     const api = createSkyholdSocketApi({ getData: () => ({ meta: { revision: 0 }, holdings: [] }) });
     const acknowledge = async (request, gmId = "gm") => api.handleSkyholdSocketPayload({
       type: request.type.replace(/Request$/, "Response"), requestId: request.requestId,
-      operationId: request.requestId, userId: "player", gmId, ok: true,
-      result: { ok: true, operationId: request.requestId }
+      operationId: request.operationId ?? request.requestId, userId: request.userId, gmId, ok: true,
+      result: { ok: true, operationId: request.operationId ?? request.requestId }
     }, gmId);
     const runNextTimer = () => {
       const [id, callback] = timers.entries().next().value;
@@ -32,14 +32,44 @@ export async function checkSocketPendingCharacterization() {
       const original = api[method](operation);
       const request = emitted.at(-1);
       const emissionCount = emitted.length;
-      let duplicateError;
-      api[method](operation).catch((error) => { duplicateError = error; });
-      await Promise.resolve();
-      assert.equal(duplicateError?.code, "conflict", `${method}: a repeated in-flight ID must reject without replacing its original waiter`);
+      await assert.rejects(api[method](operation), { code: "conflict" }, `${method}: reject concurrent duplicates`);
       assert.equal(emitted.length, emissionCount, `${method}: a duplicate invocation must not emit another request`);
       await acknowledge(request);
       assert.equal((await original).ok, true, `${method}: the original caller must receive its acknowledgement`);
       assert.equal(timers.size, 0, `${method}: settled requests must leave no retry timer`);
+
+      if (method === "requestConstructionOperation") {
+        const preview = api[method]({ ...operation, preview: true });
+        const first = emitted.at(-1);
+        assert.notEqual(first.requestId, operation.operationId);
+        await acknowledge(first);
+        await preview;
+        const commit = api[method]({ ...operation, confirmed: true });
+        const second = emitted.at(-1);
+        assert.notEqual(first.requestId, second.requestId);
+        await acknowledge(first);
+        assert.equal(timers.size, 1, "a late preview cannot settle a commit");
+        await acknowledge(second);
+        assert.equal((await commit).operationId, operation.operationId);
+        for (const preview of [true, false]) {
+          const before = emitted.length;
+          const pending = api[method]({ ...operation, preview });
+          runNextTimer();
+          await assert.rejects(pending, { code: preview ? "timeout" : "outcome-unknown" });
+          assert.equal(emitted.length, before + 1);
+        }
+        const player = game.user;
+        game.user = { id: "second", isGM: true, active: true };
+        game.users.contents.push(game.user);
+        const remote = api[method](operation);
+        assert.equal(emitted.at(-1).targetGmId, "gm");
+        assert.equal(emitted.at(-1).userId, "second");
+        await acknowledge(emitted.at(-1));
+        assert.equal((await remote).ok, true);
+        game.user = player;
+        game.users.contents.pop();
+        continue;
+      }
 
       // A retry can fail after the first emission, for example when socket access
       // disappears on reconnection. Its timer callback must reject, not throw.

@@ -1,6 +1,6 @@
 import { inferBuildingSpecialKind } from "../../core/building-specials.js";
 import { SkyholdData } from "../../data/store.js";
-import { findReadableHoldingEntry } from "../../data/access-guard.js";
+import { findReadableHoldingEntry, canReadWorkTarget } from "../../data/access-guard.js";
 
 const registrations = new Map();
 
@@ -43,14 +43,14 @@ export function resolveUniqueBuilding(building = {}) {
   return kind ? getUniqueBuildingRegistration(kind) : null;
 }
 
-export function openUniqueBuilding({ holdingId, buildingId } = {}) {
+export function openUniqueBuilding({ holdingId, buildingId, returnTo } = {}) {
   const data = SkyholdData.view();
   const { holding } = findReadableHoldingEntry(data, holdingId, { fallback: false });
   const building = (holding?.buildings?.list ?? []).find((item) => String(item?.id ?? "") === String(buildingId ?? ""));
-  if (!holding || !building) return null;
+  if (!holding || !building || !canReadWorkTarget(holding, { sourceId: buildingId }, game.user)) return null;
   const registration = resolveUniqueBuilding(building);
   if (!registration) return null;
-  const app = new registration.appClass({ holdingId: holding.id, buildingId: building.id });
+  const app = new registration.appClass({ holdingId: holding.id, buildingId: building.id, returnTo });
   app.render({ force: true, focus: true });
   return app;
 }

@@ -1,9 +1,10 @@
 import { MODULE_ID } from "../data/constants.js";
 import { requestWorkforceOperation, SkyholdData } from "../data/store.js";
-import { findReadableHoldingEntry, hiddenBuildingIds } from "../data/access-guard.js";
+import { canReadWorkTarget, findReadableHoldingEntry } from "../data/access-guard.js";
 import { allocationSourceId } from "../data/labor-primitives.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
+import { workAllocationTargetKey } from "../data/work-allocations.js";
 import { makeId } from "../data/utils.js";
 import { buildingAppearance } from "../core/building-appearance.js";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
@@ -30,13 +31,15 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     window: { title: "План работ", resizable: true }, position: { width: 1060, height: 730 },
     actions: Object.fromEntries(actions.map((name) => [`workforce-${name}`, function(event, target) { return this._action(event, target); }])) };
   static PARTS = { main: { template: `modules/${MODULE_ID}/templates/workforce-planner.hbs` } };
-  static open({ holdingId, personId = "", targetKey = "" } = {}) {
+  static open({ holdingId, personId = "", targetKey = "", sourceId = "", functionId = "", returnTo } = {}) {
     const id = String(holdingId ?? "");
     let app = this.instances.get(id);
     const isNew = !app;
     if (isNew) { app = new this({ holdingId: id }); this.instances.set(id, app); }
+    const resolvedTargetKey = targetKey || (sourceId && functionId ? workAllocationTargetKey(sourceId, functionId) : "");
     if (personId) { app.view = "people"; app.personId = personId; }
-    if (targetKey) { app.view = "tasks"; app.targetKey = targetKey; }
+    if (resolvedTargetKey) { app.view = "tasks"; app.targetKey = resolvedTargetKey; }
+    app.returnTo = typeof returnTo === "function" ? returnTo : null;
     app.render({ force: true, focus: true }).catch((error) => {
       if (isNew && this.instances.get(id) === app) this.instances.delete(id);
       console.error("FBL Skyhold | Failed to open workforce planner", error);
@@ -45,9 +48,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     return app;
   }
   static rerenderOpen() { for (const app of this.instances.values()) app.requestRender({ focus: false }); }
-  constructor({ holdingId } = {}, options = {}) {
+  constructor({ holdingId, returnTo = null } = {}, options = {}) {
     super({ ...options, id: `fbls-workforce-${holdingId}` });
-    Object.assign(this, { holdingId, view: "tasks", query: "", filter: "all", sort: "name", page: 0, candidatePage: 0,
+    Object.assign(this, { holdingId, returnTo, view: "tasks", query: "", filter: "all", sort: "name", page: 0, candidatePage: 0,
       candidateQuery: "", candidateFilter: "free", targetKey: "", personId: "", personSource: "", personBuildingId: "", personTargetKey: "", personQd: 4, personOt: 0,
       selected: new Set(), history: [], inputValues: new Map(), bulkQd: 4 });
     this.service = getSkyholdWorkflowService();
@@ -212,8 +215,8 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         after: this._allocationText(this.draft.allocations[id], model) })) };
   }
   _allocationText(rows, model, holding = model.holding) {
-    const hidden = hiddenBuildingIds(holding, this.permissions.isGM);
-    return (rows ?? []).filter((row) => !hidden.has(allocationSourceId(row)) && (row.normalQd || row.overtimeQd)).map((row) => {
+    const isHiddenRow = (row) => !this.permissions.isGM && !canReadWorkTarget(holding, row, { isGM: false });
+    return (rows ?? []).filter((row) => !isHiddenRow(row) && (row.normalQd || row.overtimeQd)).map((row) => {
       const task = model.taskMap.get(workforceKey(row));
       return `${task ? `${task.name} · ${task.functionName}` : "Недоступное назначение"}: ${row.normalQd} + ${row.overtimeQd} QD`;
     }).join("; ") || "Нет назначений";
@@ -400,8 +403,8 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
   }
   _previewRefresh() {
     const { holding, revision } = this.latest, fresh = createWorkforceDraft(holding, this.service), draft = copy(fresh), changes = [];
-    const hidden = hiddenBuildingIds(holding, this.permissions.isGM);
-    const isPublicActive = (row) => !hidden.has(allocationSourceId(row)) && (Number(row?.normalQd || 0) > 0 || Number(row?.overtimeQd || 0) > 0);
+    const isHiddenRow = (row) => !this.permissions.isGM && !canReadWorkTarget(holding, row, { isGM: false });
+    const isPublicActive = (row) => !isHiddenRow(row) && (Number(row?.normalQd || 0) > 0 || Number(row?.overtimeQd || 0) > 0);
     const publicMap = (rows) => new Map((rows ?? []).filter(isPublicActive).map((row) => [workforceKey(row), row]));
     const rowSig = (row) => row
       ? JSON.stringify([allocationSourceId(row), String(row.functionId ?? ""), Number(row.normalQd || 0), Number(row.overtimeQd || 0)])
@@ -424,7 +427,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         if (draftRow) mergedPublic.set(key, freshRow ? { ...copy(freshRow), normalQd: draftRow.normalQd, overtimeQd: draftRow.overtimeQd } : copy(draftRow));
         else mergedPublic.delete(key);
       }
-      const nextRows = copy(mergePublicWorkAllocations(freshRows, [...mergedPublic.values()], hidden));
+      const nextRows = copy(mergePublicWorkAllocations(freshRows, [...mergedPublic.values()], isHiddenRow));
       draft.allocations[id] = nextRows;
       const mergedPublicRows = [...mergedPublic.values()];
       const freshPublicRows = [...freshPublic.values()];
@@ -514,6 +517,10 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     }
     this.listeners?.abort(); clearTimeout(this.searchTimer); this.disclosures.close(); this._unbindWindowFrameSync();
     if (this.constructor.instances.get(this.holdingId) === this) this.constructor.instances.delete(this.holdingId);
-    return super.close(options);
+    const closed = await super.close(options);
+    const returnTo = this.returnTo;
+    this.returnTo = null;
+    if (typeof returnTo === "function") await returnTo();
+    return closed;
   }
 }

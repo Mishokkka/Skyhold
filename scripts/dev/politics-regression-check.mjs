@@ -130,10 +130,12 @@ export async function checkPoliticsRegressions() {
   assert.equal(finishPoliticsPeriod(food, fed).results[0].gained, 1, "F12: the actual food flag survives to final rewards");
 
   const services = holding({
-    people: { list: [{ id: "worker", age: 30, workAllocations: [{ id: "w-m", sourceId: "meeting", functionId: "culture", normalQd: 18, overtimeQd: 0 }] }] },
+    people: { list: [{ id: "worker", age: 30, workAllocations: [{ id: "w-m", sourceId: "meeting", functionId: "service:service", normalQd: 18, overtimeQd: 0 }] }] },
     buildings: { list: [{ id: "meeting", templateId: "meeting-house", constructionStatus: "built", lifecycle: "active", condition: "intact",
       labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 18, activation: { minOperationalQd: 18 }, functions: { culture: true },
-      fuelAlternatives: [{ resourceId: "wood", qty: 1 }] }] }
+      production: { version: 2, operations: [{ id: "service", kind: "service", label: "Собрания", enabled: true, visibility: "public",
+        fulfillsFunctions: ["culture"], minQd: 18, revenueMode: "none", finance: { dailyRateCopper: 18, operatingUpkeepCopper: 0 },
+        consumables: [{ resourceId: "wood", qty: 1 }] }] } }] }
   });
   const pipelineHolding = clone(services);
   const serviceOwner = { ...owner, _financeFunctionKey: (id, fn) => `${id}:${fn}`, _financeFunctionAllowed: () => true,
@@ -170,6 +172,31 @@ export async function checkPoliticsRegressions() {
   const finalPeriod = preparePoliticsPeriod(final, { context: available });
   refreshPoliticsPeriodEffects(final, finalPeriod, { context: { available: false } });
   assert.equal(finishPoliticsPeriod(final, finalPeriod).results[0].gained, 0, "F14: final service shutdown removes reward eligibility");
+
+  // 3C-3: v74 productionActive, controlServiceFunctionId on staffed v74 control buildings, and no double-counting culture.
+  {
+    const v74Prod = holding({
+      buildings: { list: [
+        { id: "mill", templateId: "lumbermill", constructionStatus: "built", lifecycle: "active", condition: "intact",
+          labor: { version: 2, capacityQd: 36 }, functions: { production: true },
+          production: { version: 2, operations: [{ id: "line", kind: "craft", label: "Лес", enabled: true, visibility: "public",
+            minQd: 0, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 1 } }] } },
+        { id: "court-1", templateId: "court", constructionStatus: "built", lifecycle: "active", condition: "intact",
+          labor: { version: 2, capacityQd: 36 }, functions: { defense: true, culture: true }, bonuses: { culture: 3 },
+          control: { generalFlat: 2, maximum: 2, ceiling: 0, capacity: 100 },
+          production: { version: 2, operations: [{ id: "service", kind: "service", label: "Суд", enabled: true, visibility: "public",
+            fulfillsFunctions: ["culture"], minQd: 18, revenueMode: "none", finance: { dailyRateCopper: 24, operatingUpkeepCopper: 0 } }] } }
+      ] },
+      people: { list: [{ id: "judge", age: 30, workAllocations: [{ id: "j1", sourceId: "court-1", functionId: "service:service", normalQd: 18, overtimeQd: 0 }] }] }
+    });
+    const ctx = politicsDecisionContext(v74Prod, { _developmentSummary: () => ({ totals: { culture: 3 } }) });
+    assert.equal(ctx.productionActive, true, "v74 active craft operation enables productionActive");
+    assert.equal(ctx.publicTrialInstitutionActive, true, "staffed v74 court service:service enables publicTrialInstitutionActive");
+    assert.equal(ctx.patrolServiceActive, true, "staffed v74 court service:service activates control via controlServiceFunctionId");
+    assert.equal(ctx.culture, 3, "culture is not double-counted between service and building function");
+    v74Prod.buildings.list[0].production.operations[0].enabled = false;
+    assert.equal(politicsDecisionContext(v74Prod).productionActive, false, "disabled v74 craft operation turns productionActive off");
+  }
 
   const priorFoundry = globalThis.foundry;
   const priorGame = globalThis.game;

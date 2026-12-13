@@ -134,7 +134,7 @@ export async function checkWorkerPlannerCharacterization() {
     globalThis.game = previousGame;
   }
   const proposed = clone(current);
-  proposed.holdings[0].buildings.list[0].name = "Переименованная мастерская";
+  proposed.holdings[0].constructionCrewIds = ["alice"];
   appendHoldingOperation(proposed.holdings[0], {
     operationId: "worker-audit",
     type: "worker-assignment",

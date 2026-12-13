@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 import { normalizeCatalogPartition } from "../data/normalizers.js";
+import { productionOperationFunctionId } from "../data/access-guard.js";
 import { buildingServiceBlockReasons } from "../engines/economy/building-service.js";
 import { settlementControlSummary } from "../engines/settlement/control.js";
 
@@ -24,7 +25,10 @@ export function checkBuildingCatalogTechnical() {
   assert.deepEqual(house.materialCosts.map((row) => [row.resourceId, row.qty]), [["wood", 180], ["stone", 120], ["cloth", 20], ["parchment", 10]]);
   assert.equal(house.wageDailyCopper * 10 + (house.baseUpkeepMonthlyCopper + house.operatingUpkeepMonthlyCopper) / 3, 198);
   Object.assign(house, { constructionStatus: "built", lifecycle: "active", condition: "intact" });
-  const person = { id: "clerk", workAllocations: [{ id: "clerk-shift", sourceId: house.id, functionId: "culture", normalQd: 18 }] };
+  const service = house.production.operations.find((row) => row.fulfillsFunctions?.includes("culture"));
+  assert.ok(service);
+  const functionId = productionOperationFunctionId(service);
+  const person = { id: "clerk", workAllocations: [{ id: "clerk-shift", sourceId: house.id, functionId, normalQd: 18 }] };
   const holding = { buildings: { list: [house] }, people: { list: [person] } };
   assert.equal(buildingServiceBlockReasons(holding, house).active, true);
   assert.equal(settlementControlSummary(holding).generalControl, 1);

@@ -3,14 +3,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
-import { normalizeBuilding } from "../data/normalizers/building.js";
+import { normalizeProductionLine } from "../core/resources.js";
 import { runProductionCycle } from "../engines/economy/production-cycle.js";
 import { cancelProductionBatch } from "../engines/economy/production-cancellation.js";
-import { createProductionTiming, productionTimingText, assertProductionIdentityUnchanged } from "../engines/economy/production-timing.js";
+import { productionTimingText, assertProductionIdentityUnchanged } from "../engines/economy/production-timing.js";
 import { beginPerishableStoragePeriod, expireProductionIngredients, finishPerishableStoragePeriod } from "../engines/economy/perishable-storage.js";
 import { setResourceBatchPeriodStep } from "../core/resource-batches.js";
 import { parseResourceCosts, resourceLabel } from "../core/resources.js";
-import { migrationCycleFixture } from "./building-catalog-cycle-migration-check.mjs";
 import { planBuildingCatalogMigration } from "../workflows/buildings/catalog-migration.js";
 
 const storage = new SkyholdWorkflowService();
@@ -18,8 +17,18 @@ const report = () => ({ produced: [], consumed: [], skipped: [], formulas: [], w
 const quantity = (holding, id) => holding.storage.resources.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
 const lineOf = (holding) => holding.buildings.list[0].productionLines[0];
 
+// Legacy production-cycle.js unit fixture (module scheduled for Stage 4 removal).
+function reloadLegacyHolding(raw) {
+  const savedLines = new Map((raw.buildings?.list ?? []).map((b) => [b.id, structuredClone(b.productionLines)]));
+  const normalized = mergeHoldingDefaults(raw);
+  for (const b of normalized.buildings.list) {
+    if (savedLines.get(b.id)) b.productionLines = savedLines.get(b.id).map((line) => normalizeProductionLine(line));
+  }
+  return normalized;
+}
+
 function fixture(changes = {}, raw = { resourceId: "wood", qty: 100 }) {
-  return mergeHoldingDefaults({ id: "timing", gm: { calendaria: { lastQd: 0 } },
+  return reloadLegacyHolding({ id: "timing", gm: { calendaria: { lastQd: 0 } },
     people: { list: [{ id: "worker" }] }, storage: { moneyCopper: 100, resources: [{ id: "raw", roomId: "outdoors", ...raw,
       batches: [{ id: "raw-batch", qty: raw.qty, ageQd: 0 }] }] },
     buildings: { list: [{ id: "workshop", functions: { production: true }, productionLines: [{ id: "line", source: "time", period: "day",
@@ -61,7 +70,7 @@ async function advance(holding, qd, deps = dependencies()) {
   return result;
 }
 
-export { fixture as productionFixture, dependencies as productionDependencies, advance as advanceProduction, quantity as productionQuantity, storage as productionStorage };
+export { fixture as productionFixture, reloadLegacyHolding, dependencies as productionDependencies, advance as advanceProduction, quantity as productionQuantity, storage as productionStorage };
 
 export async function checkProductionTime() {
   let split = fixture();
@@ -69,7 +78,7 @@ export async function checkProductionTime() {
   await advance(split, 40);
   assert.equal(quantity(split, "wood"), 98, "Inputs are paid on start, not completion");
   assert.equal(quantity(split, "stone"), 0);
-  split = mergeHoldingDefaults(JSON.parse(JSON.stringify(split)));
+  split = reloadLegacyHolding(JSON.parse(JSON.stringify(split)));
   assert.equal(lineOf(split).workReservedInputs.timing.elapsedQd, 40, "Reload retains time progress");
   await advance(split, 40);
   await advance(whole, 80);
@@ -106,7 +115,7 @@ export async function checkProductionTime() {
   assert.equal(labor.budget.spent, 1);
   assert.equal(lineOf(waiting).workReservedInputs.timing.phase, "waiting");
   assert.equal(lineOf(waiting).workReservedInputs.timing.elapsedQd, 0, "Labor QD cannot also count as a waiting QD");
-  normalizeBuilding(waiting.buildings.list[0]);
+  waiting.buildings.list[0].productionLines[0] = normalizeProductionLine(waiting.buildings.list[0].productionLines[0]);
   assert.equal(lineOf(waiting).workProgressUnits, 10_000, "Reload does not wrap completed labor back to zero");
   waiting.people.list = [];
   await advance(waiting, 3, labor);
@@ -119,7 +128,7 @@ export async function checkProductionTime() {
   const edited = fixture({ source: "workers", workQd: 2, waitDays: 1, repeat: false });
   await advance(edited, 1);
   Object.assign(lineOf(edited), { workQd: 1, waitDays: 0, outputQty: 999, expenses: "iron 80" });
-  normalizeBuilding(edited.buildings.list[0]);
+  edited.buildings.list[0].productionLines[0] = normalizeProductionLine(edited.buildings.list[0].productionLines[0]);
   assert.equal(lineOf(edited).workProgressUnits, 10_000, "Changed recipe cannot reset reserved work");
   await advance(edited, 4);
   assert.equal(quantity(edited, "stone"), 0, "Original labor and wait duration remain frozen");
@@ -133,7 +142,7 @@ export async function checkProductionTime() {
   formula.lineOutputForCycle = async () => { rolls++; return { qty: 5, formula: "1d6" }; };
   await advance(timedEdit, 1, formula);
   Object.assign(lineOf(timedEdit), { period: "day", workQd: 1, outputQty: 999, expenses: "iron 80" });
-  normalizeBuilding(timedEdit.buildings.list[0]);
+  timedEdit.buildings.list[0].productionLines[0] = normalizeProductionLine(timedEdit.buildings.list[0].productionLines[0]);
   await advance(timedEdit, 2, formula);
   assert.equal(quantity(timedEdit, "stone"), 0);
   await advance(timedEdit, 1, formula);
@@ -182,17 +191,8 @@ export async function checkProductionTime() {
   assert.throws(() => assertProductionIdentityUnchanged([lineOf(collected)], [{ ...lineOf(collected), resourceId: "iron" }]));
   assert.doesNotThrow(() => assertProductionIdentityUnchanged([lineOf(collected)], [{ ...lineOf(collected), workQd: 20 }]));
 
-  const migration = migrationCycleFixture();
-  const migratedLine = migration.holdings[0].buildings.list[0].productionLines[0];
-  migratedLine.workReservedInputs.timing = createProductionTiming({ ...migratedLine, waitDays: 2 }, migratedLine.resourceId, migratedLine.resource);
-  migratedLine.workReservedInputs.timing.phase = "waiting";
-  migratedLine.workReservedInputs.timing.elapsedQd = 3;
-  migratedLine.workProgressUnits = migratedLine.workQd * 10_000;
-  const plan = planBuildingCatalogMigration({ currentData: migration, operationId: "timing-preview", replaceCatalog: true });
-  assert.equal(plan.canApply, true, "Unchanged mechanics carry an in-progress waiting batch in migration preview");
-  assert.deepEqual(plan.targetData.holdings[0].buildings.list[0].productionLines[0].workReservedInputs, migratedLine.workReservedInputs);
-  migratedLine.workReservedInputs.timing.elapsedQd = -1;
-  assert.equal(planBuildingCatalogMigration({ currentData: migration, operationId: "invalid", replaceCatalog: true }).canApply, false);
+  assert.throws(() => planBuildingCatalogMigration({ currentData: { meta: { templateCatalogVersion: 21 }, holdings: [] }, operationId: "timing-preview", replaceCatalog: true }),
+    { code: "catalog-migration-retired" }, "legacy catalog migration remains retired in v74");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

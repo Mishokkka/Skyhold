@@ -1,12 +1,16 @@
 import { LAPUTA_IMPORT as LAPUTA_V73 } from "../presets/laputa.js";
 import { MAGNIFIC_PRESET as MAGNIFIC_V73 } from "../presets/magnific.js";
 import { RESTORATION_SETTLEMENT_PRESET as RESTORATION_V73 } from "../presets/restoration-settlement.js";
+import { LEGACY_BUILDING_FIELDS } from "../building-legacy-fields.js";
 import { instantiateBuildingV74 } from "./building-catalog.js";
 
 function convertHolding(holding) {
   const result = structuredClone(holding);
-  result.buildings.list = result.buildings.list.map(({ production, ...building }) => instantiateBuildingV74(building.templateId,
-    { ...building, lifecycle: building.lifecycle ?? (building.status === "Построено" ? "active" : undefined) }));
+  result.buildings.list = result.buildings.list.map(({ production, ...building }) => {
+    for (const field of LEGACY_BUILDING_FIELDS) delete building[field];
+    return instantiateBuildingV74(building.templateId,
+      { ...building, lifecycle: building.lifecycle ?? (building.status === "Построено" ? "active" : undefined) });
+  });
   return result;
 }
 

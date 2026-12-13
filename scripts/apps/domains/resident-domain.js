@@ -71,8 +71,6 @@ _prepareRows(holding, canEdit, activeTab = "overview", options = {}) {
     rows.residentWorkOptionCatalog = canEditBuildings ? this._residentWorkOptionCatalog(workOptionsContext) : [];
   }
 
-  if (tab === "buildings") rows.buildings = this._prepareBuildingRows(holding, canEditBuildings, options);
-
   if (tab === "special" || tab === "defense") {
     const decorate = (sourceRows) => (sourceRows ?? []).map((row, index) => ({ ...row, _index: index }));
     rows.special = decorate(holding.special?.list).filter(canViewSpecialRecord)
@@ -510,8 +508,11 @@ _residentWorkOptionsContext(holding) {
   const buildingRoleNames = new Set();
   const allocatedQdByBuilding = buildingWorkReservations(holding);
 
+  const isGM = Boolean(typeof game !== "undefined" ? game?.user?.isGM : true);
   const targets = buildWorkAllocationTargets(holding);
-  const buildingsWithAvailableTarget = new Set(targets.filter((target) => target.available).map((target) => String(target.sourceId)));
+  const buildingsWithAvailableTarget = new Set(targets
+    .filter((target) => target.available && (isGM || target.visibility !== "gm"))
+    .map((target) => String(target.sourceId)));
 
   for (const building of allBuildings) {
     const id = String(building?.id ?? "");

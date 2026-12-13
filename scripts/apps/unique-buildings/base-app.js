@@ -1,13 +1,12 @@
 import { COMMAND_ERROR } from "../../data/command-result.js";
-import { SkyholdData, requestWorkforceOperation } from "../../data/store.js";
+import { SkyholdData, requestBuildingOperation, requestWorkforceOperation } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds } from "../../data/access-guard.js";
-import { allocationSourceId } from "../../data/labor-primitives.js";
+import { canReadResident, canReadWorkTarget, findReadableHoldingEntry } from "../../data/access-guard.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
-import { droppedLocksForAllocationChange, mutateResidentBuildingLabor } from "../../data/labor-mutations.js";
+import { droppedLocksForAllocationChange } from "../../data/labor-mutations.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
-import { buildingLaborCapacityQd, buildingReservedQd, uncollectibleProductionLine } from "../../data/labor-model.js";
-import { workforceIssueMessage, workforceKey, workforceLockKey } from "../../data/workforce-plan.js";
+import { buildingLaborCapacityQd, buildingReservedQd } from "../../data/labor-model.js";
+import { workforceKey } from "../../data/workforce-plan.js";
 import { buildResidentAllocationAddCommand, buildResidentAllocationRemovalCommand } from "../../data/workforce-socket.js";
 import { fieldValue } from "../../core/helpers.js";
 import { bindGlobalInputGuard, bindInputGuards, replaceTabs, unbindGlobalInputGuard } from "../../utils/input-guards.js";
@@ -27,7 +26,7 @@ import {
   syncBuildingAudioTrackPlayback
 } from "../common/building-audio-track.js";
 import { renderFoundryFilePicker } from "../../integrations/foundry-runtime.js";
-import { buildWorkAllocationTargets, validateHoldingWorkAllocations, workAllocationTargetKey, workAllocationTotals, workFunctionMatches } from "../../data/work-allocations.js";
+import { buildWorkAllocationTargets, workAllocationTargetKey, workAllocationTotals, workFunctionMatches } from "../../data/work-allocations.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -39,12 +38,7 @@ const BASE_ACTIONS = {
   "open-unique-workforce-planner": "_onOpenWorkforcePlanner",
   "pick-unique-building-image": "_onPickBuildingImage",
   "clear-unique-building-image": "_onClearBuildingImage",
-  "roll-construction": "_onRollConstruction",
-  "roll-construction-crew": "_onRollConstructionCrew",
-  "add-building-material": "_onAddBuildingMaterial",
-  "delete-building-material": "_onDeleteBuildingMaterial",
-  "add-building-prerequisite": "_onAddBuildingPrerequisite",
-  "delete-building-prerequisite": "_onDeleteBuildingPrerequisite"
+  "unique-open-settings": "_onOpenSettings"
 };
 
 export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
@@ -58,10 +52,11 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     }
   }
 
-  constructor({ holdingId, buildingId } = {}, options = {}) {
+  constructor({ holdingId, buildingId, returnTo } = {}, options = {}) {
     super(options);
     this.holdingId = String(holdingId ?? "");
     this.buildingId = String(buildingId ?? "");
+    this.returnTo = returnTo;
     this.activeUniqueBuildingTab = "unique";
     this._pendingWorkforceCommand = null;
     this._pendingWorkforceBusy = false;
@@ -75,6 +70,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const { holding, index: holdingIndex } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
     const buildingIndex = (holding?.buildings?.list ?? []).findIndex((item) => String(item?.id ?? "") === this.buildingId);
     const building = buildingIndex >= 0 ? holding.buildings.list[buildingIndex] : null;
+    this.revision = data.meta.revision;
     const manager = getSkyholdManager();
     const permissions = holdingPermissionContext(holding);
     const canManageEditorTabs = permissions.isGM;
@@ -172,99 +168,59 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     return { data, holding, holdingIndex, building, buildingIndex };
   }
 
-  async _updateMutableBuilding(updater, { reason = "unique-building:update", requireHolding = false } = {}) {
-    return SkyholdData.transaction(async (data) => {
-      const current = this._getMutableBuilding(data);
-      if (!current.building || (requireHolding && !current.holding)) return SkyholdData.skipTransaction(null);
-      const result = await updater(current);
-      return result === undefined ? true : result;
-    }, { reason, scope: this.templateId ? "catalog" : "holdings" });
+  async _sendBuildingPatch(args) {
+    if (!this._canEditBuilding()) return false;
+    const { data, building } = this._getMutableBuilding();
+    if (!building) return false;
+    const { createBuildingCommandClient } = await import("../buildings/command-client.js");
+    const { confirmBuildingCommand, prepareBuildingAssets } = await import("../buildings/window-v74.js");
+    await prepareBuildingAssets();
+    this.buildingClient ??= createBuildingCommandClient({ dispatch: requestBuildingOperation, confirm: confirmBuildingCommand,
+      user: () => game.user, refresh: async () => { await this.requestRender(); return SkyholdData.get().meta.revision; },
+      notify: ({ tone, message }) => {
+        if (tone !== "info") ui.notifications?.[tone === "warning" ? "warn" : "error"]?.(message);
+      } });
+    const result = await this.buildingClient.run({ type: game.user.isGM ? "gm-building-modify" : "instance-edit",
+      action: "patch", holdingId: this.holdingId, buildingId: this.buildingId,
+      expectedRevision: this.revision ?? data.meta.revision, args });
+    if (result) {
+      this.revision = SkyholdData.get().meta.revision;
+      this.requestRender();
+      requestSkyholdAppRender();
+    } else this.requestRender();
+    return Boolean(result);
   }
 
-  _resolveBuildingScopedPath(data, path = "") {
-    const text = String(path ?? "");
-    const holdingMatch = text.match(/^holdings\.\d+\.buildings\.list\.\d+(?:\.(.+))?$/);
-    if (holdingMatch) {
-      const { holdingIndex, buildingIndex } = this._getMutableBuilding(data);
-      if (holdingIndex < 0 || buildingIndex < 0) return "";
-      return `holdings.${holdingIndex}.buildings.list.${buildingIndex}${holdingMatch[1] ? `.${holdingMatch[1]}` : ""}`;
-    }
-
-    const catalogMatch = text.match(/^catalog\.buildings\.\d+(?:\.(.+))?$/);
-    if (catalogMatch) {
-      const { buildingIndex } = this._getMutableBuilding(data);
-      if (buildingIndex < 0) return "";
-      return `catalog.buildings.${buildingIndex}${catalogMatch[1] ? `.${catalogMatch[1]}` : ""}`;
-    }
-
-    return "";
+  async _updateMutableBuilding(updater) {
+    const { building } = this._getMutableBuilding();
+    if (!building || !game.user?.isGM) return false;
+    const draft = structuredClone(building);
+    if (await updater({ building: draft }) === false) return false;
+    return this._sendBuildingPatch({ audio: draft.audio });
   }
 
   async _onFieldChange(event) {
     event.preventDefault();
-    if (!this._canEditBuilding()) return;
     const field = event.currentTarget;
-    const path = field?.dataset?.field;
-    if (!path) return;
-    const value = fieldValue(field);
-    const updated = await SkyholdData.transaction((data) => {
-      const scopedPath = this._resolveBuildingScopedPath(data, path);
-      if (!scopedPath) return SkyholdData.skipTransaction(false);
-      foundry.utils.setProperty(data, scopedPath, value);
-      return true;
-    }, { reason: `unique-building:field:${path}`, scope: this.templateId ? "catalog" : "holdings" });
-    if (!updated) return;
-    this.requestRender();
-    requestSkyholdAppRender();
+    const path = field?.dataset?.field?.match(/^holdings\.\d+\.buildings\.list\.\d+\.(.+)$/)?.[1];
+    if (path === "name") return this._sendBuildingPatch({ name: fieldValue(field) });
+    if (game.user?.isGM && path === "medical.maxPatients") {
+      return this._sendBuildingPatch({ medical: { maxPatients: fieldValue(field) } });
+    }
   }
 
   async _onLaborFieldChange(event) {
     event.preventDefault();
-    if (!game.user?.isGM) return;
-    const field = event.currentTarget;
-    if (field.dataset.buildingLaborField !== "capacityQd") return;
-    try {
-      const raw = field.value.trim();
-      const value = raw === "" ? null : Number(raw);
-      if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
-        throw new Error("Предел QD должен быть целым неотрицательным числом; пустое поле означает отсутствие предела.");
-      }
-      await this._updateMutableBuilding(({ holding, building }) => {
-        const applyZeroLaborGuards = (target) => {
-          if (value !== 0) return;
-          target.activation = { ...target.activation, minOperationalQd: 0, requiresMeaningfulResult: false };
-          target.minOperationalQd = 0;
-          const blockedLine = uncollectibleProductionLine(target);
-          if (blockedLine) {
-            throw new Error(`Нельзя задать 0 QD: линия «${blockedLine.resource || blockedLine.mode || "выпуск"}» требует сбора (${blockedLine.collectQd} QD) без сбора потребителем.`);
-          }
-        };
-        if (holding) {
-          const previewHolding = structuredClone(holding);
-          const previewBuilding = previewHolding.buildings?.list?.find((item) => String(item?.id ?? "") === String(building.id));
-          if (previewBuilding) {
-            previewBuilding.labor = { version: 2, capacityQd: value };
-            previewBuilding.workersMin = 0;
-            if (previewBuilding.workerProfile) previewBuilding.workerProfile.workersMin = 0;
-            if (previewBuilding.activation) previewBuilding.activation.minWorkers = 0;
-            applyZeroLaborGuards(previewBuilding);
-            const check = validateHoldingWorkAllocations(previewHolding, { previousHolding: holding });
-            if (!check.ok) throw new Error(check.issues[0].message);
-          }
-        }
-        building.labor = { version: 2, capacityQd: value };
-        building.workersMin = 0;
-        if (building.workerProfile) building.workerProfile.workersMin = 0;
-        if (building.activation) building.activation.minWorkers = 0;
-        applyZeroLaborGuards(building);
-        return true;
-      }, { reason: "unique-building:labor" });
-      this.requestRender();
-      requestSkyholdAppRender();
-    } catch (error) {
-      ui.notifications.warn(error?.message || "Не удалось изменить параметры труда.");
-      this.requestRender();
-    }
+    if (!game.user?.isGM || event.currentTarget.dataset.buildingLaborField !== "capacityQd") return;
+    const raw = event.currentTarget.value.trim();
+    return this._sendBuildingPatch({ labor: { capacityQd: raw === "" ? null : Number(raw) } });
+  }
+
+  async _onOpenSettings(event) {
+    event.preventDefault();
+    const { openBuildingWindow } = await import("../lazy-apps.js");
+    return openBuildingWindow({ holdingId: this.holdingId, buildingId: this.buildingId, standard: true,
+      returnTo: () => this.requestRender() });
   }
 
   async _onRemoveUniqueBuildingWorker(event) {
@@ -279,21 +235,22 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const currentPerson = (current.holding?.people?.list ?? []).find((row) => String(row?.id ?? "") === personId);
     if (!current.holding || !current.building || !canReadResident(currentPerson)) return;
     const removedRows = (currentPerson.workAllocations ?? [])
-      .filter((row) => String(row?.sourceId ?? "") === String(current.building.id));
-    const expectedRows = new Map(removedRows.map((row) => [String(row.id), String(row.functionId ?? "")]));
+      .filter((row) => String(row?.sourceId ?? "") === String(current.building.id)
+        && canReadWorkTarget(current.holding, row, game.user));
+    if (!removedRows.length) return;
+    const removedSet = new Set(removedRows);
     const nextAllocations = (currentPerson.workAllocations ?? [])
-      .filter((row) => String(row?.sourceId ?? "") !== String(current.building.id));
+      .filter((row) => !removedSet.has(row));
     const dropped = droppedLocksForAllocationChange(current.holding, personId, nextAllocations, removedRows);
-    const confirmedLockKeys = new Set(dropped.map(workforceLockKey));
     if (dropped.length) {
-      if (!isGM && dropped.some((row) => row.visibility === "gm")) {
+      if (!isGM && dropped.some((row) => !canReadWorkTarget(current.holding, row, game.user))) {
         ui.notifications?.warn?.("Назначение недоступно. Обновите окно или обратитесь к ГМу.");
         return;
       }
       if (!await manager._confirmAction?.("Снять закреплённое назначение",
         "Назначение закреплено в общем плане работ. Удалить его и снять закрепление?")) return;
     }
-    if (!isGM) {
+    {
       if (this._pendingWorkforceBusy || this._matchingPendingWorkforceCommand(current.holding, current.building)) {
         ui.notifications?.warn?.("Есть неподтверждённое назначение. Сначала повторите тот же запрос или сбросьте ожидание после сверки.");
         this.requestRender();
@@ -316,58 +273,16 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
       if (ok) requestSkyholdAppRender();
       return;
     }
-    let failureMessage = "";
-    try {
-      const updated = await this._updateMutableBuilding(({ holding, building }) => {
-        const person = (holding.people?.list ?? []).find((row) => String(row?.id ?? "") === personId);
-        if (!canReadResident(person)) return SkyholdData.skipTransaction(false);
-        const rows = person.workAllocations ?? [];
-        const targetsBuilding = (row) => String(row?.sourceId ?? "") === String(building.id);
-        const innerRemoved = rows.filter(targetsBuilding);
-        if (innerRemoved.length !== expectedRows.size || innerRemoved.some((row) =>
-          expectedRows.get(String(row.id)) !== String(row.functionId ?? ""))) {
-          failureMessage = "Назначения изменились. Обновите окно и повторите снятие назначений.";
-          return SkyholdData.skipTransaction(false);
-        }
-        const innerDropped = droppedLocksForAllocationChange(holding, personId,
-          rows.filter((row) => !targetsBuilding(row)), innerRemoved);
-        if (innerDropped.some((row) => !confirmedLockKeys.has(workforceLockKey(row)))) {
-          failureMessage = "Закрепления изменились. Обновите окно и подтвердите снятие ещё раз.";
-          return SkyholdData.skipTransaction(false);
-        }
-        const check = mutateResidentBuildingLabor(holding, {
-          personId,
-          buildingId: building.id,
-          functionId: "",
-          action: "remove",
-          isGM: true
-        });
-        if (!check.ok) {
-          failureMessage = check.orphanedOvertime
-            ? check.message
-            : (workforceIssueMessage(holding, check.issues?.[0], { isGM: true }) || check.message);
-        }
-        return check.ok || SkyholdData.skipTransaction(false);
-      }, { reason: "unique-building:remove-worker", requireHolding: true, laborValidated: true });
-      if (!updated) {
-        if (failureMessage) ui.notifications?.warn?.(failureMessage);
-        return;
-      }
-      this.requestRender();
-      requestSkyholdAppRender();
-    } catch (error) {
-      ui.notifications?.warn?.(error?.message || "Не удалось снять назначение.");
-    }
   }
 
   async _onOpenWorkforcePlanner(event) {
     event.preventDefault();
     const { openWorkforcePlanner } = await import("../lazy-apps.js");
     const { holding, building } = this._getMutableBuilding();
-    const targetKey = holding && building
-      ? buildWorkAllocationTargets(holding).find((row) => String(row.sourceId) === String(building.id))?.key
-      : "";
-    return openWorkforcePlanner({ holdingId: this.holdingId, targetKey });
+    const target = holding && building && buildWorkAllocationTargets(holding)
+      .find((row) => row.sourceId === building.id && canReadWorkTarget(holding, row, game.user));
+    return openWorkforcePlanner({ holdingId: this.holdingId, sourceId: this.buildingId, functionId: target?.functionId,
+      returnTo: () => this.requestRender() });
   }
 
   _matchingPendingWorkforceCommand(holding, building) {
@@ -414,7 +329,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const data = SkyholdData.get();
     const current = this._getMutableBuilding(data);
     const pending = this._matchingPendingWorkforceCommand(current.holding, current.building);
-    if (!pending || game.user?.isGM === true) return;
+    if (!pending) return;
     const ok = await this._executePlayerWorkforceCommand(pending.command, pending);
     this.requestRender();
     if (ok) requestSkyholdAppRender();
@@ -442,16 +357,19 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const person = (current.holding?.people?.list ?? []).find((row) => String(row?.id ?? "") === personId);
     if (!current.holding || !current.building || !canReadResident(person)) return;
     const allTargets = buildWorkAllocationTargets(current.holding)
-      .filter((row) => row.sourceId === String(current.building.id) && row.available);
+      .filter((row) => row.sourceId === String(current.building.id) && row.available
+        && canReadWorkTarget(current.holding, row, game.user));
     const target = functionId
-      ? allTargets.find((row) => row.functionId === functionId || workFunctionMatches(row.functionId, functionId))
+      ? allTargets.find((row) => row.functionId === functionId
+        || workFunctionMatches(row.functionId, functionId)
+        || (Array.isArray(row.fulfillsFunctions) && row.fulfillsFunctions.includes(functionId)))
       : allTargets[0];
     if (!target) {
       ui.notifications?.warn?.("В здании нет доступной рабочей функции.");
       this.requestRender();
       return;
     }
-    if (!isGM) {
+    {
       if (this._pendingWorkforceBusy) return;
       const pending = this._matchingPendingWorkforceCommand(current.holding, current.building);
       const key = `${current.holding.id}::${current.building.id}::${personId}::${target.functionId}`;
@@ -479,9 +397,8 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     }
     const decision = await confirmBuildingWorkerAdmission({ manager, building: current.building, person });
     if (!decision.allowed) { this.requestRender(); return; }
-    if (!isGM) {
-      const hidden = hiddenBuildingIds(current.holding, false);
-      const visibleAllocations = (person.workAllocations ?? []).filter((row) => !hidden.has(allocationSourceId(row)));
+    {
+      const visibleAllocations = (person.workAllocations ?? []).filter((row) => canReadWorkTarget(current.holding, row, game.user));
       const freeNormal = Math.max(0, residentLaborCapacity(person, normalLaborQdPerTenday(current.holding)).normalQd
         - workAllocationTotals(visibleAllocations).normalQd);
       const cap = buildingLaborCapacityQd(current.building);
@@ -504,6 +421,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
         normalQd,
         overtimeQd: 0
       });
+      if (decision.allowAdmissionOverride) return this._onOpenWorkforcePlanner(event);
       const key = `${current.holding.id}::${current.building.id}::${personId}::${target.functionId}`;
       const ok = await this._executePlayerWorkforceCommand(command, {
         key,
@@ -512,30 +430,6 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
       this.requestRender();
       if (ok) requestSkyholdAppRender();
       return;
-    }
-    const out = {};
-    try {
-      const updated = await this._updateMutableBuilding(({ holding, building }) => {
-        const currentPerson = (holding.people?.list ?? []).find((row) => String(row?.id ?? "") === personId);
-        if (!canReadResident(currentPerson)) return SkyholdData.skipTransaction(false);
-        const lockKey = workAllocationTargetKey(building.id, target.functionId);
-        if ((holding.workforcePlan?.locks ?? []).some((row) => String(row?.personId ?? "") === personId && workforceKey(row) === lockKey)) {
-          out.reason = "Сначала снимите закрепление назначения.";
-          return SkyholdData.skipTransaction(false);
-        }
-        return manager._assignPersonToBuilding(holding, personId, building.id, { ...decision, functionId: target.functionId, out })
-          || SkyholdData.skipTransaction(false);
-      }, { reason: "unique-building:worker-change", requireHolding: true });
-      if (!updated) {
-        if (out.reason) ui.notifications?.warn?.(out.reason);
-        this.requestRender();
-        return;
-      }
-      this.requestRender();
-      requestSkyholdAppRender();
-    } catch (error) {
-      ui.notifications?.warn?.(error?.message || "Не удалось назначить жителя на работу.");
-      this.requestRender();
     }
   }
 
@@ -548,26 +442,14 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
       type: "image",
       current: String(building.img ?? building.image ?? ""),
       callback: async (picked) => {
-        const updated = await this._updateMutableBuilding(({ building: current }) => {
-          current.img = String(picked ?? "");
-        }, { reason: "unique-building:set-image" });
-        if (!updated) return;
-        this.requestRender();
-        requestSkyholdAppRender();
+        await this._sendBuildingPatch({ img: String(picked ?? "") });
       }
     });
   }
 
   async _onClearBuildingImage(event) {
     event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const updated = await this._updateMutableBuilding(({ building }) => {
-      building.img = "";
-      building.image = "";
-    }, { reason: "unique-building:clear-image" });
-    if (!updated) return;
-    this.requestRender();
-    requestSkyholdAppRender();
+    return this._sendBuildingPatch({ img: "" });
   }
 
   async _onPickBuildingAudioTrack() {
@@ -576,81 +458,6 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
 
   async _onClearBuildingAudioTrack() {
     return clearBuildingAudioTrack(this, { reason: "unique-building:clear-audio-track" });
-  }
-
-  async _onRollConstructionCrew(event) {
-    event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const manager = getSkyholdManager();
-    if (!manager) return;
-    manager.activeHoldingId = this.holdingId;
-    await manager._onRollConstructionCrew(event);
-  }
-
-  async _onRollConstruction(event) {
-    event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const manager = getSkyholdManager();
-    if (!manager) return;
-    manager.activeHoldingId = this.holdingId;
-    await manager._onRollConstruction(event);
-    this.requestRender();
-  }
-
-  async _onAddBuildingMaterial(event) {
-    event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const updated = await this._updateMutableBuilding(({ building }) => {
-      if (!Array.isArray(building.materialCosts)) building.materialCosts = [];
-      building.materialCosts.push({ id: makeId("material", 12), name: "Материал", qty: 0 });
-    }, { reason: "unique-building:add-material" });
-    if (!updated) return;
-    this.requestRender();
-    requestSkyholdAppRender();
-  }
-
-  async _onDeleteBuildingMaterial(event) {
-    event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const index = Number(event.currentTarget?.dataset?.index);
-    if (!Number.isFinite(index)) return;
-    const updated = await this._updateMutableBuilding(({ building }) => {
-      if (!Array.isArray(building.materialCosts)) return SkyholdData.skipTransaction(false);
-      building.materialCosts.splice(index, 1);
-      return true;
-    }, { reason: "unique-building:delete-material" });
-    if (!updated) return;
-    this.requestRender();
-    requestSkyholdAppRender();
-  }
-
-  async _onAddBuildingPrerequisite(event) {
-    event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const field = event.currentTarget?.dataset?.prerequisiteMode === "any" ? "requiredAnyBuildingIds" : "requiredBuildingIds";
-    const updated = await this._updateMutableBuilding(({ building }) => {
-      if (!Array.isArray(building[field])) building[field] = [];
-      building[field].push("");
-    }, { reason: "unique-building:add-prerequisite" });
-    if (!updated) return;
-    this.requestRender();
-    requestSkyholdAppRender();
-  }
-
-  async _onDeleteBuildingPrerequisite(event) {
-    event.preventDefault();
-    if (!this._canEditBuilding()) return;
-    const index = Number(event.currentTarget?.dataset?.index);
-    if (!Number.isFinite(index)) return;
-    const field = event.currentTarget?.dataset?.prerequisiteMode === "any" ? "requiredAnyBuildingIds" : "requiredBuildingIds";
-    const updated = await this._updateMutableBuilding(({ building }) => {
-      if (!Array.isArray(building[field])) return SkyholdData.skipTransaction(false);
-      building[field].splice(index, 1);
-      return true;
-    }, { reason: "unique-building:delete-prerequisite" });
-    if (!updated) return;
-    this.requestRender();
-    requestSkyholdAppRender();
   }
 
   async _onClose(options) {
@@ -662,6 +469,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     unbindGlobalInputGuard(this);
     this._unbindWindowFrameSync();
     SkyholdUniqueBuildingApp.instances.delete(this);
+    await this.returnTo?.();
     const manager = getSkyholdManager();
     if (manager?._pendingExternalRerender) requestSkyholdAppRender({ deferForActiveWindow: false });
   }

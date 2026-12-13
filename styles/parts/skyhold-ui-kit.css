@@ -262,7 +262,6 @@
 }
 
 .fbls-table-toolbar,
-.fbls-building-toolbar,
 .fbls-template-browser-tools,
 .fbls-battle-actions,
 .fbls-card-actions {
@@ -273,13 +272,11 @@
 }
 
 .fbls-table-toolbar,
-.fbls-building-toolbar,
 .fbls-template-browser-tools {
   justify-content: space-between;
 }
 
 .fbls-table-toolbar > :last-child,
-.fbls-building-toolbar > :last-child,
 .fbls-template-browser-tools > :last-child {
   margin-left: auto;
 }

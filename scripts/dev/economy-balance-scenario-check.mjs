@@ -154,8 +154,33 @@ function productionLineMargin(building, line) {
   };
 }
 
+function v74ProductionLines(building) {
+  return (building?.production?.operations ?? [])
+    .filter((op) => op?.kind === "craft")
+    .map((op) => ({
+      id: op.id,
+      active: op.enabled !== false,
+      source: "workers",
+      resourceId: op.recipe?.outputs?.[0]?.resourceId ?? "",
+      outputQty: whole(op.recipe?.outputs?.[0]?.qty),
+      workQd: Math.max(1, whole(op.recipe?.workQdTotal, 1)),
+      expenses: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
+        .map((cost) => `${cost.resourceId} ${cost.qty}`).join(", "),
+      wageDailyCopper: whole(op.finance?.dailyRateCopper),
+      operatingUpkeepMonthlyCopper: whole(op.finance?.operatingUpkeepCopper) * 3
+    }));
+}
+
+function v74Crops(building) {
+  return (building?.production?.operations ?? []).find((op) => op?.kind === "agriculture")?.crops ?? [];
+}
+
+function v74HasKind(building, kind) {
+  return (building?.production?.operations ?? []).some((op) => op?.kind === kind);
+}
+
 function currentProductionMargins() {
-  return DEFAULT_BUILDING_TEMPLATES.flatMap((building) => (building.productionLines ?? [])
+  return DEFAULT_BUILDING_TEMPLATES.flatMap((building) => v74ProductionLines(building)
     .filter((line) => line?.active !== false)
     .map((line) => productionLineMargin(building, line)))
     .filter((row) => row.outputValueCopper > 0)
@@ -190,31 +215,31 @@ function candidateProductionMargins() {
 
 function financeConfigurationGaps() {
   const economicTemplates = DEFAULT_BUILDING_TEMPLATES.filter((building) => (
-    building?.functions?.production || building?.functions?.income || building?.livestock?.enabled
+    building?.functions?.production || building?.functions?.income || v74HasKind(building, "livestock")
   ));
   return {
     economicTemplates: economicTemplates.length,
     zeroBaseUpkeepTemplates: economicTemplates.filter((building) => whole(building.baseUpkeepMonthlyCopper) === 0).map((building) => building.id),
     zeroBuildingWageTemplates: economicTemplates.filter((building) => whole(building.wageDailyCopper) === 0).map((building) => building.id),
-    zeroProductionLineWages: economicTemplates.flatMap((building) => (building.productionLines ?? [])
+    zeroProductionLineWages: economicTemplates.flatMap((building) => v74ProductionLines(building)
       .filter((line) => line?.active !== false && (whole(line.wageDailyCopper) || whole(building.wageDailyCopper)) === 0)
       .map((line) => `${building.id}:${line.id}`)),
-    zeroProductionLineOperatingUpkeep: economicTemplates.flatMap((building) => (building.productionLines ?? [])
+    zeroProductionLineOperatingUpkeep: economicTemplates.flatMap((building) => v74ProductionLines(building)
       .filter((line) => line?.active !== false && (whole(line.operatingUpkeepMonthlyCopper) || whole(building.operatingUpkeepMonthlyCopper)) === 0)
       .map((line) => `${building.id}:${line.id}`)),
     zeroIncomeWages: economicTemplates.filter((building) => building?.functions?.income
-      && (whole(building?.income?.wageDailyCopper) || whole(building.wageDailyCopper)) === 0).map((building) => building.id),
+      && (whole(building.wageDailyCopper)) === 0).map((building) => building.id),
     zeroIncomeOperatingUpkeep: economicTemplates.filter((building) => building?.functions?.income
-      && (whole(building?.income?.operatingUpkeepMonthlyCopper) || whole(building.operatingUpkeepMonthlyCopper)) === 0).map((building) => building.id),
-    livestockWithoutPaidBuildingFunction: economicTemplates.filter((building) => building?.livestock?.enabled
+      && (whole(building.operatingUpkeepMonthlyCopper)) === 0).map((building) => building.id),
+    livestockWithoutPaidBuildingFunction: economicTemplates.filter((building) => v74HasKind(building, "livestock")
       && (whole(building.wageDailyCopper) === 0 || whole(building.operatingUpkeepMonthlyCopper) === 0)).map((building) => building.id),
-    agricultureWithoutPaidBuildingFunction: economicTemplates.filter((building) => building?.agriculture?.enabled
+    agricultureWithoutPaidBuildingFunction: economicTemplates.filter((building) => v74HasKind(building, "agriculture")
       && (whole(building.wageDailyCopper) === 0 || whole(building.operatingUpkeepMonthlyCopper) === 0)).map((building) => building.id)
   };
 }
 
 function runtimeProductionContract() {
-  const lineById = (buildingId, lineId) => templatesById.get(buildingId)?.productionLines?.find((row) => row.id === lineId);
+  const lineById = (buildingId, lineId) => v74ProductionLines(templatesById.get(buildingId)).find((row) => row.id === lineId);
   const millFeed = lineById("mill", "line-feed");
   const innPlantFood = lineById("inn", "line-2");
   const forge = lineById("forge", "line");
@@ -338,7 +363,7 @@ function resourceCandidate(resourceId, qty, { expiresInQd = null } = {}) {
 function laputaSurvivalScenario() {
   const population = 12;
   const gardenTemplate = templatesById.get("garden");
-  const vegetableCrop = gardenTemplate?.agriculture?.crops?.find((row) => row.resourceId === "vegetables");
+  const vegetableCrop = v74Crops(gardenTemplate).find((row) => row.resourceId === "vegetables");
   const gardenVegetables = whole(vegetableCrop?.outputQty);
   const livestock = planLivestockTenday({
     state: { speciesId: "cattle", capacity: 12, adults: 10, breedingMales: 1, young: [] },
@@ -351,7 +376,7 @@ function laputaSurvivalScenario() {
     operations: { milk: true }
   });
   const milk = whole(livestock.milk.outputQty);
-  const plantLine = templatesById.get("inn").productionLines.find((line) => line.id === "line-2");
+  const plantLine = v74ProductionLines(templatesById.get("inn")).find((line) => line.id === "line-2");
   const plantInputs = parseResourceCosts(plantLine.expenses);
   const vegetablesPerBatch = plantInputs.find((cost) => cost.resourceId === "vegetables").qty;
   // The second inn worker handles service; one qualified cook supplies 40 effective QD.
@@ -414,8 +439,8 @@ function candidateFoodCluster({ population, fieldWorkers, millWorkers, bakeryWor
 
 function runtimeSeasonalAgricultureScenario() {
   const population = 12;
-  const field = templatesById.get("grain-field")?.agriculture?.crops?.find((row) => row.resourceId === "grain") ?? {};
-  const garden = templatesById.get("garden")?.agriculture?.crops?.find((row) => row.resourceId === "vegetables") ?? {};
+  const field = v74Crops(templatesById.get("grain-field")).find((row) => row.resourceId === "grain") ?? {};
+  const garden = v74Crops(templatesById.get("garden")).find((row) => row.resourceId === "vegetables") ?? {};
   const normalFoodNeedAnnual = population * 10 * CAMPAIGN_YEAR_TENDAYS;
   const sparseFoodNeedAnnual = population * 5 * CAMPAIGN_YEAR_TENDAYS;
   const fieldOutput = whole(field.outputQty);
@@ -426,8 +451,8 @@ function runtimeSeasonalAgricultureScenario() {
   const laputaFieldStorageLoad = fieldsForLaputa * fieldStorageLoad;
   const rootCellarCapacity = whole(templatesById.get("root-cellar")?.storage?.capacity);
   const barnCapacity = whole(templatesById.get("barn")?.storage?.capacity);
-  const millOutputPerQd = whole(templatesById.get("mill")?.productionLines?.find((row) => row.resourceId === "flour")?.outputQty, 6);
-  const bakeryLine = templatesById.get("bakery")?.productionLines?.find((row) => row.resourceId === "bread");
+  const millOutputPerQd = whole(v74ProductionLines(templatesById.get("mill")).find((row) => row.resourceId === "flour")?.outputQty, 6);
+  const bakeryLine = v74ProductionLines(templatesById.get("bakery")).find((row) => row.resourceId === "bread");
   const annualMillCapacity = NORMAL_WORK_QD * CAMPAIGN_YEAR_TENDAYS * millOutputPerQd;
   const annualMillWithOvertimeCapacity = (NORMAL_WORK_QD + Math.floor(NORMAL_WORK_QD / 2)) * CAMPAIGN_YEAR_TENDAYS * millOutputPerQd;
   const annualBakeryCapacity = Math.floor(NORMAL_WORK_QD / Math.max(1, whole(bakeryLine?.workQd, 3))) * whole(bakeryLine?.outputQty, 24) * CAMPAIGN_YEAR_TENDAYS;
@@ -690,9 +715,9 @@ function annualFoodProvisioningScenario(population = 20) {
   const field = templatesById.get("grain-field");
   const mill = templatesById.get("mill");
   const bakery = templatesById.get("bakery");
-  const grainCrop = field?.agriculture?.crops?.find((row) => row.resourceId === "grain");
-  const flourLine = mill?.productionLines?.find((row) => row.resourceId === "flour");
-  const breadLine = bakery?.productionLines?.find((row) => row.resourceId === "bread");
+  const grainCrop = v74Crops(field).find((row) => row.resourceId === "grain");
+  const flourLine = v74ProductionLines(mill).find((row) => row.resourceId === "flour");
+  const breadLine = v74ProductionLines(bakery).find((row) => row.resourceId === "bread");
   const annualNeed = population * 10 * CAMPAIGN_YEAR_TENDAYS;
   const fields = Math.ceil(annualNeed / Math.max(1, whole(grainCrop?.outputQty)));
   const grainQty = fields * whole(grainCrop?.outputQty);
@@ -747,7 +772,7 @@ function normalLocalTradeScenario() {
   const population = 20;
   const food = annualFoodProvisioningScenario(population);
   const building = templatesById.get("tool-workshop");
-  const line = building?.productionLines?.find((row) => row.resourceId === "tools-simple");
+  const line = v74ProductionLines(building).find((row) => row.resourceId === "tools-simple");
   const workers = 1;
   const workerQd = workers * NORMAL_WORK_QD;
   const cycles = Math.floor(workerQd / Math.max(1, whole(line?.workQd, 1)));
@@ -797,7 +822,7 @@ function normalLocalTradeScenario() {
 
 function matureIndustrialExportScenario() {
   const building = templatesById.get("steelworks");
-  const line = building?.productionLines?.find((row) => row.resourceId === "steel");
+  const line = v74ProductionLines(building).find((row) => row.resourceId === "steel");
   const workers = whole(building?.workersMin) || Math.max(1, Math.floor(whole(building?.labor?.capacityQd) / NORMAL_WORK_QD));
   const workerQd = workers * NORMAL_WORK_QD;
   const cycles = Math.floor(workerQd / Math.max(1, whole(line?.workQd, 1)));
@@ -827,7 +852,7 @@ function matureIndustrialExportScenario() {
 }
 
 function runtimeExportCycleAudit() {
-  return DEFAULT_BUILDING_TEMPLATES.flatMap((building) => (building.productionLines ?? []).flatMap((line) => {
+  return DEFAULT_BUILDING_TEMPLATES.flatMap((building) => v74ProductionLines(building).flatMap((line) => {
     if (line?.active === false || line?.requiresGmConfirmation === true || String(line?.source ?? "workers") !== "workers") return [];
     if (!price(line?.resourceId)) return [];
     const workQd = Math.max(1, whole(line?.workQd, 1));
@@ -887,14 +912,14 @@ function exploitFindings({ financeGaps, margins, conflicts, loadStats, survival 
       owner: "scripts/apps/domains/finance/economy-domain.js::_financePlanInputs",
       recommendation: "Represent agriculture/livestock as a paid building-level function using the same assigned QD as the seasonal engine."
     });
-  if ((templatesById.get("grain-field")?.productionLines ?? []).some((row) => row.active !== false && row.source !== "workers")) findings.push({
+  if (v74ProductionLines(templatesById.get("grain-field")).some((row) => row.active !== false && row.source !== "workers")) findings.push({
       severity: "high",
       id: "autonomous-grain",
       evidence: `grain-field is source=time and creates ${marginByBuilding.get("grain-field")?.outputQty ?? 0} Grain per tenday without consuming worker QD or requiring an assigned worker.`,
       owner: "scripts/data/building-template-catalog/approved.js and scripts/engines/economy/production-cycle.js",
       recommendation: "Candidate v1: source=workers, period=qd, outputQty=4, workQd=1."
     });
-  const localPlantFood = templatesById.get("inn")?.productionLines?.some((row) => (
+  const localPlantFood = v74ProductionLines(templatesById.get("inn")).some((row) => (
     row.resourceId === "food-vegetables" && row.outputQty > 0
     && parseResourceCosts(row.expenses).some((cost) => cost.resourceId === "vegetables" && cost.qty > 0)
     && parseResourceCosts(row.expenses).some((cost) => cost.resourceId === "fuel-solid" && cost.qty > 0)
@@ -906,7 +931,7 @@ function exploitFindings({ financeGaps, margins, conflicts, loadStats, survival 
       owner: "scripts/data/building-template-catalog/approved.js",
       recommendation: "Add one integer local Produce recipe (for example 3 Vegetables -> 3 Food (Fruit)) or a local Fruits output; provide an explicit opening food buffer."
     });
-  if (!templatesById.get("mill")?.productionLines?.some((row) => row.resourceId === "animal-feed")) findings.push({
+  if (!v74ProductionLines(templatesById.get("mill")).some((row) => row.resourceId === "animal-feed")) findings.push({
       severity: "medium",
       id: "feed-import-only",
       evidence: "Animal Feed costs 2 MM and is required by pigs every tenday and by grazing livestock in winter, but no default building produces it.",
@@ -1033,7 +1058,7 @@ export function checkEconomyBalanceScenario() {
   assert.ok(matureFullCycle.marginPctOfRevenue <= 15, "mature industrial profit must stay limited rather than becoming an unlimited high-margin export loop");
 
   const economicTemplates = DEFAULT_BUILDING_TEMPLATES.filter((building) => (
-    building?.functions?.production || building?.functions?.income || building?.livestock?.enabled
+    building?.functions?.production || building?.functions?.income || v74HasKind(building, "livestock")
   ));
   assert.deepEqual(
     economicTemplates.map((building) => building.id).sort(),
@@ -1044,14 +1069,14 @@ export function checkEconomyBalanceScenario() {
     assert.ok(whole(building.baseUpkeepMonthlyCopper) > 0 && whole(building.baseUpkeepMonthlyCopper) % 18 === 0, `${building.id}: approved base upkeep must be a positive whole wage-step multiple`);
     assert.ok(whole(building.wageDailyCopper) > 0, `${building.id}: building-level wage must be positive`);
     assert.ok(whole(building.operatingUpkeepMonthlyCopper) > 0, `${building.id}: building-level operating upkeep must be positive`);
-    for (const productionLine of building.productionLines ?? []) {
+    for (const productionLine of v74ProductionLines(building)) {
       if (productionLine.active === false) continue;
       assert.ok((whole(productionLine.wageDailyCopper) || whole(building.wageDailyCopper)) > 0, `${building.id}:${productionLine.id}: effective production wage must be positive`);
       assert.ok((whole(productionLine.operatingUpkeepMonthlyCopper) || whole(building.operatingUpkeepMonthlyCopper)) > 0, `${building.id}:${productionLine.id}: effective production operating upkeep must be positive`);
     }
     if (building.functions?.income) {
-      assert.ok((whole(building.income?.wageDailyCopper) || whole(building.wageDailyCopper)) > 0, `${building.id}: effective income wage must be positive`);
-      assert.ok((whole(building.income?.operatingUpkeepMonthlyCopper) || whole(building.operatingUpkeepMonthlyCopper)) > 0, `${building.id}: effective income operating upkeep must be positive`);
+      assert.ok(whole(building.wageDailyCopper) > 0, `${building.id}: effective income wage must be positive`);
+      assert.ok(whole(building.operatingUpkeepMonthlyCopper) > 0, `${building.id}: effective income operating upkeep must be positive`);
     }
   }
 
