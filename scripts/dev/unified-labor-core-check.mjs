@@ -10,7 +10,7 @@ import { DEFAULT_NORMAL_LABOR_QD, WORKING_DAYS_PER_TENDAY,
 import { buildingAcceptsWorkers, buildingAvailableCapacityQd, buildingCapacityQd, buildingMinOperationalQd,
   buildingWorkReservations, normalizeBuildingLabor, productionPreparationGoal, reservedOccupation,
   residentLaborUnavailableReason } from "../data/labor-model.js";
-import { buildWorkAllocationTargets, functionDailyRate, targetAllowsOvertime, remainingCollectionQd, validateHoldingWorkAllocations,
+import { buildWorkAllocationTargets, functionDailyRate, targetAllowsOvertime, validateHoldingWorkAllocations,
   allocationNormalQd as reexportNormal, allocationTotalQd as reexportTotal } from "../data/work-allocations.js";
 import { clearResidentLaborAllocations } from "../data/resident-assignments.js";
 import { mutateResidentBuildingLabor, applyResidentEditorAllocations, applyWorkforcePlanAllocations, clearResidentBuildingLabor,
@@ -22,16 +22,24 @@ import { mergePublicWorkAllocations } from "../data/workforce-plan.js";
 
 const options = { workingDays: WORKING_DAYS_PER_TENDAY, baseNormalQd: DEFAULT_NORMAL_LABOR_QD, useDaysOffBudget: true };
 const strict = { ...options, strictWageCheck: true };
-const production = (id = "one", extra = {}) => ({ id, overtime: true, ...extra });
-const building = (id = "mill", extra = {}) => ({ id, name: id, workersMax: 2, wageDailyCopper: 12,
-  labor: { version: 2, capacityQd: 36 }, productionLines: [production(), production("two")], ...extra });
-const allocation = (sourceId, normalQd, overtimeQd = 0, functionId = "production:one", id = `${sourceId}/${functionId}`) =>
+const production = (id = "one", { dailyRateCopper = 12, ...extra } = {}) => ({
+  id, kind: "craft", label: id, enabled: true, visibility: "public", minQd: 0, overtimeAllowed: true,
+  finance: { dailyRateCopper, operatingUpkeepCopper: 0 },
+  recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 }, ...extra
+});
+const building = (id = "mill", { operations, wageDailyCopper = 12, ...extra } = {}) => ({
+  id, name: id, workersMax: 2, wageDailyCopper,
+  labor: { version: 2, capacityQd: 36 },
+  ...(operations === null ? {} : { production: { version: 2, operations: operations ?? [production("one", { dailyRateCopper: wageDailyCopper }), production("two", { dailyRateCopper: wageDailyCopper })] } }),
+  ...extra
+});
+const allocation = (sourceId, normalQd, overtimeQd = 0, functionId = "craft:one", id = `${sourceId}/${functionId}`) =>
   ({ id, sourceId, functionId, normalQd, overtimeQd });
 const resident = (extra = {}) => ({ id: "resident", name: "Тихон", ageGroup: "Вз", age: 22, role: "Свободен", workAssignment: "",
   workAllocations: [], ...extra });
 const holding = (person = resident(), buildings = [building()]) => ({ id: "home", buildings: { list: buildings }, people: { list: [person] } });
 const add = (home, extra = {}) => mutateResidentBuildingLabor(home,
-  { ...options, personId: "resident", buildingId: "mill", functionId: "production:one", action: "add", normalQd: 4, ...extra });
+  { ...options, personId: "resident", buildingId: "mill", functionId: "craft:one", action: "add", normalQd: 4, ...extra });
 const personIn = (home) => home.people.list[0];
 const rejected = (home, change, code) => {
   const before = structuredClone(home);
@@ -193,11 +201,11 @@ test("building capacity has explicit zero/unlimited forms; preparation goals res
   assert.equal(buildingAcceptsWorkers(workshop), true);
   assert.equal(buildingAvailableCapacityQd(workshop, 500), null);
   const home = { workforcePlan: { productionGoals: [
-    { sourceId: "mill", preparedUnits: 8 }, { sourceId: "mill", functionId: "production:two", preparedUnits: 15 }
+    { sourceId: "mill", preparedUnits: 8 }, { sourceId: "mill", functionId: "craft:two", preparedUnits: 15 }
   ] } };
-  assert.equal(productionPreparationGoal(home, "mill", "production:one"), 8);
-  assert.equal(productionPreparationGoal(home, "mill", "production:two"), 15);
-  assert.equal(productionPreparationGoal(home, "absent", "production:two"), 0);
+  assert.equal(productionPreparationGoal(home, "mill", "craft:one"), 8);
+  assert.equal(productionPreparationGoal(home, "mill", "craft:two"), 15);
+  assert.equal(productionPreparationGoal(home, "absent", "craft:two"), 0);
 });
 
 test("passive v2 buildings expose no labor targets", () => {
@@ -209,15 +217,20 @@ test("passive v2 buildings expose no labor targets", () => {
 test("v2 building targets advertise QD mode rather than legacy worker counts", () => {
   const buildings = [
     building(),
-    building("clinic", { medical: { enabled: true } }),
-    building("field", { agriculture: { enabled: true, kind: "field" } }),
-    building("ranch", { livestock: { enabled: true, speciesId: "sheep" }, productionLines: [] }),
+    building("clinic", { operations: null, medical: { enabled: true } }),
+    building("field", { operations: [{ id: "grain", kind: "agriculture", label: "Поле", enabled: true, visibility: "public",
+      finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+      agriculture: { crops: [{ id: "grain", label: "Зерно", resourceId: "grain", sowingSeasons: ["spring"], growthQd: 240,
+        harvestQd: 40, seedQty: 1, yieldQty: 10, sowingWorkQd: 4, harvestWorkQd: 4, careWorkQdPerTenday: 0, expiryRule: "season-end" }] } }] }),
+    building("ranch", { operations: [{ id: "sheep", kind: "livestock", label: "Овцы", enabled: true, visibility: "public",
+      finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+      livestock: { speciesId: "sheep", adultFemaleCount: 4, adultMaleCount: 1, youngCount: 0 } }] }),
     ...["income", "culture", "defense", "housing", "storage"].map((kind) =>
-      building(kind, { functions: { [kind]: true }, productionLines: [] }))
+      building(kind, { operations: null, functions: { [kind]: true } }))
   ];
   const targets = buildWorkAllocationTargets(holding(resident(), buildings), { v2: true });
   assert.deepEqual([...new Set(targets.map((target) => target.kind))].sort(),
-    ["agriculture", "culture", "defense", "housing", "income", "livestock", "medical", "production", "storage"]);
+    ["agriculture", "craft", "culture", "defense", "housing", "income", "livestock", "medical", "storage"]);
   for (const { key, laborMode, workersMax, available } of targets) {
     assert.equal(laborMode, undefined, key);
     assert.equal(workersMax, undefined, key);
@@ -244,8 +257,8 @@ test("targeted add, set, and remove preserve other rows and synchronize roles", 
 });
 
 test("targeted mutations match allocations stored by target key", () => {
-  const one = { id: "one", targetKey: "mill::production:one", normalQd: 2 };
-  const two = { id: "two", targetKey: "mill::production:two", normalQd: 2 };
+  const one = { id: "one", targetKey: "mill::craft:one", normalQd: 2 };
+  const two = { id: "two", targetKey: "mill::craft:two", normalQd: 2 };
   for (const [action, expected] of [["add", [["one", 6]]], ["set", [["one", 4]]], ["remove", []]]) {
     const home = holding(resident({ workAllocations: [one, two] }));
     assert.equal(add(home, { action }).ok, true, action);
@@ -256,7 +269,7 @@ test("targeted mutations match allocations stored by target key", () => {
 test("wages reject unpaid work without volunteering and reject zero or non-integer overrides", () => {
   const unpaid = building("mill", { wageDailyCopper: 0 });
   const home = holding(resident(), [unpaid]);
-  assert.equal(functionDailyRate(unpaid, "production:one"), 0);
+  assert.equal(functionDailyRate(unpaid, "craft:one"), 0);
   rejected(home, () => add(home), "work-target-unpaid");
   assert.equal(add(home, { volunteer: true }).ok, true);
   assert.equal(personIn(home).workAllocations[0].volunteer, true);
@@ -272,7 +285,7 @@ test("wages reject unpaid work without volunteering and reject zero or non-integ
   assert.equal(add(overrideOnly).ok, true);
   const payable = holding(resident({ wageDailyOverrideCopper: 6 }));
   assert.equal(add(payable).ok, true);
-  assert.equal(functionDailyRate(building("mill", { productionLines: [production("one", { wageDailyCopper: 19 })] }), "production:one"), 19);
+  assert.equal(functionDailyRate(building("mill", { operations: [production("one", { dailyRateCopper: 19 })] }), "craft:one"), 19);
 });
 
 test("unavailable residents cannot add labor even with explicit replacement", () => {
@@ -381,29 +394,21 @@ test("v2 composition warnings exclude optional Wonderworker slots", () => {
 
 test("medical buildings allow overtime by default when enabled", () => {
   for (const templateId of ["lazaret", "hospital"]) {
-    const home = holding(resident(), [building("clinic", { templateId, medical: { enabled: true } })]);
+    const home = holding(resident(), [building("clinic", { operations: null, templateId, medical: { enabled: true } })]);
     const work = { buildingId: "clinic", functionId: "medical", overtimeQd: 2 };
     rejected(home, () => add(home, { ...work, allowMedicalOvertime: false }), "allocation-overtime");
     assert.equal(add(home, { ...work, allowMedicalOvertime: true }).ok, true);
   }
 });
 
-test("medical overtime and collection work honor their target rules", () => {
-  const medical = building("clinic", { medical: { enabled: true, overtimeAllowed: true } });
+test("medical overtime honors target rules", () => {
+  const medical = building("clinic", { operations: null, medical: { enabled: true, overtimeAllowed: true } });
   const home = holding(resident(), [medical]);
   assert.equal(targetAllowsOvertime(medical, "medical"), true);
   assert.equal(targetAllowsOvertime(medical, "medical", { allowMedicalOvertime: false }), false);
   assert.equal(add(home, { buildingId: "clinic", functionId: "medical", overtimeQd: 2 }).ok, true);
   assert.equal(validateHoldingWorkAllocations(home, strict).targetMap.get("clinic::medical").overtimeAllowed, true);
   assert.ok(validateHoldingWorkAllocations(home, { ...strict, allowMedicalOvertime: false }).issues.some((issue) => issue.code === "allocation-overtime"));
-  assert.equal(remainingCollectionQd({ collectQd: 3.25, collectProgressQd: 2.9 }), 2);
-  assert.equal(remainingCollectionQd({ collectQd: 4, collectProgressQd: 4 }), 0);
-  assert.equal(remainingCollectionQd({ collectQd: 4, collectProgressQd: 6 }), 0);
-  const collection = production("one", { source: "passive", requiresCollection: true, collectQd: 4, collectProgressQd: 4, pendingQty: 3 });
-  const workshop = holding(resident(), [building("mill", { productionLines: [collection] })]);
-  assert.equal(add(workshop).ok, true, "collection lines remain assignable across tendays even when current batch collection is complete");
-  collection.collectProgressQd = 3;
-  assert.equal(add(workshop).ok, true);
 });
 
 test("days off and assigned normal QD cap overtime for adults and children", () => {
@@ -463,7 +468,7 @@ test("removal leaves other disabled work alone and still rejects worsened overti
 });
 
 test("targeted labor edits preserve unrelated zero-QD drafts", () => {
-  const draft = allocation("mill", 0, 0, "production:two", "untouched-draft");
+  const draft = allocation("mill", 0, 0, "craft:two", "untouched-draft");
   for (const action of ["remove", "set", "add"]) {
     const home = holding(resident({ workAllocations: [allocation("mill", action === "add" ? 0 : 4), draft] }));
     const result = add(home, { action, normalQd: 0, isGM: false });
@@ -485,19 +490,19 @@ test("overtime trimming can preserve GM admission overrides", () => {
 });
 
 test("conservation trims unlocked rows canonically, previews locked cuts, and removes obsolete locks", () => {
-  const rows = [allocation("beta", 0, 1), allocation("alpha", 0, 1, "production:two"),
+  const rows = [allocation("beta", 0, 1), allocation("alpha", 0, 1, "craft:two"),
     allocation("alpha", 0, 1), allocation("locked", 0, 2), allocation("normal", 2)];
   const home = holding(resident({ workAllocations: rows, role: "План QD" }),
     [building("alpha"), building("beta"), building("locked"), building("normal")]);
-  const lock = { personId: "resident", sourceId: "locked", functionId: "production:one" };
+  const lock = { personId: "resident", sourceId: "locked", functionId: "craft:one" };
   home.workforcePlan = { locks: [lock] };
   home.buildings.list[0].workerAdmissionOverrideIds = ["resident"];
   const preview = rejected(home, () => trimExcessOvertimeForResidents(home, ["resident"], options));
   assert.equal(preview.requiresConfirmation, true);
   assert.deepEqual(preview.trims.map(({ sourceId, functionId, overtimeBefore, overtimeAfter, locked }) =>
     [sourceId, functionId, overtimeBefore, overtimeAfter, locked]), [
-    ["alpha", "production:one", 1, 0, false], ["alpha", "production:two", 1, 0, false],
-    ["beta", "production:one", 1, 0, false], ["locked", "production:one", 2, 1, true]
+    ["alpha", "craft:one", 1, 0, false], ["alpha", "craft:two", 1, 0, false],
+    ["beta", "craft:one", 1, 0, false], ["locked", "craft:one", 2, 1, true]
   ]);
   assert.deepEqual(preview.lockedTrims, [preview.trims[3]]);
   assert.equal(preview.lockedTrims[0].personName, "Тихон");
@@ -518,20 +523,20 @@ test("conservation trims unlocked rows canonically, previews locked cuts, and re
 
 test("conservation sorts target-key rows, respects their locks, and preserves live overrides", () => {
   const rows = [
-    { id: "a", targetKey: "mill::production:two", overtimeQd: 1 },
-    { id: "z", targetKey: "mill::production:one", overtimeQd: 1 },
-    { id: "b", targetKey: "furnace::production:one", overtimeQd: 1 },
-    { id: "locked", targetKey: "forge::production:one", normalQd: 2, overtimeQd: 2 }
+    { id: "a", targetKey: "mill::craft:two", overtimeQd: 1 },
+    { id: "z", targetKey: "mill::craft:one", overtimeQd: 1 },
+    { id: "b", targetKey: "furnace::craft:one", overtimeQd: 1 },
+    { id: "locked", targetKey: "forge::craft:one", normalQd: 2, overtimeQd: 2 }
   ];
   const home = holding(resident({ workAllocations: rows }), [building(), building("furnace"),
     building("forge", { workerAdmissionOverrideIds: ["resident"] })]);
-  const lock = { personId: "resident", sourceId: "forge", functionId: "production:one" };
+  const lock = { personId: "resident", sourceId: "forge", functionId: "craft:one" };
   home.workforcePlan = { locks: [lock] };
   const trim = (extra) => trimExcessOvertimeForResidents(home, ["resident"], { ...options, ...extra });
   const preview = rejected(home, () => trim());
   assert.equal(preview.requiresConfirmation, true);
   assert.deepEqual(preview.trims.map(({ sourceId, functionId }) => [sourceId, functionId]), [
-    ["furnace", "production:one"], ["mill", "production:one"], ["mill", "production:two"], ["forge", "production:one"]
+    ["furnace", "craft:one"], ["mill", "craft:one"], ["mill", "craft:two"], ["forge", "craft:one"]
   ]);
   assert.deepEqual(preview.lockedTrims, [preview.trims[3]]);
   assert.equal(trim({ confirmLocked: true }).ok, true);
@@ -542,7 +547,7 @@ test("conservation sorts target-key rows, respects their locks, and preserves li
 
 test("reservations support scoped visibility and releases without overcounting a function transfer", () => {
   const mill = building("mill", { labor: { version: 2, capacityQd: 5 } });
-  const home = holding(resident({ workAllocations: [allocation("mill", 2), allocation("mill", 1, 0, "production:two")] }), [mill]);
+  const home = holding(resident({ workAllocations: [allocation("mill", 2), allocation("mill", 1, 0, "craft:two")] }), [mill]);
   home.people.list.push(resident({ id: "hidden", visibility: "gm", workAllocations: [allocation("mill", 2)] }));
   assert.deepEqual([...buildingWorkReservations(home)], [["mill", 5]]);
   assert.deepEqual([...buildingWorkReservations(home, { canRead: (row) => row.visibility !== "gm" })], [["mill", 3]]);
@@ -552,15 +557,15 @@ test("reservations support scoped visibility and releases without overcounting a
   const reserved = buildingWorkReservations(home, { releasedQdByPersonOrBuilding }).get("mill");
   assert.equal(buildingAvailableCapacityQd(mill, reserved), 2);
   assert.equal(buildingWorkReservations(home, { releasedQdByPersonOrBuilding: { mill: 2 } }).get("mill"), 3);
-  rejected(home, () => add(home, { normalQd: 2, functionId: "production:two" }), "allocation-capacity");
-  const check = applyResidentEditorAllocations(home, "resident", { ...options, nextAllocations: [allocation("mill", 3, 0, "production:two")] });
+  rejected(home, () => add(home, { normalQd: 2, functionId: "craft:two" }), "allocation-capacity");
+  const check = applyResidentEditorAllocations(home, "resident", { ...options, nextAllocations: [allocation("mill", 3, 0, "craft:two")] });
   assert.equal(check.ok, true);
   assert.equal(buildingWorkReservations(home).get("mill"), 5);
 });
 
 test("target-key-only work of an untouched resident reserves building capacity", () => {
   const home = holding(resident(), [building("mill", { labor: { version: 2, capacityQd: 4 } })]);
-  home.people.list.push(resident({ id: "untouched", workAllocations: [{ targetKey: "mill::production:one", normalQd: 4 }] }));
+  home.people.list.push(resident({ id: "untouched", workAllocations: [{ targetKey: "mill::craft:one", normalQd: 4 }] }));
   assert.equal(buildingWorkReservations(home).get("mill"), 4);
   assert.equal(validateHoldingWorkAllocations(home, strict).ok, true);
   const result = rejected(home, () => add(home), "allocation-capacity");
@@ -609,8 +614,8 @@ test("scoped clear removes only matching assignments and override IDs", () => {
 });
 
 test("scoped clear recognizes target-key rows and cleans the matching admission override", () => {
-  const mill = { targetKey: "mill::production:one", normalQd: 2 };
-  const furnace = { targetKey: "furnace::production:one", normalQd: 2 };
+  const mill = { targetKey: "mill::craft:one", normalQd: 2 };
+  const furnace = { targetKey: "furnace::craft:one", normalQd: 2 };
   const person = resident({ workAllocations: [mill, furnace] });
   const home = holding(person, [building("mill", { workerAdmissionOverrideIds: ["resident", "keep"] }),
     building("furnace", { workerAdmissionOverrideIds: ["resident"] })]);
@@ -636,7 +641,7 @@ test("clearing a child's last allocation restores the child role without an expl
 test("cross-holding transfer cleans labor, locks, and source links or changes neither side", () => {
   const source = holding(resident({ role: "План QD", workAllocations: [allocation("mill", 2)] }),
     [building("mill", { workerAdmissionOverrideIds: ["resident", "keep"] })]);
-  source.workforcePlan = { locks: [{ personId: "resident", sourceId: "mill", functionId: "production:one" }] };
+  source.workforcePlan = { locks: [{ personId: "resident", sourceId: "mill", functionId: "craft:one" }] };
   source.special = { ships: { list: [{ id: "ship", status: "docked", commanderResidentId: "resident", commanderName: "Тихон" }] } };
   const destination = { id: "destination", people: { list: [resident()] } };
   const beforeDestination = structuredClone(destination);
@@ -655,19 +660,19 @@ test("cross-holding transfer cleans labor, locks, and source links or changes ne
 test("mergePublicWorkAllocations preserves hidden row positions and prevents player tampering with hidden sources", () => {
   const hidden = new Set(["secret"]);
   const secretRow = {
-    ...allocation("secret", 6, 2, "production:secret", "sec"),
+    ...allocation("secret", 6, 2, "craft:secret", "sec"),
     volunteer: true
   };
   const secretSnapshot = structuredClone(secretRow);
   const previous = [
-    allocation("pub-a", 4, 0, "production:one", "a"),
+    allocation("pub-a", 4, 0, "craft:one", "a"),
     secretRow,
-    allocation("pub-b", 4, 0, "production:one", "b")
+    allocation("pub-b", 4, 0, "craft:one", "b")
   ];
   const playerNext = [
-    allocation("pub-a", 8, 0, "production:one", "a"),
-    { ...allocation("secret", 0, 9, "production:tampered", "forged"), volunteer: false },
-    allocation("pub-c", 2, 0, "production:one", "c")
+    allocation("pub-a", 8, 0, "craft:one", "a"),
+    { ...allocation("secret", 0, 9, "craft:tampered", "forged"), volunteer: false },
+    allocation("pub-c", 2, 0, "craft:one", "c")
   ];
   const merged = mergePublicWorkAllocations(previous, playerNext, hidden);
   assert.deepEqual(merged.map((row) => [row.sourceId, row.normalQd]), [

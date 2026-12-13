@@ -3,15 +3,15 @@ import { buildProductionWorkSchedule, productionTargetKey } from "./labor.js";
 import { stepCraftOperation } from "./craft.js";
 import { stepAgricultureOperation } from "./agriculture.js";
 import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
-import { stepServiceOperation } from "./service.js";
+import { recordServiceWork, stepServiceOperation } from "./service.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
 
 export function runProductionCycleV74(holding, { startQd, periodKey, targets, workers, excludedLotIds = new Set(), funded }, deps) {
   const schedule = buildProductionWorkSchedule(workers);
   const rows = new Map((holding.buildings?.list ?? []).map((building) => [building.id, building]));
-  const states = targets.filter((target) => target.operationId !== null).map((target) => {
+  const states = targets.map((target) => {
     const building = rows.get(target.sourceId);
-    const index = building.production.operations.findIndex((op) => op.id === target.operationId);
+    const index = target.operationId === null ? -1 : building.production.operations.findIndex((op) => op.id === target.operationId);
     return { target, building, index, key: productionTargetKey(target), workQd: 0, dayWorkQd: 0, extraWorkQd: 0,
       workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
   });
@@ -22,10 +22,30 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     setResourceBatchPeriodStep(holding, step);
     for (const state of states) {
       const { target, building, index, key } = state;
-      const op = building.production.operations[index];
+      const op = index >= 0 ? building.production.operations[index] : null;
       const slot = schedule[step].get(key);
       const workQd = slot?.workQd ?? 0;
       const isFunded = funded(target);
+      if (!op) {
+        if (!target.available) state.warnings.add(target.blockedReason);
+        else if (!isFunded) state.warnings.add("unfunded");
+        if (workQd) {
+          for (const id of slot.workerIds) {
+            state.workerIds.add(id);
+            state.serviceWorkerQd.set(id, (state.serviceWorkerQd.get(id) ?? 0) + 1);
+          }
+          state.dayWorkQd += workQd;
+        }
+        if (step === 39 && target.available && isFunded && state.dayWorkQd > 0 && state.dayWorkQd >= (target.minQd ?? 0)) {
+          recordServiceWork(building, {
+            functionId: target.functionId,
+            workQd: state.dayWorkQd,
+            workerQd: Object.fromEntries(state.serviceWorkerQd)
+          }, periodKey);
+          state.workQd = state.dayWorkQd;
+        }
+        continue;
+      }
       const source = { sourceId: target.sourceId, functionId: target.functionId, visibility: target.visibility };
       const location = (roomId) => ({ ...source, roomId,
         visibility: canReadWorkTarget(holding, { ...source, sourceId: roomId }, { isGM: false }) ? source.visibility : "gm" });

@@ -7,7 +7,6 @@ import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
-import { beginPerishableStoragePeriod, finishPerishableStoragePeriod } from "../engines/economy/perishable-storage.js";
 import { preparationProductionTradePlan } from "./economy-preparation-year-check.mjs";
 import { marketDemandKey } from "../data/market/demand-state.js";
 import { planMarketOutboundSale } from "../engines/market/outbound.js";
@@ -18,7 +17,8 @@ import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { transportLoad, cargoLoad, cargoValue } from "../engines/transport/quantities.js";
 import { ensureTransportState } from "../data/transport/state.js";
 import { advanceTransportShipments } from "../workflows/transport/orders.js";
-import { parseResourceCosts, resourceDef } from "../core/resources.js";
+import { resourceDef } from "../core/resources.js";
+import { productionSeasonAtQd } from "../engines/production/agriculture.js";
 import { DEFAULT_NORMAL_LABOR_QD } from "../data/labor-budget.js";
 import { validateHoldingWorkAllocations } from "../data/work-allocations.js";
 
@@ -31,12 +31,18 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
   const savedGame = globalThis.game, savedView = SkyholdData.view;
   globalThis.game = { user: { id: "gm", isGM: true }, settings: { get: () => undefined }, modules: new Map(), i18n: { localize: (s) => s } };
   const app = new SkyholdWorkflowService();
-  // Only the external calendar provider and declared risk-free transport tariff are replaced.
-  // Production, finance, planning, food, storage, agriculture and delivery are real runtime domains.
-  app._agricultureCalendarContext = (h, offset = 0) => {
-    const qd = h.gm.calendaria.lastQd + offset, year = 1 + Math.floor(qd / 960);
-    const seasonId = ["spring", "summer", "autumn", "winter"][Math.floor(qd / 240) % 4];
-    return { year, seasonId, seasonKey: year + ":" + seasonId };
+  const fieldNeedsWork = (building, holding, skipSowing) => {
+    const op = building.production?.operations?.find((row) => row.kind === "agriculture" && row.enabled !== false);
+    const crop = op?.crops?.find((row) => row.id === op.cropId) ?? op?.crops?.[0];
+    if (!op || !crop) return false;
+    if (op.phase === "sowing" || op.phase === "ready" || op.phase === "harvesting") return true;
+    if (op.phase === "growing") return (op.phaseProgressQd ?? 0) + 40 >= crop.growingQd;
+    if (op.phase === "empty") {
+      if (skipSowing) return false;
+      const seasonId = productionSeasonAtQd((holding.gm?.calendaria?.lastQd ?? 0) + 1).seasonId;
+      return crop.sowingSeasons.includes(seasonId);
+    }
+    return false;
   };
   // Allocate part of the declared grain stock to a circulating flour buffer.
   // Real QD scheduling cannot spend milling output before that QD completes.
@@ -55,7 +61,7 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
       const b = structuredClone(template);
       Object.assign(b, { id: id + i, templateId: id, built: true, constructionStatus: "built", lifecycle: "active", condition: "intact",
         status: "Построено", buildProgress: b.buildTarget });
-      for (const [j, line] of (b.productionLines ?? []).entries()) line.active = j === 0;
+      for (const [j, op] of (b.production?.operations ?? []).entries()) op.enabled = j === 0;
       h.buildings.list.push(b);
     }
   }
@@ -83,13 +89,15 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
         p.workAllocations = [];
       }
       h.workforcePlan = { version: 2, locks: [], productionGoals: [] };
-      const millLine = h.buildings.list.find((b) => b.templateId === "mill").productionLines[0];
-      const bakeryLine = h.buildings.list.find((b) => b.templateId === "bakery").productionLines[0];
-      const bakeryInputs = parseResourceCosts(bakeryLine.expenses);
-      const bakeryCycles = Math.ceil(Math.max(0, population * 10 - total(h, "bread")) / bakeryLine.outputQty);
+      const millOp = h.buildings.list.find((b) => b.templateId === "mill").production.operations[0];
+      const bakeryOp = h.buildings.list.find((b) => b.templateId === "bakery").production.operations[0];
+      const bakeryInputs = [...(bakeryOp.recipe.inputs ?? []), ...(bakeryOp.recipe.fuel ?? [])];
+      const bakeryOutputQty = bakeryOp.recipe.outputs[0].qty;
+      const millOutputQty = millOp.recipe.outputs[0].qty;
+      const bakeryCycles = Math.ceil(Math.max(0, population * 10 - total(h, "bread")) / bakeryOutputQty);
       const flourPerCycle = bakeryInputs.find((input) => input.resourceId === "flour").qty;
-      const millCycles = Math.ceil(Math.max(0, initialFlour + bakeryCycles * flourPerCycle - total(h, "flour")) / millLine.outputQty);
-      let personIndex = 0, plannedQd = 0, flourNeed = millCycles * millLine.workQd, breadNeed = bakeryCycles * bakeryLine.workQd;
+      const millCycles = Math.ceil(Math.max(0, initialFlour + bakeryCycles * flourPerCycle - total(h, "flour")) / millOutputQty);
+      let personIndex = 0, plannedQd = 0, flourNeed = millCycles * millOp.recipe.workQdTotal, breadNeed = bakeryCycles * bakeryOp.recipe.workQdTotal;
       // A declared local supplier provides finite heating inputs at catalog
       // prices. These paid purchases are part of the owner-funded scenario.
       let heatingInputCost = 0;
@@ -115,45 +123,47 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
         // Reserve harvest slots when the crop ripens during this tenday too.
         // Waiting for a ready crop at the next period boundary loses up to nine
         // days of its shelf life; scheduled work cannot be applied retroactively.
-        if (b.agriculture && app._agricultureFinanceFunction(b, h, 40) && !(missedSowing && period < 6)) job(b, "agriculture", DEFAULT_NORMAL_LABOR_QD);
+        const agriOp = b.production?.operations?.find((op) => op.kind === "agriculture");
+        if (agriOp && fieldNeedsWork(b, h, missedSowing && period < 6)) job(b, `agriculture:${agriOp.id}`, DEFAULT_NORMAL_LABOR_QD);
         if (["mill", "bakery"].includes(b.templateId)) {
-          const line = b.productionLines[0];
-          const maxShift = Math.floor(DEFAULT_NORMAL_LABOR_QD / line.workQd) * line.workQd;
+          const op = b.production.operations[0];
+          const workQd = op.recipe.workQdTotal;
+          const maxShift = Math.floor(DEFAULT_NORMAL_LABOR_QD / workQd) * workQd;
           const capQd = b.labor?.capacityQd ?? DEFAULT_NORMAL_LABOR_QD * Math.max(1, b.workersMax || 1);
           let buildingQd = 0;
           while (buildingQd < capQd) {
             const need = b.templateId === "mill" ? flourNeed : breadNeed;
             const amount = Math.min(maxShift, capQd - buildingQd, need);
             if (!amount) break;
-            job(b, "production:" + line.id, amount);
+            job(b, `craft:${op.id}`, amount);
             buildingQd += amount;
             if (b.templateId === "mill") flourNeed -= amount;
             else breadNeed -= amount;
           }
         }
-        if (["bathhouse", "meeting-house"].includes(b.templateId)) job(b, "culture", DEFAULT_NORMAL_LABOR_QD);
-        if (["lumbermill", "quarry"].includes(b.templateId)) job(b, "production:" + b.productionLines[0].id, DEFAULT_NORMAL_LABOR_QD);
+        if (["bathhouse", "meeting-house"].includes(b.templateId)) job(b, `service:${b.production.operations[0].id}`, DEFAULT_NORMAL_LABOR_QD);
+        if (["lumbermill", "quarry"].includes(b.templateId)) job(b, `craft:${b.production.operations[0].id}`, DEFAULT_NORMAL_LABOR_QD);
       }
       assert.equal(flourNeed, 0, "the built mills must cover all planned flour work");
       assert.equal(breadNeed, 0, "the built bakeries must cover all planned bread work");
       const labor = validateHoldingWorkAllocations(h);
       assert.equal(labor.ok, true, JSON.stringify(labor.issues));
-      beginPerishableStoragePeriod(h);
-      const report = await app._runEconomyForQd(h, 40, { operationId: "year-" + period, createdAt: "2026-10-08", data: SkyholdData.view() });
-      finishPerishableStoragePeriod({ holding: h, elapsedQd: 40, report, appendLedger: () => {}, formatNumber: String });
-      h.gm.calendaria.lastQd += 40;
+      const cycle = await app._runTendayCycleV74(world, h, { operationId: "year-" + period, preparedAt: "2026-10-08" });
+      assert.equal(cycle.ok, true, cycle.message);
+      const { report } = cycle;
       let bookedExportQty = 0, bookedExportValueCopper = 0;
       for (const b of h.buildings.list.filter((row) => ["bathhouse", "meeting-house"].includes(row.templateId))) {
-        assert.equal(b.serviceState?.active, true, b.templateId + " must be staffed and funded");
+        assert.equal(b.serviceState?.meaningfulResultByFunction?.[`service:${b.production.operations[0].id}`], true, b.templateId + " must be staffed and funded");
       }
       if (population >= 20) for (const buildingId of population >= 50 ? ["lumbermill", "quarry"] : ["lumbermill"]) {
-        const b = h.buildings.list.find((row) => row.templateId === buildingId), line = b.productionLines[0], id = line.resourceId;
+        const b = h.buildings.list.find((row) => row.templateId === buildingId), op = b.production.operations[0];
+        const output = op.recipe.outputs[0], id = output.resourceId;
         const demandState = h.special.market.demand?.[marketDemandKey("regional-port", id)];
         const baseDemand = Math.floor((id === "wood" ? 300 : 240) * demandFactor);
         const available = marketOutboundAvailableQuantity({ resources: h.storage.resources, outboundState: h.special.market.outbound, resourceId: id });
-        const qty = Math.floor(Math.min(available, demandState?.availableDemand ?? baseDemand, id === "wood" ? 40 : 80) / line.outputQty) * line.outputQty;
+        const qty = Math.floor(Math.min(available, demandState?.availableDemand ?? baseDemand, id === "wood" ? 40 : 80) / output.qty) * output.qty;
         if (!qty) continue;
-        const shipping = preparationProductionTradePlan({ distanceKm: 120, imported: false, buildingId, lineId: line.id, qd: qty / line.outputQty * line.workQd });
+        const shipping = preparationProductionTradePlan({ distanceKm: 120, imported: false, buildingId, lineId: op.id, qd: qty / output.qty * op.recipe.workQdTotal });
         const plan = planMarketOutboundSale({ resources: h.storage.resources, outboundState: h.special.market.outbound,
           marketId: "regional-port", marketLabel: "Региональный порт", routes: [shipping.outboundRoute], treasuryCopper: h.storage.moneyCopper,
           lines: [{ id, resourceId: id, demandId: id, name: id, qty,

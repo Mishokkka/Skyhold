@@ -1,4 +1,4 @@
-import { buildWorkAllocationTargets, buildPlannedWorkSlots, remainingCollectionQd } from "../../data/work-allocations.js";
+import { buildWorkAllocationTargets, buildPlannedWorkSlots } from "../../data/work-allocations.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "../../data/access-guard.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { DEFAULT_NORMAL_LABOR_QD, normalLaborQdPerTenday } from "../../data/labor-budget.js";
@@ -7,23 +7,11 @@ import { workerAdmission, buildingCompositionStatus } from "../../engines/worker
 import { financePeriodIdentity } from "../../engines/economy/finance-period.js";
 import { calculatePlannedWorkerWage, financeObligationBlockers } from "../../engines/economy/finance-obligations.js";
 import { workforceTaskState, workforceOperationalMinimum, workforceProductionGoalState } from "./workforce-task-state.js";
-import { politicsRuntimeEffects } from "../../engines/politics/runtime-effects.js";
 import { buildingLaborCapacityQd, buildingWorkReservations, productionPreparationGoal } from "../../data/labor-model.js";
 
 const clone = (value) => structuredClone(value);
 const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0);
 const hasWork = (row) => Number(row?.normalQd ?? 0) > 0 || Number(row?.overtimeQd ?? 0) > 0;
-
-function effectiveLabor(service, holding, task, person) {
-  if (task.building?.production?.version === 2) return 1;
-  if (!task.building || !["production", "agriculture", "livestock"].includes(task.kind)) return 1;
-  const line = task.kind === "production" && (task.building.productionLines ?? [])
-    .find((row, index) => task.functionId === `production:${row.id || `line-${index + 1}`}`);
-  if (line && ["time", "content"].includes(line.source)) return 1; // This task is collection, not preparation.
-  let units = Math.round(service._personBuildingEfficiency(holding, task.building, person) * 10000);
-  if (["agriculture", "livestock"].includes(task.kind)) units = Math.round(units * Math.max(0, 1 + (politicsRuntimeEffects(holding)?.productionPercent ?? 0) / 100));
-  return units / 10000;
-}
 
 export function createWorkforceDraft(holding) {
   const plan = clone(workforcePlan(holding));
@@ -85,34 +73,18 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       productionGoals: working.workforcePlan.productionGoals.filter(visiblePlanRow) }
   };
   const identity = financePeriodIdentity(working, 40);
-  const hasV74 = (working.buildings?.list ?? []).some((row) => row?.production?.version === 2);
-  const inputs = typeof service?._financePlanInputs === "function" && !hasV74
-    ? service._financePlanInputs(projected, 40, identity)
-    : {
-      workers: [],
-      buildings: [],
-      oldBlockers: financeObligationBlockers({
-        finance: working.finance,
-        currentPeriodKey: identity.periodKey,
-        currentPeriodIndex: identity.periodIndex,
-        includeCurrent: false
-      })
-    };
-  const financeWorkers = new Map(inputs.workers.map((row) => [String(row.id), isGM ? row : {
-    ...row, assignments: (row.assignments ?? []).filter(visibleAllocation)
-  }]));
-  const functionMap = new Map(inputs.buildings.flatMap((building) => building.functions.map((fn) => [`${building.id}::${fn.id}`, fn])));
+  const oldBlockers = financeObligationBlockers({
+    finance: working.finance, currentPeriodKey: identity.periodKey, currentPeriodIndex: identity.periodIndex, includeCurrent: false
+  });
   const buildingMap = new Map((projected.buildings?.list ?? []).map((row) => [String(row.id), row]));
   const locks = new Set(projected.workforcePlan.locks.map(workforceLockKey));
   const targets = buildWorkAllocationTargets(working).filter(visibleAllocation);
   const tasks = targets.map((target) => {
     const building = buildingMap.get(target.buildingId);
-    const fn = functionMap.get(target.key);
-    const state = workforceTaskState(working, target, building, service, fn);
-    const debt = inputs.oldBlockers.buildings[target.sourceId];
+    const state = workforceTaskState(working, target, building);
+    const debt = oldBlockers.buildings[target.sourceId];
     const blocked = debt?.mothballed || debt?.baseDebtCopper > 0 || debt?.operatingByFunction?.operation?.debtCopper > 0
       || debt?.operatingByFunction?.[target.functionId]?.debtCopper > 0;
-    const supported = !building || building.production?.version === 2 || fn?.source === "workers" || fn?.workerCollection || target.kind === "agriculture";
     const preparedUnits = productionPreparationGoal(projected, target.sourceId, target.functionId) ?? 0;
     const preparation = workforceProductionGoalState(building, target.functionId, preparedUnits);
     if (preparation.allowed && preparedUnits) state.effectiveNeed = Math.max(state.effectiveNeed, preparation.effectiveNeed);
@@ -121,7 +93,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       ...state,
       building,
       name: building?.name || "Поселение",
-      functionName: fn?.name || target.functionName || target.label.split(" · ")[1] || "Работа",
+      functionName: target.functionName || target.label.split(" · ")[1] || "Работа",
       capacityQd: buildingLaborCapacityQd(building),
       preparedUnits,
       hasProductionGoal: preparation.allowed,
@@ -130,8 +102,8 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       dailyRateCopper: target.dailyRateCopper,
       goal: 0,
       category: preparedUnits && state.category === "optional" ? "chosen" : state.category,
-      blocked: target.available === false ? target.blockedReason : blocked ? "Работа остановлена финансовыми обязательствами" : !supported ? "Функция отключена в здании" : "",
-      assignable: target.available !== false && supported && !blocked,
+      blocked: target.available === false ? target.blockedReason : blocked ? "Работа остановлена финансовыми обязательствами" : "",
+      assignable: target.available !== false && !blocked,
       normalQd: 0,
       overtimeQd: 0,
       effectiveQd: 0,
@@ -151,7 +123,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
   const people = (holding.people?.list ?? []).filter((person) => canReadResident(person, { isGM }) && presentPeople.has(String(person.id))).map((person) => {
     const id = String(person.id);
     const unavailable = workforceUnavailable(presenceHolding, presentPeople.get(id))
-      || (inputs.oldBlockers.workers[id]?.blocked ? "Долг по оплате труда" : "");
+      || (oldBlockers.workers[id]?.blocked ? "Долг по оплате труда" : "");
     const capacity = workforceCapacity(person, working);
     const rows = (draft.allocations[id] ?? []).filter(visibleAllocation).map((row) => ({
       ...row,
@@ -161,7 +133,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       known: taskMap.has(workforceKey(row))
     }));
     const normalQd = sum(rows, "normalQd"), overtimeQd = sum(rows, "overtimeQd");
-    const wagePlan = financeWorkers.get(id) ?? {
+    const wagePlan = {
       id,
       volunteer: person.volunteerLabor === true,
       volunteerReason: String(person.volunteerReason ?? ""),
@@ -199,7 +171,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       for (const row of rows) {
         const task = taskMap.get(row.key);
         if (!task || !hasWork(row)) continue;
-        const efficiency = priced.ok ? effectiveLabor(service, working, task, person) : 0;
+        const efficiency = priced.ok ? 1 : 0;
         task.normalQd += row.normalQd;
         task.overtimeQd += row.overtimeQd;
         task.effectiveQd += (row.normalQd + row.overtimeQd) * efficiency;
@@ -209,7 +181,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
         const task = taskMap.get(workforceKey(row));
         if (task) {
           task.daily[Math.floor(step / 4)] += 1;
-          if (priced.ok) task.effectiveDaily[Math.floor(step / 4)] += effectiveLabor(service, working, task, person);
+          if (priced.ok) task.effectiveDaily[Math.floor(step / 4)] += 1;
         }
       }
     }
@@ -232,15 +204,6 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     if (task.blocked) task.warnings.push(task.blocked);
     if (task.preparationWarning) task.warnings.push(task.preparationWarning);
     if (task.inputBlocked && task.assignments.length) task.warnings.push("Нет сырья для запуска по текущим запасам");
-    const collectionLine = task.kind === "production" && (task.building?.productionLines ?? [])
-      .find((line, index) => task.functionId === `production:${line.id || `line-${index + 1}`}`);
-    if (collectionLine?.requiresCollection && collectionLine.pendingQty > 0 && collectionLine.collectQd > 0) {
-      const remainingCollect = remainingCollectionQd(collectionLine);
-      const plannedForCollection = task.normalQd + (collectionLine.overtime === true ? task.overtimeQd : 0);
-      if (remainingCollect > plannedForCollection) {
-        task.warnings.push(`Сбор требует ${remainingCollect} QD; выделено ${plannedForCollection} QD.`);
-      }
-    }
     if (task.assignments.length && task.building) {
       const assignedPeople = task.building?.activation?.anyWorkingFunction === true
         ? people.filter((person) => staffByBuilding.get(task.buildingId)?.has(person.id)).map((row) => row.person)
@@ -271,17 +234,6 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     task.attention ||= Boolean(task.warnings.length);
   }
   const reservedQdByBuilding = buildingWorkReservations(projected, { presentIds: presentPeople });
-  // Pure time/content lines are informational; assigning labor would never advance them.
-  for (const building of projected.buildings?.list ?? []) {
-    for (const [index, line] of (building.productionLines ?? []).entries()) {
-      if (!["time", "content"].includes(line.source)) continue;
-      const functionId = `production:${line.id || `line-${index + 1}`}`;
-      if (!visibleAllocation({ sourceId: building.id, functionId, visibility: line.visibility }) || taskMap.has(`${building.id}::${functionId}`)) continue;
-      tasks.push({ key: `${building.id}::info-${line.id || index}`, building, buildingId: String(building.id), name: building.name, functionName: line.mode || line.resource || line.resourceId,
-        assignable: false, category: "optional", categoryLabel: line.source === "time" ? "Время без труда" : "Содержимое",
-        note: "Эта линия не расходует QD жителей; управляйте ею в карточке здания.", assignments: [], warnings: [], normalQd: 0, overtimeQd: 0, totalQd: 0 });
-    }
-  }
   return { holding, draft, people, tasks, taskMap, staffByBuilding, reservedQdByBuilding,
     free: sum(people, "free"), normalQd: sum(people.filter((row) => !row.unavailable), "normalQd"),
     overtimeQd: sum(people.filter((row) => !row.unavailable), "overtimeQd"), wage: sum(people.filter((row) => !row.unavailable), "wage"),
@@ -313,7 +265,7 @@ export function workforceCandidate(model, person, task, service, { fromKey = "" 
     || (task.capacityQd !== null && !existing
       && effectiveReservedQd >= task.capacityQd ? "Предел труда здания исчерпан" : "")
     || (!rate.ok ? "Нужна ставка или договорённость о бесплатной работе" : "");
-  const productiveLabor = effectiveLabor(service, model.holding, task, person.person);
+  const productiveLabor = 1;
   return { ...person, reason, efficiency, effectiveLabor: productiveLabor, efficiencyText: `${Math.round(efficiency * 100)}%`,
     effectiveLaborText: `${productiveLabor.toLocaleString("ru-RU", { maximumFractionDigits: 4 })} эфф. QD / QD`, dailyRate: rate.dueCopper,
     existingNormal: existing?.normalQd ?? 0, existingOvertime: existing?.overtimeQd ?? 0,

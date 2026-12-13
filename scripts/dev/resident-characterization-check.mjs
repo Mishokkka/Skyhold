@@ -8,6 +8,7 @@ import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { ResidentGeneratorEventDomain } from "../apps/domains/events/resident/generator-events.js";
 import { clearPersonReferences, normalizePerson } from "../data/normalizers/resident.js";
 import { buildPlannedWorkSlots, validateWorkAllocationPlan } from "../data/work-allocations.js";
+import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity } from "../data/labor-budget.js";
 import { plannedWorkerQd } from "../engines/economy/finance-period.js";
 import { generateResidents } from "../generators/resident-generator.js";
 import {
@@ -143,8 +144,7 @@ function checkChildWork() {
     _safeNumber(value, fallback = 0) {
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : fallback;
-    },
-    _buildingHasOvertimeProduction: () => true
+    }
   };
   const youngChild = { id: "child-11", age: 11, race: "Человек", injuredDays: 0 };
   const workingChild = { id: "child-12", age: 12, race: "Человек", injuredDays: 0,
@@ -159,9 +159,11 @@ function checkChildWork() {
   assert.equal(harness._canResidentWork(youngChild), false);
   assert.equal(harness._canResidentWork(workingChild), true);
   assert.equal(harness._canResidentWork(goblinChild), true, "short-lived kin may work during their final child year");
-  assert.equal(harness._personDailyWorkQdLimit(holding, youngChild), 0);
-  assert.equal(harness._personDailyWorkQdLimit(holding, workingChild), 1, "working children must be limited to one QD per day even at overtime buildings");
-  assert.equal(harness._personDailyWorkQdLimit(holding, adult), 2, "ordinary civilian work has two daily QD");
+  assert.deepEqual(residentLaborCapacity(youngChild, DEFAULT_NORMAL_LABOR_QD), { normalQd: 0, overtimeQd: 0 });
+  assert.deepEqual(residentLaborCapacity(workingChild, DEFAULT_NORMAL_LABOR_QD), { normalQd: 9, overtimeQd: 0 },
+    "working children must be limited to one QD per working day with zero overtime even at overtime buildings");
+  assert.deepEqual(residentLaborCapacity(adult, DEFAULT_NORMAL_LABOR_QD), { normalQd: 18, overtimeQd: 9 },
+    "ordinary civilian work has two daily QD normal capacity and half overtime capacity");
   const adultSlots = buildPlannedWorkSlots([{ id: "adult-work", sourceId: "workshop", functionId: "production", normalQd: 2, overtimeQd: 1 }], 4);
   assert.deepEqual([...adultSlots].map(([step, row]) => [step, row.overtime]), [[0, false], [1, false], [2, true]], "adult overtime has its own slot after two normal QD");
 

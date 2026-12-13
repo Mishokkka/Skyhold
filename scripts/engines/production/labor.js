@@ -62,7 +62,7 @@ export function planProductionLabor(holding, options = {}) {
       const assignment = normalizeWorkAllocation({ id: `slot-${index + 1}`, ...raw });
       const key = productionTargetKey(assignment);
       const target = byKey.get(key);
-      if (!target?.available || target.operationId === null) return [];
+      if (!target?.available) return [];
       const admission = workerAdmission({ ...buildingsById.get(target.sourceId), workerProfile: target.admissionProfile }, person);
       if (admission.hard && !admission.eligible && !admission.overridden) return [];
       return [{ assignment, key, target, normalQd: 0 }];

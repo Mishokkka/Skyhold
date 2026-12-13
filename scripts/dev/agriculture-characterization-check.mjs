@@ -9,15 +9,7 @@ import {
 } from "../data/agriculture.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { normalizeBuilding } from "../data/normalizers/building.js";
-import {
-  agricultureStateSignature,
-  planAgriculturePlot
-} from "../engines/economy/agriculture.js";
-import {
-  applyAgriculturePeriodPlan,
-  planAgriculturePeriod
-} from "../engines/economy/agriculture-period.js";
-import { FinanceAgricultureDomain } from "../apps/domains/finance/agriculture-domain.js";
+import { planAgriculturePlot } from "../engines/economy/agriculture.js";
 
 function calendar(seasonId = "spring", seasonKey = `1165:${seasonId}`) {
   return { seasonId, seasonKey, year: 1165, dateKey: `${seasonKey}:01` };
@@ -72,14 +64,6 @@ export function checkAgricultureCharacterization() {
   normalizeBuilding(pausedGarden);
   assert.deepEqual(pausedGarden.production.operations[0], savedGardenOp, "Safe load preserves stored v74 agriculture progress when production is off");
   assert.equal(normalizeAgricultureBuilding(promenade.agriculture, { building: promenade }), null);
-  const period = planAgriculturePeriod({ buildings: [promenade], dependencies: {
-    isOperational: () => true,
-    isFunctionAllowed: () => true,
-    workQdForBuilding: () => assert.fail("A promenade must not request farm labor"),
-    calendarContextForOffset: () => calendar()
-  } });
-  assert.deepEqual(period.entries, []);
-  assert.deepEqual(period.resourceChanges, []);
 }
 
 {
@@ -197,84 +181,6 @@ export function checkAgricultureCharacterization() {
 }
 
 {
-  const building = {
-    id: "garden-1",
-    templateId: "garden",
-    name: "Сад",
-    agriculture: {
-      enabled: true,
-      kind: "garden",
-      activeCropId: "vegetables",
-      outputRoomId: "outdoors",
-      gmPriority: 500,
-      operations: { sow: true, harvest: true },
-      crops: [fastCrop({ outputQty: 4, sowingWorkQd: 1, growingQd: 1, harvestWorkQd: 1 })],
-      state: { phase: "empty" }
-    }
-  };
-  const dependencies = {
-    isOperational: () => true,
-    isFunctionAllowed: () => true,
-    workQdForBuilding: () => 2,
-    calendarContextForOffset: () => calendar()
-  };
-  const plan = planAgriculturePeriod({ buildings: [building], elapsedQd: 1, operationId: "tenday-one", dependencies });
-  assert.deepEqual(plan.resourceChanges, [{ resourceId: "vegetables", qty: 4 }], "period plan must aggregate only whole resource output");
-  let received = 0;
-  const applyDependencies = {
-    getBuilding: () => building,
-    addResource: (_resourceId, qty) => { received += qty; return { qty }; },
-    setAgriculture: (target, agriculture) => { target.agriculture = agriculture; }
-  };
-  const firstApply = applyAgriculturePeriodPlan({ plan, dependencies: applyDependencies });
-  assert.equal(firstApply.ok, true, "unchanged Preview must apply");
-  assert.equal(firstApply.replay, false, "first Apply is not a replay");
-  assert.equal(received, 4, "first Apply must transfer the planned harvest once");
-  const stateAfterFirstApply = agricultureStateSignature(building.agriculture.state);
-  const replay = applyAgriculturePeriodPlan({ plan, dependencies: applyDependencies });
-  assert.equal(replay.ok, true, "repeating the exact plan must be accepted idempotently");
-  assert.equal(replay.replay, true, "second Apply with the same operationId must be marked replay");
-  assert.equal(received, 4, "replay must not duplicate resources");
-  assert.equal(agricultureStateSignature(building.agriculture.state), stateAfterFirstApply, "replay must not mutate plot state");
-
-  const stalePlan = planAgriculturePeriod({ buildings: [building], elapsedQd: 1, operationId: "tenday-two", dependencies });
-  building.agriculture.crops[0].outputQty = 99;
-  const stale = applyAgriculturePeriodPlan({ plan: stalePlan, dependencies: applyDependencies });
-  assert.equal(stale.ok, false, "changed crop config must invalidate Preview");
-  assert.equal(stale.stale, true, "changed crop config must be reported as stale");
-}
-
-{
-  const blockedBuilding = {
-    id: "blocked-garden",
-    templateId: "garden",
-    name: "Законсервированный сад",
-    agriculture: {
-      enabled: true,
-      kind: "garden",
-      activeCropId: "vegetables",
-      operations: { sow: true, harvest: true },
-      crops: [fastCrop({ outputQty: 4, growingQd: 3 })],
-      state: { phase: "growing", cropId: "vegetables", growingElapsedQd: 2, lastSownSeasonKey: "1165:spring" }
-    }
-  };
-  const blocked = planAgriculturePeriod({
-    buildings: [blockedBuilding],
-    elapsedQd: 1,
-    operationId: "blocked-calendar",
-    dependencies: {
-      isOperational: () => true,
-      isFunctionAllowed: () => false,
-      workQdForBuilding: () => { throw new Error("blocked agriculture must not receive labour"); },
-      calendarContextForOffset: () => calendar()
-    }
-  });
-  assert.equal(blocked.entries[0].stateAfter.phase, "ready", "finance blocking must not freeze calendar growth and create a crop-preservation exploit");
-  assert.equal(blocked.entries[0].workQdUsed, 0, "blocked agriculture may not spend worker QD");
-  assert.equal(blocked.skipped[0]?.reason, "finance-blocked", "Preview must still explain why labour and harvest are blocked");
-}
-
-{
   const engineSource = fs.readFileSync(new URL("../engines/economy/agriculture.js", import.meta.url), "utf8");
   assert.doesNotMatch(engineSource, /Math\.random|game\.|foundry\.|Date\.now/, "pure agriculture planning must remain deterministic and Foundry-independent");
 
@@ -298,70 +204,8 @@ export function checkAgricultureCharacterization() {
     }
   }
 
-  const financeCompositionSource = fs.readFileSync(new URL("../apps/domains/finance-domain.js", import.meta.url), "utf8");
-  const economyRuntimeSource = fs.readFileSync(new URL("../apps/domains/finance/economy-domain.js", import.meta.url), "utf8");
   assert.ok([...fieldOp.crops, ...gardenOp.crops].every((crop) => Array.isArray(crop.seeds) && crop.seeds.length === 0),
     "canonical v74 farm crops must keep abstract seeds (empty seeds array)");
-  assert.match(financeCompositionSource, /FinanceAgricultureDomain/, "the agriculture adapter must be composed into the real FinanceDomain");
-  assert.match(economyRuntimeSource, /_agricultureFinanceFunction\(building, holding, periodQd\)/, "canonical agriculture labour must participate in wage and upkeep planning for the whole requested period");
-  const agricultureRunIndex = economyRuntimeSource.indexOf("_runAgricultureForQd(holding");
-  const productionRunIndex = economyRuntimeSource.indexOf("_runProductionAndLivestockForQd(holding, qd", agricultureRunIndex);
-  assert.ok(agricultureRunIndex >= 0 && productionRunIndex > agricultureRunIndex, "tenday runtime must apply agriculture before generic production");
-  assert.match(economyRuntimeSource, /_nonAgricultureProductionBuildings\(buildings\)/, "generic production must exclude Field/Garden even when an old saved line remains");
-}
-
-{
-  const holding = {
-    buildings: {
-      list: [{
-        id: "garden-runtime",
-        templateId: "garden",
-        name: "Сад",
-        constructionStatus: "built",
-        functions: { production: true },
-        assignedWorkerIds: ["worker-1"],
-        agriculture: {
-          enabled: true,
-          kind: "garden",
-          activeCropId: "vegetables",
-          outputRoomId: "outdoors",
-          operations: { sow: true, harvest: true },
-          crops: [fastCrop({ outputQty: 4, sowingWorkQd: 1, growingQd: 1, harvestWorkQd: 1 })],
-          state: { phase: "empty" }
-        }
-      }]
-    },
-    people: { list: [{ id: "worker-1", name: "Садовник" }] },
-    received: 0
-  };
-  const host = {
-    ...FinanceAgricultureDomain,
-    _buildingStatus: () => ({ value: "built" }),
-    _buildingFunctions: () => ({ production: true }),
-    _financeFunctionAllowed: () => true,
-    _activeAssignedBuildingPeople: () => holding.people.list,
-    _personDailyWorkQdLimit: () => 2,
-    _agricultureCalendarContext: () => calendar(),
-    _normalizeStorageRoomId: (value) => value,
-    _storageAddWithOverflow: (target, _resource, qty) => { target.received += qty; return { qty }; }
-  };
-  const report = { produced: [], consumed: [], skipped: [], work: [], ledger: [] };
-  const first = host._runAgricultureForQd(holding, 4, report, { operationId: "runtime-tenday", workerContext: {} });
-  assert.equal(first.ok, true, "finance domain adapter must plan and apply the canonical plot cycle");
-  assert.equal(holding.received, 4, "finance domain adapter must place the harvested whole units into storage");
-  assert.equal(report.ledger[0]?.domain, "agriculture", "harvest must enter the unified economy ledger");
-  const replay = host._runAgricultureForQd(holding, 4, report, { operationId: "runtime-tenday", workerContext: {} });
-  assert.equal(replay.ok, true, "finance adapter must accept exact-operation replay");
-  assert.equal(replay.replay, true, "finance adapter must expose replay status");
-  assert.equal(holding.received, 4, "finance adapter replay must never add harvest twice");
-  assert.equal(host._agricultureFinanceFunction(holding.buildings.list[0], holding).id, "agriculture", "finance obligations must have one canonical agriculture function id when sowing labour is planned");
-  holding.buildings.list[0].agriculture.state = { phase: "growing", cropId: "vegetables", growingElapsedQd: 1 };
-  holding.buildings.list[0].agriculture.crops[0].growingQd = 80;
-  assert.equal(host._agricultureFinanceFunction(holding.buildings.list[0], holding), null, "growth that cannot reach labour during the period must not create wages or an operating labour obligation");
-  assert.deepEqual(host._nonAgricultureProductionBuildings([
-    holding.buildings.list[0],
-    { id: "sawmill", templateId: "lumbermill", productionLines: [{ id: "wood" }] }
-  ]).map((building) => building.id), ["sawmill"], "legacy production runner must exclude Field/Garden to prevent duplicate output from old saved lines");
 }
 
   return true;

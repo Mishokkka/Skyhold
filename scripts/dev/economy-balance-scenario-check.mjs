@@ -916,7 +916,7 @@ function exploitFindings({ financeGaps, margins, conflicts, loadStats, survival 
       severity: "high",
       id: "autonomous-grain",
       evidence: `grain-field is source=time and creates ${marginByBuilding.get("grain-field")?.outputQty ?? 0} Grain per tenday without consuming worker QD or requiring an assigned worker.`,
-      owner: "scripts/data/building-template-catalog/approved.js and scripts/engines/economy/production-cycle.js",
+      owner: "scripts/data/building-template-catalog/approved.js and scripts/engines/production/cycle.js",
       recommendation: "Candidate v1: source=workers, period=qd, outputQty=4, workQd=1."
     });
   const localPlantFood = v74ProductionLines(templatesById.get("inn")).some((row) => (

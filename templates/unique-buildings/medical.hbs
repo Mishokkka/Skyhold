@@ -2,99 +2,97 @@
   {{#if hasBuilding}}
     {{> "modules/fbl-skyhold/templates/unique-buildings/parts/tabs.hbs"}}
 
-    {{#if building.showUniqueBuildingBody}}
-      <main class="fbls-unique-medical-body">
-        <header class="fbls-unique-medical-compact-hero">
-          {{#if canManageEditorTabs}}
-            <button type="button" class="fbls-unique-medical-icon" data-action="pick-unique-building-image" title="Выбрать изображение здания">
-              {{#if building.hasImage}}<img src="{{building.img}}" alt="{{building.name}}" />{{else}}<i class="fa-solid fa-kit-medical"></i>{{/if}}
-            </button>
-          {{else}}
-            <div class="fbls-unique-medical-icon readonly">
-              {{#if building.hasImage}}<img src="{{building.img}}" alt="{{building.name}}" />{{else}}<i class="fa-solid fa-kit-medical"></i>{{/if}}
-            </div>
-          {{/if}}
-          <div class="fbls-unique-medical-heading">
-            <span class="eyebrow">Лечебное здание</span>
-            {{#if canManageEditorTabs}}
-              <input type="text" data-field="{{building.basePath}}.name" value="{{building.name}}" />
-            {{else}}
-              <h2>{{building.name}}</h2>
-            {{/if}}
-            <p>{{#if building.effect}}{{building.effect}}{{else}}Место для врачей, раненых и тех, кому сейчас особенно не повезло.{{/if}}</p>
+    <main class="fbls-unique-medical-body">
+      <header class="fbls-unique-medical-compact-hero">
+        {{#if isGM}}
+          <button type="button" class="fbls-unique-medical-icon" data-action="pick-unique-building-image" title="Выбрать изображение здания">
+            {{#if building.hasImage}}<img src="{{building.img}}" alt="{{building.name}}" />{{else}}<i class="fa-solid fa-kit-medical"></i>{{/if}}
+          </button>
+        {{else}}
+          <div class="fbls-unique-medical-icon readonly">
+            {{#if building.hasImage}}<img src="{{building.img}}" alt="{{building.name}}" />{{else}}<i class="fa-solid fa-kit-medical"></i>{{/if}}
           </div>
-          {{#if canManageEditorTabs}}
-            <button type="button" class="fbls-unique-medical-reset-image" data-action="clear-unique-building-image" {{#unless building.hasImage}}disabled{{/unless}}>Сбросить</button>
+        {{/if}}
+        <div class="fbls-unique-medical-heading">
+          <span class="eyebrow">Лечебное здание</span>
+          {{#if isGM}}
+            <input type="text" data-field="{{building.basePath}}.name" value="{{building.name}}" />
+          {{else}}
+            <h2>{{building.name}}</h2>
           {{/if}}
-        </header>
+          <p>{{#if building.effect}}{{building.effect}}{{else}}Место для врачей, раненых и тех, кому сейчас особенно не повезло.{{/if}}</p>
+        </div>
+        {{#if isGM}}
+          <button type="button" class="fbls-unique-medical-reset-image" data-action="clear-unique-building-image" {{#unless building.hasImage}}disabled{{/unless}}>Сбросить</button>
+        {{/if}}
+      </header>
 
-        <section class="fbls-unique-medical-stats">
-          <span><i class="fa-solid fa-user-doctor"></i><b>{{building.medicalSummary.doctors}} ({{building.laborPlannedQd}} QD)</b><em>врачи</em></span>
-          <span><i class="fa-solid fa-heart-pulse"></i><b>{{building.medicalSummary.doctorEfficiencyText}}</b><em>эффективность</em></span>
-          <span><i class="fa-solid fa-bed-pulse"></i><b>{{building.medicalSummary.used}}/{{building.medicalSummary.capacity}}</b><em>койки</em></span>
-          <span class="{{#if building.medicalSummary.hasOverflow}}danger{{/if}}"><i class="fa-solid fa-triangle-exclamation"></i><b>{{building.medicalSummary.overflow}}</b><em>без места</em></span>
-        </section>
+      <section class="fbls-unique-medical-stats">
+        <span><i class="fa-solid fa-user-doctor"></i><b>{{building.medicalSummary.doctors}} ({{building.laborPlannedQd}} QD)</b><em>врачи</em></span>
+        <span><i class="fa-solid fa-heart-pulse"></i><b>{{building.medicalSummary.doctorEfficiencyText}}</b><em>эффективность</em></span>
+        <span><i class="fa-solid fa-bed-pulse"></i><b>{{building.medicalSummary.used}}/{{building.medicalSummary.capacity}}</b><em>койки</em></span>
+        <span class="{{#if building.medicalSummary.hasOverflow}}danger{{/if}}"><i class="fa-solid fa-triangle-exclamation"></i><b>{{building.medicalSummary.overflow}}</b><em>без места</em></span>
+      </section>
 
-        <section class="fbls-unique-medical-grid">
-          <section class="fbls-unique-medical-panel doctors">
-            <header class="fbls-card-header"><div><span class="eyebrow">Персонал</span><h3>Врачи</h3></div>{{#if canManageEditorTabs}}<button type="button" class="fbls-button compact" data-action="open-unique-workforce-planner" title="Открыть план работ для лазарета"><i class="fa-solid fa-list-check" aria-hidden="true"></i> План работ</button>{{/if}}</header>
-            {{#if canManageEditorTabs}}
-              <div class="fbls-unique-medical-settings-line">
-                <label><span>Предел труда, QD</span><input type="number" min="0" step="1" data-building-labor-field="capacityQd" value="{{building.laborCapacityValue}}" placeholder="Без предела" /></label>
-                <label><span>Предельное число пациентов</span><input type="number" min="0" data-type="number" data-field="{{building.medicalSummary.maxPatientsPath}}" value="{{building.medicalSummary.maxPatients}}" /></label>
-              </div>
-            {{/if}}
-            <div class="fbls-unique-medical-slots">
-              <div class="fbls-cluster" aria-label="Назначенные врачи">
-                {{#each building.plannedWorkerRows}}
-                  <span class="fbls-chip" data-fbls-tooltip="Выделено в лазарете: {{qdLine}}">
-                    <i class="fa-solid fa-user-doctor" aria-hidden="true"></i> {{name}} · {{qdLine}}
-                    {{#if ../canManageEditorTabs}}<button type="button" class="fbls-chip-remove" data-action="unique-remove-worker" data-person-id="{{id}}" title="Снять врача" aria-label="Снять врача {{name}}">×</button>{{/if}}
-                  </span>
-                {{else}}
-                  <span class="fbls-muted-text">Врачи не назначены.</span>
-                {{/each}}
-              </div>
-              {{#if canManageEditorTabs}}
-                <label class="fbls-field">
-                  <span>Назначить врача</span>
-                  <select class="fbls-control" data-building-worker-field="medical" aria-label="Назначить врача в лазарет">
-                    {{#each building.medicalDoctorOptions}}<option value="{{id}}" {{#if disabled}}disabled{{/if}}>{{name}}{{#if hint}} · {{hint}}{{/if}}</option>{{/each}}
-                  </select>
-                </label>
-              {{/if}}
-              {{#if pendingWorkforceCommand}}
-                <div class="fbls-toolbar" role="status">
-                  <span>Ожидается подтверждение назначения: {{pendingWorkforceCommand.summary}}.</span>
-                  <button type="button" class="fbls-button compact primary" data-action="unique-retry-worker" {{#if pendingWorkforceBusy}}disabled{{/if}}>Повторить тот же запрос</button>
-                  <button type="button" class="fbls-button compact" data-action="unique-clear-pending-worker" {{#if pendingWorkforceBusy}}disabled{{/if}}>Сбросить после сверки</button>
-                </div>
-              {{/if}}
+      <section class="fbls-unique-medical-grid">
+        <section class="fbls-unique-medical-panel doctors">
+          <header class="fbls-card-header"><div><span class="eyebrow">Персонал</span><h3>Врачи</h3></div>{{#if isGM}}<button type="button" class="fbls-button compact" data-action="open-unique-workforce-planner" title="Открыть план работ для лазарета"><i class="fa-solid fa-list-check" aria-hidden="true"></i> План работ</button>{{/if}}</header>
+          {{#if isGM}}
+            <div class="fbls-unique-medical-settings-line">
+              <label><span>Предел труда, QD</span><input type="number" min="0" step="1" data-building-labor-field="capacityQd" value="{{building.laborCapacityValue}}" placeholder="Без предела" /></label>
+              <label><span>Предельное число пациентов</span><input type="number" min="0" data-type="number" data-field="{{building.medicalSummary.maxPatientsPath}}" value="{{building.medicalSummary.maxPatients}}" /></label>
             </div>
-          </section>
-
-          <section class="fbls-unique-medical-panel patients">
-            <header><span class="eyebrow">Палаты</span><h3>Пациенты</h3></header>
-            <div class="fbls-unique-patient-list">
-              {{#if building.medicalSummary.hasPatients}}
-                {{#each building.medicalSummary.patientRows}}
-                  <article><i class="fa-solid fa-bed"></i><div><strong>{{name}}</strong><span>{{label}}</span></div></article>
-                {{/each}}
+          {{/if}}
+          <div class="fbls-unique-medical-slots">
+            <div class="fbls-cluster" aria-label="Назначенные врачи">
+              {{#each building.plannedWorkerRows}}
+                <span class="fbls-chip" data-fbls-tooltip="Выделено в лазарете: {{qdLine}}">
+                  <i class="fa-solid fa-user-doctor" aria-hidden="true"></i> {{name}} · {{qdLine}}
+                  {{#if ../isGM}}<button type="button" class="fbls-chip-remove" data-action="unique-remove-worker" data-person-id="{{id}}" title="Снять врача" aria-label="Снять врача {{name}}">×</button>{{/if}}
+                </span>
               {{else}}
-                <p class="fbls-empty">{{#if building.medicalSummary.active}}Пациентов нет. Редкая и подозрительно хорошая новость.{{else}}Лазарет не принимает пациентов без назначенного врача.{{/if}}</p>
-              {{/if}}
+                <span class="fbls-muted-text">Врачи не назначены.</span>
+              {{/each}}
             </div>
-            {{#if building.medicalSummary.hasOverflow}}
-              <aside class="fbls-unique-medical-overflow">
-                <strong><i class="fa-solid fa-triangle-exclamation"></i> Не хватает мест</strong>
-                {{#each building.medicalSummary.overflowRows}}<span>{{name}} — {{label}}</span>{{/each}}
-              </aside>
+            {{#if isGM}}
+              <label class="fbls-field">
+                <span>Назначить врача</span>
+                <select class="fbls-control" data-building-worker-field="medical" aria-label="Назначить врача в лазарет">
+                  {{#each building.medicalDoctorOptions}}<option value="{{id}}" {{#if disabled}}disabled{{/if}}>{{name}}{{#if hint}} · {{hint}}{{/if}}</option>{{/each}}
+                </select>
+              </label>
             {{/if}}
-          </section>
-
+            {{#if pendingWorkforceCommand}}
+              <div class="fbls-toolbar" role="status">
+                <span>Ожидается подтверждение назначения: {{pendingWorkforceCommand.summary}}.</span>
+                <button type="button" class="fbls-button compact primary" data-action="unique-retry-worker" {{#if pendingWorkforceBusy}}disabled{{/if}}>Повторить тот же запрос</button>
+                <button type="button" class="fbls-button compact" data-action="unique-clear-pending-worker" {{#if pendingWorkforceBusy}}disabled{{/if}}>Сбросить после сверки</button>
+              </div>
+            {{/if}}
+          </div>
         </section>
-      </main>
-    {{/if}}
+
+        <section class="fbls-unique-medical-panel patients">
+          <header><span class="eyebrow">Палаты</span><h3>Пациенты</h3></header>
+          <div class="fbls-unique-patient-list">
+            {{#if building.medicalSummary.hasPatients}}
+              {{#each building.medicalSummary.patientRows}}
+                <article><i class="fa-solid fa-bed"></i><div><strong>{{name}}</strong><span>{{label}}</span></div></article>
+              {{/each}}
+            {{else}}
+              <p class="fbls-empty">{{#if building.medicalSummary.active}}Пациентов нет. Редкая и подозрительно хорошая новость.{{else}}Лазарет не принимает пациентов без назначенного врача.{{/if}}</p>
+            {{/if}}
+          </div>
+          {{#if building.medicalSummary.hasOverflow}}
+            <aside class="fbls-unique-medical-overflow">
+              <strong><i class="fa-solid fa-triangle-exclamation"></i> Не хватает мест</strong>
+              {{#each building.medicalSummary.overflowRows}}<span>{{name}} — {{label}}</span>{{/each}}
+            </aside>
+          {{/if}}
+        </section>
+
+      </section>
+    </main>
 
   {{else}}
     <p class="fbls-empty">Лазарет больше не найден в этом владении.</p>

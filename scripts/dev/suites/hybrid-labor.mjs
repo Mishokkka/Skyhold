@@ -1,7 +1,6 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkBuildingLaborCatalog } from "../building-labor-catalog-check.mjs";
-import { checkHybridLaborPeriodic } from "../hybrid-labor-periodic-check.mjs";
 import { checkHybridService } from "../hybrid-service-check.mjs";
 import { checkHybridLaborFunctional } from "../hybrid-labor-functional-check.mjs";
 import { checkHybridLaborReferenceCleanup } from "../hybrid-labor-reference-cleanup-check.mjs";
@@ -14,7 +13,6 @@ export async function runHybridLaborSuite() {
   await checkHybridProductionLines();
   await checkResidentWorkcycle();
   await checkHybridLaborFunctional();
-  checkHybridLaborPeriodic();
   checkHybridService();
   return { suite: "hybrid-labor" };
 }

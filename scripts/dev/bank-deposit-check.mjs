@@ -133,9 +133,16 @@ export async function checkBankDeposits() {
     const data = fixture(); data.holdings = [holding];
     openBankDeposit({ data, holding, bankId: "merchant", offerId: "term", amountCopper: 1000, operationId: "economy-deposit" });
     const before = structuredClone(holding), preview = structuredClone(holding), economy = createEconomyHarness();
-    const report = await economy._runEconomyForQd(preview, 240);
+    const previewWorld = { ...data, catalog: { ...data.catalog, resources: [] }, holdings: [preview] };
+    let lastReport = null;
+    for (let step = 0; step < 6; step += 1) {
+      const result = await economy._runTendayCycleV74(previewWorld, preview, { operationId: `economy-deposit-preview-${step + 1}` });
+      assert.equal(result.ok, true);
+      lastReport = result.report;
+    }
     assert.deepEqual(holding, before, "offline preview works on a draft");
-    assert.equal(preview.special.banking.deposits[0].status, "matured"); assert.ok(report.treasury.lines.some((line) => line.includes("по вкладу")));
+    assert.equal(preview.special.banking.deposits[0].status, "matured");
+    assert.ok(lastReport.treasury.lines.some((line) => line.includes("по вкладу")));
     assert.equal(preview.storage.moneyCopper, 1000, "economy never spends placed money or silently returns it");
   }
   {

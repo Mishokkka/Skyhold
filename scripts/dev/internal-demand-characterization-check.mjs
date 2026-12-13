@@ -10,7 +10,7 @@ import {
   internalDemandUnitPrice,
   planInternalDemand
 } from "../engines/economy/internal-demand.js";
-import { FinanceInternalDemandDomain } from "../apps/domains/finance/internal-demand-domain.js";
+import { settleProductionDemand } from "../engines/production/demand.js";
 import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
 import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 
@@ -153,40 +153,45 @@ export function checkInternalDemandCharacterization() {
         ]
       }],
       items: [
-        { id: "instant-item", name: "Instant item", qty: 1, forSale: true, internalDemandAvailableFromQd: 0 },
-        { id: "scheduled-item", name: "Scheduled item", qty: 1, forSale: true, internalDemandAvailableFromQd: 40 }
+        { id: "instant-item", name: "Instant item", qty: 1, priceCopper: 10, forSale: true, internalDemandAvailableFromQd: 0 },
+        { id: "scheduled-item", name: "Scheduled item", qty: 1, priceCopper: 10, forSale: true, internalDemandAvailableFromQd: 40 }
       ]
     }
-  };
-  const demandDomain = {
-    ...FinanceInternalDemandDomain,
-    _itemQuantity: (row) => row.qty,
-    _itemPriceCopper: () => 10
   };
   assert.equal(
     normalizeStorageItemRow({ id: "deferred-item", qty: 1, internalDemandAvailableFromQd: 40 }).internalDemandAvailableFromQd,
     40,
     "stored Item arrival cooldown must survive normalization"
   );
-  const currentCandidates = demandDomain._internalDemandCandidates(boundaryHolding);
+  const marketService = {
+    sourceId: "market-1", functionId: "service:market", workQd: 18,
+    demandProfile: { sourceIds: ["population"], allowedTags: ["all"], allowedKinds: ["resource", "item"],
+      roomId: "all", throughputUnits: 20, sellerEfficiency: 2, priority: 500 }
+  };
+  boundaryHolding.people = { list: [{ id: "buyer", name: "Житель", age: 30 }] };
+  boundaryHolding.gm.economy = { internalDemand: { populationBudgetPerResidentCopper: 1000, satisfactionOverrideFactor: 1 } };
+  boundaryHolding.storage.moneyCopper = 0;
+  const currentBoundary = settleProductionDemand(boundaryHolding, [marketService], {
+    operationId: "boundary-current", excludedLotIds: new Set(), excludedItemIds: new Set()
+  });
+  assert.equal(currentBoundary.ok, true);
   assert.deepEqual(
-    currentCandidates.map((row) => row.id).sort(),
-    ["item:instant-item", "resource:bread-row:instant-between-periods", "resource:bread-row:local-production"].sort(),
-    "scheduled resource batches and Item cargo arriving in the current Apply must be excluded without blocking local production or instant receipts already present between periods"
+    boundaryHolding.storage.resources[0].batches.map((row) => [row.id, row.qty]),
+    [["scheduled-current-apply", 3]],
+    "scheduled resource batches arriving in the current Apply must be excluded without blocking local production or instant receipts"
+  );
+  assert.deepEqual(
+    boundaryHolding.storage.items.map((row) => row.id),
+    ["scheduled-item"],
+    "scheduled Item cargo arriving in the current Apply must remain deferred"
   );
   boundaryHolding.gm.calendaria.lastQd = 40;
-  const nextCandidates = demandDomain._internalDemandCandidates(boundaryHolding);
-  assert.deepEqual(
-    nextCandidates.map((row) => row.id).sort(),
-    [
-      "item:instant-item",
-      "item:scheduled-item",
-      "resource:bread-row:instant-between-periods",
-      "resource:bread-row:local-production",
-      "resource:bread-row:scheduled-current-apply"
-    ].sort(),
-    "the next tenday boundary must release only the deferred external cargo"
-  );
+  const nextBoundary = settleProductionDemand(boundaryHolding, [marketService], {
+    operationId: "boundary-next", excludedLotIds: new Set(), excludedItemIds: new Set()
+  });
+  assert.equal(nextBoundary.ok, true);
+  assert.equal(boundaryHolding.storage.resources[0].qty, 0, "the next tenday boundary must release the deferred resource batch");
+  assert.equal(boundaryHolding.storage.items.length, 0, "the next tenday boundary must release the deferred Item cargo");
 
   const applyHolding = {
     gm: {
@@ -194,7 +199,7 @@ export function checkInternalDemandCharacterization() {
       economy: { internalDemand: { populationBudgetPerResidentCopper: 100, satisfactionOverrideFactor: 1 } }
     },
     people: { list: [{ id: "seller", name: "Seller", dead: false }] },
-    buildings: { list: [{ id: "market-1", templateId: "market", income: { trade: { enabled: true } } }] },
+    buildings: { list: [{ id: "market-1", templateId: "market" }] },
     storage: {
       moneyCopper: 0,
       resources: [{
@@ -211,44 +216,35 @@ export function checkInternalDemandCharacterization() {
       items: []
     }
   };
-  const runtimeDemandDomain = {
-    ...demandDomain,
-    _buildingStatus: () => ({ value: "built" }),
-    _buildingFunctions: () => ({ income: true }),
-    _financeFunctionAllowed: () => true,
-    _activeAssignedBuildingPeople: (holding) => [holding.people.list[0]],
-    _personBuildingEfficiency: () => 2,
-    _calculatePersonMorale: () => ({ total: 0 }),
-    _addMoney: (holding, amount) => { holding.storage.moneyCopper += amount; },
-    _reduceTradeCandidate: () => 0
-  };
-  const currentReport = { trade: { buyers: 0, sold: 0, revenue: 0, purchases: [] }, work: [], ledger: [] };
-  const currentApply = runtimeDemandDomain._runInternalDemandForQd(applyHolding, 40, currentReport, null, { operationId: "demand-current" });
+  const currentApply = settleProductionDemand(applyHolding, [marketService], {
+    operationId: "demand-current", excludedLotIds: new Set(), excludedItemIds: new Set()
+  });
   assert.equal(currentApply.ok, true);
-  assert.equal(currentApply.applied.soldUnits, 2, "actual apply must sell the eligible local batch only");
+  assert.equal(currentApply.soldUnits, 2, "actual apply must sell the eligible local batch only");
   assert.deepEqual(applyHolding.storage.resources[0].batches.map((row) => [row.id, row.qty]), [["sale-scheduled", 3]], "actual apply must take by eligible batch id and preserve deferred cargo");
   applyHolding.gm.calendaria.lastQd = 40;
-  const nextReport = { trade: { buyers: 0, sold: 0, revenue: 0, purchases: [] }, work: [], ledger: [] };
-  const nextApply = runtimeDemandDomain._runInternalDemandForQd(applyHolding, 40, nextReport, null, { operationId: "demand-next" });
-  assert.equal(nextApply.applied.soldUnits, 3, "the next Apply must sell the released scheduled batch without a second cooldown");
+  const nextApply = settleProductionDemand(applyHolding, [marketService], {
+    operationId: "demand-next", excludedLotIds: new Set(), excludedItemIds: new Set()
+  });
+  assert.equal(nextApply.soldUnits, 3, "the next Apply must sell the released scheduled batch without a second cooldown");
   assert.equal(applyHolding.storage.resources[0].qty, 0);
 
   const sameIds = structuredClone(applyHolding);
   sameIds.gm.calendaria.lastQd = 0;
   sameIds.storage.moneyCopper = 0;
   sameIds.storage.resources = ["bread", "food-protein"].map((resourceId, index) => ({
-    id: "legacy-row", resourceId, roomId: index ? "cellar" : "outdoors", forSale: true,
+    id: "legacy-row", resourceId, name: resourceId, roomId: index ? "cellar" : "outdoors", forSale: true,
     batches: [{ id: "legacy-batch", qty: index + 2, ageQd: 10 - index }]
   }));
-  const mixedReport = { ledger: [], work: [] };
-  const mixedSale = runtimeDemandDomain._runInternalDemandForQd(sameIds, 40, mixedReport, null, { operationId: "legacy-stock" });
+  const mixedSale = settleProductionDemand(sameIds, [marketService], {
+    operationId: "legacy-stock", excludedLotIds: new Set(), excludedItemIds: new Set()
+  });
   assert.equal(mixedSale.ok, true);
-  assert.equal(mixedSale.applied.soldUnits, 5, "independent lots with the same saved IDs must both be sellable");
-  assert.deepEqual(sameIds.storage.resources.map(row => row.qty), [0, 0]);
-  assert.equal(sameIds.storage.moneyCopper, mixedSale.applied.revenueCopper);
-  assert.deepEqual(mixedReport.ledger.filter(entry => entry.kind === "resource")
-    .map(entry => [entry.resourceId, entry.roomId, entry.qty]).sort(),
-  [["bread", "outdoors", -2], ["food-protein", "cellar", -3]]);
+  assert.equal(mixedSale.soldUnits, 5, "independent lots with the same saved IDs must both be sellable");
+  assert.deepEqual(sameIds.storage.resources.map((row) => row.qty), [0, 0]);
+  assert.equal(sameIds.storage.moneyCopper, mixedSale.revenueCopper);
+  assert.deepEqual(mixedSale.applied.map((entry) => [entry.resourceId, entry.roomId, entry.appliedQty]).sort(),
+    [["bread", "outdoors", 2], ["food-protein", "cellar", 3]]);
 
   const servicePlan = planInternalDemand({
     pools: [{ id: "inn-visitors", budgetCopper: 30, allowedTags: ["service.inn"] }],

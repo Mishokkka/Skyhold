@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
 import assert from "node:assert/strict";
 import { SkyholdData, registerBuildingOperationExecutor, requestBuildingOperation } from "../data/store.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
@@ -15,6 +17,7 @@ const previous = Object.fromEntries(["foundry", "game", "ui", "Handlebars"].map(
 const original = { get: SkyholdData.get, view: SkyholdData.view, transaction: SkyholdData.transaction };
 const rendered = [];
 class Application {
+  async _prepareContext() { return {}; }
   render() { rendered.push(this); return Promise.resolve(this); }
 }
 
@@ -128,6 +131,61 @@ try {
   const app = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance" });
   assert.ok(app instanceof SkyholdMedicalBuildingApp, "factory must open SkyholdMedicalBuildingApp for medical");
   app.requestRender = () => null;
+
+  const { SkyholdApp } = await import("../apps/skyhold-app.js");
+  registerSkyholdAppClass({ instance: Object.create(SkyholdApp.prototype), prototype: SkyholdApp.prototype });
+  const hbs = Handlebars.create();
+  const template = name => readFileSync(new URL(`../../templates/unique-buildings/${name}.hbs`, import.meta.url), "utf8");
+  hbs.registerPartial(`modules/${MODULE_ID}/templates/unique-buildings/parts/tabs.hbs`, template("parts/tabs"));
+  const medical = hbs.compile(template("medical"));
+  const fasti = hbs.compile(template("fasti-shop"));
+  game.socket = { emit() {} };
+  const storedGet = SkyholdData.get;
+  for (const [user, canEdit] of [[gmUser, true], [playerUser, true], [playerUser, false]]) {
+    game.user = user;
+    const fixture = storedGet();
+    const home = fixture.holdings[0];
+    home.gm.playersCanEditBuildings = canEdit;
+    const index = home.buildings.list.findIndex(row => row.id === app.buildingId);
+    const clinic = home.buildings.list[index];
+    const shop = home.buildings.list.find(row => row.id === openedFasti.buildingId);
+    Object.assign(clinic, { effect: "Clinic effect", audio: { mode: "file", src: "clinic.ogg" }, labor: { capacityQd: 40 } });
+    shop.img = "";
+    home.people.list = ["public", "gm"].flatMap(visibility => [
+      { id: `${visibility}-doctor`, name: `${visibility}-doctor`, visibility, age: 30,
+        workAllocations: [{ id: visibility, sourceId: clinic.id, functionId: "medical", normalQd: 10, overtimeQd: 1 }] },
+      { id: `${visibility}-patient`, name: `${visibility}-patient`, visibility, age: 30, injuredDays: 3 }
+    ]);
+    SkyholdData.get = () => fixture;
+    const context = await app._prepareContext({});
+    const { building } = context;
+    const html = medical(context);
+    assert.equal(context.canEdit, canEdit);
+    assert.equal(building.basePath, `holdings.0.buildings.list.${index}`);
+    assert.equal(building.audio.src, "clinic.ogg");
+    assert.match(html, /src="med.webp" alt="Original instance"/);
+    assert.match(html, /Clinic effect/);
+    assert.equal(html.includes(`data-field="holdings.0.buildings.list.${index}.name"`), user.isGM);
+    assert.equal(building.laborCapacityValue, 40);
+    assert.equal(building.laborPlannedQd, user.isGM ? 22 : 11);
+    assert.deepEqual(building.plannedWorkerRows.map(row => row.id), user.isGM ? ["public-doctor", "gm-doctor"] : ["public-doctor"]);
+    assert.match(html, /10 QD \+ 1 OT/);
+    assert.equal(building.medicalSummary.maxPatientsPath, `${building.basePath}.medical.maxPatients`);
+    assert.equal(html.includes(`data-field="${building.medicalSummary.maxPatientsPath}"`), user.isGM);
+    assert.equal(building.medicalSummary.totalPatients, user.isGM ? 2 : 1);
+    assert.match(html, /public-patient/);
+    assert.match(html, /ранен 3 дн/);
+    assert.equal(html.includes("gm-patient"), user.isGM);
+    assert.equal(html.includes("gm-doctor"), user.isGM);
+    assert.equal(building.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
+    assert.equal(building.medicalDoctorOptions.some(row => row.id === "gm-doctor"), user.isGM);
+    assert.match(fasti(await openedFasti._prepareContext({})), /fa-book-sparkles/);
+    shop.img = "fasti.webp";
+    assert.match(fasti(await openedFasti._prepareContext({})), /src="fasti.webp" alt="Original fasti"/);
+  }
+  SkyholdData.get = storedGet;
+  registerSkyholdAppClass(null);
+  game.user = gmUser;
 
   // 3. GM edits placed medical instance through command pipeline with holdings-only scope.
   const catalogBefore = structuredClone(SkyholdData.get().catalog);

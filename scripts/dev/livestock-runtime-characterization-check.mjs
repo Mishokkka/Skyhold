@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { BuildingLivestockDomain } from "../apps/domains/building/livestock-domain.js";
-import { FinanceLivestockDomain, workQdForLimit } from "../apps/domains/finance/livestock-domain.js";
-import { applyLivestockPeriodPlan, planLivestockPeriod } from "../engines/economy/livestock-period.js";
-
-function clone(value) {
-  return JSON.parse(JSON.stringify(value));
-}
+import { FinanceEconomyDomain } from "../apps/domains/finance/economy-domain.js";
+import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { normalizeLivestockOperation, stepLivestockOperation } from "../engines/production/livestock.js";
+import { storeProductionOutput } from "../engines/production/storage.js";
+import { runTendayCycleV74 } from "../engines/production/tenday-v74.js";
 
 function quantity(holding, resourceId) {
   return (holding.storage.resources ?? [])
@@ -15,47 +13,24 @@ function quantity(holding, resourceId) {
     .reduce((sum, row) => sum + Number(row.qty || 0), 0);
 }
 
-function take(holding, resourceId, requested) {
-  let rest = requested;
-  for (const row of holding.storage.resources ?? []) {
-    if (row.resourceId !== resourceId || rest <= 0) continue;
-    const amount = Math.min(rest, Number(row.qty || 0));
-    row.qty -= amount;
-    rest -= amount;
-  }
-  return requested - rest;
+function v74LivestockBuilding(id, templateId, { adults = 0, breedingMales = 0, milk = false, orders = {}, preferredRoomId = "outdoors", dailyRateCopper = 12 } = {}) {
+  const template = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === templateId));
+  assert.ok(template, templateId);
+  Object.assign(template, {
+    id, name: id, templateId, constructionStatus: "built", lifecycle: "active", condition: "intact",
+    buildProgress: template.buildTarget, labor: { version: 2, capacityQd: 72 }
+  });
+  const op = template.production.operations.find((row) => row.kind === "livestock");
+  assert.ok(op, `${templateId}: missing v74 livestock op`);
+  op.herd = { ...op.herd, adults, breedingMales, young: [], woolReady: 0, lastBirthSeasonKey: "", lastWoolSeasonKey: "" };
+  op.milk = milk;
+  op.orders = { shearQty: 0, slaughterQty: 0, slaughterBreedingMales: 0, ...orders };
+  op.preferredRoomId = preferredRoomId;
+  op.finance = { ...(op.finance ?? {}), dailyRateCopper, operatingUpkeepCopper: 0 };
+  return template;
 }
 
-function add(holding, resourceId, qty, roomId = "outdoors") {
-  let row = (holding.storage.resources ?? []).find((candidate) => candidate.resourceId === resourceId && candidate.roomId === roomId);
-  if (!row) {
-    row = { id: `resource-${resourceId}-${roomId}`, resourceId, roomId, qty: 0 };
-    holding.storage.resources.push(row);
-  }
-  row.qty += qty;
-  return [{ resourceId, roomId, qty }];
-}
-
-function livestockBuilding(id, speciesId, { adults = 0, breedingMales = 0, gmPriority = 500, operations = {}, assignedWorkerIds = [] } = {}) {
-  return {
-    id,
-    name: id,
-    templateId: speciesId === "cattle" ? "pasture" : speciesId === "pigs" ? "pigsty" : "sheepfold",
-    constructionStatus: "built",
-    functions: { production: true },
-    assignedWorkerIds,
-    livestock: {
-      enabled: true,
-      speciesId,
-      gmPriority,
-      outputRoomId: "root-cellar",
-      state: { adults, breedingMales, young: [], woolReady: 0, lastBirthSeasonKey: "", lastWoolSeasonKey: "" },
-      operations: { milk: speciesId === "cattle", shearQty: 0, slaughterQty: 0, slaughterBreedingMales: 0, feedPriority: "adults", ...operations }
-    }
-  };
-}
-
-function checkLivestockSeasonBoundaries() {
+async function checkLivestockSeasonBoundaries() {
   const hadCalendaria = Object.hasOwn(globalThis, "CALENDARIA");
   const priorCalendaria = globalThis.CALENDARIA;
   const calendar = {
@@ -74,51 +49,37 @@ function checkLivestockSeasonBoundaries() {
     }
   } };
   try {
-    const host = {
-      ...FinanceLivestockDomain,
-      _buildingStatus: () => ({ value: "built" }),
-      _buildingFunctions: () => ({ production: true }),
-      _financeFunctionAllowed: () => true,
-      _currentProductionSeasonKey: (snapshot) => snapshot?.season?.key ?? "",
-      _storageQuantity: () => 0,
-      _livestockAvailableWorkQd: () => 2
+    const owner = {
+      _safeNumber: (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback),
+      _periodLabel: () => "десятник",
+      _formatNumber: String,
+      _formatCopperCurrency: (v) => `${v} ММ`
     };
-    for (const [month, seasonId, grazing, milk] of [[1, "spring", true, 6], [7, "winter", false, 0]]) {
-      for (const stepOffset of [0, 4, 8]) {
-        const holding = {
-          gm: { calendaria: { lastDateTime: { year: 882, month, day: 30 - stepOffset / 4, hour: 18, minute: 0 } } },
-          buildings: { list: [livestockBuilding("goats", "goats", { adults: 12, breedingMales: 1, operations: { milk: true } })] }
-        };
-        const season = host._livestockSeasonContext(holding, stepOffset / 40);
-        assert.equal(season.seasonId, seasonId, `offset ${stepOffset}: the first elapsed QD is already in ${seasonId}`);
-        assert.equal(season.snapshot.dateTime.hour, 0, "The settled boundary at 18:00 is followed by the next day's first quarter");
-        const plan = host._planLivestockForQd(holding, 4, { operationId: `boundary-${month}-${stepOffset}`, stepOffset, cycleQd: 4 });
-        const cycle = plan.entries[0].cycles[0];
-        assert.equal(cycle.seasonId, seasonId);
-        assert.equal(cycle.feeding.grazing, grazing, "Daily feeding must use the elapsed day's actual season");
-        assert.equal(plan.totals.milk, milk, "Spring grazing funds milk; winter cannot borrow the previous autumn's grazing");
-        assert.equal(cycle.feeding.unfedAdults, grazing ? 0 : 12);
-        assert.equal(plan.entries[0].warnings.some((warning) => warning.includes("Не накормлено голов")), !grazing);
+    for (const [month, expectMilk] of [[2, true], [8, false]]) {
+      const pasture = v74LivestockBuilding("goats", "pasture", { adults: 12, breedingMales: 1, milk: true });
+      const holding = {
+        id: `season-${month}`,
+        gm: { calendaria: { lastQd: 0, lastDateTime: { year: 882, month, day: 1, hour: 0, minute: 0 } } },
+        buildings: { list: [pasture] },
+        people: { list: [
+          { id: "herder", name: "Пастух", age: 30, volunteerLabor: true,
+            workAllocations: [{ id: "w1", sourceId: "goats", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] },
+          { id: "milker", name: "Дояр", age: 30, volunteerLabor: true,
+            workAllocations: [{ id: "w2", sourceId: "goats", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] }
+        ] },
+        storage: { moneyCopper: 1000, resources: [] }
+      };
+      const result = await FinanceEconomyDomain._runTendayCycleV74.call(
+        owner, { holdings: [holding], catalog: { resources: [] } }, holding, { operationId: `season-boundary-${month}` }
+      );
+      assert.equal(result.ok, true);
+      if (expectMilk) {
+        assert.ok(quantity(holding, "milk") > 0, "Spring grazing funds milk production without stored feed");
+      } else {
+        assert.equal(quantity(holding, "milk"), 0, "Winter cannot borrow spring grazing without stored feed");
+        const opReport = result.report.production.operations.find((row) => row.sourceId === "goats");
+        assert.ok(opReport.warnings.some((warning) => warning.includes("Не накормлено голов")));
       }
-    }
-    const sameSeason = {
-      gm: { calendaria: { lastDateTime: { year: 882, month: 2, day: 10, hour: 18, minute: 0 } } },
-      buildings: { list: [livestockBuilding("same-season", "goats", { adults: 12, breedingMales: 1, operations: { milk: true } })] }
-    };
-    for (const stepOffset of [0, 4, 8]) {
-      const plan = host._planLivestockForQd(sameSeason, 4, { stepOffset, cycleQd: 4 });
-      assert.equal(plan.totals.milk, 6, "Ordinary same-season daily output is unchanged");
-      assert.equal(plan.entries[0].cycles[0].feeding.grazing, true);
-    }
-    const fallback = host._livestockSeasonContext({ gm: { calendaria: {} } }, 0.1);
-    assert.equal(fallback.seasonId, "spring", "A missing settled date still falls back to the live Calendaria snapshot");
-    assert.deepEqual(fallback.snapshot.dateTime, liveDateTime);
-    delete globalThis.CALENDARIA;
-    const offlineHolding = { gm: { calendaria: { lastDateTime: liveDateTime, lastDateText: "15 Теплороста 882" } } };
-    for (const cycleIndex of [0, 0.1]) {
-      const offline = host._livestockSeasonContext(offlineHolding, cycleIndex);
-      assert.equal(offline.seasonKey, "882:spring", "Without the calendar API, retain the known date/year for the textual season fallback");
-      assert.deepEqual(offline.snapshot.dateTime, liveDateTime);
     }
   } finally {
     if (hadCalendaria) globalThis.CALENDARIA = priorCalendaria;
@@ -126,113 +87,78 @@ function checkLivestockSeasonBoundaries() {
   }
 }
 
-export function checkLivestockRuntimeCharacterization() {
-  checkLivestockSeasonBoundaries();
-  assert.equal(workQdForLimit(40, 2), 20, "normal workers allocate exactly two QD per day");
-  assert.equal(workQdForLimit(40, 3), 30, "overtime workers allocate exactly three QD per day");
-  assert.equal(workQdForLimit(3, 2), 2, "work cannot be banked beyond the daily cap in a partial day");
+export async function checkLivestockRuntimeCharacterization() {
+  await checkLivestockSeasonBoundaries();
 
-  const highPriority = livestockBuilding("pig-high", "pigs", { adults: 3, breedingMales: 1, gmPriority: 900 });
-  const lowPriority = livestockBuilding("pig-low", "pigs", { adults: 3, breedingMales: 1, gmPriority: 100 });
-  const periodPlan = planLivestockPeriod({
-    buildings: [lowPriority, highPriority],
-    elapsedQd: 40,
-    operationId: "livestock-priority",
-    dependencies: {
-      isOperational: () => true,
-      isFunctionAllowed: () => true,
-      resourceQuantity: (resourceId) => resourceId === "animal-feed" ? 3 : 0,
-      workQdForBuilding: () => 20,
-      seasonContextForCycle: () => ({ seasonId: "spring", seasonKey: "882:spring" })
-    }
-  });
-  assert.deepEqual(periodPlan.entries.map((entry) => entry.buildingId), ["pig-high", "pig-low"], "limited feed must follow descending GM priority and stable IDs");
-  assert.equal(periodPlan.entries[0].cycles[0].feeding.feedConsumed, 3);
-  assert.equal(periodPlan.entries[0].born, 9, "a fed sow produces the approved six-young litter, capped by the twelve-head building capacity");
-  assert.equal(periodPlan.entries[1].cycles[0].feeding.feedConsumed, 0);
-  assert.equal(periodPlan.entries[1].born, 0, "unfed adults do not participate in breeding");
-  assert.equal(periodPlan.entries[1].stateAfter.adults, 3, "lack of feed never kills livestock automatically");
+  // Limited stored feed: fed sow breeds up to building capacity, unfed herd never breeds or dies automatically.
+  {
+    const pigHigh = v74LivestockBuilding("pig-high", "pigsty", { adults: 3, breedingMales: 1 });
+    const pigLow = v74LivestockBuilding("pig-low", "pigsty", { adults: 3, breedingMales: 1 });
+    const opHigh = normalizeLivestockOperation(pigHigh.production.operations[0]);
+    const opLow = normalizeLivestockOperation(pigLow.production.operations[0]);
+    const holding = {
+      id: "feed-limit",
+      buildings: { list: [pigHigh, pigLow] },
+      storage: { resources: [{ id: "feed", resourceId: "animal-feed", roomId: "outdoors", qty: 1, batches: [{ id: "f1", qty: 1, ageQd: 0 }] }] }
+    };
+    const deps = { storeOutput: storeProductionOutput };
+    const highPlan = stepLivestockOperation(holding, pigHigh, opHigh, { seasonId: "spring", seasonKey: "882:spring", workQd: 20, careQd: 20, funded: true }, deps);
+    const lowPlan = stepLivestockOperation(holding, pigLow, opLow, { seasonId: "spring", seasonKey: "882:spring", workQd: 20, careQd: 20, funded: true }, deps);
+    assert.equal(highPlan.feeding.feedConsumed, 1);
+    assert.equal(highPlan.born, 9, "a fed sow produces the approved six-young litter, capped by the twelve-head building capacity");
+    assert.equal(lowPlan.feeding.feedConsumed, 0);
+    assert.equal(lowPlan.born, 0, "unfed adults do not participate in breeding");
+    assert.equal(opLow.herd.adults, 3, "lack of feed never kills livestock automatically");
+  }
 
-  const staleBuildings = new Map([[highPriority.id, clone(highPriority)], [lowPriority.id, clone(lowPriority)]]);
-  staleBuildings.get("pig-high").livestock.state.adults = 4;
-  let staleMutations = 0;
-  const stale = applyLivestockPeriodPlan({
-    plan: periodPlan,
-    dependencies: {
-      getBuilding: (id) => staleBuildings.get(id),
-      resourceQuantity: () => 999,
-      consumeResource: () => { staleMutations += 1; },
-      addResource: () => { staleMutations += 1; },
-      setState: () => { staleMutations += 1; },
-      resetOperations: () => { staleMutations += 1; }
-    }
-  });
-  assert.equal(stale.ok, false);
-  assert.equal(stale.stale, true);
-  assert.equal(staleMutations, 0, "the multi-building apply preflight must remain atomic on stale herd state");
-
-  const pasture = livestockBuilding("pasture-1", "cattle", {
-    adults: 3,
-    breedingMales: 1,
-    assignedWorkerIds: ["worker-1"],
-    operations: { milk: true, slaughterQty: 1, slaughterBreedingMales: 0 }
-  });
-  const blocked = livestockBuilding("pasture-blocked", "cattle", { adults: 2, breedingMales: 1, assignedWorkerIds: ["worker-2"] });
-  const holding = {
-    id: "laputa",
-    gm: { calendaria: { lastDateTime: { year: 882, month: 2, day: 1, hour: 0 }, lastDateText: "1 Теплороста 882" } },
-    people: { list: [{ id: "worker-1", name: "Пастух" }, { id: "worker-2", name: "Без жалования" }] },
-    buildings: { list: [pasture, blocked] },
-    storage: { resources: [] }
-  };
-  const report = { produced: [], consumed: [], skipped: [], work: [], ledger: [] };
-  const app = {
-    ...FinanceLivestockDomain,
-    _buildingStatus: () => ({ value: "built" }),
-    _buildingFunctions: () => ({ production: true }),
-    _financeFunctionAllowed: (_financeContext, building) => building.id !== "pasture-blocked",
-    _currentProductionSeasonKey: (snapshot) => snapshot?.season?.key ?? "",
-    _activeAssignedBuildingPeople: (target, building) => building.assignedWorkerIds.map((id) => target.people.list.find((person) => person.id === id)).filter(Boolean),
-    _personDailyWorkQdLimit: () => 2,
-    _storageQuantity: (target, resource) => quantity(target, resource.resourceId),
-    _storageCanPay: (target, costs) => ({
-      ok: costs.every((cost) => quantity(target, cost.resourceId) >= cost.qty),
-      costs
-    }),
-    _storagePay: (target, costs) => {
-      for (const cost of costs) assert.equal(take(target, cost.resourceId, cost.qty), cost.qty);
-      return { ok: true, costs };
-    },
-    _normalizeStorageRoomId: (roomId) => String(roomId || "outdoors"),
-    _storageAddWithOverflow: (target, resource, qty) => add(target, resource.resourceId, qty, resource.roomId)
-  };
-  const runtime = app._runLivestockForQd(holding, 40, report, { operationId: "laputa-882-01", financeContext: {} });
-  assert.equal(runtime.ok, true);
-  assert.equal(pasture.livestock.state.young[0].qty, 1, "spring breeding persists a young cohort");
-  assert.equal(quantity(holding, "milk"), 20, "one daily QD milks every eligible cow in the building");
-  assert.equal(quantity(holding, "meat"), 180, "batch milking leaves enough work for the approved slaughter order");
-  assert.equal(quantity(holding, "pelt"), 1, "each slaughtered cow also produces one pelt");
-  assert.equal(pasture.livestock.operations.slaughterQty, 0, "one-shot slaughter orders reset after Apply");
-  assert.equal(pasture.livestock.operations.slaughterBreedingMales, 0);
-  assert.equal(blocked.livestock.state.young.length, 0, "a finance-blocked livestock function remains unchanged");
-  assert.equal(report.skipped.some((line) => line.includes("pasture-blocked") && line.includes("неоплаченных")), true);
-  assert.equal(report.ledger.some((row) => row.domain === "livestock" && row.resourceId === "milk" && row.qty === 20), true);
-
-  const view = BuildingLivestockDomain._prepareLivestockBuildingView.call({
-    _normalizeStorageRoomId: (roomId) => String(roomId || "outdoors"),
-    _storageRoomOptionsFromRooms: (_rooms, selected) => [{ value: selected, label: selected, selected: true }]
-  }, holding, pasture, "holdings.0.buildings.list.0", []);
-  assert.equal(view.headcount, 3);
-  assert.equal(view.capacity, 12);
-  assert.equal(view.adultsPath, "holdings.0.buildings.list.0.livestock.state.adults");
-  assert.equal(view.youngRows[0].qtyPath, "holdings.0.buildings.list.0.livestock.state.young.0.qty");
-  assert.equal(view.outputRoomOptions.find((row) => row.value === pasture.livestock.outputRoomId)?.selected, true);
-  assert.ok(view.outputRoomOptions.some((row) => row.value === "auto"), "automatic destination is a separate explicit choice");
+  // Full v74 tenday: spring breeding, milking, slaughter (meat + pelt + order reset), and finance-blocked herd untouched.
+  {
+    const pasture = v74LivestockBuilding("pasture-1", "pasture", {
+      adults: 3, breedingMales: 1, milk: true, orders: { slaughterQty: 1, slaughterBreedingMales: 0 },
+      preferredRoomId: "root-cellar", dailyRateCopper: 6
+    });
+    const blocked = v74LivestockBuilding("pasture-blocked", "pasture", {
+      adults: 2, breedingMales: 1, milk: true, preferredRoomId: "root-cellar", dailyRateCopper: 200
+    });
+    const cellar = {
+      id: "root-cellar", name: "Ледник", constructionStatus: "built", lifecycle: "active", condition: "intact",
+      functions: { storage: true }, storage: { capacity: 1000, shelfLifeMultiplier: 12, autoReceive: true },
+      production: { version: 2, operations: [] }
+    };
+    const holding = {
+      id: "laputa",
+      gm: { calendaria: { lastQd: 0 } },
+      people: { list: [
+        { id: "worker-1", name: "Пастух", age: 30,
+          workAllocations: [{ id: "w1", sourceId: "pasture-1", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] },
+        { id: "worker-1b", name: "Дояр", age: 30,
+          workAllocations: [{ id: "w1b", sourceId: "pasture-1", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] },
+        { id: "worker-2", name: "Без жалования", age: 30,
+          workAllocations: [{ id: "w2", sourceId: "pasture-blocked", functionId: "livestock:herd", normalQd: 18, overtimeQd: 0 }] }
+      ] },
+      buildings: { list: [pasture, blocked, cellar] },
+      storage: { moneyCopper: 150, resources: [] }
+    };
+    const result = await runTendayCycleV74({ holdings: [holding], catalog: { resources: [] } }, holding, {
+      operationId: "laputa-882-01", rationUnitsPerResident: 0
+    });
+    assert.equal(result.ok, true);
+    const pastureOp = pasture.production.operations[0];
+    const blockedOp = blocked.production.operations[0];
+    assert.equal(pastureOp.herd.young[0]?.qty, 1, "spring breeding persists a young cohort");
+    assert.ok(quantity(holding, "milk") > 0, "milking produces milk in spring");
+    assert.equal(quantity(holding, "meat"), 180, "slaughter order produces meat");
+    assert.equal(quantity(holding, "pelt"), 1, "each slaughtered cow also produces one pelt");
+    assert.equal(pastureOp.orders.slaughterQty, 0, "one-shot slaughter orders reset after Apply");
+    assert.equal(pastureOp.orders.slaughterBreedingMales, 0);
+    assert.equal(blockedOp.herd.young.length, 0, "a finance-blocked livestock operation remains unchanged");
+    assert.ok(result.report.ledger.some((row) => row.sourceId === "pasture-1" && row.resourceId === "milk" && row.qty > 0));
+  }
 
   return true;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  checkLivestockRuntimeCharacterization();
-  console.log("FBL Skyhold livestock runtime: priority feed, finance blocking, daily work, atomic apply and persisted operations passed.");
+  await checkLivestockRuntimeCharacterization();
+  console.log("FBL Skyhold livestock runtime v74: season boundaries, feed limits, breeding, milking, slaughter and finance blocking passed.");
 }

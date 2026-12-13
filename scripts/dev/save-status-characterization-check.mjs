@@ -236,10 +236,12 @@ try {
   {
     const mkBuilding = (id) => ({ id, name: id, constructionStatus: "built", lifecycle: "active", condition: "intact",
       labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 12, workerProfile: { composition: [] },
-      functions: { production: true }, productionLines: [{ id: "main", active: true, source: "workers" }] });
+      functions: { production: true }, production: { version: 2, operations: [{ id: "main", kind: "craft", label: "Основная",
+        enabled: true, visibility: "public", minQd: 0, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+        recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }] } });
     const person = { id: "person", name: "Руна", notes: "Старая заметка", workAllocations: [
-      { id: "farm", sourceId: "farm", functionId: "production:main", normalQd: 5, overtimeQd: 0 },
-      { id: "forge", sourceId: "forge", functionId: "production:main", normalQd: 7, overtimeQd: 0 }
+      { id: "farm", sourceId: "farm", functionId: "craft:main", normalQd: 5, overtimeQd: 0 },
+      { id: "forge", sourceId: "forge", functionId: "craft:main", normalQd: 7, overtimeQd: 0 }
     ] };
     const live = { holdings: [{ id: "holding", buildings: { list: [mkBuilding("farm"), mkBuilding("forge")] }, people: { list: [person] } }] };
     const name = { ...field, value: person.name };
@@ -357,7 +359,9 @@ try {
       id, people: { list: [{ id: "resident", name: id, workAssignment: `current-${id}` }] },
       buildings: { list: [{ id: "job", name: "Кузня", constructionStatus: "built", lifecycle: "active", condition: "intact",
         labor: { version: 2, capacityQd: 18 }, wageDailyCopper: 12, workerProfile: { composition: [] },
-        functions: { production: true }, productionLines: [{ id: "main", active: true, source: "workers" }] }] }
+        functions: { production: true }, production: { version: 2, operations: [{ id: "main", kind: "craft", label: "Основная",
+          enabled: true, visibility: "public", minQd: 0, finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 },
+          recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 2 } }] } }] }
     })) };
     const approval = deferred();
     const skipped = Symbol("skipped");

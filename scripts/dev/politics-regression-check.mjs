@@ -130,44 +130,38 @@ export async function checkPoliticsRegressions() {
   assert.equal(finishPoliticsPeriod(food, fed).results[0].gained, 1, "F12: the actual food flag survives to final rewards");
 
   const services = holding({
-    people: { list: [{ id: "worker", age: 30, workAllocations: [{ id: "w-m", sourceId: "meeting", functionId: "service:service", normalQd: 18, overtimeQd: 0 }] }] },
-    buildings: { list: [{ id: "meeting", templateId: "meeting-house", constructionStatus: "built", lifecycle: "active", condition: "intact",
+    storage: { moneyCopper: 1000, resources: [] },
+    people: { list: [{ id: "worker", name: "Служащий", age: 30, volunteerLabor: true,
+      workAllocations: [{ id: "w-m", sourceId: "meeting", functionId: "service:service", normalQd: 18, overtimeQd: 0 }] }] },
+    buildings: { list: [{ id: "meeting", templateId: "meeting-house", name: "Дом собраний", constructionStatus: "built", lifecycle: "active", condition: "intact",
       labor: { version: 2, capacityQd: 36 }, wageDailyCopper: 18, activation: { minOperationalQd: 18 }, functions: { culture: true },
       production: { version: 2, operations: [{ id: "service", kind: "service", label: "Собрания", enabled: true, visibility: "public",
         fulfillsFunctions: ["culture"], minQd: 18, revenueMode: "none", finance: { dailyRateCopper: 18, operatingUpkeepCopper: 0 },
         consumables: [{ resourceId: "wood", qty: 1 }] }] } }] }
   });
-  const pipelineHolding = clone(services);
-  const serviceOwner = { ...owner, _financeFunctionKey: (id, fn) => `${id}:${fn}`, _financeFunctionAllowed: () => true,
-    _activeAssignedBuildingPeople: () => [{ id: "worker" }], _plannedWorkerFunctionQd: () => 18,
-    _storageCanPay: () => ({ ok: false }) };
-  assert.equal(politicsDecisionContext(services, serviceOwner).available, true);
-  FinanceEconomyDomain._runInstitutionConsumables.call(serviceOwner, services, 40, { skipped: [] }, {},
-    { operatingBlockedFunctionKeys: new Set(), periodIdentity: { periodKey: "tenday:1" } });
-  const afterService = politicsDecisionContext(services, serviceOwner);
-  assert.equal(afterService.available, false);
-  const stopped = preparePoliticsPeriod(services, { context: afterService });
-  assert.equal(stopped.effects.reputation, 0);
-  assert.equal(finishPoliticsPeriod(services, stopped).skipped, true);
-  let productionEffects = null;
-  const phaseOrder = [];
-  const noop = () => {};
-  const pipelineOwner = { ...serviceOwner,
+  assert.equal(politicsDecisionContext(services, owner).available, true);
+  const v74Owner = {
+    ...owner,
     _periodLabel: () => "десятник",
-    _prepareFinanceForQd: () => ({ operatingBlockedFunctionKeys: new Set(), blockedWorkerIds: new Set(), periodIdentity: { periodKey: "tenday:1" } }),
-    _economyWorkerContext: () => ({}),
-    _runInstitutionConsumables: FinanceEconomyDomain._runInstitutionConsumables, _runInstitutionResolutions: noop,
-    _runAgricultureForQd: () => ({ ok: true }), _nonAgricultureProductionBuildings: (buildings) => buildings,
-    _runProductionAndLivestockForQd: FinanceEconomyDomain._runProductionAndLivestockForQd,
-    _runProductionCycleForQd: (draft) => { phaseOrder.push("production"); productionEffects = politicsRuntimeEffects(draft); },
-    _runBuildingIncomeForQd(...args) { phaseOrder.push("income"); return FinanceEconomyDomain._runBuildingIncomeForQd.apply(this, args); },
-    _runLivestockForQd: () => ({ ok: true }), _isFoodResource: () => false, _runFoodConsumptionForQd: () => phaseOrder.push("food"),
-    _runConstructionCrewsForQd: () => phaseOrder.push("construction"), _runInternalDemandForQd: noop, _recordBuildingServiceActivity: noop
+    _formatNumber: String,
+    _formatCopperCurrency: (value) => `${value} ММ`
   };
-  const pipelineReport = await FinanceEconomyDomain._runEconomyForQd.call(pipelineOwner, pipelineHolding, 40);
-  assert.equal(productionEffects.reputation, 0, "F14: the real economy orchestrator applies the service shutdown before production");
-  assert.equal(pipelineReport.politics.influenceGained, 0);
-  assert.deepEqual(phaseOrder, ["production", "income", "food", "construction"], "extracted income must keep its position between production and consumption/construction");
+  const pipelineResult = await FinanceEconomyDomain._runTendayCycleV74.call(
+    v74Owner,
+    { holdings: [services], catalog: { resources: [] } },
+    services,
+    { operationId: "politics-f14-consumables" }
+  );
+  assert.equal(pipelineResult.ok, true);
+  const afterService = politicsDecisionContext(services, owner);
+  assert.equal(afterService.available, false, "F14: missing service consumables must fuel-block the meeting-house");
+  assert.equal(pipelineResult.report.politics.effects.reputation, 0, "F14: service shutdown clears politics effects");
+  assert.equal(pipelineResult.report.politics.influenceGained, 0, "F14: service shutdown removes influence reward");
+  const blockedUntracked = clone(services);
+  blockedUntracked.politics = { stage: "none", lastProcessedPeriodIndex: 0 };
+  const stopped = preparePoliticsPeriod(blockedUntracked, { context: afterService });
+  assert.equal(stopped.effects.reputation, 0);
+  assert.equal(finishPoliticsPeriod(blockedUntracked, stopped).skipped, true);
   const final = holding();
   const finalPeriod = preparePoliticsPeriod(final, { context: available });
   refreshPoliticsPeriodEffects(final, finalPeriod, { context: { available: false } });

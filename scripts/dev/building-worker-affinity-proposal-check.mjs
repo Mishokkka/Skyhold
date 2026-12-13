@@ -177,9 +177,10 @@ const mine = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((building) => build
 mine.constructionStatus = "built";
 mine.lifecycle = "active";
 mine.condition = "intact";
-const mineLineId = mine.productionLines[0].id;
+const mineOp = mine.production.operations[0];
+const mineFunctionId = `${mineOp.kind}:${mineOp.id}`;
 const mechanic = { id: "mechanic", name: "Механик", attributes: { strength: 5, agility: 3, wits: 5, empathy: 3 }, background: "шахтер", traitsText: "Крепкий",
-  workAllocations: [{ id: "mech-mine", sourceId: mine.id, functionId: `production:${mineLineId}`, normalQd: 18, overtimeQd: 0 }] };
+  workAllocations: [{ id: "mech-mine", sourceId: mine.id, functionId: mineFunctionId, normalQd: 18, overtimeQd: 0 }] };
 const qualification = workerProductionQualification(mine, mechanic);
 assert.equal(qualification.workUnits, 17_000, "optimal type, one background and one positive trait must yield exactly 17,000 units");
 const workerSummary = owner._buildingEffectiveWorkers({ people: { list: [mechanic] }, buildings: { list: [mine] } }, mine);
@@ -203,12 +204,12 @@ const admissionHolding = {
   constructionCrews: [],
   gm: { defense: { squads: [], commanderId: "" } }
 };
-assert.equal(owner._assignPersonToBuilding(admissionHolding, agile.id, legacyBuilding.id, { functionId: `production:${mineLineId}`, qd: 18 }), false,
+assert.equal(owner._assignPersonToBuilding(admissionHolding, agile.id, legacyBuilding.id, { functionId: mineFunctionId, qd: 18 }), false,
   "a hard-admission worker cannot enter through a direct assignment call without an explicit override");
-assert.equal(owner._assignPersonToBuilding(admissionHolding, agile.id, legacyBuilding.id, { functionId: `production:${mineLineId}`, qd: 18, allowAdmissionOverride: true }), true,
+assert.equal(owner._assignPersonToBuilding(admissionHolding, agile.id, legacyBuilding.id, { functionId: mineFunctionId, qd: 18, allowAdmissionOverride: true }), true,
   "an explicit GM override must allow the dangerous assignment");
 assert.equal(admissionHolding.buildings.list[0].workerAdmissionOverrideIds.includes(agile.id), true, "the explicit GM override must be persisted on the building");
-assert.equal(owner._assignPersonToBuilding(admissionHolding, agile.id, legacyBuilding.id, { functionId: `production:${mineLineId}`, qd: 18, replace: true }), true,
+assert.equal(owner._assignPersonToBuilding(admissionHolding, agile.id, legacyBuilding.id, { functionId: mineFunctionId, qd: 18, replace: true }), true,
   "reselecting a grandfathered worker must keep the existing override");
 assert.equal(admissionHolding.buildings.list[0].workerAdmissionOverrideIds.includes(agile.id), true, "reselection must not silently erase a persisted admission override");
 
@@ -217,7 +218,7 @@ explicitAdmissionBuilding.id = "explicit-hard-mine";
 explicitAdmissionBuilding.workerAdmissionOverrideIds = [];
 const explicitAgile = {
   ...agile,
-  workAllocations: [{ sourceId: explicitAdmissionBuilding.id, functionId: `production:${mineLineId}`, normalQd: 1, overtimeQd: 0 }]
+  workAllocations: [{ sourceId: explicitAdmissionBuilding.id, functionId: mineFunctionId, normalQd: 1, overtimeQd: 0 }]
 };
 const explicitAdmissionHolding = { people: { list: [explicitAgile] }, buildings: { list: [explicitAdmissionBuilding] } };
 assert.equal(holdingWorkerAdmissionIssues(explicitAdmissionHolding).length, 1, "an explicit-QD plan must not bypass a hard building admission rule");
@@ -231,10 +232,12 @@ const medicalProfile = structuredClone(DEFAULT_BUILDING_TEMPLATES.find((building
 medicalProfile.lifecycle = "active";
 medicalProfile.condition = "intact";
 medicalProfile.constructionStatus = "built";
-const strongInLazaret = { ...strong, workAllocations: [{ id: "s-med", sourceId: medicalProfile.id, functionId: "medical", normalQd: 18, overtimeQd: 0 }] };
+const medicalOp = medicalProfile.production.operations[0];
+const medicalFunctionId = `${medicalOp.kind}:${medicalOp.id}`;
+const strongInLazaret = { ...strong, workAllocations: [{ id: "s-med", sourceId: medicalProfile.id, functionId: medicalFunctionId, normalQd: 18, overtimeQd: 0 }] };
 assert.equal(buildingServiceEffectFactor({ people: { list: [strongInLazaret] }, buildings: { list: [medicalProfile] } }, medicalProfile), 0, "a closed medical function must stop without a medical specialist");
 const medic = { id: "medic", name: "Лекарь", attributes: { strength: 3, agility: 3, wits: 4, empathy: 4 }, background: "лекарь",
-  workAllocations: [{ id: "m-med", sourceId: medicalProfile.id, functionId: "medical", normalQd: 18, overtimeQd: 0 }] };
+  workAllocations: [{ id: "m-med", sourceId: medicalProfile.id, functionId: medicalFunctionId, normalQd: 18, overtimeQd: 0 }] };
 assert.equal(buildingServiceEffectFactor({ people: { list: [medic] }, buildings: { list: [medicalProfile] } }, medicalProfile), 1, "a matching medical specialist must activate the closed service");
 assert.equal(buildingCompositionStatus(medicalProfile, [medic]).met, true);
 
@@ -242,7 +245,9 @@ const scriptorium = structuredClone(runtimeScriptorium);
 scriptorium.lifecycle = "active";
 scriptorium.condition = "intact";
 scriptorium.constructionStatus = "built";
-const medicInScriptorium = { ...medic, workAllocations: [{ id: "m-scr", sourceId: scriptorium.id, functionId: "culture", normalQd: 18, overtimeQd: 0 }] };
+const scriptoriumOp = scriptorium.production.operations[0];
+const scriptoriumFunctionId = `${scriptoriumOp.kind}:${scriptoriumOp.id}`;
+const medicInScriptorium = { ...medic, workAllocations: [{ id: "m-scr", sourceId: scriptorium.id, functionId: scriptoriumFunctionId, normalQd: 18, overtimeQd: 0 }] };
 const libraryDependency = { id: "library-instance", templateId: "library", constructionStatus: "built", lifecycle: "active", condition: "intact" };
 const scriptoriumHolding = (people) => ({ people: { list: people }, buildings: { list: [libraryDependency, scriptorium] } });
 assert.equal(buildingServiceEffectFactor(scriptoriumHolding([medicInScriptorium]), scriptorium), 1, "ordinary Scriptorium research must work without a Wonderworker");
@@ -252,12 +257,12 @@ assert.equal(buildingWonderworkingActive(scriptoriumHolding([wonderworker]), scr
 const explicitlyAllocatedWonderworker = {
   ...wonderworker,
   id: "wonder-plan",
-  workAllocations: [{ sourceId: scriptorium.id, functionId: "culture", normalQd: 4, overtimeQd: 0 }]
+  workAllocations: [{ sourceId: scriptorium.id, functionId: scriptoriumFunctionId, normalQd: 4, overtimeQd: 0 }]
 };
 assert.equal(buildingWonderworkingActive(scriptoriumHolding([explicitlyAllocatedWonderworker]), scriptorium), true, "an explicit Scriptorium QD must count without an impossible duplicate legacy slot");
 const allocatedElsewhere = {
   ...wonderworker,
-  workAllocations: [{ sourceId: "other", functionId: "culture", normalQd: 1, overtimeQd: 0 }]
+  workAllocations: [{ sourceId: "other", functionId: scriptoriumFunctionId, normalQd: 1, overtimeQd: 0 }]
 };
 assert.equal(buildingWonderworkingActive(scriptoriumHolding([medicInScriptorium, allocatedElsewhere]), scriptorium), false, "a Wonderworker allocated elsewhere must not activate the Scriptorium's mystical effect");
 

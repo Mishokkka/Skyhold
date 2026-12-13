@@ -11,7 +11,6 @@ import {
   parseCalendariaDateInput,
   resolveCalendariaSeason
 } from "../integrations/calendaria-bridge.js";
-import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
 
 const MONTHS = [
   ["Хладоход", "winter", "Ухудно (2 половина)"],
@@ -107,9 +106,9 @@ export function checkCalendariaCharacterization() {
     assert.equal(snapshot.nativeSeason?.name, "Зарость (1 половина)", "snapshot must retain the native season for diagnostics");
     assert.equal(timestampInput?.month, 8, "timestamp conversion must receive Calendaria's public month number");
     assert.equal(
-      BuildingProductionDomain._currentProductionSeasonKey(snapshot),
+      resolveCalendariaSeason({ year: 881, month: 8, day: 18 }, calendar)?.key,
       "winter",
-      "production must use the canonical season key derived from the current month"
+      "Calendaria bridge must resolve the canonical season key derived from the current month"
     );
     const settlementSnapshot = getCalendariaSeasonSnapshot({ year: 881, month: 2, day: 18, hour: 0, minute: 0 });
     assert.equal(settlementSnapshot?.season?.key, "spring", "an arbitrary settlement date must resolve independently from the current world date");
