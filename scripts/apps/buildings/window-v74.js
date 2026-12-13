@@ -32,6 +32,29 @@ export async function confirmBuildingCommand(preview, command) {
 const readControl = (control) => control.type === "checkbox" ? control.checked : control.value;
 const escape = (value) => String(value).replace(/["\\]/g, "\\$&");
 
+export function rememberBuildingFocus(app, target) {
+  const focus = rememberApplicationFocusReturn(app, target);
+  if (focus && target.dataset?.functionId) {
+    const { buildingId, functionId } = target.dataset;
+    const building = buildingId ? `[data-building-id="${escape(buildingId)}"]` : "";
+    focus.selector = `[data-action="v74-workforce"]${building}[data-function-id="${escape(functionId)}"]`;
+  }
+  return focus;
+}
+
+export function restoreBuildingFocus(app, root, explicitReturn) {
+  const planner = app._applicationFocusReturn?.element?.dataset?.functionId;
+  if (!restoreApplicationFocus(app, { root }) || !explicitReturn || !planner) return;
+  const target = root.ownerDocument?.activeElement;
+  if (!target || !root.contains?.(target)) return;
+  const container = target.closest?.("[data-v74-scroll], [data-render-scroll-key='manager-content']") ?? root;
+  const bounds = container.getBoundingClientRect?.();
+  const rect = target.getBoundingClientRect?.();
+  if (bounds && rect && (rect.top < bounds.top || rect.bottom > bounds.bottom || rect.left < bounds.left || rect.right > bounds.right)) {
+    target.scrollIntoView?.({ block: "nearest" });
+  }
+}
+
 export function readBuildingForm(form, paths) {
   const controls = Array.from(form.elements).filter((control) =>
     control.dataset.v74Type && !control.disabled && (!paths || paths.has(control.name)));
@@ -134,7 +157,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
       && active !== root.ownerDocument.documentElement && active.isConnected !== false && !root.contains?.(active));
     if (descriptor && (!focusedElsewhere || options?.focus === true)
       && (root.contains?.(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
-      restoreApplicationFocus(this, { root });
+      restoreBuildingFocus(this, root, options?.focus === true);
     } else this._applicationFocusReturn = null;
   }
 
@@ -217,12 +240,11 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
   }
 
   focusDescriptor(target) {
-    const focus = rememberApplicationFocusReturn(this, target);
+    const focus = rememberBuildingFocus(this, target);
     if (!focus) return null;
     const form = target.closest?.("[data-v74-form]");
     if (form && target.name) focus.selector = `[data-v74-form="${escape(form.dataset.v74Form)}"] [name="${escape(target.name)}"]`;
     else if (target.dataset?.fblsTabValue) focus.selector = `[data-fbls-tab-value="${escape(target.dataset.fblsTabValue)}"]`;
-    else if (target.dataset?.functionId) focus.selector = `[data-action="v74-workforce"][data-function-id="${escape(target.dataset.functionId)}"]`;
     return focus;
   }
 

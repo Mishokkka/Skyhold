@@ -1,5 +1,5 @@
 {{#each fields}}
-  <label class="fbls-field{{#if multiline}} fbls-field-wide{{/if}}">
+  <label class="fbls-field{{#if multiline}} fbls-field-wide{{/if}}" {{#if hidden}}hidden{{/if}}>
     <span>{{label}}</span>
     {{#if select}}
       <select class="fbls-control" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" {{#if disabled}}disabled{{/if}}>
@@ -11,7 +11,7 @@
       <textarea class="fbls-control" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" rows="3">{{value}}</textarea>
     {{else}}
       <input class="fbls-control" type="{{inputType}}" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" value="{{value}}"
-        {{#if numeric}}step="{{step}}"{{/if}} {{#if minZero}}min="0"{{/if}}>
+        {{#if numeric}}step="{{step}}"{{/if}} {{#if minZero}}min="0"{{/if}} {{#if disabled}}disabled{{/if}}>
     {{/if}}
     {{#if hint}}<small>{{hint}}</small>{{/if}}
   </label>

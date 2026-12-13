@@ -1,5 +1,8 @@
 import { canReadHolding, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
+import { formatCopperCurrency } from "../../../core/currency.js";
+import { materialGroup } from "../../../core/material-groups.js";
+import { resourceLabel } from "../../../core/resources.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
 import { buildingLaborCapacityQd } from "../../../data/labor-model.js";
 import { describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
@@ -44,6 +47,58 @@ export function describeTemplateBrowserV74(snapshot, { filter = "all", query = "
   return { isGM, filters: filters.map((entry) => ({ ...entry, selected: entry.value === active })), query, templates };
 }
 
+const development = { food: "П", technology: "Т", culture: "К", war: "В" };
+
+function developmentText(values, bonuses = false) {
+  const labels = bonuses ? { ...development, reputation: "Репутация", morale: "Мораль", defense: "Оборона" } : development;
+  return Object.entries(labels).flatMap(([key, label]) => {
+    const value = values?.[key];
+    return value ? [`${label} ${bonuses && value > 0 ? "+" : ""}${value}`] : [];
+  }).join(", ");
+}
+
+function passportSummary(template, { catalog, user }) {
+  const summary = [];
+  const add = (title, items) => {
+    const details = items.filter(Boolean);
+    if (details.length) summary.push({ title, details });
+  };
+  const materials = (template.materialCosts ?? []).filter(({ qty }) => qty > 0).map((cost) => {
+    const group = cost.resourceGroup || cost.resourceId?.match(/^group:(.+)$/)?.[1];
+    return `${materialGroup(group)?.label || resourceLabel(cost)} × ${cost.qty}`;
+  });
+  add("Строительство", [template.buildTarget && `Объём: ${template.buildTarget}`,
+    template.buildDifficulty != null && `Сложность: ${template.buildDifficulty}`,
+    materials.length && `Материалы: ${materials.join(", ")}`]);
+  add("Содержание", [template.baseUpkeepMonthlyCopper && `Основное: ${formatCopperCurrency(template.baseUpkeepMonthlyCopper)} в месяц`,
+    template.operatingUpkeepMonthlyCopper && `Рабочее: ${formatCopperCurrency(template.operatingUpkeepMonthlyCopper)} в месяц`,
+    template.wageDailyCopper && `Оплата труда: ${formatCopperCurrency(template.wageDailyCopper)} в день`]);
+  const requirements = developmentText(template.requirements);
+  const bonuses = developmentText({ ...template.bonuses, reputation: template.reputation ?? template.bonuses?.reputation,
+    morale: template.moraleDelta ?? template.bonuses?.morale, defense: template.defense?.base ?? template.bonuses?.defense }, true);
+  add("Развитие", [requirements && `Требования: ${requirements}`, bonuses && `Бонусы: ${bonuses}`]);
+
+  const hidden = [];
+  const prerequisites = (ids = []) => ids.filter(Boolean).map((id) => {
+    const plan = (catalog?.buildings ?? []).find((row) => row.id === id);
+    if (!user?.isGM && (!plan || !readableTemplate(plan, user))) {
+      hidden.push(id, plan?.name);
+      return "Особое требование (уточните у ГМа)";
+    }
+    const mode = template.prerequisiteModes?.[id];
+    const stage = mode === "construction" ? "при строительстве" : mode === "service" ? "работает служба" : "построено";
+    return `${plan?.name || id} (${stage})`;
+  }).join("; ");
+  const all = prerequisites(template.requiredBuildingIds);
+  const any = prerequisites(template.requiredAnyBuildingIds);
+  add("Предшественники", [all && `Все: ${all}`, any && `Один из: ${any}`,
+    template.requiresConstructionCenter && "Требуется строительный центр"]);
+  const readableText = (text) => !hidden.some((token) => token && text?.toLowerCase().includes(token.toLowerCase()));
+  const conditions = [template.siteRequirementsText, template.specialRequirements].map((text) => text?.trim()).filter(readableText);
+  add("Условия места", [...new Set(conditions)]);
+  return { summary, description: readableText(template.description) ? template.description : "" };
+}
+
 export function describeBlueprintPassportV74(snapshot, templateId) {
   const { holding, user } = snapshot;
   const template = findVisibleBlueprint(snapshot, templateId);
@@ -62,12 +117,15 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
   const canPlan = buildingFieldPolicy(holding, user)?.actions
     .some(({ type, actions }) => type === "construction" && actions.includes("plan")) && template.unlocked !== false;
   return {
-    id: template.id, name: template.name, description: template.description, icon: template.icon || "fa-solid fa-drafting-compass",
+    id: template.id, name: template.name, icon: template.icon || "fa-solid fa-drafting-compass",
+    ...passportSummary(template, snapshot),
     sections: describeProductionSections(operations, (op) => {
       const { label, minQd, maxQd } = targets.get(productionOperationFunctionId(op));
       return { title: label === productionOperationFunctionId(op) ? "" : label,
         work: maxQd == null ? `От ${minQd} QD` : `${minQd}–${maxQd} QD`,
-        detail: op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "" };
+        detail: [op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "",
+          op.finance?.operatingUpkeepCopper && `Содержание: ${formatCopperCurrency(op.finance.operatingUpkeepCopper)} за десятник`,
+          op.finance?.dailyRateCopper && `Ставка: ${formatCopperCurrency(op.finance.dailyRateCopper)} в день`].filter(Boolean).join(" · ") };
     }),
     labor: laborCapacity === null ? "Без общего предела труда" : `Предел труда — ${laborCapacity} QD`,
     canPlan, isGM, uniqueKind, uniqueBuildingId: instance?.id,

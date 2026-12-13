@@ -38,6 +38,42 @@ fieldset.fbls-v74-field-grid {
   border-radius: 0.4rem;
 }
 
+.fbls-v74-window .fbls-toolbar {
+  align-items: end;
+  justify-content: flex-start;
+}
+
+.fbls-v74-window .fbls-toolbar > .fbls-field {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.fbls-v74-window .fbls-toolbar .fbls-control {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.fbls-v74-window .fbls-toolbar > button,
+.fbls-v74-notice > button {
+  flex: 0 0 auto;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--fbls-control-height);
+  white-space: normal;
+}
+
+.fbl-skyhold .fbls-v74-notice.fbls-callout {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.fbls-v74-notice > p {
+  flex: 1 1 16rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .fbls-v74-notice:empty {
   display: none;
 }

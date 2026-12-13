@@ -26,6 +26,11 @@ export function describeBuildingsTabV74({ holding, user, workTargets, lastReport
   });
   const canReorder = buildingFieldPolicy(holding, user)?.actions
     .some(({ type, actions }) => type === "instance-edit" && actions.includes("reorder"));
-  return { cards: cards.map((card, index) => ({ ...card, moveUp: canReorder && index > 0,
-    moveDown: canReorder && index < cards.length - 1 })) };
+  return { cards: cards.map((card, index) => {
+    const moveUp = canReorder && index > 0;
+    const moveDown = canReorder && index < cards.length - 1;
+    const targets = card.targets.map((target) => card.idleReason && target.idleReason === card.idleReason
+      ? { ...target, idleReason: "" } : target);
+    return { ...card, targets, moveUp, moveDown, hasActions: Boolean(card.actions.length || moveUp || moveDown) };
+  }) };
 }
