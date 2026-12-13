@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { SkyholdData } from "../data/store.js";
 
 globalThis.foundry = { applications: { api: {
-  ApplicationV2: class { async _onClose() {} },
+  ApplicationV2: class {
+    render() { this.rendered = true; renders++; return this; }
+    async close(options) { await Promise.resolve(); this.rendered = false; await this._onClose(options); }
+    async _onClose() {}
+  },
   HandlebarsApplicationMixin: (Base) => Base
 } } };
 const hooks = new Map();
@@ -56,4 +60,24 @@ assert.equal(app.prepared, prepared, "restoring time can reuse the same legitima
 assert.equal(calculations, 2);
 await app._onClose({});
 assert.equal(hooks.size, 0, "closing removes both data and calendar subscriptions");
+const started = Promise.withResolvers(), pending = Promise.withResolvers();
+const slow = SkyholdTendayApp.open({ holdingId: "slow", workflow: { ...workflow,
+  _prepareTendayOperation() { started.resolve(); return pending.promise; }
+} });
+await started.promise;
+const closing = slow.close();
+const beforeClose = renders;
+slow.render({ force: true });
+pending.resolve({ ok: true, operationId: "discarded" });
+await closing;
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(renders, beforeClose);
+assert.equal(slow.prepared, null);
+const reopened = SkyholdTendayApp.open({ holdingId: "slow", workflow });
+await new Promise((resolve) => setImmediate(resolve));
+assert.notEqual(reopened, slow);
+assert.equal(reopened.phase, "preview");
+assert.equal(reopened.rendered, true);
+await reopened.close();
+assert.equal(hooks.size, 0);
 console.log("Tenday window time: rewind/restore, stale cache, fixed outcomes and hook cleanup passed.");

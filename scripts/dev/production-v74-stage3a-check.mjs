@@ -19,6 +19,7 @@ import { prepareConstructionCrewV74 } from "../engines/production/construction.j
 import { stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { buildingConfirmedSocialStatus } from "../engines/economy/building-service.js";
 import { planProductionLabor } from "../engines/production/labor.js";
+import { functionDailyRate, validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { stepCraftOperation } from "../engines/production/craft.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
 import { normalizeBuildingProduction } from "../engines/production/operations.js";
@@ -1193,6 +1194,28 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const underRun = await runTenday(underOwner);
   assert.equal(underRun.preparedHolding.buildings.list[0].serviceState, undefined,
     "combined work below anyWorkingFunction threshold must not confirm");
+
+  const mixed = building("mixed", [craft("mill", { finance: { dailyRateCopper: 6 } })], {
+    functions: { storage: true }, wageDailyCopper: 6, activation: { minOperationalQd: 6, anyWorkingFunction: true }
+  });
+  const owner = holding([mixed], [person("miller", { workAllocations: [work(mixed.id, "craft:mill", 4), work(mixed.id, "storage", 2)] })],
+    [stock("logs", "wood", 3), stock("fuel", "fuel-solid", 2), stock("food", "preserved-meat", 40)], 200);
+  const { preparedHolding } = await runTenday(owner);
+  const after = preparedHolding.buildings.list[0];
+  assert.deepEqual(after.serviceState?.workedQdByWorkerAndFunction, { miller: { "craft:mill": 4, storage: 2 } });
+  assert.equal(buildingConfirmedSocialStatus(preparedHolding, after).active, true);
+
+  underOwner.buildings.list[0].storage = { minQd: 1 };
+  underOwner.people.list[0].workAllocations = [work(anyShell.id, "storage", 1)];
+  const below = (await runTenday(underOwner)).preparedHolding;
+  assert.equal(below.buildings.list[0].serviceState, undefined);
+  assert.equal(buildingConfirmedSocialStatus(below, below.buildings.list[0]).active, false);
+
+  mixed.production.operations[0].finance.dailyRateCopper = 0;
+  owner.people.list[0].workAllocations = [work(mixed.id, "craft:mill", 4)];
+  assert.equal(functionDailyRate(mixed, "craft:mill"), 0);
+  assert.ok(validateHoldingWorkAllocations(owner).issues.some(({ code }) => code === "work-target-unpaid"));
+  assert.deepEqual(planProductionLabor(owner).workers, []);
 }
 
 console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");

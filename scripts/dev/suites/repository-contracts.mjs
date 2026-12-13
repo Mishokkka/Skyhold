@@ -190,7 +190,7 @@ function checkEconomyEngineBoundaries() {
     assertNoEngineGlobals(engine, `economy ${name} engine must not access Foundry or DOM globals`);
     const expectedImports = {
       "production cycle v74": [
-        "../../core/resource-batches.js", "../../data/access-guard.js",
+        "../../core/resource-batches.js", "../../data/access-guard.js", "../../data/labor-model.js",
         "./agriculture.js", "./craft.js", "./labor.js", "./livestock.js", "./service.js"
       ],
       "construction": ["../politics/runtime-effects.js"],

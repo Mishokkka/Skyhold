@@ -143,7 +143,8 @@ const V74_BLOCKED_REASON_LABELS = Object.freeze({
 export function functionDailyRate(building, functionId) {
   if (building?.production?.version === 2) {
     const op = v74Operation(building, functionId);
-    if (op) return whole(op.finance?.dailyRateCopper ?? op.dailyRateCopper) || whole(building?.wageDailyCopper);
+    const raw = op?.finance?.dailyRateCopper ?? op?.dailyRateCopper;
+    if (Number.isSafeInteger(raw) && raw >= 0) return raw;
     return whole(building?.wageDailyCopper);
   }
   return whole(functionId === "income" ? building?.income?.wageDailyCopper : 0) || whole(building?.wageDailyCopper);

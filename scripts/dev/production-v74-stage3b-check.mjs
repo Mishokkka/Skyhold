@@ -122,6 +122,16 @@ function harness(user = player, holding = initialHolding) {
   };
 }
 const intent = (type, action, args = {}, buildingId) => ({ type, action, args, ...(buildingId ? { buildingId } : {}) });
+for (const user of [gm, player]) {
+  const reason = "На этот чертёж ссылаются другие чертежи каталога.";
+  const notices = [];
+  const client = createBuildingCommandClient({
+    dispatch: () => ({ ok: false, code: COMMAND_ERROR.CONFLICT, message: reason }),
+    refresh: () => {}, user: () => user, notify: (notice) => notices.push(notice)
+  });
+  await client.run(intent("gm-template-modify", "delete", { templateId: "linked" }));
+  assert.deepEqual(notices, [{ tone: "warning", message: user.isGM ? reason : "Данные изменились. Проверьте обновлённые сведения и введённые поля." }]);
+}
 const shopIntent = (type, action, args = {}) => intent(type, action, args, shop.id);
 const paths = (fields) => fields.map(({ path }) => path).sort();
 const send = (test, client, command, options) => client.run({ ...command, expectedRevision: test.readState().revision,
@@ -272,7 +282,7 @@ for (const user of [player, gm]) {
   assert.equal(await send(test, client, remove), null);
   assert.equal(commands.length, 2);
   assert.equal(test.writes, 0);
-  assert.match(notices.at(-1).message, /Данные изменились/);
+  assert.equal(notices.at(-1).message, "Каталог изменился. Обновите окно.");
   assert.ok((await send(test, client, remove)).ok);
   assert.deepEqual(commands.map(({ preview, confirmed }) => [Boolean(preview), Boolean(confirmed)]), [[true, false], [false, true], [true, false], [false, true]]);
   assert.equal(commands[0].operationId, commands[1].operationId);
@@ -385,7 +395,7 @@ for (const user of [player, gm]) {
   await app.submitBuildingForm(form, {});
   assert.equal(test.writes, 0);
   assert.equal(fields.notes.value, "Несохранённая идея");
-  assert.match(app.html, /Данные изменились/);
+  assert.match(app.html, user.isGM ? /Владение изменилось\. Обновите окно\./ : /Данные изменились/);
   assert.equal(app.snapshot.revision, test.readState().revision);
   if (user.isGM) {
     assert.equal(requests.length, 1);
