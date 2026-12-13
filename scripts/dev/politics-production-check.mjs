@@ -336,6 +336,29 @@ export async function checkPoliticsProduction() {
     assert.equal(honeyRows[0].foodType, "raw");
     assert.equal(honeyRows[0].notes, "из пасеки");
   }
+
+  // Refunded perishable catalog resource (milk with row shelfLifeQd=0) merges back into its single original stack.
+  {
+    const milkHolding = craftFixture({ workQdTotal: 1 });
+    milkHolding.storage.resources = [{
+      id: "milk-row", resourceId: "milk", name: "Milk", roomId: "outdoors", qty: 10, shelfLifeQd: 0,
+      batches: [{ id: "milk-lot", qty: 10, ageQd: 1 }]
+    }];
+    milkHolding.buildings.list[0].production.operations[0].recipe = {
+      inputs: [{ resourceId: "milk", qty: 2 }],
+      fuel: [],
+      outputs: [{ resourceId: "cheese", qty: 2 }],
+      workQdTotal: 1, agingQd: 0, shelfLifeQd: null
+    };
+    setPoliticsRuntimeEffects(milkHolding, { productionPercent: -50 });
+    stepCraftOperation(milkHolding, milkHolding.buildings.list[0], milkHolding.buildings.list[0].production.operations[0], {
+      currentQd: 1, workQd: 1, funded: true, reservationQd: 0
+    }, { storeOutput: storeProductionOutput });
+    const milkRows = milkHolding.storage.resources.filter((row) => row.resourceId === "milk");
+    assert.equal(milkRows.length, 1, "refunded perishable catalog resource must merge back into its single original row");
+    assert.equal(milkRows[0].qty, 9);
+    assert.equal(milkRows[0].shelfLifeQd, 0, "catalog shelf life default must not become a hardcoded row override");
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -69,6 +69,9 @@ function receiptRowMeta(value) {
     if (value[key] !== true) continue;
     meta[key] = true;
   }
+  if (value.shelfLifeQd !== undefined && value.shelfLifeQd !== null && value.shelfLifeQd !== 0) {
+    meta.shelfLifeQd = whole(value.shelfLifeQd, "receipt meta.shelfLifeQd", 1);
+  }
   return Object.keys(meta).length ? Object.freeze(meta) : undefined;
 }
 

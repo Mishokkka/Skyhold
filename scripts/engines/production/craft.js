@@ -20,6 +20,7 @@ function captureRowMeta(row) {
   const meta = {};
   for (const key of ROW_META_STRINGS) if (typeof row?.[key] === "string" && row[key]) meta[key] = row[key];
   for (const key of ROW_META_BOOLS) if (row?.[key] === true) meta[key] = true;
+  if (Number.isSafeInteger(row?.shelfLifeQd) && row.shelfLifeQd > 0) meta.shelfLifeQd = row.shelfLifeQd;
   return Object.keys(meta).length ? meta : undefined;
 }
 
@@ -122,9 +123,10 @@ function refundInputs(draft, batch, currentQd, deps, lost = 1, base = 1) {
     const ageQd = whole(lot.originalAgeQd + Math.max(0, elapsed - (lot.ageDelayQd ?? 0)), "refund ageQd");
     const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
     const { resourceId, name, shelfLifeQd, meta } = lot;
-    const resource = { ...(meta ?? {}), resourceId, name, qty, shelfLifeQd };
+    const rowShelfLifeQd = meta?.shelfLifeQd ?? (resourceId === "custom" ? shelfLifeQd : 0);
+    const resource = { ...(meta ?? {}), resourceId, name, qty, ...(rowShelfLifeQd ? { shelfLifeQd: rowShelfLifeQd } : {}) };
     const details = { resourceId, name, ageQd, lotId: lot.lotId };
-    if (expiresIn(draft, { ...resource, roomId }, ageQd) <= 0) {
+    if (expiresIn(draft, { ...resource, shelfLifeQd, roomId }, ageQd) <= 0) {
       spoiledRefunds.push({ ...details, roomId, qty });
       continue;
     }
