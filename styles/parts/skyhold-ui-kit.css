@@ -157,8 +157,8 @@
 .fbls-empty-state.is-compact > p { grid-column: 2; grid-row: 2; }
 
 .fbls-status-pill {
-  min-height: 1.25rem;
-  padding: 0.08rem 0.38rem;
+  min-height: 1.1rem;
+  padding: 0 0.34rem;
   border-color: var(--fbls-border);
   background: var(--fbls-panel);
   font-size: var(--fbls-type-compact-xs);
