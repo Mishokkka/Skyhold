@@ -1113,8 +1113,8 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const winterCalTest = fixture(springQdWinterCalendaria);
   await assert.rejects(
     winterCalTest.run(winterCalTest.command("production", "startSowing", seasonFarm.id, { operationId: "field" })),
-    invalid,
-    "startSowing must reject when Calendaria month is winter even if lastQd is 0"
+    { code: COMMAND_ERROR.INVALID, message: /сезон/i },
+    "startSowing must reject with an explicit season reason when Calendaria month is winter even if lastQd is 0"
   );
 
   // E. GM special.kind can be cleared back to empty string -> special: null
