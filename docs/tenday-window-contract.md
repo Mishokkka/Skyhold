@@ -35,6 +35,7 @@
 ## Архитектура и проверки
 
 - `scripts/engines/tenday/*` — чистое сравнение snapshot и сводка (без DOM/Foundry).
+- `scripts/engines/production/tenday-v74.js` — подготовка и расчёт [производственного цикла](production-contract.md); `scripts/engines/production/projection.js` — представления отчёта для игрока и публичного чата. Дополнительный фильтр строк [Политики](politics-v1-contract.md) применяется в окне десятника.
 - `scripts/apps/tenday-app.js` — ApplicationV2 state machine, вкладки и фокус; шаблон `templates/tenday-app.hbs`; CSS-owner `styles/parts/tenday/tenday-window.css`.
 - `scripts/apps/domains/events/economy-events.js` — оркестрация prepare/apply; `gm-events.js` — таблицы событий в той же транзакции.
 - Подготовленная операция хранит `operationId`, `holdingId`, QD, dependency hash, исходный/итоговый snapshot, economy report, event result и change set. Расширения добавляют свой блок результата, не разбирая HTML.

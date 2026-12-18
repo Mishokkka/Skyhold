@@ -28,15 +28,15 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `parts/skyhold-content-pack.css` — content-pack importer window and preview/conflict rows.
 - `parts/skyhold-resident-list.css` — People tab dense register (filters, table, details rows, injury/dead badges, actor drop zone, trait chips).
 - `parts/skyhold-resident-editor-v2.css` / `parts/residents/*` — expanded resident editor, generator and shared trait picker.
-- `parts/buildings/*` / `parts/building-systems/*` — base building list, development basics and subsystem controls.
+- `parts/buildings/building-development.css` — development; `parts/building-systems/building-subsystems.css` and `parts/building-systems/resource-catalog.css` — subsystem controls and resource catalog.
 - `parts/storage/*` — storage domain subparts in cascade order (`storage-overview.css`, rooms/money, tabs, logistics, `storage-tools-compact.css`, items, sale availability).
 - `parts/economy/*` — economy/accounting layouts and `parts/economy/bank-window.css` (bank offers, loan/deposit cards, GM catalog forms).
 - `parts/unique-buildings/*` — dedicated unique building apps (e.g. lazaret).
 
 ### Current High-Level Component Owners (`parts/current/`)
 - `skyhold-current-building-audio-editor.css` — building audio track window, playback mode and volume controls.
-- `skyhold-current-building-toolbar.css` — compact building panel and construction crew strip.
-- `skyhold-current-building.css` — construction actions and resident context menu.
+- `skyhold-current-building-toolbar.css` — compact panel container, toolbar and construction crew strip.
+- `skyhold-current-building.css` — building context menu and actions.
 - `skyhold-current-defense-squads.css` — defense squad header layout.
 - `skyhold-current-storage.css` — storage workspace, room rail, dense registers, treasury bar, accounting and compact operation deck.
 - `skyhold-current-cemetery.css` — Special-tab cemetery register geometry.
@@ -52,8 +52,8 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `parts/tenday/tenday-window.css` & `tenday-decisions.css` — tenday preview/result shell, report views and event decision bar.
 - `parts/mass-combat/*` — mass combat base, details, interactions, dialogs, tag editor and chat summaries.
 - `parts/skyhold-random-events.css` & `skyhold-random-event-dialogs.css` — random-event list and companion dialogs.
-- `parts/buildings-v74/*` — v74 card layout and editor form geometry.
-- `parts/ui-review*.css` — GM UI comparison/review window only (`ui-review.css`, `ui-review-comparisons.css`, `ui-review-editor.css`, `ui-review-ships.css`); inert fixtures never bind production persistence.
+- `parts/buildings-v74/cards.css` — building cards and metrics; `parts/buildings-v74/window.css` — instance window and blueprint browser.
+- `parts/ui-review*.css` — GM UI comparison/review window only (`ui-review.css`, `ui-review-comparisons.css`, `ui-review-ships.css`); inert fixtures never bind production persistence.
 
 ## Rules & Checks
 
@@ -61,7 +61,7 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - Literal colors live **only** in `parts/skyhold-variables.css`; all other files use `--fbls-*` tokens. Readable pairs and `--fbls-placeholder` must keep **≥ 4.5:1** contrast on supported surfaces.
 - Use shared geometry (`--fbls-control-height` 2rem, `--fbls-row-height` 2.5rem, `--fbls-type-compact-xs/sm/md` 11/12/13 px, `--fbls-padding-dense` 3×5 px) and ≥ 32×32 px primary click targets. Dense resident register (`skyhold-resident-list.css`) intentionally uses 1.5rem controls / 1.75rem rows without relaxing contrast. Dynamically created `DialogV2` selects must opt into `.fbl-skyhold`.
 - Delete retired CSS files instead of leaving comment-only stubs.
-- Run `npm run css:check` after any visual change and `npm run ui:check` when templates/controls change; run `node scripts/dev/check.mjs` before packaging.
+- Run `npm run css:check` after any visual change and `npm run ui:check` when templates or controls change; run `node scripts/dev/check.mjs` before packaging.
 
 ## UI Kit & Shared Interaction Patterns
 
