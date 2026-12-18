@@ -5,6 +5,7 @@ import { assertSupportedWorldData } from "../data/storage-format.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
 import { BUILDING_CATALOG_V74, instantiateBuildingV74, LEGACY_BUILDING_FIELDS } from "../data/v74/building-catalog.js";
 import { LAPUTA_IMPORT, RESTORATION_SETTLEMENT_PRESET, MAGNIFIC_PRESET } from "../data/v74/presets.js";
+import { normalizeBuilding } from "../data/normalizers/building.js";
 import { validateBuildingContentPackV74 } from "../data/v74/content-pack-validator.js";
 import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
 import { hasConfirmedWorkedFunction } from "../engines/production/building-queries.js";
@@ -103,10 +104,31 @@ for (const preset of [LAPUTA_IMPORT.holding, RESTORATION_SETTLEMENT_PRESET, MAGN
 }
 assert.equal(LAPUTA_IMPORT.holding.buildings.list.length, 17);
 assert.equal(LAPUTA_IMPORT.holding.buildings.list.filter((building) => building.lifecycle === "active").length, 15);
-assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-lazaret")?.lifecycle, "building");
-assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-lazaret")?.buildProgress, 3);
-assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-warehouse")?.lifecycle, "planned");
-assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-quarry")?.lifecycle, "active");
+for (const [id, lifecycle, constructionStatus, status, progress] of [
+  ["laputa-building-lazaret", "building", "building", "Строится", 3],
+  ["laputa-building-warehouse", "planned", "planned", "Проект", 0],
+  ["laputa-building-quarry", "active", "built", "Построено"]
+]) {
+  const building = LAPUTA_IMPORT.holding.buildings.list.find((entry) => entry.id === id);
+  assert.ok(building, id);
+  assert.equal(building.lifecycle, lifecycle, id);
+  assert.equal(building.constructionStatus, constructionStatus, id);
+  assert.equal(building.status, status, id);
+  if (progress !== undefined) assert.deepEqual([building.buildProgress, building.buildTarget], [progress, 4], id);
+}
+{
+  const building = { lifecycle: "disabled", status: "Построено" };
+  normalizeBuilding(building);
+  assert.deepEqual([building.constructionStatus, building.status], ["paused", "Не действует"]);
+  building.lifecycle = "active";
+  building.condition = "damaged";
+  normalizeBuilding(building);
+  assert.deepEqual([building.constructionStatus, building.status], ["damaged", "Повреждено"]);
+  startBuildingRepair(building, 1);
+  assert.deepEqual([building.constructionStatus, building.status], ["building", "Ремонт"]);
+  advanceBuildingProject(building, 1);
+  assert.deepEqual([building.constructionStatus, building.status], ["built", "Построено"]);
+}
 
 {
   const inn = instantiateBuildingV74("inn", { id: "inn-instance", lifecycle: "active" });
