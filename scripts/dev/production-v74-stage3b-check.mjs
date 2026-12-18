@@ -229,6 +229,17 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
     ["Особое требование (уточните у ГМа)", "У реки"],
     "hidden site requirement must show neutral placeholder alongside safe conditions");
   assert.equal(filteredPassport.description, "A spinning wheel", "substring inside a word must not falsely hide a public description");
+  const safe = "У  реки\nрядом с\u00A0лесом";
+  plan.specialRequirements = safe;
+  for (const separator of ["  ", "\n", "\u00A0"]) {
+    plan.siteRequirementsText = plan.description = `Рядом: Тайная${separator}башня.`;
+    const masked = passport();
+    assert.deepEqual(masked.summary.find(({ title }) => title === "Условия места")?.details,
+      ["Особое требование (уточните у ГМа)", safe]);
+    assert.equal(masked.description, "");
+  }
+  plan.description = safe;
+  assert.equal(passport().description, safe);
   snapshot.user = gm;
   const gmHtml = render("blueprint-passport", passport());
   assert.match(gmHtml, /Все: Колодец.*PRIVATE-PLAN \(построено\)/);

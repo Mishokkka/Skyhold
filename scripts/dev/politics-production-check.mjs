@@ -119,7 +119,7 @@ function assign(holding, functionId, normalQd) {
   ] });
 }
 
-async function checkPoliticalTenday(percent, visibility = "public") {
+async function checkPoliticalTenday(percent, visibility = "public", vaultCapacity = null) {
   const holding = craftFixture({ workQdTotal: 1 });
   holding.visibility = "public";
   holding.buildings.list[0].labor = { capacityQd: 100 };
@@ -135,6 +135,13 @@ async function checkPoliticalTenday(percent, visibility = "public") {
     holding.storage.resources.push({ id: "expired", resourceId: "custom", name: "Смола", qty: 1, roomId: "outdoors", shelfLifeQd: 11,
       batches: [{ id: "expired-resin", ageQd: 10, qty: 1 }] });
   } else operation.recipe.outputs = [{ resourceId: "stone", qty: 20 }];
+  if (vaultCapacity !== null) {
+    holding.buildings.list.push({ id: "vault", visibility: "gm", lifecycle: "active", condition: "intact",
+      production: { version: 2, operations: [] }, constructionStatus: "built", functions: { storage: true }, storage: { capacity: vaultCapacity } });
+    for (const row of holding.storage.resources) Object.assign(row, { roomId: "vault", notes: "Secret" });
+    const wood = holding.storage.resources[0];
+    wood.qty = wood.batches[0].qty = 2;
+  }
   assign(holding, "craft:line", 1);
   holding.buildings.list[0].production.operations.push(
     { id: "field", kind: "agriculture", phase: "ready", harvestTotalQty: 20, crops: [{
@@ -159,6 +166,31 @@ async function checkPoliticalTenday(percent, visibility = "public") {
   assert.equal(produced("stone"), percent < 0 ? 0 : 21);
   assert.equal(produced("wood"), 0, "refund is not a second output");
   if (percent > 0) return;
+  if (vaultCapacity !== null) {
+    const expected = vaultCapacity === 1 ? [["vault", 1], ["outdoors", 1]] : [["vault", 2]];
+    const placement = ({ roomId, qty }) => [roomId, qty];
+    const wood = holding.storage.resources.filter((row) => row.resourceId === "wood");
+    assert.deepEqual(wood.map(placement), expected);
+    for (const row of wood) {
+      assert.equal(row.notes, "Secret");
+      assert.deepEqual(row.batches.map((lot) => lot.ageQd), [50]);
+    }
+    const [loss] = report.production.losses;
+    assert.equal(loss.visibility, "public");
+    assert.deepEqual(loss.refunds.map(placement), expected);
+    assert.equal(loss.spoiledRefunds.length, 1);
+    for (const row of [...loss.refunds, ...loss.spoiledRefunds]) {
+      assert.equal(row.sourceRoomId, "vault");
+      assert.equal(row.visibility, "gm");
+    }
+    const refunds = report.ledger.filter((row) => row.note === "Возврат сырья неудавшегося выпуска");
+    assert.deepEqual(refunds.map(placement), expected);
+    assert.ok(refunds.every((row) => row.visibility === "gm"));
+    assert.ok(report.ledger.some((row) => row.status === "expired" && row.name === "Смола" && row.visibility === "gm"));
+    const player = projectTendayReportV74(holding, report, { isGM: false });
+    assert.doesNotMatch(JSON.stringify([report.work, report.skipped, player]), /vault|Secret|возврат|Смола/iu);
+    return;
+  }
   assert.equal(quantity(holding, "wood"), 100);
   assert.equal(quantity(holding, "custom"), 0);
   assert.ok(holding.storage.resources.filter((row) => row.resourceId === "wood").every((row) => row.batches.every((lot) => lot.ageQd === 50)));
@@ -192,6 +224,8 @@ export async function checkPoliticsProduction() {
   checkCraftSettlement();
   await checkPoliticalTenday(-5);
   await checkPoliticalTenday(-5, "gm");
+  await checkPoliticalTenday(-5, "public", 100);
+  await checkPoliticalTenday(-5, "public", 1);
   await checkPoliticalTenday(5);
   for (const [roll, stone, wood] of [[0, 0, 100], [0.05, 1, 98]]) {
     const sourceSnapshot = craftFixture({ workQdTotal: 1 });

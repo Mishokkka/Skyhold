@@ -78,19 +78,20 @@ function passportSummary(template, { catalog, user }) {
     morale: template.moraleDelta ?? template.bonuses?.morale, defense: template.defense?.base ?? template.bonuses?.defense }, true);
   add("Развитие", [requirements && `Требования: ${requirements}`, bonuses && `Бонусы: ${bonuses}`]);
 
+  const normalizeWhitespace = (value) => String(value).trim().replace(/\s+/gu, " ");
   const hidden = new Set();
   if (!user?.isGM) {
     for (const row of catalog?.buildings ?? []) {
       if (readableTemplate(row, user)) continue;
-      if (row?.id) hidden.add(String(row.id).trim());
-      if (row?.name) hidden.add(String(row.name).trim());
+      if (row?.id) hidden.add(normalizeWhitespace(row.id));
+      if (row?.name) hidden.add(normalizeWhitespace(row.name));
     }
   }
   const prerequisites = (ids = []) => ids.filter(Boolean).map((id) => {
     const plan = (catalog?.buildings ?? []).find((row) => row.id === id);
     if (!user?.isGM && (!plan || !readableTemplate(plan, user))) {
-      hidden.add(String(id).trim());
-      if (plan?.name) hidden.add(String(plan.name).trim());
+      hidden.add(normalizeWhitespace(id));
+      if (plan?.name) hidden.add(normalizeWhitespace(plan.name));
       return "Особое требование (уточните у ГМа)";
     }
     const mode = template.prerequisiteModes?.[id];
@@ -104,10 +105,12 @@ function passportSummary(template, { catalog, user }) {
   const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const hiddenPatterns = [...hidden].filter(Boolean).map((token) =>
     new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegExp(token)}(?![\\p{L}\\p{N}_-])`, "iu"));
-  const readableText = (text) => !text || !hiddenPatterns.some((pattern) => pattern.test(text));
+  const readableText = (text) => {
+    const normalized = normalizeWhitespace(text ?? "");
+    return !hiddenPatterns.some((pattern) => pattern.test(normalized));
+  };
   const conditions = [template.siteRequirementsText, template.specialRequirements]
-    .map((text) => text?.trim())
-    .filter(Boolean)
+    .filter((text) => text?.trim())
     .map((text) => readableText(text) ? text : "Особое требование (уточните у ГМа)");
   add("Условия места", [...new Set(conditions)]);
   return { summary, description: readableText(template.description) ? template.description : "" };

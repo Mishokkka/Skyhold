@@ -81,7 +81,11 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         state.completed.push(...result.completed);
         state.spoiled.push(...result.spoiled);
         for (const loss of result.losses) {
-          const located = (row) => ({ ...row, ...location(row.roomId) });
+          const located = (row) => {
+            const destination = location(row.roomId);
+            if (location(row.sourceRoomId).visibility === "gm") destination.visibility = "gm";
+            return { ...row, ...destination };
+          };
           losses.push({ ...source, ...loss, label: target.label, currentQd,
             refunds: loss.refunds.map(located), spoiledRefunds: loss.spoiledRefunds.map(located) });
         }

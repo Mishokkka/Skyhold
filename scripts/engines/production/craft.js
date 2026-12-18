@@ -125,7 +125,7 @@ function refundInputs(draft, batch, currentQd, deps, lost = 1, base = 1) {
     const { resourceId, name, shelfLifeQd, meta } = lot;
     const rowShelfLifeQd = meta?.shelfLifeQd ?? (resourceId === "custom" ? shelfLifeQd : 0);
     const resource = { ...(meta ?? {}), resourceId, name, qty, ...(rowShelfLifeQd ? { shelfLifeQd: rowShelfLifeQd } : {}) };
-    const details = { resourceId, name, ageQd, lotId: lot.lotId };
+    const details = { resourceId, name, ageQd, lotId: lot.lotId, sourceRoomId: lot.sourceRoomId };
     if (expiresIn(draft, { ...resource, shelfLifeQd, roomId }, ageQd) <= 0) {
       spoiledRefunds.push({ ...details, roomId, qty });
       continue;
@@ -179,7 +179,8 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
         if (qty > 0) store(draft, { ...row, qty, shelfLifeQd }, ageQd, roomId, deps);
       }
       if (totalLost) results.losses.push({ batchId: batch.batchId, percent, totalLost, totalBase, outcomes,
-        probabilistic: outcomes.some((row) => row.probabilistic), ...refundInputs(draft, batch, currentQd, { ...deps, user }, totalLost, totalBase) });
+        probabilistic: outcomes.some((row) => row.probabilistic),
+        ...refundInputs(draft, batch, currentQd, { ...deps, user: { isGM: true } }, totalLost, totalBase) });
       results.completed.push(batch.batchId);
     }
     return true;
