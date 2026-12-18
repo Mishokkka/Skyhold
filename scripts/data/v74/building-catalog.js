@@ -95,8 +95,11 @@ export const BUILDING_CATALOG_V74 = Object.freeze(DECLARATIVE_BUILDING_TEMPLATES
   convertBuildingToV74({ ...template, templateVersion: TEMPLATE_CATALOG_VERSION })));
 const byId = new Map(BUILDING_CATALOG_V74.map((template) => [template.id, template]));
 
-export function instantiateBuildingV74(templateId, overrides = {}) {
-  const template = byId.get(templateId);
+export function instantiateBuildingV74(templateId, overrides = {}, catalogTemplates = null) {
+  const custom = Array.isArray(catalogTemplates)
+    ? catalogTemplates.find((row) => row && String(row.id) === String(templateId))
+    : null;
+  const template = custom ? (custom.production?.version === 2 ? custom : convertBuildingToV74(custom)) : byId.get(templateId);
   if (!template) throw new TypeError(`Неизвестный чертёж v74: ${templateId}`);
   const building = { ...structuredClone(template), ...structuredClone(overrides), templateId };
   if (!building.id) throw new TypeError("Требуется ID экземпляра здания");

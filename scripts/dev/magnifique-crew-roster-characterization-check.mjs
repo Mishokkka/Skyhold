@@ -75,17 +75,21 @@ export async function checkMagnifiqueCrewRosterCharacterization() {
     shipAssignment: { shipId: "previous-ship", away: false }
   }, {
     id: "existing-sabrina", name: "Переименованная Сабрина", age: 20, race: "Человек",
-    actorUuid: "Actor.0iAq5ZTMfdDntL0U", attributes: {}
+    actorUuid: "Actor.0iAq5ZTMfdDntL0U", attributes: {},
+    workAllocations: [{ sourceId: "workshop", functionId: "craft:line", normalQd: 6, overtimeQd: 0 }]
   });
   const reusedResult = installMagnifiqueCrewRoster(reusedHolding, reusedShip);
   assert.equal(reusedResult.created, 34);
   assert.equal(reusedResult.reused, 2);
   const reusedElina = reusedHolding.people.list.find((person) => person.id === "existing-elina");
+  const reusedSabrina = reusedHolding.people.list.find((person) => person.id === "existing-sabrina");
   assert.equal(reusedElina.age, 35, "the confirmed year-882 canon is applied once during the initial roster link");
   assert.equal(reusedElina.notes, "Пользовательская заметка");
   assert.equal(reusedElina.actorUuid, "Actor.live-elina");
   assert.equal(reusedElina.shipAssignment.shipId, reusedShip.id, "the last completed voyage is not current membership in another crew");
-  assert.equal(reusedHolding.people.list.find((person) => person.id === "existing-sabrina").race, "Полуэльф");
+  assert.equal(reusedElina.shipAssignment.shoreDuty, undefined);
+  assert.equal(reusedSabrina.race, "Полуэльф");
+  assert.equal(reusedSabrina.shipAssignment.shoreDuty, true, "reusing a resident with active Labor v2 allocations must preserve shoreDuty");
 
   const ambiguous = blankHolding();
   const ambiguousShip = homeMagnifique("ambiguous");
