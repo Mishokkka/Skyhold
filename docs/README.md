@@ -10,8 +10,8 @@
 |---|---|
 | Хозяйство и десятник | [Экономика](economy-contract.md), [окно десятника](tenday-window-contract.md) |
 | Люди и труд | [Труд, штат, типажи и планировщик](labor-contract.md) |
-| Здания и службы | [Каталог зданий v19](building-catalog.md), [довольство, Репутация и службы](building-social-contract.md) |
-| Производство | [Партии, частичная загрузка и ожидание](production-contract.md) |
+| Здания и службы | [Каталог зданий v21](building-catalog.md), [довольство, Репутация и службы](building-social-contract.md) |
+| Производство | [Операции v74, партии, выдержка и возврат сырья](production-contract.md) |
 | Ресурсы и цены | [Каталог ресурсов v5](economy-resource-catalog.md), [единицы и калибровка](resource-pricing.md) |
 | Рынок и маршруты | [Внешний рынок и параллельные маршруты](external-market-contract.md) |
 | Перевозки | [Перевозки v2/v3: маршрутизация, тарифы, груз и десятник](transport-contract.md) |
@@ -28,8 +28,13 @@
 |---|---|
 | [Реестр будущих механик](mechanics-expansion-roadmap.md) | P01–P27, отложенные решения труда, корабли/карта и публичный viewer |
 | [Регулярные приезжие](newcomer-arrival-proposal.md) | Не подключено к runtime; таблица ожиданий сверяется тестом, шанс требует калибровки |
-| [Дизайн-контракт зданий и производства v74](buildings-v74-design-contract.md) | Согласованная архитектура единого производства (`craft`, `agriculture`, `livestock`, `service`), 7 фаз десятника, прав и нового UI |
-| [План Этапа 3 (3А → 3Б → 3В), Этапа 4 и живого смоук-теста](buildings-v74-stage3-plan.md) | Разбивка команд, стыков, нового UI, атомарного cutover на `v74`, чистки и чеклист Foundry V13/V14 |
+
+## Реализованные этапы зданий v74
+
+| Документ | Статус |
+|---|---|
+| [Дизайн-контракт зданий и производства v74](buildings-v74-design-contract.md) | Архитектура реализована в `main`: этапы 1–2 (PR #34–35), 3А–4B (PR #36–42). Действующие правила — в [контракте производства](production-contract.md) |
+| [Этапы 3А–4B и ручная проверка](buildings-v74-stage3-plan.md) | Команды, интерфейс, переход на v74, чистка и интеграция Политики завершены. Чеклист Foundry V13/V14 — отдельно от статических проверок |
 
 ## Проверки и методика
 
@@ -46,7 +51,7 @@
 | Архивные материалы (`98df194`) | Куда перенесены действующие правила и проверки |
 |---|---|
 | Аудиты PR #14–#15 (`documentation-audit-2026-11-10.md`, `independent-audit-2026-11-10.md`, `final-audit-2026-11-11.md`, `pr15-independent-audit-2026-11-12.md`) | [Общая матрица](manual-foundry-smoke-matrix.md) и регрессионные проверки `scripts/dev/` |
-| Утверждённый баланс и дерево v14/v15 (`building-development-approved.md`, `building-development-tree-proposal.md`, `building-preparation-revision-2026-09-05.md`) | [Каталог зданий v19](building-catalog.md), фикстура `scripts/dev/fixtures/building-approved-development.mjs` и `npm run development:check` |
+| Утверждённый баланс и дерево v14/v15 (`building-development-approved.md`, `building-development-tree-proposal.md`, `building-preparation-revision-2026-09-05.md`) | [Каталог зданий v21](building-catalog.md), фикстура `scripts/dev/fixtures/building-approved-development.mjs` и `npm run development:check` |
 | Нормы ТО и кадров v15 (`building-maintenance-proposal.md`, `building-worker-affinity-proposal.md`) | [Труд и штат](labor-contract.md), [экономика](economy-contract.md), `building-development-reachability-check.mjs` и `npm run development:workers:check` |
 | Дамп маршрутов (`building-development-reachability.md`) | Проверка и отчёт по запросу: `node scripts/dev/building-development-reachability-check.mjs --route <id>` |
 | Разрозненные транспортные, рыночные и viewer-планы (`transport-*.md`, `parallel-market-routes-contract.md`, `public-viewer-implementation-plan.md`) | [Перевозки](transport-contract.md), [внешний рынок](external-market-contract.md), [карта и регионы](route-network-smoke.md), [реестр механик](mechanics-expansion-roadmap.md) |
