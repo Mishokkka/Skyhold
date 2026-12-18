@@ -386,5 +386,4 @@ export function normalizeBuilding(building, options = {}) {
   building.constructionCrewId = String(building.constructionCrewId ?? building.crewId ?? "");
   normalizeBuildingOperationalState(building);
   building.production = normalizeBuildingProduction(building);
-  building.status = building.constructionStatus === "built" ? "Построено" : building.status;
 }

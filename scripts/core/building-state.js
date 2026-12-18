@@ -64,6 +64,7 @@ export function normalizeBuildingOperationalState(building = {}) {
   }
 
   building.constructionStatus = legacyConstructionStatus(building);
+  building.status = buildingOperationalState(building).label;
   building.repairOf = building.repair.active ? building.repair.fromCondition : "";
   building.repairProgress = building.repair.progress;
   building.repairTarget = building.repair.target;
