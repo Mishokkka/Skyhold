@@ -19,13 +19,22 @@ export function checkBuildingCatalogCharacterization() {
     assert.doesNotMatch(source, /open-building-catalog-migration|BuildingCatalogMigration|catalog-migration\.js/, route);
   }
   const { imported } = importLaputaHolding(world);
-  assert.equal(imported.buildings.list.length, 12);
+  assert.equal(imported.buildings.list.length, 17);
   for (const building of imported.buildings.list) {
     const template = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === building.templateId);
     assert.deepEqual(building.labor, template.labor, building.id);
     assert.deepEqual(building.production, template.production, building.id);
     assert.ok(LEGACY_BUILDING_FIELDS.every((field) => !Object.hasOwn(building, field)), building.id);
   }
+  const rebalancedWorld = normalizeSkyholdData();
+  const customQuarry = rebalancedWorld.catalog.buildings.find((row) => row.id === "quarry");
+  customQuarry.labor = { version: 2, capacityQd: 144 };
+  const { imported: rebalancedLaputa } = importLaputaHolding(rebalancedWorld);
+  assert.equal(
+    rebalancedLaputa.buildings.list.find((row) => row.id === "laputa-building-quarry")?.labor?.capacityQd,
+    144,
+    "Laputa import must pull rebalanced building stats from the active catalog"
+  );
   return true;
 }
 

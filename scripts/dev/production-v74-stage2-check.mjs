@@ -101,8 +101,12 @@ for (const preset of [LAPUTA_IMPORT.holding, RESTORATION_SETTLEMENT_PRESET, MAGN
   assert.ok(validateBuildingContentPackV74(pack(preset.buildings.list)).ok);
   assert.ok((await run(preset)).ok);
 }
-assert.equal(LAPUTA_IMPORT.holding.buildings.list.length, 12);
-assert.ok(LAPUTA_IMPORT.holding.buildings.list.every((building) => building.lifecycle === "active"));
+assert.equal(LAPUTA_IMPORT.holding.buildings.list.length, 17);
+assert.equal(LAPUTA_IMPORT.holding.buildings.list.filter((building) => building.lifecycle === "active").length, 15);
+assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-lazaret")?.lifecycle, "building");
+assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-lazaret")?.buildProgress, 3);
+assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-warehouse")?.lifecycle, "planned");
+assert.equal(LAPUTA_IMPORT.holding.buildings.list.find((building) => building.id === "laputa-building-quarry")?.lifecycle, "active");
 
 {
   const inn = instantiateBuildingV74("inn", { id: "inn-instance", lifecycle: "active" });

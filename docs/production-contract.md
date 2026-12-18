@@ -28,4 +28,4 @@
 
 `scripts/engines/production/projection.js` проверяет доступ к владению, источнику, функции и помещению для журнала склада и отчёта. Игрок получает только видимых работников и итоги по доступным проводкам. Публичный чат использует проекцию без прав ГМа. При политическом возврате из закрытого помещения даже размещение в открытом не делает строку публичной.
 
-Проверки: `npm run production:v74-stage1:check`, `npm run production:v74:stage2:check`, `npm run production:v74:stage3a:check`, `npm run production:v74:stage3b:check`, `npm run production:v74:stage3c2:check` и `node scripts/dev/politics-production-check.mjs`. Ручная проверка — [чеклист Foundry V13/V14](buildings-v74-stage3-plan.md).
+Проверки: `npm run production:v74-stage1:check`, `npm run production:v74:stage2:check`, `npm run production:v74:stage3a:check`, `npm run production:v74:stage3b:check`, `npm run production:v74:stage3c2:check` и `node scripts/dev/politics-production-check.mjs`. Ручная проверка — [чеклист Foundry V13/V14](manual-foundry-smoke-matrix.md).

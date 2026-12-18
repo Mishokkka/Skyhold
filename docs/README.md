@@ -29,13 +29,6 @@
 | [Реестр будущих механик](mechanics-expansion-roadmap.md) | P01–P27, отложенные решения труда, корабли/карта и публичный viewer |
 | [Регулярные приезжие](newcomer-arrival-proposal.md) | Не подключено к runtime; таблица ожиданий сверяется тестом, шанс требует калибровки |
 
-## Реализованные этапы зданий v74
-
-| Документ | Статус |
-|---|---|
-| [Дизайн-контракт зданий и производства v74](buildings-v74-design-contract.md) | Архитектура реализована в `main`: этапы 1–2 (PR #34–35), 3А–4B (PR #36–42). Действующие правила — в [контракте производства](production-contract.md) |
-| [Этапы 3А–4B и ручная проверка](buildings-v74-stage3-plan.md) | Команды, интерфейс, переход на v74, чистка и интеграция Политики завершены. Чеклист Foundry V13/V14 — отдельно от статических проверок |
-
 ## Проверки и методика
 
 | Документ | Роль |
@@ -46,10 +39,11 @@
 
 ## Архив в истории Git
 
-Удалённые при ревизии документации отчёты и исторические таблицы доступны на ревизии `98df194` (последний коммит до очистки; см. также PR #14 и PR #15):
+Удалённые при ревизии документации отчёты, исторические таблицы и завершённые планы доступны в истории Git (ревизии `98df194` — PR #14/#15; `4f36155` — серия зданий v74 PR #34–#42):
 
-| Архивные материалы (`98df194`) | Куда перенесены действующие правила и проверки |
+| Архивные материалы | Куда перенесены действующие правила и проверки |
 |---|---|
+| Планы и дизайн-контракт зданий v74 (`buildings-v74-design-contract.md`, `buildings-v74-stage3-plan.md`, `4f36155`) | [Производство](production-contract.md), [Политика](politics-v1-contract.md), [формат и восстановление](migrations.md), [общая матрица](manual-foundry-smoke-matrix.md) |
 | Аудиты PR #14–#15 (`documentation-audit-2026-11-10.md`, `independent-audit-2026-11-10.md`, `final-audit-2026-11-11.md`, `pr15-independent-audit-2026-11-12.md`) | [Общая матрица](manual-foundry-smoke-matrix.md) и регрессионные проверки `scripts/dev/` |
 | Утверждённый баланс и дерево v14/v15 (`building-development-approved.md`, `building-development-tree-proposal.md`, `building-preparation-revision-2026-09-05.md`) | [Каталог зданий v21](building-catalog.md), фикстура `scripts/dev/fixtures/building-approved-development.mjs` и `npm run development:check` |
 | Нормы ТО и кадров v15 (`building-maintenance-proposal.md`, `building-worker-affinity-proposal.md`) | [Труд и штат](labor-contract.md), [экономика](economy-contract.md), `building-development-reachability-check.mjs` и `npm run development:workers:check` |

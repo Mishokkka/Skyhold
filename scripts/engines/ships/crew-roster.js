@@ -1,4 +1,5 @@
 import { normalizePerson } from "../../data/normalizers/resident.js";
+import { hasResidentSettlementWork } from "../../data/resident-presence.js";
 import { MAGNIFIQUE_CREW, MAGNIFIQUE_CREW_VERSION } from "../../data/magnifique-crew.js";
 
 const ROSTER_ID = "magnifique";
@@ -207,6 +208,11 @@ export function installMagnifiqueCrewRoster(holding = {}, ship = {}, {
       person.shipCrewRole ||= seedRole(row.seed);
       if (!text(person.actorUuid) && text(row.seed?.sourceActorUuid)) person.actorUuid = text(row.seed.sourceActorUuid);
       person.shipAssignment = { ...(person.shipAssignment ?? {}), shipId, away: false };
+      if (person.shipAssignment.shoreDuty === true || hasResidentSettlementWork(person, holding)) {
+        person.shipAssignment.shoreDuty = true;
+      } else {
+        delete person.shipAssignment.shoreDuty;
+      }
       if (firstInstall) canonicalizeFirstInstall(person, row.seed);
       reused += 1;
     }

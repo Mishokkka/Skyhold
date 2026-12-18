@@ -1,10 +1,9 @@
-import { LAPUTA_IMPORT } from "./v74/presets.js";
+import { buildLaputaHolding, LAPUTA_IMPORT } from "./v74/presets.js";
 import { mergeHoldingDefaults } from "./normalizers.js";
 import { BASE_HOLDING } from "./schema/base-holding.js";
-import { clone } from "./utils.js";
 
 export function importLaputaHolding(data = {}) {
-  const imported = mergeHoldingDefaults(clone(LAPUTA_IMPORT.holding));
+  const imported = mergeHoldingDefaults(buildLaputaHolding(data.catalog?.buildings));
   if (!Array.isArray(data.holdings)) data.holdings = [];
   const existingIndex = data.holdings.findIndex((holding) => holding.id === imported.id || holding.name === imported.name);
 
