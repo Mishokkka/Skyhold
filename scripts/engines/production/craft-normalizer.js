@@ -22,8 +22,24 @@ function flag(value, field) {
   return value;
 }
 
+const reservedKeys = new Set(["__proto__", "prototype", "constructor"]);
+
+function bonusRemainder(value) {
+  if (value == null) return;
+  if (typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw say("productionBonusRemainder");
+  const entries = [];
+  for (const [rawKey, units] of Object.entries(value)) {
+    let key = rawKey.trim();
+    if (key.startsWith("custom:")) key = `custom:${key.slice(7).trim().toLowerCase()}`;
+    if (!key || key === "custom:" || key === "custom" || reservedKeys.has(key)) continue;
+    if (Number.isSafeInteger(units) && units > 0 && units < 10_000) entries.push([key, units]);
+  }
+  if (entries.length) return Object.fromEntries(entries);
+}
+
 function ingredient(row, field) {
   const resourceId = text(row?.resourceId, `${field}.resourceId`);
+  if (field === "output" && reservedKeys.has(resourceId)) throw say("output.resourceId");
   const qty = whole(row?.qty, `${field}.qty`, 1);
   const name = resourceId === "custom" ? text(row?.name, `${field}.name`)
     : (row.name ? text(row.name, `${field}.name`) : "");
@@ -37,13 +53,37 @@ function recipeSnapshot(recipe) {
     agingQd: whole(recipe.agingQd ?? 0, "agingQd"), shelfLifeQd: whole(recipe.shelfLifeQd ?? 0, "shelfLifeQd") || null });
 }
 
+const RECEIPT_STRING_META = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag"]);
+const RECEIPT_BOOL_META = Object.freeze(["forSale", "noAutoConsume", "foodEdible"]);
+
+function receiptRowMeta(value) {
+  if (value == null) return;
+  if (typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw say("receipt meta");
+  const meta = {};
+  for (const key of RECEIPT_STRING_META) {
+    if (value[key] === undefined || value[key] === null || value[key] === "") continue;
+    if (typeof value[key] !== "string") throw say(`receipt meta.${key}`);
+    meta[key] = value[key];
+  }
+  for (const key of RECEIPT_BOOL_META) {
+    if (value[key] !== true) continue;
+    meta[key] = true;
+  }
+  if (value.shelfLifeQd !== undefined && value.shelfLifeQd !== null && value.shelfLifeQd !== 0) {
+    meta.shelfLifeQd = whole(value.shelfLifeQd, "receipt meta.shelfLifeQd", 1);
+  }
+  return Object.keys(meta).length ? Object.freeze(meta) : undefined;
+}
+
 function inputReceipt(receipt) {
   const lots = (field) => Object.freeze(rows(receipt?.[field], field).map((row) => {
     const ageDelayQd = whole(row?.ageDelayQd ?? 0, "ageDelayQd");
+    const meta = receiptRowMeta(row?.meta);
     return Object.freeze({
       ...ingredient(row, field), lotId: text(row?.lotId, "lotId"), sourceRoomId: text(row?.sourceRoomId, "sourceRoomId"),
       originalAgeQd: whole(row?.originalAgeQd, "originalAgeQd"), ...(ageDelayQd ? { ageDelayQd } : {}),
-      shelfLifeQd: whole(row?.shelfLifeQd ?? 0, "shelfLifeQd") || null
+      shelfLifeQd: whole(row?.shelfLifeQd ?? 0, "shelfLifeQd") || null,
+      ...(meta ? { meta } : {})
     });
   }));
   return Object.freeze({ refundableInputs: lots("refundableInputs"), fuelConsumedOnStart: lots("fuelConsumedOnStart") });
@@ -70,9 +110,13 @@ export function normalizeCraftOperation(raw) {
   };
   const activeBatches = rows(raw.activeBatches ?? [], "activeBatches").map(normalizeBatch);
   if (new Set(activeBatches.map((batch) => batch.batchId)).size !== activeBatches.length) throw say("duplicate batchId");
-  return { ...structuredClone(raw), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
+  const operation = { ...structuredClone(raw), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
     visibility, recipe, runLimit: raw.runLimit == null ? null : whole(raw.runLimit, "runLimit"),
     drainOnly: flag(raw.drainOnly ?? false, "drainOnly"), activeBatches, preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId) };
+  const remainder = bonusRemainder(raw.productionBonusRemainder);
+  if (remainder) operation.productionBonusRemainder = remainder;
+  else delete operation.productionBonusRemainder;
+  return operation;
 }
 
 export { say as craftError, whole as craftWhole, text as craftText, recipeSnapshot, inputReceipt };

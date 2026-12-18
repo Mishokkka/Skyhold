@@ -330,7 +330,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       work: (rawReport.work ?? []).filter((row) => {
         const text = String(row).replace(/^Десятник \d+: /u, "");
         if (text.startsWith(SCHOOL_MILESTONE_REPORT_PREFIX)) return false;
-        if (!canViewPolitics && text.startsWith("Политика:")) return false;
+        if (!canViewPolitics && (text.startsWith("Политика:") || text.includes(": Политика (") || text.includes(": возврат сырья — "))) return false;
         if (text.includes("создана подсказка для решения ГМа о кандидатах")) return false;
         return true;
       })

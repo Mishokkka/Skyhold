@@ -32,6 +32,35 @@ export async function confirmBuildingCommand(preview, command) {
 const readControl = (control) => control.type === "checkbox" ? control.checked : control.value;
 const escape = (value) => String(value).replace(/["\\]/g, "\\$&");
 
+export function rememberBuildingFocus(app, target) {
+  const focus = rememberApplicationFocusReturn(app, target);
+  if (focus && target.dataset?.functionId) {
+    const { buildingId, functionId } = target.dataset;
+    const building = buildingId ? `[data-building-id="${escape(buildingId)}"]` : "";
+    focus.selector = `[data-action="v74-workforce"]${building}[data-function-id="${escape(functionId)}"]`;
+  }
+  return focus;
+}
+
+export function restoreBuildingFocus(app, root, explicitReturn) {
+  const planner = app._applicationFocusReturn?.element?.dataset?.functionId;
+  if (!restoreApplicationFocus(app, { root }) || !explicitReturn || !planner) return;
+  const target = root.ownerDocument?.activeElement;
+  if (!target || !root.contains?.(target)) return;
+  const container = target.closest?.("[data-v74-scroll], [data-render-scroll-key='manager-content']") ?? root;
+  const bounds = container.getBoundingClientRect?.();
+  const rootBounds = container === root ? null : root.getBoundingClientRect?.();
+  const rect = target.getBoundingClientRect?.();
+  if (!bounds || !rect) return;
+  const top = rootBounds && Number.isFinite(rootBounds.top) ? Math.max(bounds.top, rootBounds.top) : bounds.top;
+  const bottom = rootBounds && Number.isFinite(rootBounds.bottom) ? Math.min(bounds.bottom, rootBounds.bottom) : bounds.bottom;
+  const left = rootBounds && Number.isFinite(rootBounds.left) ? Math.max(bounds.left, rootBounds.left) : bounds.left;
+  const right = rootBounds && Number.isFinite(rootBounds.right) ? Math.min(bounds.right, rootBounds.right) : bounds.right;
+  if (rect.top < top || rect.bottom > bottom || rect.left < left || rect.right > right) {
+    target.scrollIntoView?.({ block: "nearest" });
+  }
+}
+
 export function readBuildingForm(form, paths) {
   const controls = Array.from(form.elements).filter((control) =>
     control.dataset.v74Type && !control.disabled && (!paths || paths.has(control.name)));
@@ -129,12 +158,13 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     this._applicationFocusReturn = this.pendingFocus;
     this.pendingFocus = null;
     const descriptor = this._applicationFocusReturn;
+    const explicitReturn = Boolean(options?.focus === true || descriptor?.explicitReturn);
     const active = root.ownerDocument?.activeElement;
     const focusedElsewhere = Boolean(active && active !== root.ownerDocument.body
       && active !== root.ownerDocument.documentElement && active.isConnected !== false && !root.contains?.(active));
-    if (descriptor && (!focusedElsewhere || options?.focus === true)
+    if (descriptor && (!focusedElsewhere || explicitReturn)
       && (root.contains?.(descriptor.element) || (descriptor.selector && root.querySelector(descriptor.selector)))) {
-      restoreApplicationFocus(this, { root });
+      restoreBuildingFocus(this, root, explicitReturn);
     } else this._applicationFocusReturn = null;
   }
 
@@ -217,12 +247,11 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
   }
 
   focusDescriptor(target) {
-    const focus = rememberApplicationFocusReturn(this, target);
+    const focus = rememberBuildingFocus(this, target);
     if (!focus) return null;
     const form = target.closest?.("[data-v74-form]");
     if (form && target.name) focus.selector = `[data-v74-form="${escape(form.dataset.v74Form)}"] [name="${escape(target.name)}"]`;
     else if (target.dataset?.fblsTabValue) focus.selector = `[data-fbls-tab-value="${escape(target.dataset.fblsTabValue)}"]`;
-    else if (target.dataset?.functionId) focus.selector = `[data-action="v74-workforce"][data-function-id="${escape(target.dataset.functionId)}"]`;
     return focus;
   }
 
@@ -234,7 +263,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
       restoreView();
       this.scroll.set(view, scroll);
       this.renderedView = null;
-      this.pendingFocus = focus;
+      this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
       return this.render({ force: true, focus: true });
     };
   }

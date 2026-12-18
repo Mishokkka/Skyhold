@@ -1,5 +1,5 @@
-<div class="fbls-v74-notice" aria-live="polite">
-  {{#if notice.message}}<p class="fbls-callout {{notice.tone}}">{{notice.message}}</p>{{/if}}
+<div class="fbls-v74-notice{{#if notice.message}} fbls-callout is-{{notice.tone}}{{/if}}" aria-live="polite">
+  {{#if notice.message}}<p>{{notice.message}}</p>{{/if}}
   {{#if notice.canRetry}}
     <button type="button" class="fbls-button-role" data-action="v74-retry" title="Повторить отправку тех же данных">Повторить отправку</button>
   {{/if}}

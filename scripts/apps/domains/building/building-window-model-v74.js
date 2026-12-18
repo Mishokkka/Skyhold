@@ -49,6 +49,8 @@ function productionFields(holding, operation, user, policy) {
 function productionRow(holding, operation, user, policy, target, bundleQd) {
   const id = operation.id;
   const craft = operation.kind === "craft";
+  const mode = craft && craftMode(operation);
+  const modeUsesLimit = mode === "runLimit";
   const actionList = target?.actions ?? [];
   const handles = new Set(actionList.map(({ action }) => action));
   const batches = craft ? operation.activeBatches.map((batch, index) => ({ id: batch.batchId, label: `Партия ${index + 1}`,
@@ -59,11 +61,11 @@ function productionRow(holding, operation, user, policy, target, bundleQd) {
     id, title: target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
     fields: productionFields(holding, operation, user, policy), formKey: `settings:${id}`, modeKey: `mode:${id}`,
     mode: craft && handles.has("setCraftMode")
-      ? [buildingField("mode", craftMode(operation), { label: "Режим работы", options: modes }),
-        buildingField("runLimit", operation.runLimit || 1, { kind: "whole", label: "Сколько ещё партий" })] : null,
-    modeUsesLimit: craft && craftMode(operation) === "runLimit",
+      ? [buildingField("mode", mode, { label: "Режим работы", options: modes }),
+        { ...buildingField("runLimit", operation.runLimit || 1, { kind: "whole", label: "Сколько ещё партий", disabled: !modeUsesLimit }),
+          hidden: !modeUsesLimit }] : null,
     actions: presentBuildingActions(actionList.filter(({ action }) => action === "startSowing" || action === "cancelAllCraftBatches")),
-    canDrain: batches.length > 0 && handles.has("setCraftMode") && craftMode(operation) !== "drainOnly",
+    canDrain: batches.length > 0 && handles.has("setCraftMode") && mode !== "drainOnly",
     harvestWarning: harvestQd !== null && harvestQd < bundleQd
       ? `Окно уборки закроется через ${Math.max(0, harvestQd)} QD, до конца расчёта на ${bundleQd} QD.` : ""
   };

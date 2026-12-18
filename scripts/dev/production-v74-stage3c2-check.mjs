@@ -571,7 +571,7 @@ try {
 
       const p = await h.prepare(40, "audit-routes-6");
       assert.equal(p.ok, true);
-      p.report.work.push("Политика: тайное влияние +1.", "Агентство Найма: за месяц создана подсказка для решения ГМа о кандидатах.");
+      p.report.work.push("Политика: тайное влияние +1.", "Мастерская: Политика (-5%): потеряно 1 из 20 ед. выпуска.", "Мастерская: возврат сырья — Wood +1.", "Агентство Найма: за месяц создана подсказка для решения ГМа о кандидатах.");
       const applied = await h.apply(p);
       assert.equal(applied.ok, true);
       const savedHolding = h.holding();
@@ -589,6 +589,8 @@ try {
       const playerCtx = await h.renderHistory(opEntry, playerUser);
       const playerText = JSON.stringify(playerCtx);
       assert.equal(playerText.includes("тайное влияние"), false, "player tenday report must hide politics when playersCanViewPolitics is false");
+      assert.equal(playerText.includes("Политика (-5%)"), false, "player tenday report must hide craft politics loss when playersCanViewPolitics is false");
+      assert.equal(playerText.includes("возврат сырья"), false, "player tenday report must hide political input refund when playersCanViewPolitics is false");
       assert.equal(playerText.includes("подсказка для решения ГМа"), false, "player tenday report must hide GM hiring-agency hint");
 
       // Window deduplication for openBuilding & openTemplateBrowser

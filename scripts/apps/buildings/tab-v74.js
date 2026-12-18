@@ -1,8 +1,7 @@
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
-import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { describeBuildingsTabV74 } from "../domains/building/tab-model-v74.js";
 import { createBuildingCommandClient } from "./command-client.js";
-import { buildingControlCommand, confirmBuildingCommand, prepareBuildingAssets } from "./window-v74.js";
+import { buildingControlCommand, confirmBuildingCommand, prepareBuildingAssets, rememberBuildingFocus, restoreBuildingFocus } from "./window-v74.js";
 
 /** Mount on a caller-owned tab. The caller supplies both navigation and refreshed snapshots. */
 export async function bindBuildingsTabV74(owner, root, { snapshot, readState, dispatch, render, openBuilding, openTemplateBrowser, openWorkforcePlanner,
@@ -38,11 +37,11 @@ export async function bindBuildingsTabV74(owner, root, { snapshot, readState, di
     return run({ type: "instance-edit", action: "reorder", args: { buildingIds: ids } }, button);
   };
   const returnAfter = (target) => {
-    const focus = rememberApplicationFocusReturn(owner, target);
+    const focus = rememberBuildingFocus(owner, target);
     return async () => {
       await refresh();
       owner._applicationFocusReturn = focus;
-      restoreApplicationFocus(owner, { root: owner.element ?? root });
+      restoreBuildingFocus(owner, owner.element ?? root, true);
     };
   };
   bindDelegatedActions(owner, root, {

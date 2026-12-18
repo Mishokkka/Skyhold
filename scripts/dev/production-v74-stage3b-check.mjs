@@ -168,6 +168,85 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   assert.deepEqual(describeTemplateBrowserV74(playerSnapshot, { filter: "locked" }).templates.map(({ id }) => id), ["closed"]);
 }
 
+{
+  const snapshot = harness().readState();
+  const cards = describeBuildingsTabV74(snapshot).cards;
+  assert.ok(cards.every((card) => card.hasActions && (card.moveDown || card.moveUp)));
+  assert.match(render("tab-cards", { cards }), /<details>\s*<summary>Действия со зданием<\/summary>/);
+  snapshot.holding.buildings.list = [{ ...shop, lifecycle: "building" }];
+  const single = describeBuildingsTabV74(snapshot).cards[0];
+  assert.ok(single.hasActions && single.actions.length && !single.moveDown && !single.moveUp);
+  snapshot.holding.gm.playersCanEditBuildings = false;
+  const readOnly = describeBuildingsTabV74(snapshot);
+  assert.equal(readOnly.cards[0].hasActions, false);
+  const html = render("tab-cards", readOnly);
+  assert.doesNotMatch(html, /<details|Действия со зданием/);
+  const reason = readOnly.cards[0].idleReason;
+  assert.ok(reason);
+  assert.equal(html.split(reason).length, 2);
+  const production = describeBuildingWindowV74(snapshot, shop.id, "production");
+  assert.ok(production.card.targets.some((target) => target.idleReason === reason));
+  assert.ok(render("building-window", production).includes(reason));
+}
+
+{
+  const snapshot = harness().readState();
+  const [plan] = snapshot.catalog.buildings;
+  const hiddenAny = shell("secret-any", { gmOnly: true, name: "Тайная башня" });
+  snapshot.catalog.buildings.push(hiddenAny, shell("well", { name: "Колодец" }), shell("inn", { name: "Трактир" }),
+    shell("saw", { name: "Лесопилка" }));
+  Object.assign(plan, { buildTarget: 17, buildDifficulty: -1, materialCosts: [{ resourceId: "stone", qty: 6 },
+    { resourceGroup: "masonry", qty: 2 }, { name: "Смесь", qty: 3 }], baseUpkeepMonthlyCopper: 4, operatingUpkeepMonthlyCopper: 5,
+    wageDailyCopper: 2, requirements: { food: 1, technology: 2, culture: 3, war: 4 }, bonuses: { food: 3, war: 0 },
+    reputation: 1, moraleDelta: -2, defense: { base: 4 }, requiredBuildingIds: ["well", hiddenPlan.id, "inn"],
+    requiredAnyBuildingIds: [hiddenAny.id, "saw"], prerequisiteModes: { inn: "service", saw: "construction" },
+    requiresConstructionCenter: true, siteRequirementsText: "На склоне", specialRequirements: "У реки" });
+  plan.production.operations[0].finance = { operatingUpkeepCopper: 7, dailyRateCopper: 8 };
+  const passport = () => describeBlueprintPassportV74(snapshot, plan.id);
+  const html = render("blueprint-passport", passport());
+  assertPlayerHtml(html);
+  assert.match(html, /Объём: 17.*Сложность: -1.*Stone × 6, Кладочные материалы × 2, Смесь × 3/);
+  assert.match(html, /Основное: 4 ММ в месяц.*Рабочее: 5 ММ в месяц.*Оплата труда: 2 ММ в день/);
+  assert.match(html, /Содержание: 7 ММ за десятник.*Ставка: 8 ММ в день/);
+  assert.match(html, /Требования: П 1, Т 2, К 3, В 4.*Бонусы: П \+3, Репутация \+1, Мораль -2, Оборона \+4/);
+  assert.match(html, /Все: Колодец \(построено\).*Особое требование.*Трактир \(работает служба\)/);
+  assert.match(html, /Один из: Особое требование.*Лесопилка \(при строительстве\).*Требуется строительный центр/);
+  assert.match(html, /Условия места.*На склоне.*У реки/);
+  const secrets = /secret-plan|PRIVATE-PLAN|secret-any|Тайная башня|PRIVATE-OP/;
+  assert.doesNotMatch(html, secrets);
+  plan.specialRequirements = `${hiddenPlan.name}, ${hiddenAny.id}`;
+  assert.doesNotMatch(JSON.stringify(passport()), secrets);
+  // Non-prerequisite hidden catalog template mentioned in siteRequirementsText must still be filtered for players,
+  // while short hidden IDs like "inn" must not match inside unrelated words like "spinning".
+  snapshot.catalog.buildings.push(shell("secret-altar", { gmOnly: true, name: "Секретный алтарь" }));
+  snapshot.catalog.buildings.push(shell("in", { gmOnly: true, name: "Скрытый зал" }));
+  plan.siteRequirementsText = "Участок: Секретный алтарь";
+  plan.specialRequirements = "У реки";
+  plan.description = "A spinning wheel";
+  const filteredPassport = passport();
+  assert.doesNotMatch(JSON.stringify(filteredPassport), /Секретный алтарь|secret-altar/);
+  assert.deepEqual(filteredPassport.summary.find(({ title }) => title === "Условия места")?.details,
+    ["Особое требование (уточните у ГМа)", "У реки"],
+    "hidden site requirement must show neutral placeholder alongside safe conditions");
+  assert.equal(filteredPassport.description, "A spinning wheel", "substring inside a word must not falsely hide a public description");
+  const safe = "У  реки\nрядом с\u00A0лесом";
+  plan.specialRequirements = safe;
+  for (const separator of ["  ", "\n", "\u00A0"]) {
+    plan.siteRequirementsText = plan.description = `Рядом: Тайная${separator}башня.`;
+    const masked = passport();
+    assert.deepEqual(masked.summary.find(({ title }) => title === "Условия места")?.details,
+      ["Особое требование (уточните у ГМа)", safe]);
+    assert.equal(masked.description, "");
+  }
+  plan.description = safe;
+  assert.equal(passport().description, safe);
+  snapshot.user = gm;
+  const gmHtml = render("blueprint-passport", passport());
+  assert.match(gmHtml, /Все: Колодец.*PRIVATE-PLAN \(построено\)/);
+  assert.match(gmHtml, /Один из: Тайная башня \(построено\)/);
+  assert.match(gmHtml, /PRIVATE-OP/);
+}
+
 for (const user of [player, gm]) {
   const owner = structuredClone(initialHolding);
   owner.buildings.list[0].production.operations.find(({ kind }) => kind === "agriculture").phase = "empty";
@@ -217,6 +296,10 @@ for (const user of [player, gm]) {
         for (const mode of ["continuous", "runLimit", "drainOnly", "paused"]) {
           assert.ok((await send(test, client, shopIntent("production", "setCraftMode", { operationId: row.id, mode,
             ...(mode === "runLimit" ? { runLimit: 2 } : {}) })))?.ok);
+          const html = render("building-window", describeBuildingWindowV74(test.readState(), shop.id, "production"));
+          const [, label, input] = html.match(/(<label[^>]*>)\s*<span>Сколько ещё партий<\/span>\s*(<input[^>]*name="runLimit"[^>]*>)/);
+          assert.equal(label.includes("hidden"), mode !== "runLimit");
+          assert.equal(input.includes("disabled"), mode !== "runLimit");
         }
       }
     }
@@ -350,6 +433,18 @@ const { TemplateBrowserV74 } = await import("../apps/buildings/template-browser-
 const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
 
 {
+  const label = {};
+  const controls = { mode: {}, runLimit: { closest: () => label } };
+  const form = { elements: { namedItem: (name) => controls[name] } };
+  for (const mode of ["continuous", "runLimit", "paused", "runLimit", "drainOnly"]) {
+    controls.mode.value = mode;
+    BuildingWindowV74.prototype.syncModeLimit(form);
+    assert.equal(label.hidden, mode !== "runLimit");
+    assert.equal(controls.runLimit.disabled, mode !== "runLimit");
+  }
+}
+
+{
   const test = harness();
   const listeners = new Map();
   const root = { addEventListener: (type, listener) => listeners.set(type, listener), contains: () => true };
@@ -361,6 +456,30 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   listeners.get("click")({ type: "click", target: button });
   assertPlayerHtml(await updated);
   assert.deepEqual(test.readState().holding.buildings.list.map(({ id }) => id), ["yard", "secret-site", shop.id]);
+  unbind();
+}
+
+{
+  const test = harness();
+  const listeners = new Map(), scrolled = [];
+  let planner;
+  const container = { getBoundingClientRect: () => ({ top: 50, bottom: 300 }) };
+  const button = { dataset: { action: "v74-workforce", buildingId: shop.id, functionId: "service:desk" }, closest: () => button };
+  const replacement = { closest: () => container, focus: () => { root.ownerDocument.activeElement = replacement; },
+    scrollIntoView: (options) => scrolled.push(options) };
+  const root = { ownerDocument: {}, contains: () => true, addEventListener: (type, listener) => listeners.set(type, listener),
+    querySelector: (selector) => selector.includes('data-building-id="shop"') && selector.includes('data-function-id="service:desk"') ? replacement : null };
+  const unbind = await bindBuildingsTabV74({}, root, { ...test, snapshot: test.readState(), render() {},
+    openWorkforcePlanner: (options) => { planner = options; } });
+  listeners.get("click")({ type: "click", target: button });
+  await planner.returnTo();
+  assert.equal(root.ownerDocument.activeElement, replacement);
+  replacement.getBoundingClientRect = () => ({ top: 50, bottom: 82 });
+  await planner.returnTo();
+  assert.deepEqual(scrolled, []);
+  replacement.getBoundingClientRect = () => ({ top: 49, bottom: 81 });
+  await planner.returnTo();
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
   unbind();
 }
 
@@ -376,14 +495,17 @@ for (const user of [player, gm]) {
   } });
   const focusEvents = [];
   let active;
-  const scroll = { scrollTop: 0 };
+  const scrolled = [];
+  const scroll = { scrollTop: 0, getBoundingClientRect: () => ({ top: 10, bottom: 250 }) };
+  const returned = { isConnected: true, closest: () => scroll, getBoundingClientRect: () => ({ top: 225, bottom: 257 }),
+    scrollIntoView: (options) => scrolled.push(options) };
   app.nextRoot = () => {
     fields.notes.value = test.readState().holding.buildings.list[0].notes ?? "";
     return {
       ownerDocument: { get activeElement() { return active; } },
       contains: (element) => active === element && element?.isConnected,
       addEventListener() {},
-      querySelector: (selector) => selector === "[data-v74-scroll]" ? scroll : { focus: () => focusEvents.push(selector) },
+      querySelector: (selector) => selector === "[data-v74-scroll]" ? scroll : { focus() { focusEvents.push(selector); active = returned; } },
       querySelectorAll: (selector) => selector === "[data-v74-form]" && app.tab === "overview" ? [form] : []
     };
   };
@@ -421,6 +543,16 @@ for (const user of [player, gm]) {
   assert.equal(app.tab, "production");
   assert.equal(scroll.scrollTop, 73);
   assert.ok(focusEvents.some((selector) => selector.includes('data-function-id="craft:work"')));
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
+
+  // Even when Foundry ApplicationV2 omits options.focus in _onRender, explicitReturn on pendingFocus still triggers scrollIntoView.
+  scrolled.length = 0;
+  const origRender = app.render.bind(app);
+  app.render = (opts = {}) => origRender({ ...opts, focus: undefined });
+  await app.onWorkforce({ currentTarget: { dataset: { functionId: "craft:work" } } });
+  await planner.returnTo();
+  assert.deepEqual(scrolled, [{ block: "nearest" }]);
+  app.render = origRender;
 }
 
 {
@@ -444,6 +576,7 @@ for (const user of [player, gm]) {
   assert.match(app.html, /Здание недоступно/);
   assert.match(app.html, /Результат действия неизвестен/);
   assert.match(app.html, /data-action="v74-retry"/);
+  assert.match(app.html, /<div class="fbls-v74-notice fbls-callout is-warning" aria-live="polite">\s*<p>[^<]+<\/p>\s*<button[^>]*data-action="v74-retry"[^>]*>Повторить отправку<\/button>\s*<\/div>/);
   assert.equal(wire.length, 2);
   await app.onRetry({ currentTarget: {} });
   assert.deepEqual(wire[1], wire[2]);

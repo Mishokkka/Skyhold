@@ -12,6 +12,33 @@
   background: var(--fbls-surface-2);
 }
 
+.fbls-v74-buildings .fbls-card-header > :is(img, i, button, .fbls-chip),
+.fbls-buildings-v74 .fbls-card-header > :is(img, i, button, .fbls-chip) {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+}
+
+.fbls-v74-buildings .fbls-card-header > button,
+.fbls-buildings-v74 .fbls-card-header > button {
+  inline-size: auto;
+}
+
+.fbls-v74-card .fbls-card-header > h3,
+.fbls-v74-card .fbls-card-header > h4,
+.fbls-buildings-v74 .fbls-card-header > h2,
+.fbls-buildings-v74 .fbls-card-header > h3 {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.fbls-v74-idle {
+  color: var(--fbls-muted);
+  border-inline-start: 0.2rem solid var(--fbls-warning);
+  padding-inline-start: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
 .fbls-v74-building-icon {
   inline-size: 2rem;
   block-size: 2rem;
@@ -21,9 +48,14 @@
 
 .fbls-v74-metrics dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
   gap: 0.35rem;
   margin: 0;
+}
+
+.fbls-v74-metrics :is(div, dt, dd) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .fbls-v74-metrics dl > div {
@@ -44,4 +76,25 @@
 
 .fbls-v74-metrics p {
   margin: 0.3rem 0 0;
+}
+
+.fbls-v74-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fbls-v74-summary > div {
+  padding-inline-start: 0.6rem;
+  border-inline-start: 0.2rem solid var(--fbls-border);
+}
+
+.fbls-v74-summary dt {
+  font-weight: 600;
+}
+
+.fbls-v74-summary dd {
+  margin: 0.2rem 0 0;
 }
