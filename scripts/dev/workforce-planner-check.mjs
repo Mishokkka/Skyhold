@@ -46,6 +46,15 @@ export function checkEffectiveWorkforce() {
     const candidate = workforceCandidate(proposal.model, proposal.model.people.find((row) => row.id === "p-2"), target, service);
     assert.deepEqual([candidate.effectiveLabor, candidate.efficiencyText], [expected, `${expected * 100}%`]);
   }
+  const zeroOwner = fixture(1);
+  zeroOwner.buildings.list[0].workerProfile = {
+    modifiers: [{ kind: "trait", target: "слабый", percent: -100, label: "Слабый" }]
+  };
+  zeroOwner.people.list[0].traitsText = "Слабый";
+  const zeroDraft = createWorkforceDraft(zeroOwner, service);
+  zeroDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 12 }];
+  const zeroProposal = proposeWorkforceAssignments(zeroOwner, zeroDraft, service, { isGM: true });
+  assert.equal(zeroProposal.changes.length, 0, "0%-efficiency worker must not be auto-assigned for effective production goal");
 }
 
 export async function checkWorkforcePlanner() {

@@ -377,8 +377,12 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
         if (personIds) skipped.push(`${candidate.name}: ${isGM || hiddenOrLocked.visibility !== "gm" ? "назначение закреплено" : "назначение недоступно"}`);
         continue;
       }
+      const effectiveUnitsPerQd = Math.round(candidate.effectiveLabor * WORK_UNITS_PER_QD);
+      const effectiveNeedQd = effectiveUnitsPerQd > 0
+        ? Math.ceil(Math.round(task.effectiveRemaining * WORK_UNITS_PER_QD) / effectiveUnitsPerQd)
+        : 0;
       const needed = qd === "all" ? candidate.free : qd !== null ? Number(qd)
-        : Math.max(task.remaining, effectGap(), task.missedDays * task.dailyNeed, Math.ceil(Math.round(task.effectiveRemaining * WORK_UNITS_PER_QD) / Math.max(1, Math.round(candidate.effectiveLabor * WORK_UNITS_PER_QD))), coreIds.size);
+        : Math.max(task.remaining, effectGap(), task.missedDays * task.dailyNeed, effectiveNeedQd, coreIds.size);
       if (!needed) continue;
       let add = Math.min(candidate.free, needed);
       if (task.capacityQd !== null) {
