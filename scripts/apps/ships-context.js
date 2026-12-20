@@ -2,7 +2,7 @@ import { fleetAccountingSummary } from "../engines/ships/fleet-accounting.js";
 import { quoteShipDeparture } from "../engines/ships/runtime.js";
 import { attentionLabel, contractGuidance } from "../engines/ships/contracts.js";
 import { getShipProfile, SHIP_PROFILES } from "../engines/ships/profiles.js";
-import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
+import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipRelocationPorts, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { canReadResident } from "../data/access-guard.js";
 import { MAGNIFIQUE_CREW_VERSION } from "../data/magnifique-crew.js";
@@ -432,9 +432,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     });
     const management = isWorld ? prepareShipManagementState(holding, ship, { permissions, readiness, money: moneySummary, offers: availableOffers, returnOffer }) : null;
     const relocationPorts = isWorld && !inTransit && !ship.orderBundle && !ownSale && !transport.busy
-      ? worldContext.ports.filter((port) => port.regionId !== ship.location?.regionId
-        && port.regionId !== worldContext.home?.regionId)
-        .map((port) => ({ id: port.id, label: port.label })) : [];
+      ? worldShipRelocationPorts(worldContext, ship) : [];
     const bundle = ship.orderBundle;
     const presentedStop = stop => stop ? { ...stop, point: { ...stop.point, label: visibility.pointLabel(stop.point) } } : null;
     const bundleCurrentStop = presentedStop(bundle?.stops?.[bundle.nextStopIndex - 1]);
@@ -559,7 +557,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
       canReturnHome: Boolean(management?.commands.returnHome?.allowed),
       canRelocate: Boolean(permissions.canManageShips && isWorld && !transport.busy && !inTransit && !bundle && !ownSale
         && !management.commands.clockBlocked && ship.condition === "ready" && readiness.ready && relocationPorts.length),
-      relocationPorts,
+      relocationPorts, hasRelocationRoute: relocationPorts.some((port) => !port.unreachable),
       canResolve: isWorld ? Boolean(management.commands.resolveWorld?.allowed) : Boolean(permissions.canManageShips && awaitingOutcome),
       awaitingOutcome, outcome, shortageCopper, attentionRecords: shipAttention(ship, worldContext.ports),
       offers: ownSale ? [] : availableOffers, quote, quoteError, returnOffer, returnError,

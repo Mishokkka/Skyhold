@@ -191,7 +191,7 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
       const tags = [];
       if (result.totalCopper === cheapestHiredCopper) tags.push("Выгоднее");
       const dur = result.plan.arrivalQd - result.plan.startQd;
-      if (dur === fastestHiredQd && (bundle.options.regular.plan.arrivalQd !== bundle.options.charter.plan.arrivalQd)) tags.push("Быстрее");
+      if (dur === fastestHiredQd && (bundle.options.regular.plan.arrivalQd !== bundle.options.charter.plan.arrivalQd)) tags.push("Быстрее среди наёмных");
       return tags.join(" · ");
     };
 

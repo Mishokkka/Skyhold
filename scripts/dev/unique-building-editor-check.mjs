@@ -172,6 +172,7 @@ try {
     assert.match(html, /10 QD \+ 1 OT/);
     assert.equal(building.medicalSummary.maxPatientsPath, `${building.basePath}.medical.maxPatients`);
     assert.equal(html.includes(`data-field="${building.medicalSummary.maxPatientsPath}"`), user.isGM);
+    assert.equal(html.includes("Назначить врача в плане работ"), canEdit);
     assert.equal(building.medicalSummary.totalPatients, user.isGM ? 2 : 1);
     assert.match(html, /public-patient/);
     assert.match(html, /ранен 3 дн/);
@@ -192,6 +193,9 @@ try {
     if (!user.isGM) {
       assert.deepEqual(projected.plannedWorkerRows, []);
       assert.equal(projected.medicalSummary.capacity, 0);
+      assert.equal(projected.medicalSummary.doctors, 0);
+      assert.equal(projected.medicalSummary.doctorEfficiency, 0);
+      assert.equal(projected.medicalSummary.inactiveReason, "Врачи не назначены.");
       assert.equal(getSkyholdManager()._medicalAssignments(home, null, { publicOnly: true }).get(clinic.id)?.capacity, 0,
         "publicOnly medicalAssignments must expose public capacity for Mass Combat parity");
       assert.equal(projected.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);

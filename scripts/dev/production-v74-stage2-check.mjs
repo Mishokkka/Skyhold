@@ -17,7 +17,7 @@ import { describeBuildingWorkTargets } from "../engines/production/work-targets.
 import { hasConfirmedWorkedFunction } from "../engines/production/building-queries.js";
 import { planProductionLabor, buildProductionWorkSchedule } from "../engines/production/labor.js";
 import { prepareTendaysV74 } from "../engines/production/tenday-v74.js";
-import { projectTendayReportV74, projectPublicTendayChatV74, projectStorageLogV74 } from "../engines/production/projection.js";
+import { tendayProductionReportRows, projectTendayReportV74, projectPublicTendayChatV74, projectStorageLogV74 } from "../engines/production/projection.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
 import { storeProductionOutput } from "../engines/production/storage.js";
 import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
@@ -794,9 +794,25 @@ for (const useWorkerQualification of [true, false]) {
   assert.equal(marketTwo.report.trade.sold, 2);
   assert.equal(marketTwo.report.trade.sales.length, 2, "multi-tenday report merges trade.sales across all periods");
 
+  assert.match(tendayProductionReportRows({ production: { outputs: [{ resourceId: "eggs", name: "eggs", qty: 3 }] } }).produced[0], /Яйца/);
+  for (const qualified of [false, true]) {
+    const clinic = instantiateBuildingV74("lazaret", { id: "clinic", lifecycle: "active" });
+    const doctor = worker("doctor", clinic.id, "service:care", 18);
+    doctor.background = qualified ? "лекарь" : "плотник";
+    const owner = holding([clinic], [doctor], [stock("medical-supplies", 2), stock("preserved-meat", 20)], 200);
+    const status = buildingServiceBlockReasons(owner, clinic, "medical");
+    assert.equal(status.active, qualified);
+    if (!qualified) assert.match(status.reasons.find((row) => row.code === "composition-missing").text, /МЕДИЦИНА/);
+    const result = await run(owner);
+    const operation = result.report.production.operations[0];
+    assert.equal(operation.workQd, qualified ? 18 : 0);
+    assert.deepEqual(operation.warnings, qualified ? [] : ["composition-missing"]);
+    assert.equal(qty(result.preparedHolding, "medical-supplies"), qualified ? 1 : 2);
+    assert.equal(Boolean(operation.ready), qualified);
+  }
   const fireStation = instantiateBuildingV74("fire-station", { id: "fire-1", lifecycle: "active" });
   const cc = instantiateBuildingV74("construction-center", { id: "cc-1", lifecycle: "active" });
-  const fireWorker = { id: "firefighter", age: 30, name: "firefighter", attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
+  const fireWorker = { id: "firefighter", traitsText: "Храбрец", age: 30, name: "firefighter", attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
     skills: { endurance: 3, move: 3, scouting: 3 },
     workAllocations: [{ id: "ff-task", sourceId: "fire-1", functionId: "service:service", normalQd: 18, volunteer: true }] };
   const fireNoWater = await run(holding([structuredClone(fireStation), structuredClone(cc)], [structuredClone(fireWorker)], [stock("preserved-meat", 20)], 200));
@@ -954,7 +970,7 @@ for (const useWorkerQualification of [true, false]) {
   const fs = instantiateBuildingV74("fire-station", { id: "fs-1", lifecycle: "active" });
   const cc2 = instantiateBuildingV74("construction-center", { id: "cc-2", lifecycle: "active" });
   const ww = instantiateBuildingV74("waterworks", { id: "ww-1", lifecycle: "active" });
-  const ff = { id: "ff", age: 30, name: "ff", attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
+  const ff = { id: "ff", traitsText: "Храбрец", age: 30, name: "ff", attributes: { strength: 4, agility: 4, wits: 4, empathy: 4 },
     workAllocations: [{ id: "ff-t", sourceId: "fs-1", functionId: "service:service", normalQd: 18, volunteer: true }] };
   const fsUnstaffedWw = await run(holding([structuredClone(fs), structuredClone(cc2), structuredClone(ww)], [structuredClone(ff)], [stock("preserved-meat", 50)], 200));
   assert.deepEqual(fsUnstaffedWw.report.production.operations[0].warnings, ["prerequisites"]);

@@ -587,6 +587,11 @@ for (const isGM of [true, false]) {
   game.user.isGM = isGM;
   const context = manager._storageContext(warehouse, true, "hidden");
   assert.equal(context.activeRoomId, isGM ? "hidden" : "outdoors");
+  manager.activeStorageTab = "accounting";
+  const accounting = manager._storageContext(warehouse, true, "hidden");
+  manager.activeStorageTab = "log";
+  assert.equal(accounting.visibleCount, context.visibleCount);
+  assert.equal(accounting.itemCount, context.itemCount);
   assert.equal(context.visibleCount, isGM ? 2 : 1);
   assert.equal(context.itemCount, isGM ? 1 : 0);
   assert.equal(context.logRows.length, isGM ? 7 : 3);

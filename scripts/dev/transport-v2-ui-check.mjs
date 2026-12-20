@@ -40,6 +40,7 @@ assert.equal(applications.get(app.id), app, "closing one holding leaves the othe
 SkyholdTransportApp.rerenderOpen();
 assert.equal((await app._prepareContext({})).canConfirm, true);
 game.user = player;
+assert.match((await app._prepareContext({})).choices.find((choice) => choice.mode === "charter").badge, /Быстрее среди наёмных/);
 assert.equal((await app._prepareContext({})).canConfirm, true, "authorized players can request an authority-GM booking");
 // The quote exposes actual departure risks before either role can confirm.
 // Seasonal departures can differ; their probabilities must never be added.

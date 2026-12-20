@@ -1,5 +1,6 @@
 {{#each actions}}
   <button type="button" class="fbls-button-role {{#if danger}}danger{{/if}}" data-action="v74-command"
     data-command-type="{{type}}" data-command-action="{{action}}" data-building-id="{{../buildingId}}" data-operation-id="{{operationId}}"
-    title="{{label}}" {{#if ../blocked}}disabled{{/if}}>{{label}}</button>
+    title="{{#if disabledReason}}{{disabledReason}}{{else}}{{label}}{{/if}}" {{#if disabledReason}}disabled{{else if ../blocked}}disabled{{/if}}>{{label}}</button>
+  {{#if disabledReason}}<span class="fbls-muted-text">{{disabledReason}}</span>{{/if}}
 {{/each}}

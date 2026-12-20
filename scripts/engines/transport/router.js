@@ -719,8 +719,9 @@ export function findOptimalOwnShipServices({
   }
   const readiness = shipCrewReadiness(holding, ship, { catalog: data.catalog });
   if (!readiness.ready) return { ok: false, reason: readiness.issues.map((row) => row.message).join(" ") };
-  if (worldShipTimelineQd(holding, ship) !== clockQd) {
-    return { ok: false, reason: "Сначала доведите время корабля до текущей даты.", needsTimeSync: true };
+  const shipQd = worldShipTimelineQd(holding, ship);
+  if (shipQd !== clockQd) {
+    return { ok: false, reason: "Сначала доведите время корабля до текущей даты.", needsTimeSync: true, shipQd, clockQd };
   }
   if (worldShipPortDebtCopper(ship, clockQd) > 0) {
     return { ok: false, reason: "Сначала оплатите накопленное содержание корабля." };

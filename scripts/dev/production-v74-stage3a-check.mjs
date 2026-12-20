@@ -1213,6 +1213,13 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   // Exact replay returns saved receipt without posting another chat card
   assert.deepEqual(await crewTest.run(rollCmd), rollResult);
   assert.equal(crewTest.chats.length, 1, "replay must not duplicate construction chat card");
+  for (const user of [users.gm, users.player]) {
+    const card = describeBuildingCardV74(crewTest.owner, crewTest.owner.buildings.list[0], user);
+    assert.match(card.actions.find((entry) => entry.action === "roll").disabledReason, /уже делала строительный бросок/);
+  }
+  await assert.rejects(crewTest.run(crewTest.command("construction", "roll", planned.buildingId, { crewId: "pub-crew" })),
+    (error) => error.code === COMMAND_ERROR.CONFLICT && /уже делала строительный бросок/.test(error.message));
+  assert.equal(crewTest.chats.length, 1);
   // Second roll in same month (different tenday clock) does NOT reroll again
   crewTest.owner.gm.calendaria.lastQd = 40;
   const secondRoll = await crewTest.run(crewTest.command("construction", "roll", planned.buildingId, { crewId: "pub-crew" }));

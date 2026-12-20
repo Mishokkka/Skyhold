@@ -242,6 +242,8 @@ export function constructionPeriodForHolding(holding = {}, offset = 0) {
   return Math.floor(currentQd / TENDAY_QD) + 1 + whole(offset, 0);
 }
 
+export const CREW_ALREADY_ROLLED = "Эта стройбригада уже делала строительный бросок в этом десятнике.";
+
 export function constructionAttemptGate({ holding, crewId = "", crew = null, minimumCrew = 2, period = null } = {}) {
   const targetPeriod = period === null || period === undefined
     ? constructionPeriodForHolding(holding)
@@ -257,7 +259,7 @@ export function constructionAttemptGate({ holding, crewId = "", crew = null, min
       period: targetPeriod,
       lastPeriod,
       operationId: text(rawCrew.lastConstructionOperationId),
-      message: "Эта стройбригада уже делала строительный бросок в этом десятнике."
+      message: CREW_ALREADY_ROLLED
     };
   }
   return { ...eligibility, ok: true, replay: false, period: targetPeriod, lastPeriod, crew: rawCrew };

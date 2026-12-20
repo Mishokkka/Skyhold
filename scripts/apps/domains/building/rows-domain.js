@@ -88,7 +88,7 @@ _medicalBuildingSummary(holding, building, _workerEfficiency = null, assignments
   const assignments = assignmentsArg instanceof Map ? assignmentsArg : this._medicalAssignments(holding, null, { publicOnly: !isGM });
   const own = assignments.get(String(building?.id ?? "")) ?? { patients: [], overflow: [], totalPatients: 0, capacity: 0, assigned: 0, visibleAssigned: 0, efficiency: 0, perEfficiency: 5, built: false, blockReasons: [] };
   const efficiency = Math.max(0, this._safeNumber(isGM ? own.efficiency : (own.publicEfficiency ?? own.efficiency), 0));
-  const assigned = Math.max(0, this._safeNumber(isGM ? own.assigned : (own.visibleAssigned ?? own.assigned), 0));
+  const assigned = Math.max(0, this._safeNumber(options.plannedDoctors ?? (isGM ? own.assigned : own.visibleAssigned), 0));
   const capacity = isGM ? own.capacity : (own.publicCapacity ?? own.capacity);
   const rawCapacity = isGM ? (own.rawCapacity ?? capacity) : (own.publicRawCapacity ?? capacity);
   const shownPatients = own.patients ?? [];
@@ -111,6 +111,7 @@ _medicalBuildingSummary(holding, building, _workerEfficiency = null, assignments
   return {
     enabled: true,
     doctors: assigned,
+    inactiveReason: assigned ? `Служба не работает: ${blockText || "недостаточно эффективности для одной койки"}.` : "Врачи не назначены.",
     doctorEfficiency: efficiency,
     doctorEfficiencyText: this._formatNumber ? this._formatNumber(efficiency) : String(Math.round(efficiency * 100) / 100),
     perEfficiency: own.perEfficiency,

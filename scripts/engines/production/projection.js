@@ -1,3 +1,4 @@
+import { resourceLabel } from "../../core/resources.js";
 import { canReadHolding, canReadWorkTarget, canReadResident } from "../../data/access-guard.js";
 import { BUILDING_DEMOLITION_LOG_SOURCE } from "../../data/storage-log.js";
 import { economyLedgerTotals } from "../economy/ledger.js";
@@ -16,6 +17,7 @@ const canReadRow = (holding, row, user) => canReadWorkTarget(holding, row, user)
 
 const WARNING_LABELS = {
   unfunded: "не оплачено содержание или труд", unavailable: "работа недоступна",
+  "composition-missing": "Не выполнен обязательный состав специалистов",
   insufficientWork: "недостаточно рабочего времени", prerequisites: "не выполнены условия работы",
   consumables: "не хватает расходников", inputs: "не хватает сырья"
 };
@@ -24,7 +26,7 @@ export function tendayProductionReportRows(report = {}) {
   const operations = report.production?.operations ?? [];
   const labels = new Map(operations.map((row) => [JSON.stringify([row.sourceId, row.functionId]), row.label]));
   const label = (row) => labels.get(JSON.stringify([row.sourceId, row.functionId])) ?? row.source ?? "";
-  const describe = (row, sign) => `${label(row) || "Хозяйство"}: ${row.name || row.resourceId} ${sign}${Math.abs(row.qty)}.`;
+  const describe = (row, sign) => `${label(row) || "Хозяйство"}: ${resourceLabel(row)} ${sign}${Math.abs(row.qty)}.`;
   const ledger = report.ledger ?? [];
   return {
     produced: (report.production?.outputs ?? []).map((row) => describe(row, "+")),

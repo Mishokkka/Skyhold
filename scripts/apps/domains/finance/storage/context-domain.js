@@ -205,11 +205,18 @@ _storageSearchRows(holding, roomsArg = null, hiddenRooms = hiddenStorageRoomIds(
 
 _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
   const activeSubtab = String(this.activeStorageTab ?? "resources");
+  const hiddenRooms = hiddenStorageRoomIds(holding);
+  const visible = (row) => !hiddenRooms.has(this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId));
+  const rawRows = (holding?.storage?.resources ?? []).map((row, index) => ({ ...row, __storageIndex: index }))
+    .filter((row) => visible(row) && !isStorageMoneyResource(row));
+  const rawItemRows = (holding?.storage?.items ?? []).map((row, index) => ({ ...row, __storageIndex: index })).filter(visible);
+  const visibleRawRows = rawRows.filter((row) => Math.abs(this._safeNumber(row.qty, 0)) >= 0.0001);
+  const visibleItemRows = rawItemRows.filter((row) => this._itemQuantity(row) > 0);
   if (activeSubtab === "accounting") {
     return {
       rows: [], visibleRows: [], activeRoomRows: [], activeItemRows: [],
       activeRoomId: this._normalizeStorageRoomId(activeRoomId), activeRoom: null, resourceRooms: [], resourceRoomCount: 0,
-      visibleCount: 0, itemCount: 0, activeRoomCount: 0, activeItemCount: 0, categoryCount: 0,
+      visibleCount: visibleRawRows.length, itemCount: visibleItemRows.length, activeRoomCount: 0, activeItemCount: 0, categoryCount: 0,
       hasRows: false, hasVisibleRows: false, hasActiveRoomRows: false, hasActiveItemRows: false,
       zeroCount: 0, categories: [], money: this._moneyContext(holding),
       rooms: { rows: [], hasRooms: false, builtCount: 0, buildingCount: 0 },
@@ -221,14 +228,7 @@ _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
     };
   }
 
-  const hiddenRooms = hiddenStorageRoomIds(holding);
-  const visible = (row) => !hiddenRooms.has(this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId));
   const roomsAll = this._storageRooms(holding, { includeUnavailable: true }).filter((room) => !hiddenRooms.has(room.id));
-  const rawRows = (holding?.storage?.resources ?? []).map((row, index) => ({ ...row, __storageIndex: index }))
-    .filter((row) => visible(row) && !isStorageMoneyResource(row));
-  const rawItemRows = (holding?.storage?.items ?? []).map((row, index) => ({ ...row, __storageIndex: index })).filter(visible);
-  const visibleRawRows = rawRows.filter((row) => Math.abs(this._safeNumber(row.qty, 0)) >= 0.0001);
-  const visibleItemRows = rawItemRows.filter((row) => this._itemQuantity(row) > 0);
   let activeRoom = this._normalizeStorageRoomId(activeRoomId);
   const roomIds = new Set(roomsAll.map((room) => room.id));
   if (!roomIds.has(activeRoom)) activeRoom = "outdoors";

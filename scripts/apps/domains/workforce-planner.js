@@ -237,6 +237,12 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     task.attention ||= Boolean(task.warnings.length);
   }
   const reservedQdByBuilding = buildingWorkReservations(projected, { presentIds: presentPeople });
+  for (const task of tasks) {
+    const reserved = reservedQdByBuilding.get(task.buildingId) ?? 0;
+    if (task.capacityQd !== null && reserved >= task.capacityQd) {
+      task.capacityMessage = `Достигнут лимит здания: ${reserved}/${task.capacityQd} QD`;
+    }
+  }
   return { holding, draft, people, tasks, taskMap, staffByBuilding, reservedQdByBuilding,
     free: sum(people, "free"), normalQd: sum(people.filter((row) => !row.unavailable), "normalQd"),
     overtimeQd: sum(people.filter((row) => !row.unavailable), "overtimeQd"), wage: sum(people.filter((row) => !row.unavailable), "wage"),

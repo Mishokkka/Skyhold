@@ -37,6 +37,7 @@
         <div class="fbls-action-group">
           {{#if uniqueKind}}<button type="button" class="fbls-button-role" data-action="v74-unique"
             title="Открыть особое окно здания">Особое окно</button>{{/if}}
+          {{#if repairHint}}<p class="fbls-muted-text">Начать ремонт может только ГМ.</p>{{/if}}
           {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=actions buildingId=card.buildingId blocked=notice.canRetry}}
         </div>
         {{#if canDiscardHerd}}

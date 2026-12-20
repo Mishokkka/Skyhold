@@ -216,9 +216,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       total: matching.length, pageLabel: `${this.page + 1} / ${pages}`, prev: this.page > 0, next: this.page + 1 < pages,
       selectedCount: this.selected.size, bulkQd: Math.min(this.bulkQd, adultCapacity.normalQd), task, person: personEditor, rail: Boolean(this.view === "tasks" ? task : person),
       candidates, candidateCount, candidateQuery: this.candidateQuery, candidatePageLabel: `${this.candidatePage + 1} / ${candidatePages}`,
-      candidateEmptyMessage: this.candidateQuery ? "По этому имени никто не найден." : this.candidateFilter === "free"
+      candidateEmptyMessage: task?.capacityMessage || (this.candidateQuery ? "По этому имени никто не найден." : this.candidateFilter === "free"
         ? model.free ? "Нет свободных подходящих работников. Покажите всех, чтобы увидеть причины." : "Все обычные QD заняты. Откройте жителя и перенесите время с другой работы."
-        : "Нет жителей по выбранному фильтру.",
+        : "Нет жителей по выбранному фильтру."),
       candidatePrev: this.candidatePage > 0, candidateNext: this.candidatePage + 1 < candidatePages,
       candidateFilters: [["free", "Свободные и подходящие"], ["all", "Все жители"], ["selected", "Выбранные"]].map(([value, label]) => ({ value, label, selected: value === this.candidateFilter })),
       productionGoalValue: task ? this.inputValues.get(`production-goal:${task.key}`) ?? task.preparedUnits ?? 0 : 0,
@@ -306,6 +306,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         const Editor = await loadResidentEditorClass(); Editor.open({ holdingId: this.holdingId, personId: id });
       } else if (action === "tenday") {
         if (this.dirty || this.pending) throw new Error("Сначала примените введённые значения и сохраните план. Расчёт десятника использует общий сохранённый план.");
+        if (!this.permissions.isGM) throw new Error("Десятник проводит ГМ.");
         const { openTendayApp } = await import("./lazy-apps.js"); await openTendayApp({ holdingId: this.holdingId });
       } else if (action === "cancel-preview") this.preview = null;
       else if (action === "retry") await this._save(true);
@@ -496,7 +497,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const permissions = this._assertEditable();
     if (!retry) {
       if (!this.dirty || this.stale || this.preview) throw new Error("Сначала завершите проверку черновика.");
-      if (this.unapplied) throw new Error("Есть неприменённые значения. Нажмите «Обновить назначение» или кнопку применения рядом с изменёнными QD и целями.");
+      if (this.unapplied) throw new Error("Есть неприменённые значения. Внесите изменённые строки в черновик и примените цели выпуска.");
       const error = workforceDraftError(this.base, this.draft, permissions); if (error) throw new Error(error);
       const command = buildWorkforceCommand({ holdingId: this.holdingId, operationId: makeId("workforce", 20),
         expectedRevision: this.revision, draft: this.draft, initial: this.initial, holding: this.base, isGM: permissions.isGM });
@@ -508,7 +509,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     try {
       const result = await requestWorkforceOperation(this.pending);
       if (!result?.ok) { this.pending = null; throw new Error(result?.reason || "План не сохранён."); }
-      this.pending = null; this.draft = null; this.message = "Общий план сохранён.";
+      this.pending = null; this.draft = null; this.message = permissions.isGM ? "Общий план сохранён." : "План сохранён. Десятник проводит ГМ.";
       requestSkyholdAppRender(); this.constructor.rerenderOpen();
     } catch (error) {
       if (["conflict", "invalid", "forbidden", "execution-failed"].includes(error.code)) this.pending = null;

@@ -354,8 +354,9 @@ export function buildingServiceBlockReasons(holding = {}, building = {}, functio
     reasons.push({ code: "qd-missing", text: `нужно QD: ${minOperationalQd}, выделено: ${activationWorkforce.qd}` });
     reasons.push(...new Map(activationWorkforce.blocked.map((row) => [row.code + row.text, row])).values());
   }
-  if (buildingAcceptsWorkers(building) && !buildingCompositionStatus(building, activationWorkforce.workers, { excludeGroups: ["ЧУДОТВОРЕЦ"] }).met) {
-    reasons.push({ code: "composition-missing", text: "не выполнено обязательное условие состава работников" });
+  const composition = buildingCompositionStatus(building, activationWorkforce.workers, { excludeGroups: ["ЧУДОТВОРЕЦ"] });
+  if (buildingAcceptsWorkers(building) && !composition.met) {
+    reasons.push({ code: "composition-missing", text: `не выполнено обязательное условие состава работников: ${composition.text}` });
   }
   const active = reasons.length === 0;
   return { reasons, workforce, functionId, laborFactor: active ? 1 : 0, active };
