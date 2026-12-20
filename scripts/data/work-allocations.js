@@ -201,7 +201,9 @@ export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime 
       const buildingName = text(building?.name) || "Здание";
       for (const entry of describeBuildingWorkTargets(holding, building, { allowMedicalOvertime, baseNormalQd })) {
         const rate = whole(entry.finance?.dailyRateCopper);
-        const fnLabel = text(entry.label) || entry.functionId;
+        const rawLabel = text(entry.label) || entry.functionId;
+        const fnLabel = rawLabel === "Услуга" ? `Обслуживание: ${buildingName}`
+          : ({ culture: "Культура", defense: "Оборона", medical: "Лечение", storage: "Склад", housing: "Жильё" })[rawLabel] || rawLabel;
         const blockedReason = entry.blockedReason ? (V74_BLOCKED_REASON_LABELS[entry.blockedReason] ?? (state.operational ? entry.blockedReason : state.label)) : "";
         targets.push({
           key: workAllocationTargetKey(entry.sourceId, entry.functionId),

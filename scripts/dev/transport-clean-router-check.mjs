@@ -274,6 +274,15 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   assert.equal(noShipPerm.options.owned, null, "players without ship permission do not evaluate own-ship options");
   assert.notEqual(noShipPerm.activeMode, "owned", "players without ship permission never land on hidden owned mode");
 
+  fShip.holding.special.ships.list[0].timelineQd = 17;
+  for (const isGM of [true, false]) {
+    const before = structuredClone(fShip.holding.special.ships.list[0]);
+    const blocked = prepareTransportOptions({ ...fShip, request: shipReq, isGM, canManageShips: true }).options.owned;
+    assert.equal(blocked.needsTimeSync, true, blocked.error);
+    assert.match(blocked.error, /Корабль: .+Поселение: .+/);
+    assert.match(blocked.error, isGM ? /Синхронизируйте/ : /Попросите ГМа/);
+    assert.deepEqual(fShip.holding.special.ships.list[0], before);
+  }
   // 8. Disabled intermediate node blocks carrier/country switch, reports true min URS, hides GM nodes in diagnostics,
   //    rejects truncated GM-overridden chains, and preserves longer-km/lower-URS land routes to transfer ports.
   {

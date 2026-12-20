@@ -14,7 +14,7 @@ import { transportClockOffsetQd, transportHoldingQd } from "../../data/transport
 import { transportRelevantHolding } from "../../data/transport/state.js";
 import { transportInsuranceCopper } from "../../engines/transport/economics.js";
 import { transportSeasonalCalendar } from "../../engines/transport/seasonal.js";
-import { getCalendariaSeasonSnapshot } from "../../integrations/calendaria-bridge.js";
+import { addCalendariaQd, formatCalendariaDateTime, getCalendariaSeasonSnapshot } from "../../integrations/calendaria-bridge.js";
 
 export function transportSourceToken(data, holding) {
   return stableDataHash({
@@ -291,7 +291,17 @@ function buildOwnedOption(env, ship, request) {
     homeEndpoint: endpoint, homeRegionId: home, returnHome: request.returnHome === true,
     calendar, serviceEndpoints, excluded: request.excluded, ensureRouteMarkets
   });
-  if (!found.ok) return { ok: false, error: found.reason, needsTimeSync: Boolean(found.needsTimeSync) };
+  if (found.needsTimeSync) {
+    const anchor = holding.gm?.calendaria;
+    const dateAt = (qd) => {
+      const delta = qd - (anchor?.lastQd ?? 0);
+      const date = delta ? addCalendariaQd(anchor?.lastDateTime, delta) : anchor?.lastDateTime;
+      return (date && formatCalendariaDateTime(date)) || (!delta && anchor?.lastDateText) || `день ${Math.floor(qd / 4) + 1}, ${qd % 4 + 1}-я четверть (${qd} QD)`;
+    };
+    const instruction = isGM ? "Синхронизируйте время корабля." : "Попросите ГМа синхронизировать время корабля (или провести следующий десятник).";
+    return { ok: false, needsTimeSync: true, error: `Корабль: ${dateAt(found.shipQd)}. Поселение: ${dateAt(found.clockQd)}. ${instruction}` };
+  }
+  if (!found.ok) return { ok: false, error: found.reason, needsTimeSync: false };
   if (!found.services?.length
     || found.services[0].from !== env.from
     || found.services.at(-1).to !== env.to

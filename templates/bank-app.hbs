@@ -41,7 +41,7 @@
               <dl class="fbls-bank-quote"><div><dt>{{#if deposit}}Доход{{else}}Переплата{{/if}}</dt><dd>{{valueText}}</dd></div><div><dt>{{#if deposit}}Забрать по плану{{else}}Вернуть по плану{{/if}}</dt><dd>{{totalText}}</dd></div></dl>
               <button type="button" class="fbls-button fbls-button-role" aria-pressed="{{selected}}" aria-label="Условия: {{bankName}}, {{name}}" data-action="bank-select" data-key="{{key}}">Условия</button>
             </article>
-          {{else}}<div class="fbls-empty-state is-compact"><i class="fa-solid fa-landmark" aria-hidden="true"></i><strong>Предложений не найдено</strong><p>Измените поиск или фильтр. {{#if isGM}}Новые предложения добавляются в каталоге ГМа.{{/if}}</p></div>{{/each}}
+          {{else}}<div class="fbls-empty-state is-compact"><i class="fa-solid fa-landmark" aria-hidden="true"></i>{{#if bankCount}}<strong>Предложений не найдено</strong><p>Измените поиск или фильтр.</p>{{else}}<strong>В этом мире ещё нет банков.</strong>{{/if}}<p>{{#if isGM}}Новые предложения добавляются в каталоге ГМа.{{/if}}</p></div>{{/each}}
           <div class="fbls-toolbar fbls-bank-pager"><button type="button" class="fbls-button fbls-button-role" data-action="bank-page" data-delta="-1" {{#unless comparison.previous}}disabled{{/unless}}>Назад</button><span>{{comparison.pageText}} · предложений {{comparison.total}}</span><button type="button" class="fbls-button fbls-button-role" data-action="bank-page" data-delta="1" {{#unless comparison.next}}disabled{{/unless}}>Далее</button></div>
         </section>
         {{#with comparison.selected}}

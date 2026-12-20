@@ -507,6 +507,7 @@ export async function checkFinanceRuntimeCharacterization() {
     const op = lighthouse.production.operations[0];
     const holding = {
       buildings: { list: [lighthouse] },
+      people: { list: [{ id: "keeper", attributes: { agility: 4, wits: 4 } }] },
       storage: { resources: [{ id: "w", resourceId: "wood", roomId: "outdoors", qty: 0 }, { id: "f", resourceId: "fuel-liquid", roomId: "outdoors", qty: 10 }] }
     };
     const blocked = stepServiceOperation(holding, lighthouse, op, { workQd: 18, workerQd: { keeper: 18 }, funded: true, excludedLotIds: new Set(), periodKey: "tenday:1" });

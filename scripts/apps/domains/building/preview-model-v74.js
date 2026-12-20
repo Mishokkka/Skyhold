@@ -1,3 +1,4 @@
+import { resourceLabel } from "../../../core/resources.js";
 import { allocationTotalQd } from "../../../data/labor-primitives.js";
 import { BUILDING_ACTION_LABELS } from "./tab-model-v74.js";
 
@@ -5,7 +6,10 @@ const qty = (value) => Number.isFinite(value) ? value : 0;
 const sum = (rows, key) => (rows ?? []).reduce((total, row) => total + qty(row[key]), 0);
 
 function lines(rows) {
-  return (rows ?? []).map((row) => `${row.name || "Запасы"} — ${qty(row.qty)}`);
+  return (rows ?? []).map((row) => {
+    const name = row.name || (row.resourceId ? resourceLabel(row.resourceId) : "Запасы");
+    return `${name} × ${qty(row.qty)}${row.roomLabel ? ` → ${row.roomLabel}` : ""}`;
+  });
 }
 
 export function describeBuildingPreview(preview, { type, action, args }) {

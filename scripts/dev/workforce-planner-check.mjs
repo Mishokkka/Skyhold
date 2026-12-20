@@ -279,6 +279,10 @@ console.log(`Bulk preview for 200 residents: ${Math.round(performance.now() - bu
 const capHolding = fixture(20); capHolding.buildings.list[0].labor.capacityQd = 12;
 const capDraft = createWorkforceDraft(capHolding, service);
 const capBulk = proposeWorkforceAssignments(capHolding, capDraft, service, { isGM: true, taskKeys: [task.key], personIds: capHolding.people.list.map((row) => row.id), qd: 1 });
+for (const isGM of [true, false]) {
+  const full = buildWorkforceModel(capHolding, capBulk.draft, service, { isGM });
+  assert.equal(full.taskMap.get(task.key).capacityMessage, "Достигнут лимит здания: 12/12 QD");
+}
 assert.equal(capBulk.changes.length, 12); assert.equal(capBulk.skipped.length, 8, "bulk respects building capacityQd");
 assert.throws(() => proposeWorkforceAssignments(holding, draft, service, { qd: -2 }), /от 1 до 18/);
 

@@ -168,6 +168,7 @@ try {
       assert.equal(saves, savesBefore, "accepting into a draft must not save world data");
       assert.deepEqual(holding, holdingBefore, "proposal and acceptance must leave world data untouched");
       await app._save(false);
+      if (!isGM) assert.equal(app.message, "План сохранён. Десятник проводит ГМ.");
       assert.equal(saves, savesBefore + 1, "an accepted draft reaches persistence only after explicit save");
     }
     for (const isGM of [true, false]) {
@@ -225,6 +226,10 @@ try {
       const field = { dataset: { workforceField: "qd", personId: "worker-0", key: "wood::craft:logs" },
         type: "number", value: "8" };
       field.closest = () => field;
+      if (!isGM) {
+        await app._action({ preventDefault() {} }, { dataset: { action: "workforce-tenday" } });
+        assert.match(app.message, /Десятник проводит ГМ/);
+      }
       app.handlers.get("change")({ target: field, type: "change" });
       assert.equal(app.dirty, true, "Unapplied GM/player form input must protect the draft from silent replacement or closing");
       assert.equal(app.draft.allocations["worker-0"][0].normalQd, 4);

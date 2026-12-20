@@ -41,7 +41,7 @@ function productionFields(holding, operation, user, policy) {
         .map((row) => [row.id, row.name])
     ]) })];
     if (key === "cropId") return [buildingField(key, operation.cropId, { disabled: operation.phase !== "empty",
-      options: choices(operation.crops.map((row) => [row.id, row.name || "Культура"])) })];
+      options: choices(operation.crops.map((row) => [row.id, row.label || row.name || resourceLabel(row.resourceId) || "Культура"])) })];
     if (key === "recipeId") {
       const recipes = (operation.allowedRecipes ?? [operation.recipe]).filter((row) => row.id && (user?.isGM || row.visibility !== "gm"));
       return recipes.length ? [buildingField(key, operation.recipeId, { options: choices(recipes.map((row, index) => [row.id, row.name || `Рецепт ${index + 1}`])) })] : [];
@@ -154,6 +154,7 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
     sections: describeProductionSections(operations, (op) =>
       productionRow(holding, op, user, policy, targets.get(productionOperationFunctionId(op)), bundleQd)),
     fields: describeInstanceFields(building, policy, { holding, user }), editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
+    repairHint: !user?.isGM && building.lifecycle === "active" && building.condition !== "intact" && !building.repair?.active,
     canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind: inferBuildingSpecialKind(building),
     actions: presentBuildingActions(card.actions),
     canDiscardHerd: operations.some((op) => op.kind === "livestock" && (op.herd.adults || op.herd.young.length)),

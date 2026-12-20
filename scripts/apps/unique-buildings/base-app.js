@@ -51,8 +51,12 @@ function uniqueBuildingView(holding, building, basePath, templates, manager, { i
   if (!isMedicalBuilding(building)) return view;
 
   const canRead = person => canReadResident(person, { isGM });
+  const medicalFunctions = new Set(["medical", ...buildWorkAllocationTargets(holding)
+    .filter((row) => row.sourceId === building.id && row.fulfillsFunctions?.includes("medical") && canReadWorkTarget(holding, row, { isGM }))
+    .map((row) => row.functionId)]);
   view.plannedWorkerRows = (holding.people?.list ?? []).filter(canRead).flatMap(person => {
-    const allocations = buildingWorkAllocationsForBuilding(person, building.id).filter(row => canReadWorkTarget(holding, row, { isGM }));
+    const allocations = buildingWorkAllocationsForBuilding(person, building.id)
+      .filter(row => medicalFunctions.has(row.functionId) && canReadWorkTarget(holding, row, { isGM }));
     if (!allocations.length || !person.id) return [];
     const { normalQd, overtimeQd } = workAllocationTotals(allocations);
     return [{ id: person.id, name: person.name ?? "Житель", normalQd, overtimeQd,
@@ -60,8 +64,7 @@ function uniqueBuildingView(holding, building, basePath, templates, manager, { i
   });
   view.laborCapacityValue = buildingLaborCapacityQd(building) ?? "";
   view.laborPlannedQd = view.plannedWorkerRows.reduce((sum, row) => sum + row.normalQd + row.overtimeQd, 0);
-  view.medicalSummary = manager._medicalBuildingSummary(holding, view, null, null, { isGM });
-  if (!isGM) view.medicalSummary.doctors = view.plannedWorkerRows.length;
+  view.medicalSummary = manager._medicalBuildingSummary(holding, view, null, null, { isGM, plannedDoctors: view.plannedWorkerRows.length });
   view.medicalDoctorOptions = canEditBuildings ? manager._medicalDoctorOptions(holding, building, { isGM }) : [];
   return view;
 }
@@ -272,7 +275,8 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const { openWorkforcePlanner } = await import("../lazy-apps.js");
     const { holding, building } = this._getMutableBuilding();
     const target = holding && building && buildWorkAllocationTargets(holding)
-      .find((row) => row.sourceId === building.id && canReadWorkTarget(holding, row, game.user));
+      .find((row) => row.sourceId === building.id && canReadWorkTarget(holding, row, game.user)
+        && (!isMedicalBuilding(building) || workFunctionMatches(row.functionId, "medical") || row.fulfillsFunctions?.includes("medical")));
     return openWorkforcePlanner({ holdingId: this.holdingId, sourceId: this.buildingId, functionId: target?.functionId,
       returnTo: () => this.requestRender() });
   }

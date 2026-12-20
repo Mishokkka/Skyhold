@@ -1,3 +1,4 @@
+import { CREW_ALREADY_ROLLED } from "../../engines/economy/construction-stages.js";
 import { COMMAND_ERROR } from "../../data/command-result.js";
 import { makeId } from "../../utils/id.js";
 
@@ -9,6 +10,7 @@ const unknownMessage = "Результат действия неизвестен
 const conflictMessage = "Данные изменились. Проверьте обновлённые сведения и введённые поля.";
 
 function failureMessage(error, user) {
+  if (error.code === COMMAND_ERROR.CONFLICT && error.message === CREW_ALREADY_ROLLED) return CREW_ALREADY_ROLLED;
   if (error.code === COMMAND_ERROR.CONFLICT) return (user?.isGM && error.message) || conflictMessage;
   if (error.code === COMMAND_ERROR.FORBIDDEN) return "Действие недоступно. Обновите окно или обратитесь к ГМу.";
   if (user?.isGM && error.code === COMMAND_ERROR.INVALID && error.message) return error.message;

@@ -1,6 +1,7 @@
 import { serviceUnitQd } from "../../data/labor-budget.js";
+import { buildingCompositionStatus } from "../workers/building-qualification.js";
 import { workThreshold } from "./work-targets.js";
-import { buildingServiceBlockReasons, serviceFuelBlockReason } from "../economy/building-service.js";
+import { buildingActiveWorkerSummary, buildingServiceBlockReasons, serviceFuelBlockReason } from "../economy/building-service.js";
 import { buildingProductionStatus, hasOperationalBuildingFunction } from "./building-queries.js";
 import { debitProductionInputs, reserveProductionInputs } from "./craft.js";
 import { normalizeServiceOperation } from "./service-normalizer.js";
@@ -21,6 +22,12 @@ export function stepServiceOperation(holding, building, op, { workQd, workerQd =
   if (!op.enabled || !buildingProductionStatus(holding, building).operational) return { blockedReason: "unavailable" };
   const { minQd, thresholdMode } = workThreshold(holding, building, op);
   if (workQd < minQd) return { blockedReason: "insufficientWork" };
+  const workers = building.activation?.anyWorkingFunction === true
+    ? buildingActiveWorkerSummary(holding, building).workers
+    : (holding.people?.list ?? []).filter((person) => Object.hasOwn(workerQd, person.id) && workerQd[person.id] > 0);
+  if (!buildingCompositionStatus(building, workers, { excludeGroups: ["ЧУДОТВОРЕЦ"] }).met) {
+    return { blockedReason: "composition-missing" };
+  }
   const missingAll = op.prerequisites.some((req) => !prerequisiteMet(holding, req));
   const missingAny = (op.prerequisitesAny?.length ?? 0) > 0 && !op.prerequisitesAny.some((req) => prerequisiteMet(holding, req));
   if (missingAll || missingAny) {

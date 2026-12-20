@@ -1,3 +1,4 @@
+import { constructionDependenciesV74 } from "../../../engines/production/construction.js";
 import { WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { planProductionLabor } from "../../../engines/production/labor.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
@@ -20,6 +21,7 @@ const reasons = Object.freeze({
   inputs: "Не хватает сырья или топлива", seeds: "На складе не хватает семян",
   season: "Сейчас неподходящий сезон для посева", harvestLimit: "Годовой сбор уже завершён",
   noSowingPlan: "Посев не запланирован", prerequisites: "Условия для работы не выполнены",
+  "composition-missing": "Не выполнен обязательный состав специалистов",
   consumables: "Не хватает расходных материалов", insufficientWork: "Не хватило выделенного труда"
 });
 const metricLabels = Object.freeze({
@@ -99,14 +101,23 @@ function idleReason(target, operation, last, missingQd, allocatedQd) {
   return "";
 }
 
-function cardActions(policy, state, building) {
+function cardActions(policy, state, building, holding, user) {
   return (policy?.actions ?? []).flatMap(({ type, actions }) => actions.filter((action) => {
     if (type !== "construction") return true;
     if (action === "startRepair") return state.lifecycle === "active" && !state.repairActive && state.condition !== "intact";
     if (action === "cancel") return !state.repairActive && ["planned", "building"].includes(state.lifecycle);
     return action === "roll" && Boolean(building.constructionCrewId)
       && (state.repairActive || ["planned", "building"].includes(state.lifecycle));
-  }).map((action) => ({ type, action })));
+  }).map((action) => {
+    const entry = { type, action };
+    if (action !== "roll") return entry;
+    const crewId = building.constructionCrewId;
+    const deps = constructionDependenciesV74(holding);
+    const crew = deps.constructionCrew(holding, crewId);
+    if (!crew || [...crew.members, crew.leader].some((person) => person && !canReadResident(person, user))) return entry;
+    const gate = deps.constructionAttemptGate({ holding, crewId, crew });
+    return gate.replay ? { ...entry, disabledReason: gate.message } : entry;
+  }));
 }
 
 function targetActions(policy, operation, target) {
@@ -196,5 +207,5 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       }];
     });
   return { buildingId, name: building.name, status, badges, metricLabels, targets,
-    idleReason: reasons[state.blockedReason] ?? "", actions: cardActions(policy, state, building) };
+    idleReason: reasons[state.blockedReason] ?? "", actions: cardActions(policy, state, building, holding, user) };
 }

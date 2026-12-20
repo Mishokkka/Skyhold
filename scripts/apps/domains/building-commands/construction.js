@@ -78,7 +78,10 @@ function cancelConstruction(context) {
     }
     return placed;
   };
-  const placements = plan.refund.flatMap((row) => refund(previewDraft, row, row.qty));
+  const placements = plan.refund.flatMap((resource) => refund(previewDraft, resource, resource.qty).map((row) => ({
+    ...row, resourceId: resource.resourceId, name: resource.name,
+    roomLabel: row.roomId === "outdoors" ? "Под открытым небом" : holding.buildings.list.find((room) => room.id === row.roomId)?.name
+  })));
   const preview = { ...removal.preview, progress: plan.progress, refund: plan.refund, placements };
   const prompt = confirmation(command, preview, { token: canonicalSignatureV1([removal.token, plan.stateKey, plan.lifecycleKey, placements]) });
   if (prompt) return prompt;
@@ -139,6 +142,7 @@ function rollConstruction({ command, holding, building, user, rollDice, now }) {
   if (people.some((person) => !canReadResident(person, user))) unavailable();
   const period = deps.constructionPeriodForHolding(holding);
   const gate = deps.constructionAttemptGate({ holding, crewId, crew, period });
+  if (gate.replay) reject(gate.message, COMMAND_ERROR.CONFLICT);
   if (!gate.ok || !crew?.dice) reject("Бригада сейчас не может начать работы.", COMMAND_ERROR.CONFLICT);
   const successBonus = deps.constructionSuccessBonus(holding, crewId);
   if (successBonus && !user.isGM && !deps.constructionSuccessBonus({ ...holding, buildings: { list: holding.buildings.list

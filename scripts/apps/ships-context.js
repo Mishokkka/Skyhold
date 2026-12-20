@@ -18,7 +18,7 @@ import { prepareShipFinancePresentation } from "./domains/ship-finance-presentat
 import { shipPresentationTimelineQd } from "./domains/ship-command-availability.js";
 import { shipRemovalBlocker } from "../engines/ships/removal.js";
 import { formatShipMoney, formatShipMoneyHtml, shipGoldInput } from "../core/ship-gold.js";
-import { shortestMarketRouteDistanceKm } from "../engines/market/logistics.js";
+import { shortestMarketRoute, shortestMarketRouteDistanceKm } from "../engines/market/logistics.js";
 import { allResourceDefs } from "../core/resources.js";
 import { clientCargoLifetime } from "../engines/ships/client-cargo.js";
 import { createMarketVisibility } from "../data/market/visibility.js";
@@ -434,7 +434,13 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const relocationPorts = isWorld && !inTransit && !ship.orderBundle && !ownSale && !transport.busy
       ? worldContext.ports.filter((port) => port.regionId !== ship.location?.regionId
         && port.regionId !== worldContext.home?.regionId)
-        .map((port) => ({ id: port.id, label: port.label })) : [];
+        .map((port) => {
+          const from = ship.location?.kind === "home" ? worldContext.home?.regionId : ship.location?.regionId;
+          const reachable = from ? shortestMarketRoute(from, port.regionId, worldContext.regions, { mode: "airship" }) : null;
+          return { id: port.id, label: port.label, unreachable: !reachable, selected: false };
+        }) : [];
+    const firstReachableRelocationPort = relocationPorts.find((port) => !port.unreachable);
+    if (firstReachableRelocationPort) firstReachableRelocationPort.selected = true;
     const bundle = ship.orderBundle;
     const presentedStop = stop => stop ? { ...stop, point: { ...stop.point, label: visibility.pointLabel(stop.point) } } : null;
     const bundleCurrentStop = presentedStop(bundle?.stops?.[bundle.nextStopIndex - 1]);
@@ -559,7 +565,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
       canReturnHome: Boolean(management?.commands.returnHome?.allowed),
       canRelocate: Boolean(permissions.canManageShips && isWorld && !transport.busy && !inTransit && !bundle && !ownSale
         && !management.commands.clockBlocked && ship.condition === "ready" && readiness.ready && relocationPorts.length),
-      relocationPorts,
+      relocationPorts, hasRelocationRoute: relocationPorts.some((port) => !port.unreachable),
       canResolve: isWorld ? Boolean(management.commands.resolveWorld?.allowed) : Boolean(permissions.canManageShips && awaitingOutcome),
       awaitingOutcome, outcome, shortageCopper, attentionRecords: shipAttention(ship, worldContext.ports),
       offers: ownSale ? [] : availableOffers, quote, quoteError, returnOffer, returnError,

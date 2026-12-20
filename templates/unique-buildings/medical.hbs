@@ -36,7 +36,7 @@
 
       <section class="fbls-unique-medical-grid">
         <section class="fbls-unique-medical-panel doctors">
-          <header class="fbls-card-header"><div><span class="eyebrow">Персонал</span><h3>Врачи</h3></div>{{#if isGM}}<button type="button" class="fbls-button compact" data-action="open-unique-workforce-planner" title="Открыть план работ для лазарета"><i class="fa-solid fa-list-check" aria-hidden="true"></i> План работ</button>{{/if}}</header>
+          <header class="fbls-card-header"><div><span class="eyebrow">Персонал</span><h3>Врачи</h3></div>{{#if canEdit}}<button type="button" class="fbls-button compact" data-action="open-unique-workforce-planner" title="Открыть план работ для лазарета" aria-label="Назначить врача в плане работ"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Назначить врача в плане работ</button>{{/if}}</header>
           {{#if isGM}}
             <div class="fbls-unique-medical-settings-line">
               <label><span>Предел труда, QD</span><input type="number" min="0" step="1" data-building-labor-field="capacityQd" value="{{building.laborCapacityValue}}" placeholder="Без предела" /></label>
@@ -80,7 +80,7 @@
                 <article><i class="fa-solid fa-bed"></i><div><strong>{{name}}</strong><span>{{label}}</span></div></article>
               {{/each}}
             {{else}}
-              <p class="fbls-empty">{{#if building.medicalSummary.active}}Пациентов нет. Редкая и подозрительно хорошая новость.{{else}}Лазарет не принимает пациентов без назначенного врача.{{/if}}</p>
+              <p class="fbls-empty">{{#if building.medicalSummary.active}}Пациентов нет. Редкая и подозрительно хорошая новость.{{else}}{{building.medicalSummary.inactiveReason}}{{/if}}</p>
             {{/if}}
           </div>
           {{#if building.medicalSummary.hasOverflow}}

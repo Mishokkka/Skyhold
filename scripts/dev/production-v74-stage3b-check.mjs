@@ -112,6 +112,14 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   // Smoke fix S6: agriculture fractional progress is shown in Production tab.
   const field = instantiateBuildingV74("grain-field", { id: "smoke-ag-field", lifecycle: "active" });
   const agOp = field.production.operations[0];
+  const cropSnapshot = { holding: { ...holding, buildings: { list: [field] } }, user: gm };
+  const cropsHtml = render("building-window", describeBuildingWindowV74(cropSnapshot, field.id, "production"));
+  for (const [id, label] of [["grain", "Зерно"], ["plant-fiber", "Растительное волокно"], ["animal-feed", "Корм для животных"]]) {
+    assert.match(cropsHtml, new RegExp(`<option value="${id}"[^>]*>${label}</option>`));
+  }
+  const refund = describeBuildingPreview({ placements: [{ resourceId: "stone", qty: 22, roomLabel: "Кладовая" }] },
+    { type: "construction", action: "cancel", args: {} });
+  assert.match(JSON.stringify(refund), /Камень × 22 → Кладовая/);
   agOp.phase = "sowing";
   agOp.phaseWorkUnits = 15000;
   agOp.phaseProgressQd = 1.5;
@@ -143,7 +151,7 @@ for (const [label, preset, qd] of [["Лапута", LAPUTA_IMPORT.holding, 80], 
     const tab = describeBuildingsTabV74(snapshot);
     assert.ok(tab.cards.length, label);
     const cards = render("tab-cards", tab);
-    assert.match(cards, /Запланировано|Пока нет/);
+    assert.match(cards, /Цель выпуска|Пока нет/);
     const browser = describeTemplateBrowserV74(snapshot);
     if (user.isGM) assert.equal(browser.templates.length, 126);
     const browserHtml = render("template-browser", { ...browser, catalogView: true });
@@ -224,6 +232,14 @@ for (const user of [gm, player]) {
   });
   await client.run(intent("gm-template-modify", "delete", { templateId: "linked" }));
   assert.deepEqual(notices, [{ tone: "warning", message: user.isGM ? reason : "Данные изменились. Проверьте обновлённые сведения и введённые поля." }]);
+}
+for (const user of [player, gm]) {
+  const notices = [];
+  const message = "Эта стройбригада уже делала строительный бросок в этом десятнике.";
+  const client = createBuildingCommandClient({ dispatch: () => ({ ok: false, code: COMMAND_ERROR.CONFLICT, message }),
+    refresh: () => {}, user: () => user, notify: (notice) => notices.push(notice) });
+  await client.run(intent("construction", "roll", { crewId: "crew" }, shop.id));
+  assert.deepEqual(notices, [{ tone: "warning", message }]);
 }
 const shopIntent = (type, action, args = {}) => intent(type, action, args, shop.id);
 const paths = (fields) => fields.map(({ path }) => path).sort();
