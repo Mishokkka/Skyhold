@@ -4,6 +4,7 @@ import { canReadResident, productionOperationFunctionId } from "../../data/acces
 import { appendStorageLogEntries } from "../../data/storage-log.js";
 import { transportCargoReservations } from "../../data/transport/state.js";
 import { livestockHeadcount } from "../economy/livestock.js";
+import { serviceFuelBlockReason } from "../economy/building-service.js";
 import { buildingProductionOperations, canReadWorkTarget } from "./building-queries.js";
 import { cancelAllCraftBatches } from "./craft.js";
 import { storeProductionOutput } from "./storage.js";
@@ -11,6 +12,17 @@ import { storeProductionOutput } from "./storage.js";
 function roomReadable(holding, roomId, user) {
   if (!roomId || roomId === "outdoors") return true;
   return canReadWorkTarget(holding, { sourceId: roomId }, user);
+}
+
+function hasHiddenOperationImpact(holding, building, op) {
+  if (op.enabled !== false) return true;
+  if (op.activeBatches?.length) return true;
+  if (op.kind === "agriculture" && op.phase !== "empty") return true;
+  if (op.kind === "livestock" && livestockHeadcount(op.herd) > 0) return true;
+  const functionId = productionOperationFunctionId(op);
+  if (op.kind === "service" && Boolean(serviceFuelBlockReason(building.serviceState, functionId))) return true;
+  return (holding?.finance?.obligations ?? []).some((row) => String(row?.sourceId ?? "") === String(building.id)
+    && String(row?.functionId ?? "") === functionId);
 }
 
 function refundCraft(holding, op, buildingId, currentQd) {
@@ -26,6 +38,7 @@ export function planBuildingDemolitionV74(holding, buildingId, { transportState,
   const source = (op) => ({ sourceId: buildingId, functionId: productionOperationFunctionId(op) });
   if (!["return", "discard"].includes(craftDisposition)) throw new TypeError("Invalid craft disposition");
   const affectedRooms = new Set();
+  const hiddenRooms = new Set();
   const references = (value) => Boolean(value && [base.building.id, base.building.name].includes(value));
   const residents = (holding.people?.list ?? []).filter((person) => person.homeBuildingId === buildingId
     || references(person.home) || references(person.workAssignment));
@@ -42,21 +55,23 @@ export function planBuildingDemolitionV74(holding, buildingId, { transportState,
   const resourcesById = new Set(base.resources.map((row) => row.id));
   const reservations = transportCargoReservations(holding).filter((lot) => resourcesById.has(lot.rowId ?? lot.storageRowId));
   for (const op of operations) {
-    if (op.preferredRoomId) affectedRooms.add(op.preferredRoomId);
+    const targetRooms = user === undefined || canReadWorkTarget(holding, source(op), user) ? affectedRooms : hiddenRooms;
+    if (op.preferredRoomId) targetRooms.add(op.preferredRoomId);
     for (const batch of op.activeBatches ?? []) {
       for (const lot of [...(batch.inputReceipt?.refundableInputs ?? []), ...(batch.inputReceipt?.fuelConsumedOnStart ?? [])]) {
-        if (lot.sourceRoomId) affectedRooms.add(lot.sourceRoomId);
+        if (lot.sourceRoomId) targetRooms.add(lot.sourceRoomId);
       }
     }
   }
   const blockedForUser = () => user !== undefined && (!canReadWorkTarget(holding, { sourceId: buildingId }, user)
     || !canReadBuildingLaborWithdrawal(holding, base.labor, user)
-    || operations.some((op) => !canReadWorkTarget(holding, source(op), user))
+    || operations.some((op) => !canReadWorkTarget(holding, source(op), user)
+      && hasHiddenOperationImpact(holding, base.building, op))
     || residents.some((person) => !canReadResident(person, user))
     || [...dependents, ...roomLinks].some((target) => !canReadWorkTarget(holding, target, user))
     || reservations.some((row) => !canReadWorkTarget(holding, row, user))
     || [...base.resources, ...base.items].some((row) => !canReadWorkTarget(holding, row, user))
-    || [...affectedRooms].some((roomId) => !roomReadable(holding, roomId, user)));
+    || [...affectedRooms, ...hiddenRooms].some((roomId) => !roomReadable(holding, roomId, user)));
   if (blockedForUser()) return { ok: false, blocked: true };
   let draft = structuredClone(holding);
   const craft = operations.filter((op) => op.kind === "craft" && op.activeBatches?.length).map((op) => {

@@ -5,11 +5,31 @@ import { pathToFileURL } from "node:url";
 import { checkCatalogLoadBoundary } from "./building-catalog-load-boundary-check.mjs";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { APPROVED_BUILDING_TEMPLATE_MANIFEST } from "../data/building-template-catalog/approved.js";
 import { importLaputaHolding } from "../data/laputa-service.js";
 import { LEGACY_BUILDING_FIELDS } from "../data/building-legacy-fields.js";
 
 export function checkBuildingCatalogCharacterization() {
   checkCatalogLoadBoundary();
+  for (const template of APPROVED_BUILDING_TEMPLATE_MANIFEST) {
+    for (const line of template.productionLines ?? []) {
+      assert.equal(line.costsText, line.expenses, `${template.id}:${line.id}`);
+    }
+    if (template.id === "inn") assert.equal(template.activation.anyWorkingFunction, false);
+  }
+  for (const template of DEFAULT_BUILDING_TEMPLATES) {
+    assert.equal(template.baseUpkeepMonthlyCopper % 3, 0, template.id);
+    assert.equal((template.operatingUpkeepMonthlyCopper ?? 0) % 3, 0, template.id);
+    if (template.wageDailyCopper > 0) {
+      for (const op of template.production.operations) {
+        assert.ok(op.finance.dailyRateCopper > 0, `${template.id}:${op.id}`);
+      }
+    }
+  }
+  const greenhouse = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "greenhouse-complex");
+  assert.equal(greenhouse.activation.minOperationalQd, 0);
+  assert.equal(greenhouse.activation.requiresMeaningfulResult, true);
+  assert.match(greenhouse.activationConditionText, /содержательный результат.*Минимального порога QD нет/);
   const world = normalizeSkyholdData();
   assert.equal(world.meta.schemaVersion, 74);
   assert.equal(world.meta.templateCatalogVersion, 21);
