@@ -1,4 +1,4 @@
-import { normalizeThresholdMode, resolveMinOperationalQd, targetOvertimeKind } from "../../data/labor-budget.js";
+import { normalizeThresholdMode, resolveMinOperationalQd, serviceUnitQd, targetOvertimeKind } from "../../data/labor-budget.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingLaborCapacityQd, buildingMinOperationalQd } from "../../data/labor-model.js";
@@ -11,6 +11,26 @@ export function workThreshold(holding, building, config = {}) {
   const baseMinQd = whole(config?.minQd, buildingMinOperationalQd(building));
   const thresholdMode = normalizeThresholdMode(config?.thresholdMode, building.activation?.thresholdMode);
   return { baseMinQd, thresholdMode, minQd: resolveMinOperationalQd(holding, baseMinQd, { mode: thresholdMode }) };
+}
+
+export function recordedWorkThreshold(holding, building, functionId, config = {}, { periodKey } = {}) {
+  const fallback = workThreshold(holding, building, config);
+  const fallbackUnit = serviceUnitQd(holding, fallback.thresholdMode);
+  const state = building?.serviceState;
+  if (!state || (periodKey && state.periodKey !== periodKey)) {
+    return { ...fallback, unitQd: fallbackUnit };
+  }
+  const recordedMin = functionId
+    ? (state.minQdByFunction && Object.hasOwn(state.minQdByFunction, functionId) ? state.minQdByFunction[functionId] : null)
+    : (Object.hasOwn(state, "buildingMinQd") ? state.buildingMinQd : null);
+  const recordedUnit = functionId
+    ? (state.unitQdByFunction && Object.hasOwn(state.unitQdByFunction, functionId) ? state.unitQdByFunction[functionId] : null)
+    : (Object.hasOwn(state, "buildingUnitQd") ? state.buildingUnitQd : null);
+  return {
+    ...fallback,
+    minQd: Number.isSafeInteger(recordedMin) && recordedMin >= 0 ? recordedMin : fallback.minQd,
+    unitQd: Number.isSafeInteger(recordedUnit) && recordedUnit > 0 ? recordedUnit : fallbackUnit
+  };
 }
 
 export function canonicalFunctionProviders(building) {
@@ -40,6 +60,7 @@ export function describeBuildingWorkTargets(holding, building, { user, baseNorma
   const providers = canonicalFunctionProviders(building);
   const operations = buildingProductionOperations(building);
   const shell = SHELL_WORK_FUNCTIONS.filter((fn) => building.functions?.[fn] === true && !providers.has(fn));
+  const buildingMinQd = workThreshold(holding, building).minQd;
   const describe = (kind, functionId, config, operationId = null) => {
     const { minQd, baseMinQd, thresholdMode } = workThreshold(holding, building, config);
     const limit = whole(config.maxQd, capacity);
@@ -50,7 +71,7 @@ export function describeBuildingWorkTargets(holding, building, { user, baseNorma
       : maxQd !== null && minQd > maxQd ? "insufficientCapacity" : "");
     return { sourceId, functionId, operationId, kind,
       ...(["craft", "agriculture"].includes(kind) ? { useWorkerQualification: config.useWorkerQualification !== false } : {}),
-      label: config.label || functionId, maxQd, minQd, buildingCapacityQd: capacity,
+      label: config.label || functionId, maxQd, minQd, buildingMinQd, buildingCapacityQd: capacity,
       baseMinQd, thresholdMode, overtimeAllowed: overtimeKind !== "none", overtimeKind,
       admissionProfile: config.admissionProfile ?? building.workerProfile ?? null,
       scheduleMode: kind === "livestock" || config.scheduleMode === "daily-4qd" ? "daily-4qd" : "tenday",

@@ -76,6 +76,25 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
     `enabled GM line must block player demolition: ${templateId}`);
 }
 
+{
+  // Audit fix 6a: card-model ignores dead/unavailable residents and disallowed overtime.
+  const lm = instantiateBuildingV74("lumbermill", { id: "card-audit-lm", lifecycle: "active" });
+  const fn = `craft:${lm.production.operations[0].id}`;
+  const holding = {
+    ...LAPUTA_IMPORT.holding,
+    buildings: { list: [lm] },
+    people: { list: [
+      { id: "dead-w", name: "Умерший", age: 30, dead: true, visibility: "public", workAllocations: [{ sourceId: lm.id, functionId: fn, normalQd: 2, overtimeQd: 0 }] },
+      { id: "live-w", name: "Живой", age: 30, visibility: "public", workAllocations: [{ sourceId: lm.id, functionId: fn, normalQd: 1, overtimeQd: 2 }] }
+    ] },
+    workforcePlan: { version: 2, locks: [], productionGoals: [{ sourceId: lm.id, functionId: fn, preparedUnits: 6 }] }
+  };
+  const card = describeBuildingCardV74(holding, lm, gm);
+  const row = card.targets.find((target) => target.functionId === fn);
+  assert.equal(row.allocatedQd, 1);
+  assert.equal(row.missingQd, 2);
+}
+
 function assertPlayerHtml(html) {
   const labels = [...html.matchAll(/\s(?:title|aria-label|alt|placeholder)="([^"]*)"/g)].map(([, value]) => value);
   const inputs = [...html.matchAll(/<input\b[^>]*\svalue="([^"]*)"[^>]*>/g)].map(([, value]) => value);

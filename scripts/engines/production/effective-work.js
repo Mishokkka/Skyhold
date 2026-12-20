@@ -4,8 +4,13 @@ import { whole } from "./operation-fields.js";
 export { WORK_UNITS_PER_QD };
 
 export function productionWorkUnits(building, person, operation) {
-  return ["craft", "agriculture"].includes(operation?.kind) && operation.useWorkerQualification !== false
-    ? workerProductionQualification(building, person).workUnits : WORK_UNITS_PER_QD;
+  if (!["craft", "agriculture"].includes(operation?.kind) || operation.useWorkerQualification === false) {
+    return WORK_UNITS_PER_QD;
+  }
+  const effectiveBuilding = operation.admissionProfile
+    ? { ...building, workerProfile: operation.admissionProfile }
+    : building;
+  return workerProductionQualification(effectiveBuilding, person).workUnits;
 }
 
 export function progressUnits(units, qd, field) {

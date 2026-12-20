@@ -5,6 +5,7 @@ import { stepAgricultureOperation } from "./agriculture.js";
 import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
 import { recordServiceWork, stepServiceOperation } from "./service.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
+import { serviceUnitQd } from "../../data/labor-budget.js";
 import { workThreshold } from "./work-targets.js";
 
 function creditProductionWork(state, ids, used) {
@@ -147,17 +148,27 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     const { target, building, index } = state;
     if (!target.available || !funded(target)) continue;
     const aggregate = building?.activation?.anyWorkingFunction === true;
-    if (aggregate && (buildingWorkedQd.get(target.sourceId) ?? 0) < workThreshold(holding, building).minQd) continue;
+    const buildingThreshold = aggregate ? workThreshold(holding, building) : null;
+    if (aggregate && (buildingWorkedQd.get(target.sourceId) ?? 0) < buildingThreshold.minQd) continue;
+    let recordedMinQd = target.minQd;
+    let recordedMode = target.thresholdMode;
     if (index >= 0) {
       if (!aggregate || target.kind === "service" || !state.workQd) continue;
+      recordedMinQd = 0;
+      recordedMode = target.thresholdMode;
     } else {
       const minimum = aggregate ? shellOwnMinQd(building, target.functionId) : target.minQd;
       if (!state.dayWorkQd || state.dayWorkQd < (minimum ?? 0)) continue;
       state.workQd = state.dayWorkQd;
+      recordedMinQd = aggregate ? (minimum ?? 0) : target.minQd;
+      recordedMode = target.thresholdMode;
     }
     recordServiceWork(building, {
       functionId: target.functionId,
       workQd: state.workQd,
+      minQd: recordedMinQd,
+      unitQd: serviceUnitQd(holding, recordedMode),
+      ...(aggregate ? { buildingMinQd: buildingThreshold.minQd, buildingUnitQd: serviceUnitQd(holding, buildingThreshold.thresholdMode) } : {}),
       workerQd: Object.fromEntries(state.serviceWorkerQd)
     }, periodKey);
   }

@@ -29,7 +29,8 @@ import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { stepCraftOperation, normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
-import { buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
+import { buildingActiveWorkerSummary, buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
+import { productionWorkUnits } from "../engines/production/effective-work.js";
 import { economyLedgerTotals } from "../engines/economy/ledger.js";
 import { applyBuildingDemolition } from "../data/building-demolition.js";
 import { tendayDependencySnapshot } from "../apps/domains/events/tenday-preview.js";
@@ -132,6 +133,73 @@ for (const overtimeQd of [2, 6]) {
   assert.equal(daysOffConflictSummary(owner).hasConflicts, false);
   assert.equal(calculatePlannedWorkerWage({ id: staff.id, assignments: staff.workAllocations }).dueCopper, 12 + 2 * overtimeQd);
   assert.equal(BuildingMetaDomain._workMoraleForPeriod.call({ _safeNumber: (value) => value ?? 0 }, staff, owner).overtime, overtimeQd === 6 ? -2 : -1);
+}
+
+{
+  // Audit fix 1: changing daysOffPerTenday after a completed tenday must not retroactively invalidate confirmed status.
+  const inn = instantiateBuildingV74("inn", { id: "inn-audit", lifecycle: "active" });
+  const people = ["h1", "h2", "h3"].map((id) => worker(id, inn.id, "service:inn-host", 8));
+  const owner = holding([inn], people, [stock("food-grain", 500, { forSale: true })], 5000);
+  owner.gm.labor = { daysOffPerTenday: 4 };
+  const ran = await run(owner);
+  const after = ran.preparedHolding, innAfter = after.buildings.list[0];
+  assert.equal(buildingConfirmedSocialStatus(after, innAfter, "culture").active, true);
+  assert.equal(hasConfirmedWorkedFunction(after, innAfter, "culture"), true);
+  after.gm.labor.daysOffPerTenday = 0;
+  assert.equal(buildingConfirmedSocialStatus(after, innAfter, "culture").active, true,
+    "completed tenday status must stay confirmed against recorded period threshold");
+  assert.equal(hasConfirmedWorkedFunction(after, innAfter, "culture"), true);
+
+  // Audit fix 2 & CodeRabbit PR #49: buildingActiveWorkerSummary keeps normalQd when overtime is disallowed and enforces target.admissionProfile.
+  const lm = instantiateBuildingV74("lumbermill", { id: "lm-ot-audit", lifecycle: "active" });
+  const fn = `craft:${lm.production.operations[0].id}`;
+  const otOwner = holding([lm], [{ ...worker("w1", lm.id, fn, 6, { overtimeQd: 2 }), attributes: { strength: 3 } }]);
+  assert.equal(buildingActiveWorkerSummary(otOwner, lm, fn).qd, 6);
+  const gatedOp = craft("heavy", "wood", [], { workQdTotal: 1 }, {
+    admissionProfile: { source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum: 4 }]] } }
+  });
+  const gatedShop = solid("gated-shop", [gatedOp]);
+  const weak = { ...worker("weak", gatedShop.id, "craft:heavy", 6), attributes: { strength: 2 } };
+  assert.equal(buildingActiveWorkerSummary(holding([gatedShop], [weak]), gatedShop, "craft:heavy").qd, 0);
+  gatedShop.workerAdmissionOverrideIds = ["weak"];
+  assert.equal(buildingActiveWorkerSummary(holding([gatedShop], [weak]), gatedShop, "craft:heavy").qd, 6);
+
+  // Audit fix 4 & CodeRabbit PR #49: workforceOperationalMinimum uses buildingMinQd for aggregate buildings without inflating from sibling shell mins.
+  const aggInn = instantiateBuildingV74("inn", { id: "inn-agg", lifecycle: "active" });
+  aggInn.activation.anyWorkingFunction = true;
+  const aggOwner = holding([aggInn], []);
+  const aggModel = buildWorkforceModel(aggOwner, createWorkforceDraft(aggOwner), {}, { isGM: true });
+  const aggTasks = aggModel.tasks.filter((t) => t.buildingId === aggInn.id);
+  assert.equal(workforceOperationalMinimum(aggInn, aggTasks, `craft:${aggInn.production.operations[0].id}`).minQd, 36);
+  const mixedAgg = solid("mixed-agg", [], {
+    functions: { defense: true, housing: true },
+    activation: { minOperationalQd: 18, anyWorkingFunction: true },
+    defense: { minQd: 18 },
+    housing: { minQd: 36 }
+  });
+  const mixedAggOwner = holding([mixedAgg], []);
+  const mixedAggModel = buildWorkforceModel(mixedAggOwner, createWorkforceDraft(mixedAggOwner), {}, { isGM: true });
+  assert.equal(workforceOperationalMinimum(mixedAgg, mixedAggModel.tasks.filter((t) => t.buildingId === mixedAgg.id), "defense").minQd, 18);
+
+  // CodeRabbit PR #49: aggregate building confirms individual craft line (2 QD + 2 QD = 4 QD >= 4) and preserves buildingMinQd snapshot across daysOff change.
+  const aggWork = solid("agg-work", [craft("line", "wood", [], { workQdTotal: 1 })], {
+    functions: { production: true, storage: true },
+    activation: { minOperationalQd: 6, thresholdMode: "calendar", anyWorkingFunction: true }
+  });
+  const aggWorkOwner = holding([aggWork], [worker("c1", aggWork.id, "craft:line", 2), worker("s1", aggWork.id, "storage", 2)]);
+  aggWorkOwner.gm.labor = { daysOffPerTenday: 4 };
+  const aggRan = await run(aggWorkOwner);
+  const aggAfter = aggRan.preparedHolding, aggBuildingAfter = aggAfter.buildings.list[0];
+  assert.equal(hasConfirmedWorkedFunction(aggAfter, aggBuildingAfter, "craft:line"), true);
+  assert.equal(buildingConfirmedSocialStatus(aggAfter, aggBuildingAfter, "").active, true);
+  aggAfter.gm.labor.daysOffPerTenday = 0;
+  assert.equal(hasConfirmedWorkedFunction(aggAfter, aggBuildingAfter, "craft:line"), true);
+  assert.equal(buildingConfirmedSocialStatus(aggAfter, aggBuildingAfter, "").active, true);
+
+  // Audit fix 6b: productionWorkUnits respects operation-level admissionProfile.
+  const customOp = { kind: "craft", useWorkerQualification: true, admissionProfile: { production: {}, optimalSelectors: ["ЛОВ"] } };
+  const agile = { id: "ag", attributes: { strength: 2, agility: 5, wits: 2, empathy: 2 } };
+  assert.equal(productionWorkUnits(lm, agile, customOp), 15000);
 }
 
 const livestock = (id, extra = {}) => ({ id, kind: "livestock", speciesId: "goats", herd: { adults: 2 }, ...extra });

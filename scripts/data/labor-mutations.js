@@ -315,10 +315,12 @@ function trimOvertime(draft, personIds, { locks, trimTarget, ...options } = {}) 
     cleanAdmissionOverrides(draft, person, options);
     syncResidentLaborRole(person, { isChild: asChild(person, options) });
   }
+  const droppedLocks = Array.isArray(draft.workforcePlan?.locks)
+    ? draft.workforcePlan.locks.filter((row) => dropped.has(lockKey(row.personId, row))) : [];
   if (Array.isArray(draft.workforcePlan?.locks)) {
     draft.workforcePlan.locks = draft.workforcePlan.locks.filter((row) => !dropped.has(lockKey(row.personId, row)));
   }
-  return { trims, lockedTrims };
+  return { trims, lockedTrims, droppedLocks };
 }
 
 export function trimExcessOvertimeForResidents(holding, personIds, { confirmLocked = false, ...options } = {}) {
@@ -339,7 +341,6 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options
   const affected = new Set(people.map((person) => text(person.id)));
   const removesLock = (row) => targets(row) && (!selected || selected.has(text(row.personId)));
   const locks = (holding.workforcePlan?.locks ?? []).filter((row) => removesLock(row) || affected.has(text(row.personId)));
-  const removedLocks = overtimeOnly ? [] : locks.filter(removesLock);
   const removedGoals = selected || overtimeOnly ? [] : structuredClone((holding.workforcePlan?.productionGoals ?? []).filter(targets));
   const removedAllocations = overtimeOnly ? [] : people.flatMap((person) => rowsFor(person).filter(targets));
   const draft = structuredClone(holding);
@@ -355,11 +356,12 @@ function prepareBuildingLaborWithdrawal(holding, buildingId, functionId, options
     draft.workforcePlan.locks = (draft.workforcePlan.locks ?? []).filter((row) => !removesLock(row));
     if (!selected) draft.workforcePlan.productionGoals = (draft.workforcePlan.productionGoals ?? []).filter((row) => !targets(row));
   }
-  const { trims, lockedTrims } = trimOvertime(draft, affected, { ...options, locks, trimTarget: overtimeOnly ? targets : null });
+  const { trims, lockedTrims, droppedLocks } = trimOvertime(draft, affected, { ...options, locks, trimTarget: overtimeOnly ? targets : null });
+  const removedLocks = overtimeOnly ? droppedLocks : locks.filter(removesLock);
   const preview = {
     buildingId: source, functionId: fn, personIds: [...affected], trims, lockedTrims, removedLocks, removedGoals, removedAllocations,
     trimsHiddenLock: lockedTrims.some((row) => locks.some((lock) => lock.visibility === "gm" && lockKey(lock.personId, lock) === lockKey(row.personId, row))),
-    token: canonicalSignatureV1([source, fn, people.map((person) => [person.id, person.visibility, rowsFor(person)]), locks, trims, removedGoals])
+    token: canonicalSignatureV1([source, fn, people.map((person) => [person.id, person.visibility, rowsFor(person)]), locks, trims, removedLocks, removedGoals])
   };
   return { draft, preview };
 }

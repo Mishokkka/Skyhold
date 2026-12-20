@@ -1,8 +1,8 @@
 import { productionWorkUnits, WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
-import { productionPreparationGoal } from "../../../data/labor-model.js";
-import { allocationFunctionId, allocationSourceId, allocationTotalQd } from "../../../data/labor-primitives.js";
+import { productionPreparationGoal, residentLaborUnavailableReason } from "../../../data/labor-model.js";
+import { allocationFunctionId, allocationNormalQd, allocationSourceId, allocationTotalQd } from "../../../data/labor-primitives.js";
 import { buildingProductionStatus, canonicalFunctionProviders, describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 
@@ -137,14 +137,20 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
     badges.push(labels[kind]);
   }
 
+  const rawTargets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
+    .filter(visible);
+  const targetByFunction = new Map(rawTargets.map((target) => [target.functionId, target]));
   const allocated = new Map(), effective = new Map();
   for (const person of holding.people?.list ?? []) {
-    if (!canReadResident(person, user ?? {})) continue;
+    if (!canReadResident(person, user ?? {}) || residentLaborUnavailableReason(holding, person)) continue;
     for (const row of person.workAllocations ?? []) {
       if (allocationSourceId(row) !== buildingId || !canReadWorkTarget(holding, row, user)) continue;
       const id = allocationFunctionId(row);
-      allocated.set(id, (allocated.get(id) ?? 0) + allocationTotalQd(row));
-      effective.set(id, (effective.get(id) ?? 0) + allocationTotalQd(row) * productionWorkUnits(building, person, operations.get(id)));
+      const target = targetByFunction.get(id);
+      const qd = target && !target.overtimeAllowed ? allocationNormalQd(row) : allocationTotalQd(row);
+      if (!qd) continue;
+      allocated.set(id, (allocated.get(id) ?? 0) + qd);
+      effective.set(id, (effective.get(id) ?? 0) + qd * productionWorkUnits(building, person, operations.get(id)));
     }
   }
   const goals = holding.workforcePlan?.productionGoals;
@@ -158,8 +164,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const lastPeriod = lastReport?.production?.periods?.at(-1) ?? lastReport?.production;
   const lastByTarget = new Map((lastPeriod?.operations ?? []).filter(visible).map((row) => [row.functionId, row]));
   const currentQd = holding.gm?.calendaria?.lastQd ?? 0;
-  const targets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
-    .filter(visible).flatMap((target) => {
+  const targets = rawTargets.flatMap((target) => {
       const { functionId } = target;
       const operation = operations.get(functionId);
       if (target.operationId && !operation) return [];
