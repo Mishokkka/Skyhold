@@ -1,4 +1,5 @@
 import { toBoolean, toNumber } from "../utils.js";
+import { normalizeWorldResourceImage } from "../resources/world-resource-bindings.js";
 
 const MARKET_KINDS = new Set(["material", "resource", "consumable"]);
 const MARKET_VISIBILITY = new Set(["public", "gm"]);
@@ -54,6 +55,13 @@ export function normalizeMarketOffer(row = {}, index = 0) {
     40_000,
     { integer: true }
   ) ?? (sourceType === "item" ? 4 : null);
+  const rawImg = String(source.img ?? source.image ?? "").trim();
+  const normalizedImg = rawImg
+    ? normalizeWorldResourceImage(rawImg, {
+      resourceId: sourceType === "resource" ? resourceId : "",
+      fallback: ""
+    }).slice(0, 500)
+    : "";
   const normalized = {
     id,
     active: toBoolean(source.active, true),
@@ -64,7 +72,7 @@ export function normalizeMarketOffer(row = {}, index = 0) {
     name: String(source.name ?? source.label ?? "").trim().slice(0, 300),
     unit: "ед.",
     icon: String(source.icon ?? "").trim().slice(0, 200),
-    img: String(source.img ?? source.image ?? "").trim().slice(0, 500),
+    img: normalizedImg,
     kind: MARKET_KINDS.has(String(source.kind ?? "")) ? String(source.kind) : "resource",
     priceFactor: boundedNumber(source.priceFactor, 1, 0.05, 20),
     priceOverrideCopper,

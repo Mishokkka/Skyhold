@@ -1,4 +1,29 @@
 import { isLiveLivestockResource } from "../../core/resources.js";
+
+export function availableStorageMoveDestinations({
+  rooms = [],
+  fromRoomId = "outdoors",
+  hiddenRooms = new Set(),
+  rows = [],
+  rowType = "resources"
+} = {}) {
+  const normalizedFrom = String(fromRoomId ?? "outdoors") || "outdoors";
+  const normalizedType = normalizedRowType(rowType);
+  const includesLiveLivestock = normalizedType === "resources"
+    && (Array.isArray(rows) ? rows : []).some((row) => isLiveLivestockResource(row));
+  const hidden = hiddenRooms instanceof Set ? hiddenRooms : new Set(hiddenRooms ?? []);
+  const targetRooms = (Array.isArray(rooms) ? rooms : []).filter((room) => room?.available
+    && String(room.id ?? "") !== normalizedFrom
+    && !hidden.has(String(room.id ?? ""))
+    && (!includesLiveLivestock || String(room.id ?? "") === "outdoors"));
+  return {
+    includesLiveLivestock,
+    targetRooms,
+    emptyMessage: includesLiveLivestock
+      ? "Живой скот можно держать только под открытым небом."
+      : "Нет другого доступного хранилища для перемещения."
+  };
+}
 function requireDependencies(dependencies = {}) {
   const required = [
     "safeNumber",

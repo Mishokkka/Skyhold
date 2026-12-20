@@ -6,6 +6,7 @@ import { SkyholdData } from "../data/store.js";
 import { findReadableHoldingEntry, hiddenStorageRoomIds } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { normalizeMarketEconomy } from "../data/market/economy.js";
+import { normalizeWorldResourceImage, STANDARD_ITEM_ICON } from "../data/resources/world-resource-bindings.js";
 import { allResourceDefs } from "../core/resources.js";
 import { copperCurrencyParts, copperDenominations, formatCopperCurrencyCompact, formatCopperCurrencyCompact as formatCopperCurrency } from "../core/currency.js";
 
@@ -149,7 +150,11 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       if (!metadata) {
         try {
           const document = await resolveFoundryUuid(uuid);
-          metadata = document ? { name: String(document.name ?? ""), img: String(document.img ?? ""), type: String(document.type ?? "") } : {};
+          metadata = document ? {
+            name: String(document.name ?? ""),
+            img: normalizeWorldResourceImage(document.img, { fallback: STANDARD_ITEM_ICON }),
+            type: String(document.type ?? "")
+          } : {};
         } catch (_error) { metadata = {}; }
         this._itemMetadataCache.set(uuid, metadata);
       }

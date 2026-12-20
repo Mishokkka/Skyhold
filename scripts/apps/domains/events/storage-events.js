@@ -9,6 +9,7 @@ import { findHoldingOperation } from "../../../data/operations.js";
 import { makeId } from "../../../data/utils.js";
 import { reservedResourceBatchQuantities } from "../../../core/resource-batches.js";
 import { reclassifyResourceRow } from "../../../core/resources.js";
+import { availableStorageMoveDestinations } from "../../../engines/storage/batch-move.js";
 import { storageExpiresInQd } from "../../../engines/economy/perishable-storage.js";
 import { createSafeIcon, escapeHtml } from "../../../core/helpers.js";
 import { DUPLICATE_STORAGE_ROW, indexStorageRows, MAX_STORAGE_BATCH_ROWS, resolveStorageRow,
@@ -476,15 +477,22 @@ async _openStorageMoveDialog({ rowType = "resources", rowId = "", fromRoomId = "
   }
   if (rowIds.length > MAX_STORAGE_BATCH_ROWS) return ui.notifications.warn(STORAGE_BATCH_TOO_LARGE);
 
+  const rowById = indexStorageRows(sourceRows);
+  if (rowIds.some((id) => rowById.get(id) === null)) return ui.notifications.warn(DUPLICATE_STORAGE_ROW);
+
   const rooms = this._storageRooms(source, { includeUnavailable: true });
-  const targetRooms = rooms.filter((room) => room.available && room.id !== normalizedFromRoomId && !hiddenRooms.has(room.id));
+  const { targetRooms, emptyMessage } = availableStorageMoveDestinations({
+    rooms,
+    fromRoomId: normalizedFromRoomId,
+    hiddenRooms,
+    rows: rowIds.map((id) => rowById.get(id)),
+    rowType: normalizedType
+  });
   if (!targetRooms.length) {
-    ui.notifications.warn("Нет другого доступного хранилища для перемещения.");
+    ui.notifications.warn(emptyMessage);
     return;
   }
 
-  const rowById = indexStorageRows(sourceRows);
-  if (rowIds.some((id) => rowById.get(id) === null)) return ui.notifications.warn(DUPLICATE_STORAGE_ROW);
   const labels = rowIds.map((id) => {
     const row = rowById.get(id) ?? {};
     if (normalizedType === "items") return String(row?.name ?? "Предмет");
