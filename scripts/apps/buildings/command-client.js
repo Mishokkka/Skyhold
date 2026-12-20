@@ -3,7 +3,7 @@ import { makeId } from "../../utils/id.js";
 
 const previewActions = new Set([
   "demolition.demolish", "construction.cancel", "production.cancelCraftBatch",
-  "production.cancelAllCraftBatches", "gm-template-modify.delete", "gm-building-modify.patch"
+  "production.cancelAllCraftBatches", "gm-template-modify.delete", "gm-building-modify.patch", "instance-edit.patch"
 ]);
 const unknownMessage = "Результат действия неизвестен. Проверьте текущее состояние перед повторной отправкой.";
 const conflictMessage = "Данные изменились. Проверьте обновлённые сведения и введённые поля.";
@@ -61,7 +61,7 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
           notify({ tone: "error", message: failureMessage(error, user?.()) });
           return null;
         }
-        if (stage === "preview") {
+        if (stage === "preview" || result.requiresConfirmation) {
           if (!result.preview || typeof result.token !== "string" || !result.token) {
             notify({ tone: "error", message: "Не удалось подготовить предпросмотр." });
             return null;

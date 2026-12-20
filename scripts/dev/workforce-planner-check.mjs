@@ -48,7 +48,7 @@ export function checkEffectiveWorkforce() {
   }
   const zeroOwner = fixture(1);
   zeroOwner.buildings.list[0].workerProfile = {
-    modifiers: [{ kind: "trait", target: "слабый", percent: -100, label: "Слабый" }]
+    modifiers: { types: [], backgrounds: [], traits: [{ match: "слабый", percent: -100 }] }
   };
   zeroOwner.people.list[0].traitsText = "Слабый";
   const zeroDraft = createWorkforceDraft(zeroOwner, service);

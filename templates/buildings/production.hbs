@@ -9,6 +9,7 @@
           <button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
             title="Открыть план труда" aria-label="План труда: {{label}}">План труда</button>
         {{/with}}
+        {{#if phaseSummary}}<p>{{phaseSummary}}</p>{{/if}}
         {{#if harvestWarning}}<p class="fbls-callout warning">{{harvestWarning}}</p>{{/if}}
         {{#if mode}}
           <form class="fbls-toolbar" data-v74-form="{{modeKey}}" data-operation-id="{{id}}" data-v74-submit="mode">

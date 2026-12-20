@@ -50,27 +50,35 @@ export function instanceEditCommand(context) {
   const args = exactFields(command.args, policy.instance);
   const targets = [];
   const residentIds = [];
-  if (Object.hasOwn(args, "overtimeAllowed")) {
-    if (typeof args.overtimeAllowed !== "boolean") reject("Недопустимый режим переработок.");
-    if (building.overtimeAllowed === true && !args.overtimeAllowed) {
-      const { prompt, plans } = confirmBuildingLaborChange(context, { ...building, overtimeAllowed: false });
-      if (prompt) return prompt;
-      for (const plan of plans) {
-        residentIds.push(...plan.personIds);
-        targets.push({ sourceId: building.id, functionId: plan.functionId });
-      }
-    }
-    building.overtimeAllowed = args.overtimeAllowed;
+  if (Object.hasOwn(args, "overtimeAllowed") && typeof args.overtimeAllowed !== "boolean") {
+    reject("Недопустимый режим переработок.");
   }
+  if (Object.hasOwn(args, "name") && (typeof args.name !== "string" || !args.name.trim())) {
+    reject("Недопустимое описание здания.");
+  }
+  const crew = Object.hasOwn(args, "constructionCrewId")
+    ? validateConstructionCrewId(holding, args.constructionCrewId, user) : null;
+  for (const [field, value] of Object.entries(args)) {
+    if (field === "overtimeAllowed" || field === "name" || field === "operations" || field === "constructionCrewId") continue;
+    if (typeof value !== "string") reject("Недопустимое описание здания.");
+  }
+  const nextOvertime = Object.hasOwn(args, "overtimeAllowed") ? args.overtimeAllowed : building.overtimeAllowed;
+  if (command.preview === true || (building.overtimeAllowed === true && !nextOvertime)) {
+    const { prompt, plans } = confirmBuildingLaborChange(context, { ...building, overtimeAllowed: nextOvertime });
+    if (prompt) return prompt;
+    for (const plan of plans) {
+      residentIds.push(...plan.personIds);
+      targets.push({ sourceId: building.id, functionId: plan.functionId });
+    }
+  }
+  if (Object.hasOwn(args, "overtimeAllowed")) building.overtimeAllowed = args.overtimeAllowed;
   if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
-  if (Object.hasOwn(args, "constructionCrewId")) {
-    const crew = validateConstructionCrewId(holding, args.constructionCrewId, user);
+  if (crew) {
     building.constructionCrewId = crew.crewId;
     residentIds.push(...crew.residentIds);
   }
   for (const [field, value] of Object.entries(args)) {
     if (field === "overtimeAllowed" || field === "name" || field === "operations" || field === "constructionCrewId") continue;
-    if (typeof value !== "string") reject("Недопустимое описание здания.");
     building[field] = value;
   }
   if (Object.hasOwn(args, "operations")) {

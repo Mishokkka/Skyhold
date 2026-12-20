@@ -117,6 +117,21 @@ function passportSummary(template, { catalog, user }) {
 }
 
 const thresholdModeLabel = (mode) => mode === "fixed" ? "фиксированный" : "по календарю";
+const shellRoleLabels = Object.freeze({
+  defense: "Оборона", storage: "Склад", housing: "Жильё", medical: "Лечение", culture: "Культура"
+});
+
+function formatRecipeFlow(recipe) {
+  if (!recipe) return "";
+  const fmt = (rows) => (rows ?? []).map((row) => {
+    const group = row.resourceGroup || row.resourceId?.match(/^group:(.+)$/)?.[1];
+    return `${row.qty} ${materialGroup(group)?.label || resourceLabel({ resourceId: row.resourceId, name: row.name })}`;
+  }).join(" + ");
+  const inputs = fmt([...(recipe.inputs ?? []), ...(recipe.fuel ?? [])]);
+  const outputs = fmt(recipe.outputs ?? []);
+  if (!outputs) return "";
+  return inputs ? `${inputs} → ${outputs}` : `→ ${outputs}`;
+}
 
 export function describeBlueprintPassportV74(snapshot, templateId) {
   const { holding, user } = snapshot;
@@ -142,13 +157,15 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
       const { label, baseMinQd: minQd, thresholdMode, maxQd } = targets.get(productionOperationFunctionId(op));
       return { title: label === productionOperationFunctionId(op) ? "" : label,
         work: maxQd == null ? `От ${minQd} QD` : `${minQd}–${maxQd} QD`,
-        detail: [minQd && `Базовый порог: ${minQd} QD (${thresholdModeLabel(thresholdMode)})`, op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "",
+        detail: [minQd && `Базовый порог: ${minQd} QD (${thresholdModeLabel(thresholdMode)})`,
+          op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "",
+          op.kind === "craft" ? formatRecipeFlow(op.recipe) : "",
           op.finance?.operatingUpkeepCopper && `Содержание: ${formatCopperCurrency(op.finance.operatingUpkeepCopper)} за десятник`,
           op.finance?.dailyRateCopper && `Ставка: ${formatCopperCurrency(op.finance.dailyRateCopper)} в день`].filter(Boolean).join(" · ") };
     }),
     labor: [laborCapacity === null ? "Без общего предела труда" : `Предел труда — ${laborCapacity} QD`,
       ...[...targets.values()].filter((row) => !row.operationId && row.baseMinQd)
-        .map((row) => `${row.label}: базовый порог ${row.baseMinQd} QD (${thresholdModeLabel(row.thresholdMode)})`)].join(" · "),
+        .map((row) => `${shellRoleLabels[row.label] ?? row.label}: базовый порог ${row.baseMinQd} QD (${thresholdModeLabel(row.thresholdMode)})`)].join(" · "),
     canPlan, isGM, uniqueKind, uniqueBuildingId: instance?.id,
     unlockLabel: template.unlocked === false ? "Открыть чертёж" : "Закрыть чертёж",
     unlockNext: template.unlocked === false,
