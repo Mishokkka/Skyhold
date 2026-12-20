@@ -1,5 +1,5 @@
 import { resourceBatchAgeQd } from "../../core/resource-batches.js";
-import { storageShelfLifeForRow } from "../../core/resources.js";
+import { isLiveLivestockResource, storageShelfLifeForRow } from "../../core/resources.js";
 import { storageProfileMatches, storageEffectiveShelfLifeQd } from "./specialization.js";
 
 export function addStorageWithOverflow({ holding, resource = {}, qty = 0, dependencies } = {}) {
@@ -27,7 +27,7 @@ export function addStorageWithOverflow({ holding, resource = {}, qty = 0, depend
     return [{ roomId: "", qty: amount, overflowFrom: "" }];
   }
 
-  let targetRoomId = deps.normalizeStorageRoomId(resource.roomId ?? resource.storageRoomId);
+  let targetRoomId = isLiveLivestockResource(id) ? "outdoors" : deps.normalizeStorageRoomId(resource.roomId ?? resource.storageRoomId);
   const rooms = deps.storageRooms(holding, { includeUnavailable: true });
   if (targetRoomId === "auto") {
     const candidates = rooms.filter((room) => room.id !== "outdoors" && room.available && room.autoReceive

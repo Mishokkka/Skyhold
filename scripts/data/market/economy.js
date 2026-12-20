@@ -68,7 +68,7 @@ export const DEFAULT_MARKET_BASE_OFFERS = DEFAULT_EXTERNAL_MARKET.offers.map((of
     silver: { ubiquity: "specialized", tags: ["silver", "metal", "precious", "currency"] },
     gold: { ubiquity: "restricted", tags: ["gold", "metal", "precious", "luxury"] }
   };
-  return defaultOffer(offer, definitions[offer.resourceId] ?? {});
+  return defaultOffer(offer, definitions[offer.resourceId] ?? (offer.tags?.includes("livestock") ? { ubiquity: offer.ubiquity } : {}));
 });
 
 export const DEFAULT_MARKET_SIZE_PROFILES = [
@@ -106,10 +106,10 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("market-gardens", "Овощеводство", "Сельское хозяйство", ["vegetable", "edible", "food.raw"], ["tools", "fertilizer"], "Свежая продукция пригородных хозяйств."),
   S("orchards", "Фруктовые сады", "Сельское хозяйство", ["fruit"], ["wood", "tools"], "Фрукты, соки и сырьё для переработки."),
   S("vineyards", "Виноградники", "Сельское хозяйство", ["grapes", "wine"], ["wood", "glass"], "Виноград и местное виноделие."),
-  S("cattle-country", "Скотоводство", "Сельское хозяйство", ["meat", "hide", "leather"], ["grain", "salt"], "Крупные стада дают мясо, кожу и тягловых животных."),
-  S("sheep-country", "Овцеводство", "Сельское хозяйство", ["wool", "meat", "milk"], ["grain", "salt"], "Шерсть, овечье молоко и мясо."),
+  S("cattle-country", "Скотоводство", "Сельское хозяйство", ["cattle", "meat", "hide", "leather"], ["grain", "salt"], "Крупные стада дают мясо, кожу и тягловых животных."),
+  S("sheep-country", "Овцеводство", "Сельское хозяйство", ["sheep", "wool", "milk"], ["grain", "salt"], "Шерсть, овечье молоко и мясо."),
   S("dairy-farms", "Молочное хозяйство", "Сельское хозяйство", ["milk", "dairy"], ["grain", "salt"], "Молоко и сырьё для сыроварен."),
-  S("poultry-farms", "Птицеводство", "Сельское хозяйство", ["poultry", "egg", "meat"], ["grain"], "Птица и яйца для городского рынка."),
+  S("poultry-farms", "Птицеводство", "Сельское хозяйство", ["poultry", "egg", "eggs"], ["grain"], "Птица и яйца для городского рынка."),
   S("apiaries", "Пчеловодство", "Сельское хозяйство", ["honey", "beeswax"], ["wood"], "Мёд, воск и свечное сырьё."),
   S("coastal-fishery", "Рыболовный порт", "Промыслы", ["fish", "food.raw"], ["salt", "wood", "rope"], "Свежая рыба и высокий спрос на снасти и консерванты.", { offers: [{ id: "specialty-fresh-fish", resourceId: "fish", name: "Свежая рыба", kind: "consumable", basePriceCopper: 8, baseStock: 90, volatility: 0.38, load: 1, ubiquity: "specialized", forceAvailable: true, tags: ["fish", "edible", "food.raw"] }] }),
   S("deep-fishery", "Дальний рыбный промысел", "Промыслы", ["fish", "preserved-fish", "oil"], ["salt", "rope", "cloth", "wood"], "Крупные партии рыбы, жира и морских продуктов."),
@@ -200,7 +200,7 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("grain-belt", "Зерновой пояс", "Сельское хозяйство", ["grain", "flour", "food.raw"], ["tools", "fuel"], "Крупная зерновая специализация с устойчивыми оптовыми партиями.", { outputStockFactor: 2.5, outputPriceFactor: 0.82 }),
   S("rice-belt", "Рисовый пояс", "Сельское хозяйство", ["rice", "grain", "food.raw"], ["tools", "water"], "Заливное земледелие и большие партии риса.", { outputStockFactor: 2.4, outputPriceFactor: 0.84 }),
   S("livestock-market", "Скотный рынок", "Сельское хозяйство", ["meat", "hide", "leather", "livestock"], ["grain", "salt"], "Региональный оборот живого скота и продуктов животноводства."),
-  S("horse-market", "Конный рынок", "Сельское хозяйство", ["horse", "livestock", "leather"], ["grain", "fodder", "metal"], "Лошади, упряжь, седельные и походные товары."),
+  S("horse-market", "Конный рынок", "Сельское хозяйство", ["horse", "leather"], ["grain", "fodder", "metal"], "Лошади, упряжь, седельные и походные товары."),
   S("wool-center", "Центр шерстяной торговли", "Промышленность", ["wool", "cloth", "textile"], ["dye", "fuel"], "Сбор шерсти и производство массового сукна."),
   S("timber-district", "Лесопромышленный округ", "Промыслы", ["wood", "lumber", "resin"], ["tools", "food"], "Лесозаготовка, пиломатериалы и смолы."),
   S("fur-trade", "Пушная торговля", "Промыслы", ["fur", "hide", "luxury"], ["food", "tools", "weapon"], "Пушнина и выделанные шкуры дальних промыслов.", { outputVolatilityFactor: 1.15 }),

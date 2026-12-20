@@ -1,7 +1,7 @@
 import { resourceUnitNote } from "./resource-unit-notes.js";
 
 export const ECONOMY_RESOURCE_CATALOG_VERSION = 5;
-export const ECONOMY_RESOURCE_CATALOG_SIZE = 100;
+export const ECONOMY_RESOURCE_CATALOG_SIZE = 107;
 
 // One neutral wholesale price list owns every built-in resource. Regional rules,
 // delivery, scarcity and the seller modifier are applied later by the market.
@@ -44,6 +44,13 @@ export const ECONOMY_RESOURCE_PRICE_COPPER = Object.freeze({
   honey: 10,
   herbs: 14,
   "animal-feed": 7,
+  "live-cattle": 1200,
+  "live-horses": 3600,
+  "live-pigs": 360,
+  "live-sheep": 240,
+  "live-goats": 180,
+  "live-poultry": 24,
+  "live-rabbits": 12,
   water: 1,
   salt: 2,
   sugar: 5,
@@ -255,6 +262,14 @@ function alcohol(id, label, price, family, strength, quality, shelfLifeQd = 0) {
   });
 }
 
+function livestock(livestockSpeciesId, label, loadPoints, marketTags, marketAccessDifficulty = 0) {
+  return {
+    ...resource(`live-${livestockSpeciesId}`, label, { category: "Живой скот", categoryTag: "", loadPoints,
+      marketTags, marketAccessDifficulty, noAutoConsume: true, foodEdible: false, shelfLifeQd: 0 }),
+    livestockSpeciesId
+  };
+}
+
 export const RESOURCE_BASE_DEFINITIONS = [
   resource("money", "Деньги", {
     category: "Системное",
@@ -376,7 +391,15 @@ export const RESOURCE_BASE_DEFINITIONS = [
   resource("crystal-dust", "Кристаллическая пыль", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 50, loadPoints: 1, aliases: ["crystal dust", "кристаллическая пыль"], marketTags: ["crystal", "strategic"], noAutoConsume: true, marketAccessDifficulty: 3 }),
   resource("crystal-inert", "Инертный кристалл", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 150, loadPoints: 4, aliases: ["inert crystal", "инертный кристалл"], marketTags: ["crystal", "strategic"], noAutoConsume: true, marketAccessDifficulty: 3 }),
   resource("crystal-active", "Активный кристалл", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 300, loadPoints: 4, aliases: ["active crystal", "активный кристалл", "подъёмный кристалл", "подъемный кристалл", "эфирный кристалл"], marketTags: ["crystal", "strategic", "technology"], noAutoConsume: true, marketAccessDifficulty: 4 }),
-  resource("crystal-core", "Кристаллическое ядро", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 850, loadPoints: 32, aliases: ["crystal core", "кристаллическое ядро", "корабельное кристаллическое ядро"], marketTags: ["crystal", "strategic", "shipbuilding", "restricted"], noAutoConsume: true, marketAccessDifficulty: 4 })
+  resource("crystal-core", "Кристаллическое ядро", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 850, loadPoints: 32, aliases: ["crystal core", "кристаллическое ядро", "корабельное кристаллическое ядро"], marketTags: ["crystal", "strategic", "shipbuilding", "restricted"], noAutoConsume: true, marketAccessDifficulty: 4 }),
+
+  livestock("cattle", "Крупный рогатый скот (живой)", 40, ["livestock", "cattle", "dairy", "pasture"], 1),
+  livestock("horses", "Лошади (живые)", 40, ["livestock", "horse", "transport", "pasture"], 1),
+  livestock("pigs", "Свиньи (живые)", 16, ["livestock", "pig", "meat"]),
+  livestock("sheep", "Овцы (живые)", 12, ["livestock", "sheep", "wool", "pasture"]),
+  livestock("goats", "Козы (живые)", 12, ["livestock", "goat", "dairy", "pasture"]),
+  livestock("poultry", "Птица и гуси (живые)", 1, ["livestock", "poultry", "eggs"]),
+  livestock("rabbits", "Кролики (живые)", 1, ["livestock", "rabbit", "small-livestock"])
 ];
 
 if (RESOURCE_BASE_DEFINITIONS.length !== ECONOMY_RESOURCE_CATALOG_SIZE) {

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { applyStorageBatchMove, planStorageBatchMove } from "../engines/storage/batch-move.js";
+import { reclassifyResourceRow } from "../core/resources.js";
+import { FinanceStorageDomain } from "../apps/domains/finance/storage-domain.js";
 import { itemQuantity } from "../engines/storage/item-quantity.js";
 import { resolveStorageRows } from "../engines/storage/row-identity.js";
 import { storageEffectiveRowLoad } from "../engines/storage/specialization.js";
@@ -103,6 +105,14 @@ function dependencies() {
 export async function checkStorageBatchCharacterization() {
   const deps = dependencies();
   const holding = fixture();
+  const mixed = fixture();
+  mixed.storage.resources[0].roomId = "outdoors";
+  mixed.storage.resources.push({ id: "live", resourceId: "live-goats", qty: 1, roomId: "outdoors" });
+  const before = structuredClone(mixed);
+  const move = { holding: mixed, rowIds: ["res-a", "live"], fromRoomId: "outdoors", toRoomId: "target", dependencies: deps };
+  assert.match(planStorageBatchMove(move).message, /Живой скот/);
+  assert.equal(applyStorageBatchMove(move).ok, false);
+  assert.deepEqual(mixed, before);
   const oversized = fixture();
   oversized.storage.items = Array.from({ length: 201 }, (_, index) => ({
     id: `stack-${index}`, roomId: "source", qty: 1, weight: 1
@@ -351,6 +361,23 @@ export async function checkStorageBatchCharacterization() {
   assert.equal(added.ok, true, "a GM must retain manual catalog resource addition");
   assert.deepEqual(addedAgain, added, "catalog resource addition must remain idempotent");
   assert.equal(world.holdings[0].storage.resources.filter((row) => row.id === "added-stone").length, 1, "an operation retry must not add the selected resource twice");
+
+  // CodeRabbit PR #51: reclassifying a light resource in a full indoor room to live-cattle moves replacement to outdoors and passes fit check.
+  const fitHost = {
+    ...FinanceStorageDomain,
+    _safeNumber: (v, d = 0) => Number.isFinite(Number(v)) ? Number(v) : d,
+    _normalizeStorageRoomId: (id) => String(id || "outdoors"),
+    _storageRowLoad: (row) => (row.resourceId === "live-cattle" ? 10 : 0.5) * (row.qty ?? 0),
+    _storageRooms: () => [
+      { id: "full-room", available: true, unlimited: false, capacity: 1, used: 1, free: 0 },
+      { id: "outdoors", available: true, unlimited: true, capacity: 0, used: 0, free: Infinity }
+    ]
+  };
+  const lightRow = { id: "r-light", resourceId: "straw", name: "Солома", roomId: "full-room", qty: 2, batches: [{ id: "b1", qty: 2, ageQd: 0 }] };
+  const reclassified = reclassifyResourceRow(lightRow, "live-cattle");
+  assert.equal(reclassified.roomId, "outdoors");
+  assert.equal(fitHost._storageRowFitsAfterEdit({}, lightRow, reclassified), true,
+    "reclassifying to live-cattle moves to unlimited outdoors and must not fail full indoor room check");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

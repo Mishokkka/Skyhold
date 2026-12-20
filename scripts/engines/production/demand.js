@@ -2,7 +2,7 @@ import { serviceUnitQd } from "../../data/labor-budget.js";
 import { availableResourceBatchInventory, isResourceBatchPeriodActive, resourceBatchAvailableToInternalDemand,
   setResourceBatchPeriodStep, takeResourceBatchById } from "../../core/resource-batches.js";
 import { parseCurrencyCopper } from "../../core/currency.js";
-import { resourceBasePriceCopper, resourceCategoryTag, resourceDef, storageResourceId } from "../../core/resources.js";
+import { isLiveLivestockResource, resourceBasePriceCopper, resourceCategoryTag, resourceDef, storageResourceId } from "../../core/resources.js";
 import { normalizeInternalDemandConfig } from "../../data/economy/internal-demand.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { settlementHungerFactor } from "../economy/hunger.js";
@@ -51,7 +51,7 @@ export function settleProductionDemand(holding, readyServices, {
   if (hasPeriod) setResourceBatchPeriodStep(holding, periodQd);
   try {
     for (const [index, row] of holding.storage.resources.entries()) {
-      if (!row.forSale) continue;
+      if (!row.forSale || isLiveLivestockResource(row)) continue;
       const resourceId = storageResourceId(row);
       const definition = resourceId === "custom" ? row : resourceDef(resourceId);
       for (const lot of availableResourceBatchInventory(row, holding, { compact: false })) {

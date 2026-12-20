@@ -1,7 +1,7 @@
 import { availableResourceBatchInventory, isResourceBatchPeriodActive,
   resourceBatchInventory, takeResourceBatchById } from "../../core/resource-batches.js";
 import { syncResourceRowBatches } from "../../core/resource-batch-data.js";
-import { resourceDef, resourceLabel, storageResourceId, withResourceCatalog } from "../../core/resources.js";
+import { liveLivestockSpeciesId, resourceDef, resourceLabel, storageResourceId, withResourceCatalog } from "../../core/resources.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { toNumber } from "../../data/utils.js";
@@ -22,6 +22,7 @@ import { finishPoliticsPeriod, preparePoliticsPeriod, refreshPoliticsPeriodEffec
 import { setPoliticsRuntimeEffects } from "../politics/runtime-effects.js";
 import { financeBuildingFunctionBlockState } from "../economy/finance-obligations.js";
 import { appendEconomyLedger } from "../economy/ledger.js";
+import { livestockProfileForSpecies } from "../../data/livestock.js";
 import { productionSeasonAtQd } from "./agriculture.js";
 import { buildingProductionStatus, hasConfirmedWorkedFunction, hasOperationalBuildingFunction } from "./building-queries.js";
 import { normalizeBuildingProduction } from "./operations.js";
@@ -278,6 +279,20 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
       finishPerishableStoragePeriod({ holding, elapsedQd: qd, report, appendLedger: appendEconomyLedger, formatNumber: deps.formatNumber });
       return advanceTendayClock(holding);
     });
+    const seasonIds = new Set([
+      (deps.seasonAtQd?.(startQd + 1, holding, startQd) ?? productionSeasonAtQd(startQd + 1)).seasonId,
+      (deps.seasonAtQd?.(endQd, holding, startQd) ?? productionSeasonAtQd(endQd)).seasonId
+    ]);
+    const unattended = new Set();
+    for (const row of holding.storage.resources) {
+      const species = liveLivestockSpeciesId(row);
+      const grazing = species ? livestockProfileForSpecies(species).grazingSeasons : [];
+      if (species && (!row.roomId || row.roomId === "outdoors") && row.qty > 0
+        && [...seasonIds].some((seasonId) => !grazing.includes(seasonId))) {
+        unattended.add(resourceLabel(row));
+      }
+    }
+    if (unattended.size) report.skipped.push(`Под открытым небом без ухода: ${[...unattended].join(", ")}. Заселите скот в загон: сейчас требуется корм.`);
     return { ok: true, clock, report, period };
   } finally {
     cancelPerishableStoragePeriod(holding);

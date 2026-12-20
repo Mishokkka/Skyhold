@@ -2,6 +2,7 @@
 import { clone, makeId } from "../../../data/utils.js";
 import {
   isMoneyResource,
+  isLiveLivestockResource,
   isStorageMoneyResource,
   normalizeResourceId,
   normalizeResourceRow,
@@ -255,7 +256,7 @@ _findCompatibleStorageStack(holding, resource, roomId) {
 },
 
 _replenishStorageSaleStock(holding, resource, roomId) {
-  if (resource.resourceId === "custom" || resource.forSale !== undefined) return resource;
+  if (isLiveLivestockResource(resource) || resource.resourceId === "custom" || resource.forSale !== undefined) return resource;
   const rows = (holding?.storage?.resources ?? []).filter((row) =>
     this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId) === roomId
       && this._storageResourceMatches(row, resource));
@@ -302,11 +303,15 @@ _storageAvailableRowQuantity(holding, row = {}) {
 },
 
 _storageRowFitsAfterEdit(holding, row, replacement) {
-  const roomId = this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
-  const room = this._storageRooms(holding, { includeUnavailable: true }).find((entry) => entry.id === roomId);
-  const effectiveLoad = resource => storageEffectiveRowLoad(room, resource, this._storageRowLoad(resource));
-  const load = effectiveLoad(replacement) - effectiveLoad(row);
-  return load <= 0 || Boolean(room?.available && (room.unlimited || load <= room.free + 0.0001));
+  const oldRoomId = this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
+  const nextRoomId = this._normalizeStorageRoomId(replacement?.roomId ?? replacement?.storageRoomId ?? oldRoomId);
+  const rooms = this._storageRooms(holding, { includeUnavailable: true });
+  const nextRoom = rooms.find((entry) => entry.id === nextRoomId);
+  const effectiveLoad = (room, resource) => storageEffectiveRowLoad(room, resource, this._storageRowLoad(resource));
+  const load = nextRoomId === oldRoomId
+    ? effectiveLoad(nextRoom, replacement) - effectiveLoad(nextRoom, row)
+    : effectiveLoad(nextRoom, replacement);
+  return load <= 0 || Boolean(nextRoom?.available && (nextRoom.unlimited || load <= nextRoom.free + 0.0001));
 },
 
 _setStorageResourceQuantity(holding, row, quantity) {
@@ -345,7 +350,7 @@ _storageAdd(holding, resource = {}, qty = 0) {
     return { id: "money", resourceId: "money", name: "Деньги", qty: this._moneyCopper(holding), unit: "медн.", notes: "" };
   }
   const name = id === "custom" ? String(resource.name ?? "Ресурс") : resourceLabel(id);
-  const roomId = this._normalizeStorageRoomId(resource.roomId ?? resource.storageRoomId);
+  const roomId = isLiveLivestockResource(id) ? "outdoors" : this._normalizeStorageRoomId(resource.roomId ?? resource.storageRoomId);
   const identity = { resourceId: id, name, roomId, storageRowId: resource.storageRowId };
   let incoming = { ...resource, ...identity };
   let row = resource.storageRowId || amount < 0 ? this._storageFind(holding, identity) : null;

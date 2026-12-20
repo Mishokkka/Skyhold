@@ -1,3 +1,4 @@
+import { liveLivestockResourceId, resourceLabel } from "../../core/resources.js";
 import { applyBuildingDemolition, canReadBuildingLaborWithdrawal, planBuildingDemolition } from "../../data/building-demolition.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { canReadResident, productionOperationFunctionId } from "../../data/access-guard.js";
@@ -92,7 +93,10 @@ export function planBuildingDemolitionV74(holding, buildingId, { transportState,
     return { ...source(op), cropId: op.cropId, phase: op.phase, expectedQty, lostQty };
   });
   const herds = operations.filter((op) => op.kind === "livestock" && livestockHeadcount(op.herd))
-    .map((op) => ({ ...source(op), headcount: livestockHeadcount(op.herd), herd: structuredClone(op.herd), disposition: herdDisposition ?? null }));
+    .map((op) => ({ ...source(op), headcount: livestockHeadcount(op.herd), herd: structuredClone(op.herd), disposition: herdDisposition ?? null,
+      ...(herdDisposition === "release" ? { resourceId: liveLivestockResourceId(op.speciesId), releasedAdults: op.herd.adults,
+        lostYoung: op.herd.young.length, lostYoungHeads: livestockHeadcount(op.herd) - op.herd.adults } : {}) }));
+  if (herds.some((row) => row.releasedAdults && !row.resourceId)) return { ok: false };
   const requiresHerdDecision = Boolean(herds.length && !herdDisposition);
   const affected = { rooms: [...affectedRooms], residents: residents.map((person) => person.id), dependents, roomLinks };
   const shipping = [...base.confirmed].map(([orderId, lots]) => [orderId, [...lots]]);
@@ -123,6 +127,14 @@ export function applyBuildingDemolitionV74(holding, plan, operationId) {
   }
   const applied = applyBuildingDemolition(holding, plan, { confirmed: true, operationId });
   if (!applied.ok) return applied;
+  for (const { releasedAdults, resourceId, sourceId, functionId } of plan.herds) {
+    if (!releasedAdults) continue;
+    storeProductionOutput(holding, { resourceId, roomId: "outdoors" }, releasedAdults);
+    const op = buildingProductionOperations(plan.building).find((row) => productionOperationFunctionId(row) === functionId);
+    refunds.push({ sourceId, functionId, operationId, resourceId, name: resourceLabel(resourceId), qty: releasedAdults,
+      visibility: plan.building.visibility === "gm" || op.visibility === "gm" ? "gm" : "public",
+      kind: "production", roomId: "outdoors", source: "Выпуск скота при сносе" });
+  }
   for (const person of holding.people?.list ?? []) {
     if (person.homeBuildingId === plan.building.id) {
       person.homeBuildingId = "";

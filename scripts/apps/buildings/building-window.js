@@ -18,7 +18,7 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
     const context = await super._prepareContext(options);
     this.model = describeBuildingWindowV74(this.snapshot, this.buildingId, this.tab);
     this.tab = this.model.tab ?? this.tab;
-    return { ...context, ...this.model, herdDiscard: this.herdDiscard };
+    return { ...context, ...this.model, herdDiscard: this.herdDiscard, herdRelease: this.herdRelease };
   }
 
   onTab({ currentTarget }) {
@@ -31,7 +31,10 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
 
   onFieldInput(event) {
     super.onFieldInput(event);
-    if (event.target.matches?.("[data-v74-herd-discard]")) this.herdDiscard = event.target.checked;
+    if (event.target.matches?.("[data-v74-herd-disposition]")) {
+      this.herdDiscard = event.target.value === "discard";
+      this.herdRelease = event.target.value === "release";
+    }
   }
 
   async submitBuildingForm(form, button) {
@@ -51,7 +54,7 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
   }
 
   onControlCommand({ currentTarget }) {
-    const command = buildingControlCommand(currentTarget.dataset, { crewId: this.model.crewId, herdDiscard: this.herdDiscard });
+    const command = buildingControlCommand(currentTarget.dataset, { crewId: this.model.crewId, herdDiscard: this.herdDiscard, herdRelease: this.herdRelease });
     return this.runBuildingCommand({ ...command, buildingId: this.buildingId }, currentTarget);
   }
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { performance } from "node:perf_hooks";
 import { transportFixture, transportRequest, transportHarness } from "./fixtures/transport-v2.mjs";
 import { prepareTransportContext, prepareTransportOptions } from "../apps/domains/transport-context.js";
-import { availableAuthorityMarkets, authorityMarketQuote } from "../apps/market/authority-context.js";
+import { availableAuthorityMarkets, authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { BASE_HOLDING } from "../data/schema/base-holding.js";
@@ -11,6 +11,50 @@ import { ensureTransportState } from "../data/transport/state.js";
 import { transportServicesShareFleet } from "../engines/transport/service-identity.js";
 import { diagnoseHiredRouteFailure } from "../engines/transport/router.js";
 import { applyShipHomePlacement, shipHomeLocationContext } from "../apps/domains/ship-home-location.js";
+
+import { normalizeResourceRow, resourceDef } from "../core/resources.js";
+import { availableResourceBatchInventory } from "../core/resource-batches.js";
+import { storeProductionOutput } from "../engines/production/storage.js";
+import { cargoLoad, transportLoad } from "../engines/transport/quantities.js";
+import { planTransportChain } from "../engines/transport/planner.js";
+import { advanceTransportShipments, cancelTransportShipment } from "../workflows/transport/orders.js";
+
+for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 4, 1]]) {
+  const fixture = transportFixture();
+  const definition = resourceDef(resourceId);
+  fixture.data.catalog.resources.push(definition);
+  fixture.data.catalog.marketEconomy.baseOffers.push({ ...fixture.data.catalog.marketEconomy.baseOffers[0],
+    id: resourceId, resourceId, name: definition.label, priceOverrideCopper: definition.basePriceCopper });
+  const request = transportRequest(fixture, "a", { mode: "regular" });
+  const { quote } = prepareMarketAuthorityContext({ ...fixture, marketId: request.marketId, isGM: true });
+  const offer = quote.offers.find((row) => row.resourceId === resourceId);
+  request.quantities = { [offer.id]: 1.5 };
+  assert.throws(() => prepareTransportContext({ ...fixture, request, isGM: true }), /целым/);
+  request.quantities = { [offer.id]: qty };
+  const inbound = transportHarness(fixture);
+  const { preview, order } = await inbound.book(request, `buy-${resourceId}`);
+  assert.equal(cargoLoad(preview.plan.cargo), transportLoad(load));
+  assert.throws(() => planTransportChain({ cargo: preview.plan.cargo,
+    services: [{ ...preview.services[0], capacity: transportLoad(load / qty) - 1 }] }), /вместимости/);
+  advanceTransportShipments(inbound.data, inbound.holding, preview.plan.arrivalQd,
+    { _storageAddWithOverflow: storeProductionOutput, _appendStorageLog() {} });
+  assert.equal(order.direction, "inbound");
+  const delivered = inbound.holding.storage.resources.find((row) => row.resourceId === resourceId);
+  assert.deepEqual([delivered.qty, delivered.roomId], [qty, "outdoors"]);
+  for (const roomId of ["auto", "warehouse"]) {
+    assert.equal(normalizeResourceRow({ ...delivered, roomId }).roomId, "outdoors");
+    assert.equal(storeProductionOutput(inbound.holding, { resourceId, roomId }, qty)[0].roomId, "outdoors");
+  }
+  fixture.holding.storage.resources = [{ ...structuredClone(delivered), forSale: true }];
+  const outbound = transportHarness(fixture);
+  const sale = await outbound.book({ ...request, direction: "outbound", quantities: { [resourceId]: qty } }, `sell-${resourceId}`);
+  const stock = outbound.holding.storage.resources[0];
+  const available = () => availableResourceBatchInventory(stock, outbound.holding).reduce((sum, lot) => sum + lot.qty, 0);
+  assert.equal(available(), stock.qty - qty);
+  cancelTransportShipment(outbound.data, outbound.holding, sale.order);
+  assert.equal(available(), stock.qty);
+  assert.equal(stock.roomId, "outdoors");
+}
 
 // 1. Whole-shipment hired scaling: cargo exceeding 1 vessel hires multiple vessels in ONE departure.
 {

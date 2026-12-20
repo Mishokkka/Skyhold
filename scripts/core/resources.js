@@ -7,6 +7,22 @@ import { syncResourceRowBatches } from "./resource-batch-data.js";
 
 export { BUILTIN_RESOURCE_DEFS, RESOURCE_DEFS };
 
+const liveSpecies = new Map(BUILTIN_RESOURCE_DEFS.filter((row) => row.livestockSpeciesId)
+  .map((row) => [row.id, row.livestockSpeciesId]));
+
+export function liveLivestockSpeciesId(resource) {
+  return liveSpecies.get(resource?.resourceId ?? resource?.id ?? resource) ?? "";
+}
+
+export function isLiveLivestockResource(resource) {
+  return Boolean(liveLivestockSpeciesId(resource));
+}
+
+export function liveLivestockResourceId(speciesId) {
+  const id = `live-${speciesId}`;
+  return liveSpecies.has(id) ? id : "";
+}
+
 const FOOD_TYPES = new Set(["grain", "protein", "dairy", "fruit", "vegetable"]);
 const LEGACY_FOOD_TYPE_ALIASES = Object.freeze({ meat: "protein" });
 const LEGACY_SHELF_LIFE_QD = Object.freeze({
@@ -166,6 +182,7 @@ export function normalizeResourceCatalogRow(row = {}) {
     aliases,
     materialGroups,
     categoryTag,
+    ...(isLiveLivestockResource(id) ? { livestockSpeciesId: liveLivestockSpeciesId(id) } : {}),
     marketTags: [...new Set(marketTags)].slice(0, 80),
     itemUuid: String(row.itemUuid ?? "").trim(),
     itemId: String(row.itemId ?? "").trim(),
@@ -533,7 +550,7 @@ function resourceRowMetadata(row) {
     cost: String(row.cost ?? def?.cost ?? ""),
     unit: id === "money" || def?.isMoney ? "медн." : "ед.",
     notes: String(row.notes ?? ""),
-    roomId: String(row.roomId ?? row.storageRoomId ?? "outdoors"),
+    roomId: isLiveLivestockResource(id) ? "outdoors" : String(row.roomId ?? row.storageRoomId ?? "outdoors"),
     forSale: Boolean(row.forSale ?? row.sale ?? row.markedForSale ?? false),
     noAutoConsume: Boolean(row.noAutoConsume ?? false),
     foodEdible: Boolean(row.foodEdible ?? false),

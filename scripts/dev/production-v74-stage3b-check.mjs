@@ -896,6 +896,19 @@ for (const user of [player, gm]) {
   assert.equal(blockedOt, null);
   assert.equal(blockedNotices.at(-1)?.tone, "error");
   assert.equal(blockedTest.readState().holding.buildings.list[0].overtimeAllowed, true);
+
+  // Step 4: buildingControlCommand and demolition preview support herdDisposition: "release".
+  const { buildingControlCommand } = await import("../apps/buildings/window-v74.js");
+  assert.deepEqual(buildingControlCommand({ commandType: "demolition", commandAction: "demolish", buildingId: "pen" },
+    { herdRelease: true }).args, { herdDisposition: "release" });
+  const releasePreview = render("confirmation", describeBuildingPreview({
+    herds: [{ headcount: 5, releasedAdults: 3, lostYoungHeads: 2 }],
+    labor: { totalQd: 0, removedLocks: [], removedGoals: [] }
+  }, { type: "demolition", action: "demolish", args: { herdDisposition: "release" } }));
+  assert.match(releasePreview, /Под открытое небо/);
+  assert.match(releasePreview, /Взрослых животных — 3/);
+  assert.match(releasePreview, /Молодняк будет потерян — 2 голов/);
+  assert.doesNotMatch(releasePreview, /Стадо покинет владение/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

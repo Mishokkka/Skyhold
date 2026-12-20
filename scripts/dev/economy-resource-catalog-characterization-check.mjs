@@ -41,13 +41,30 @@ function collectResourceIds(value, result = new Set()) {
 export function checkEconomyResourceCatalogCharacterization() {
   assert.equal(ECONOMY_RESOURCE_CATALOG_VERSION, 5, "the approved labor-calibrated economy catalog must own an explicit version");
   assert.equal(RESOURCE_BASE_DEFINITIONS.length, ECONOMY_RESOURCE_CATALOG_SIZE);
-  assert.equal(ECONOMY_RESOURCE_CATALOG_SIZE, 100, "v18 keeps cooked vegetables in the same dietary group as canned vegetables");
+  assert.equal(ECONOMY_RESOURCE_CATALOG_SIZE, 107);
   assert.equal(Object.keys(ECONOMY_RESOURCE_PRICE_COPPER).length, ECONOMY_RESOURCE_CATALOG_SIZE);
 
   const ids = RESOURCE_BASE_DEFINITIONS.map((row) => row.id);
   assert.equal(new Set(ids).size, ids.length, "canonical resource ids must be unique");
   const rows = RESOURCE_BASE_DEFINITIONS.map((row) => normalizeResourceCatalogRow(row));
   const byId = new Map(rows.map((row) => [row.id, row]));
+  assert.equal(LEGACY_LIVESTOCK_RESOURCE_IDS.pigeons, "pigeons");
+  for (const [species, price, load, tags] of [
+    ["cattle", 1200, 40, "cattle dairy pasture"],
+    ["horses", 3600, 40, "horse transport pasture"],
+    ["pigs", 360, 16, "pig meat"],
+    ["sheep", 240, 12, "sheep wool pasture"],
+    ["goats", 180, 12, "goat dairy pasture"],
+    ["poultry", 24, 1, "poultry eggs"],
+    ["rabbits", 12, 1, "rabbit small-livestock"]
+  ]) {
+    const row = byId.get(`live-${species}`);
+    assert.doesNotMatch(row.label, /[a-z]/i);
+    assert.deepEqual([row.livestockSpeciesId, row.category, row.categoryTag, row.noAutoConsume, row.foodEdible,
+      row.shelfLifeQd, row.basePriceCopper, row.loadPoints, row.marketAccessDifficulty],
+    [species, "Живой скот", "", true, false, 0, price, load, Number(["cattle", "horses"].includes(species))]);
+    assert.deepEqual(row.marketTags, ["livestock", ...tags.split(" ")]);
+  }
   assert.ok(rows.every((row) => row.basePriceCopper === ECONOMY_RESOURCE_PRICE_COPPER[row.id]), "built-in rows must use the single approved wholesale price list");
   assert.equal(byId.get("wood").basePriceCopper, 4);
   assert.equal(byId.get("stone").basePriceCopper, 4);

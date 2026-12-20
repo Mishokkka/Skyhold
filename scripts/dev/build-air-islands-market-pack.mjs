@@ -1,3 +1,4 @@
+import { defaultAvailability } from "../data/market/default-market.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,15 +134,6 @@ const makeOffer = (countryId, resourceId, options = {}) => canonicalizeMarketOff
   availabilityNotes: options.notes ?? "Характерный товар государственного рынка; итоговый запас зависит от размера и специализации локации."
 });
 
-const ESSENTIAL_RESOURCE_IDS = new Set(["wood", "stone", "grain", "flour", "vegetables", "water", "bread", "animal-feed"]);
-const baseAvailability = (resource) => {
-  if (ESSENTIAL_RESOURCE_IDS.has(resource.id)) return { ubiquity: "essential", stock: 180, volatility: 0.2 };
-  const difficulty = Number(resource.marketAccessDifficulty ?? 0);
-  if (difficulty >= 4) return { ubiquity: "restricted", stock: 8, volatility: 0.42 };
-  if (difficulty >= 2) return { ubiquity: "specialized", stock: 24, volatility: 0.34 };
-  if (difficulty >= 1) return { ubiquity: "ordinary", stock: 55, volatility: 0.28 };
-  return { ubiquity: "common", stock: 100, volatility: 0.24 };
-};
 const preparedBaseOffersByResourceId = new Map();
 for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
   const prepared = canonicalizeMarketOffer({
@@ -156,7 +148,7 @@ for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
 }
 for (const resource of resourcesById.values()) {
   if (preparedBaseOffersByResourceId.has(resource.id)) continue;
-  const { ubiquity, stock, volatility } = baseAvailability(resource);
+  const { ubiquity, baseStock: stock, volatility } = defaultAvailability(resource);
   const prepared = canonicalizeMarketOffer(makeOffer("market", resource.id, { ubiquity, stock, volatility }), { baseOffer: true });
   preparedBaseOffersByResourceId.set(resource.id, prepared);
 }
@@ -179,7 +171,7 @@ const countryMeta = {
   lezhnizem: {
     conditionId: "stable", tradeRegime: "feudal-customs", taxRate: 0.04, priceFactor: 0.94, stockFactor: 1.15, deliveryFactor: 1.04, timeFactor: 1.08, riskFactor: 1.05,
     description: "Лоскутная конфедерация полей, лесов и клановых рынков. Главные товары — рожь, лён, древесина, мёд, скот и изделия местных мастеров.",
-    rules: [rule("lezh-fields", "Лоскутные поля", "produce", ["rye", "grain", "flax", "hemp", "organic"], 1.7, 0.84, 0.9), rule("lezh-forest", "Лесные уделы", "produce", ["wood", "beeswax", "honey"], 1.45, 0.9, 0.9)],
+    rules: [rule("lezh-fields", "Лоскутные поля", "produce", ["rye", "grain", "flax", "hemp", "organic", "sheep", "rabbit"], 1.7, 0.84, 0.9), rule("lezh-forest", "Лесные уделы", "produce", ["wood", "beeswax", "honey"], 1.45, 0.9, 0.9)],
     extras: [["rye", 5, 320], ["flax", 11, 200], ["linen-cloth", 26, 120], ["hardwood", 24, 180], ["beeswax", 18, 100], ["firewood", 7, 280]]
   },
   dihtbeir: {
@@ -203,7 +195,7 @@ const countryMeta = {
   "horslia-ontakva": {
     conditionId: "thriving", tradeRegime: "dual-monarchy", taxRate: 0.07, priceFactor: 0.98, stockFactor: 1.2, deliveryFactor: 0.9, timeFactor: 0.88, riskFactor: 0.88,
     description: "Алмазная Корона: шахты Хорслии дополняются хлебными долинами и конными заводами Онтаквы. Электричество и телеграф уже используются в рудниках, тоннеле и столицах.",
-    rules: [rule("ho-mines", "Алмазные Пики", "produce", ["precious", "metal", "gem", "copper"], 1.8, 0.8, 0.85), rule("ho-valleys", "Хлебные долины", "produce", ["grain", "wine", "edible"], 1.35, 0.9, 0.9), rule("ho-electric", "Электрификация шахт", "produce", ["electrical", "telegraph", "conductor"], 1.25, 0.96, 1)],
+    rules: [rule("ho-mines", "Алмазные Пики", "produce", ["precious", "metal", "gem", "copper"], 1.8, 0.8, 0.85), rule("ho-valleys", "Хлебные долины", "produce", ["grain", "wine", "edible", "cattle", "pig"], 1.35, 0.9, 0.9), rule("ho-electric", "Электрификация шахт", "produce", ["electrical", "telegraph", "conductor"], 1.25, 0.96, 1)],
     extras: [["gold", 620, 35], ["silver", 82, 95], ["gemstones", 150, 100], ["copper", 41, 140], ["copper-wire", 67, 80], ["wine", 19, 150]]
   },
   fletchenrand: {
@@ -215,7 +207,7 @@ const countryMeta = {
   sangren: {
     conditionId: "thriving", tradeRegime: "royal-ports", taxRate: 0.05, priceFactor: 0.95, stockFactor: 1.2, deliveryFactor: 0.88, timeFactor: 0.88, riskFactor: 0.82,
     description: "Стабильное традиционное королевство, крупный аграрный, винодельческий, художественный и кораблестроительный рынок с сильными портовыми гильдиями.",
-    rules: [rule("sangren-farms", "Королевские земли", "produce", ["grain", "wine", "grapes", "olive-oil", "edible"], 1.65, 0.82, 0.8), rule("sangren-ports", "Побережье Амальфи", "produce", ["shipbuilding", "rope", "sailcloth", "marble", "luxury"], 1.4, 0.9, 0.9)],
+    rules: [rule("sangren-farms", "Королевские земли", "produce", ["grain", "wine", "grapes", "olive-oil", "edible", "sheep", "goat", "horse"], 1.65, 0.82, 0.8), rule("sangren-ports", "Побережье Амальфи", "produce", ["shipbuilding", "rope", "sailcloth", "marble", "luxury"], 1.4, 0.9, 0.9)],
     extras: [["wine", 17, 260], ["grapes", 8, 260], ["olive-oil", 14, 190], ["marble", 35, 150], ["sailcloth", 29, 150], ["rope", 23, 210]]
   },
   novand: {
@@ -239,7 +231,7 @@ const countryMeta = {
   boltrask: {
     conditionId: "thriving", tradeRegime: "industrial-mercantilist", taxRate: 0.07, priceFactor: 0.96, stockFactor: 1.35, deliveryFactor: 0.86, timeFactor: 0.82, riskFactor: 0.88,
     description: "Крупная индустриально-аграрная конституционная монархия. Экспортирует зерно, текстиль, уголь, металл, железнодорожное оборудование и массовые промышленные изделия.",
-    rules: [rule("bolt-industry", "Стальной пояс", "produce", ["coal", "steel", "machine-parts", "textile", "technology"], 1.8, 0.82, 0.8), rule("bolt-grain", "Зерновые равнины", "produce", ["grain", "edible", "canned-food"], 1.7, 0.8, 0.8)],
+    rules: [rule("bolt-industry", "Стальной пояс", "produce", ["coal", "steel", "machine-parts", "textile", "technology"], 1.8, 0.82, 0.8), rule("bolt-grain", "Зерновые равнины", "produce", ["grain", "edible", "canned-food", "poultry", "pig"], 1.7, 0.8, 0.8)],
     extras: [["coal", 7, 440], ["steel", 39, 230], ["machine-parts", 56, 210], ["cotton-cloth", 23, 260], ["canned-food", 16, 180], ["telegraph-components", 125, 70]]
   },
   sarroyo: {
@@ -360,7 +352,7 @@ const locationRows = [
   ["izuaver-dark-zones", "Тёмные кварталы", "izuaver", 2640, 1430, "town", ["black-market", "ship-salvage", "warehouses"], "criminal-control", ["caravan", "airship"], "Серый импорт, скупка груза и неофициальный кредит."],
 
   ["lezhnizem-ispol", "Исполь", "lezhnizem", 3580, 1650, "capital", ["capital-market", "timber-district", "sawmills", "wholesale-hub"], "stable", ["caravan", "rail", "airship"], "Столица кланового государства и центр древесной торговли."],
-  ["lezhnizem-patchwork-fields", "Лоскутные поля", "lezhnizem", 3400, 1530, "town", ["grain-district", "livestock", "wool-market"], "stable", ["caravan", "rail"], "Раздробленные хозяйства зерна, шерсти и скота."],
+  ["lezhnizem-patchwork-fields", "Лоскутные поля", "lezhnizem", 3400, 1530, "town", ["grain-district", "sheep-country", "wool-market"], "stable", ["caravan", "rail"], "Раздробленные хозяйства зерна, шерсти и скота."],
   ["lezhnizem-miracle-ridge", "Хребет Чудес", "lezhnizem", 3160, 1470, "town", ["rare-minerals", "herbalism", "university-town"], "stable", ["caravan", "airship"], "Редкие минералы и сбор необычного лекарственного сырья."],
   ["lezhnizem-deepwood", "Глубоколесье", "lezhnizem", 3870, 1470, "town", ["forestry", "timber-district", "resins", "hunting"], "stable", ["caravan"], "Лесные артели, смолы, дичь и строительная древесина."],
 

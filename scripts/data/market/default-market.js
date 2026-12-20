@@ -53,7 +53,18 @@ export const DEFAULT_MARKET_LOCATION_PROFILES = [
 
 const ESSENTIAL_RESOURCE_IDS = new Set(["wood", "stone", "grain", "flour", "vegetables", "water", "bread", "animal-feed"]);
 
-function defaultAvailability(resource = {}) {
+const livestockAvailability = new Map([
+  ["live-cattle", { ubiquity: "specialized", baseStock: 10, volatility: 0.34 }],
+  ["live-horses", { ubiquity: "specialized", baseStock: 8, volatility: 0.34 }],
+  ["live-pigs", { ubiquity: "ordinary", baseStock: 18, volatility: 0.28 }],
+  ["live-sheep", { ubiquity: "ordinary", baseStock: 24, volatility: 0.28 }],
+  ["live-goats", { ubiquity: "ordinary", baseStock: 24, volatility: 0.28 }],
+  ["live-poultry", { ubiquity: "common", baseStock: 48, volatility: 0.24 }],
+  ["live-rabbits", { ubiquity: "common", baseStock: 48, volatility: 0.24 }]
+]);
+
+export function defaultAvailability(resource = {}) {
+  if (livestockAvailability.has(resource.id)) return { ...livestockAvailability.get(resource.id) };
   if (ESSENTIAL_RESOURCE_IDS.has(resource.id)) return { ubiquity: "essential", baseStock: 180, volatility: 0.2 };
   const difficulty = Number(resource.marketAccessDifficulty ?? 0);
   if (difficulty >= 4) return { ubiquity: "restricted", baseStock: 8, volatility: 0.42 };

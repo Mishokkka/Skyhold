@@ -9,7 +9,7 @@ export function demolitionCommand({ command, holding, building, draft, user }) {
   requireBuilding(building);
   if (command.action !== "demolish") reject("Недопустимое действие здания.");
   const args = exactFields(command.args, ["craftDisposition", "herdDisposition"]);
-  const herdDisposition = args.herdDisposition === undefined ? undefined : choice(args.herdDisposition, ["discard"], "herdDisposition");
+  const herdDisposition = args.herdDisposition === undefined ? undefined : choice(args.herdDisposition, ["discard", "release"], "herdDisposition");
   const options = { ...args, herdDisposition, transportState: draft.meta.transportV2 };
   const plan = planBuildingDemolitionV74(holding, building.id, { ...options, user });
   if (!plan?.ok) unavailable();
