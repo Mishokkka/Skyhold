@@ -90,6 +90,39 @@ function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6), ext
 const confirm = (command, preview) => ({ ...command, confirmed: true, token: preview.token });
 const operation = (fixture, buildingId, id) => fixture.owner.buildings.list.find((row) => row.id === buildingId)
   .production.operations.find((row) => row.id === id);
+for (const [actor, type] of [["player", "instance-edit"], ["gm", "instance-edit"], ["gm", "gm-building-modify"]]) {
+  const place = building("shop", [service("work"), service("off", { overtimeAllowed: false }), service("never", { overtimeKind: "none" })]);
+  const test = fixture(holding([place], [person("staff", { volunteerLabor: true })]));
+  const toggle = (overtimeAllowed) => test.command(type, "patch", place.id, { overtimeAllowed });
+  const targets = () => describeBuildingWorkTargets(test.owner, test.owner.buildings.list[0]).map((row) => row.overtimeAllowed);
+  assert.deepEqual(targets(), [false, false, false]);
+  await test.run(toggle(true), actor);
+  assert.deepEqual(targets(), [true, false, false]);
+  const job = { ...work(place.id, "service:work", 6), overtimeQd: 2 };
+  test.owner.people.list[0].workAllocations = [job];
+  test.owner.workforcePlan.locks.push({ sourceId: place.id, functionId: job.functionId, personId: "staff" });
+  const request = toggle(false);
+  const prompt = await test.run(request, actor);
+  assert.equal(prompt.requiresConfirmation, true);
+  assert.equal(prompt.preview.labor[0].trims[0].overtimeAfter, 0);
+  assert.equal(test.writes, 1);
+  await assert.rejects(test.run({ ...request, confirmed: true, token: "stale" }, actor), conflict);
+  await test.run(confirm(request, prompt), actor);
+  assert.deepEqual(targets(), [false, false, false]);
+  assert.deepEqual(test.owner.people.list[0].workAllocations, [{ ...job, overtimeQd: 0 }]);
+  assert.equal(test.owner.workforcePlan.locks.length, 1);
+}
+
+for (const hidden of ["worker", "operation", "lock"]) {
+  const place = building("shop", [service("work", { visibility: hidden === "operation" ? "gm" : "public" })], { overtimeAllowed: true });
+  const owner = holding([place], [person("staff", { visibility: hidden === "worker" ? "gm" : "public",
+    workAllocations: [{ ...work(place.id, "service:work", 6), overtimeQd: 2 }] })]);
+  if (hidden === "lock") owner.workforcePlan.locks.push({ sourceId: place.id, functionId: "service:work", personId: "staff", visibility: "gm" });
+  const test = fixture(owner);
+  await assert.rejects(test.run(test.command("instance-edit", "patch", place.id, { overtimeAllowed: false })), forbidden);
+  assert.equal(test.writes, 0);
+}
+
 function addCrew(owner, members = [person("one"), person("two")], leader = person("boss", { traitsText: "Лидер", attributes: { wits: 4 } })) {
   owner.constructionCrews = [{ id: "crew", name: "Бригада", memberIds: members.map(({ id }) => id), leaderId: leader.id }];
   owner.people.list.push(...members, leader);
@@ -581,7 +614,7 @@ const profile = (minimum) => ({ source: "custom", admission: { hard: true, claus
     name: "Дом совета", notes: "Заметки", description: "Описание", icon: "fa-solid fa-house", img: "house.webp",
     operations: [service("guests")], visibility: "gm", audioTrack: "song.ogg", audio: { mode: "file", src: "song.ogg" }, medical: { maxPatients: 3 },
     contents: [{ id: "banner", name: "Знамя", qty: 1, capacity: 2, notes: "В зале" }],
-    constructionCrewId: "crew", repeatSettlementEffects: true, lifecycle: "disabled", condition: "damaged",
+    constructionCrewId: "crew", overtimeAllowed: true, repeatSettlementEffects: true, lifecycle: "disabled", condition: "damaged",
     buildProgress: 2, buildTarget: 6, buildDifficulty: 3, materialCosts: [{ resourceId: "wood", qty: 1 }],
     repair: { active: false, fromCondition: "damaged", progress: 1, target: 3, startedAt: "date" },
     baseUpkeepMonthlyCopper: 3, operatingUpkeepMonthlyCopper: 2, wageDailyCopper: 1, bonuses: { food: 1 },
@@ -820,7 +853,7 @@ for (const target of ["building", "operation", "override"]) {
     service: { id: "desk", values: { enabled: false } }
   };
   const fields = { name: "Имя", notes: "Заметки", description: "Описание", icon: "fa-solid fa-tools", img: "shop.webp",
-    constructionCrewId: "", operations: [{ operationId: "desk", patch: { enabled: false } }] };
+    constructionCrewId: "", overtimeAllowed: true, operations: [{ operationId: "desk", patch: { enabled: false } }] };
   const extraInstanceFields = ["id", "templateId", "visibility", "special", "serviceState", "production",
     ...BUILDING_FIELD_POLICY.gm.gmInstance.filter((field) => !BUILDING_FIELD_POLICY.player.instance.includes(field))];
   for (const role of ["player", "gm"]) {

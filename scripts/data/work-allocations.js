@@ -3,11 +3,11 @@ import { isMedicalBuilding } from "../core/building-specials.js";
 import { buildingProductionOperations, productionOperationFunctionId } from "./access-guard.js";
 import { isPlainObject, makeId, toNumber } from "./utils.js";
 import { isResidentPresent } from "./resident-presence.js";
-import { DEFAULT_NORMAL_LABOR_QD, holdingNormalLaborQd, residentLaborCapacity, WORKING_DAYS_PER_TENDAY } from "./labor-budget.js";
+import { DEFAULT_NORMAL_LABOR_QD, holdingNormalLaborQd, residentLaborCapacity, targetOvertimeKind, WORKING_DAYS_PER_TENDAY } from "./labor-budget.js";
 import { allocationFunctionId, allocationSourceId, allocationTotalQd, residentActiveQd } from "./labor-primitives.js";
 import { buildingAcceptsWorkers, buildingCapacityQd, newLaborIssues, buildingWorkReservations, reservedOccupation, residentLaborUnavailableReason } from "./labor-model.js";
 import { laborWageRate } from "../engines/economy/labor-wage-rate.js";
-import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
+import { describeBuildingWorkTargets, workThreshold } from "../engines/production/work-targets.js";
 import { buildingCompositionStatus, workerAdmission } from "../engines/workers/building-qualification.js";
 
 export { allocationNormalQd, allocationTotalQd, parseWorkAllocationTargetKey } from "./labor-primitives.js";
@@ -150,15 +150,15 @@ export function functionDailyRate(building, functionId) {
   return whole(functionId === "income" ? building?.income?.wageDailyCopper : 0) || whole(building?.wageDailyCopper);
 }
 
-export function targetAllowsOvertime(building, functionId, { allowMedicalOvertime = true } = {}) {
+export function targetAllowsOvertime(building, functionId, { holding, allowMedicalOvertime = true } = {}) {
   if (building?.production?.version === 2) {
-    const target = describeBuildingWorkTargets({}, building, { allowMedicalOvertime })
+    const target = describeBuildingWorkTargets(holding, building, { allowMedicalOvertime })
       .find((entry) => entry.functionId === functionId);
     if (target) return target.overtimeAllowed === true;
   }
   if (functionId === "medical") return Boolean(building && isMedicalBuilding(building) && allowMedicalOvertime
     && building.medical?.overtimeAllowed !== false);
-  return false;
+  return Boolean(building && targetOvertimeKind(building, functionId, building[functionId], allowMedicalOvertime) !== "none");
 }
 
 function buildingHasIncomeFunction(building = {}) {
@@ -167,7 +167,7 @@ function buildingHasIncomeFunction(building = {}) {
   return Boolean(income.trade?.enabled || toNumber(income.base, 0) || toNumber(income.perWorker, 0) || text(income.formula));
 }
 
-function targetRow(building, functionId, label, {
+function targetRow(holding, building, functionId, label, {
   overtimeAllowed = false,
   dailyRateCopper = 0,
   kind = "building",
@@ -177,6 +177,7 @@ function targetRow(building, functionId, label, {
   const rate = whole(dailyRateCopper);
   const state = buildingOperationalState(building);
   return {
+    ...workThreshold(holding, building, building[functionId]),
     key: workAllocationTargetKey(sourceId, functionId),
     sourceId,
     functionId,
@@ -216,6 +217,8 @@ export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime 
           dailyRateCopper: rate,
           kind: entry.kind,
           minQd: entry.minQd,
+          baseMinQd: entry.baseMinQd,
+          thresholdMode: entry.thresholdMode,
           maxQd: entry.maxQd,
           scheduleMode: entry.scheduleMode,
           visibility: entry.visibility,
@@ -229,7 +232,7 @@ export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime 
     const mothballed = holding.finance?.buildingStates?.[building.id]?.mothballed === true;
     const medical = isMedicalBuilding(building);
     if (!medical && buildingHasIncomeFunction(building)) {
-      targets.push(targetRow(building, "income", "Доход и услуги", {
+      targets.push(targetRow(holding, building, "income", "Доход и услуги", {
         mothballed,
         dailyRateCopper: whole(building?.income?.wageDailyCopper) || whole(building?.wageDailyCopper),
         kind: "income"
@@ -245,10 +248,10 @@ export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime 
     ];
     for (const [enabled, functionId, label, kind] of staffedFunctions) {
       if (!enabled) continue;
-      targets.push(targetRow(building, functionId, label, {
+      targets.push(targetRow(holding, building, functionId, label, {
         mothballed,
         dailyRateCopper: whole(building?.wageDailyCopper),
-        overtimeAllowed: targetAllowsOvertime(building, functionId, { allowMedicalOvertime }),
+        overtimeAllowed: targetAllowsOvertime(building, functionId, { holding, allowMedicalOvertime }),
         kind
       }));
     }

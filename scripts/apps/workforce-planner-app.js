@@ -9,7 +9,7 @@ import { makeId } from "../data/utils.js";
 import { buildingAppearance } from "../core/building-appearance.js";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { createWorkforceDraft, buildWorkforceModel, workforceCandidate, setWorkforceAllocation, reviseWorkforceAssignment, workforceDraftError, proposeWorkforceAssignments, proposeWorkforceIdleReview } from "./domains/workforce-planner.js";
-import { workforceTaskGroups } from "./domains/workforce-planner-view.js";
+import { workforceBuildingRequirement, workforceTaskGroups } from "./domains/workforce-planner-view.js";
 import { buildWorkforceCommand, workforceCommandProblem } from "../data/workforce-socket.js";
 import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
@@ -161,7 +161,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       Object.assign(task, buildingAppearance(building, template, categoryIcon));
     }
     this.groups = workforceTaskGroups(model);
-    for (const group of this.groups) for (const task of group.allTasks) task.requirement = group.requirement;
+    for (const group of this.groups) for (const task of group.allTasks) {
+      task.requirement = workforceBuildingRequirement(task.building, group.allTasks, task.functionId);
+    }
     this._model = model;
     const visibleIds = new Set(model.people.map((row) => row.id));
     for (const id of this.selected) if (!visibleIds.has(id)) this.selected.delete(id);

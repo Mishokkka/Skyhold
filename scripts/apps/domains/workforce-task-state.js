@@ -1,7 +1,7 @@
 import { workFunctionMatches, workFunctionScope } from "../../data/work-allocations.js";
 import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingServiceFunctionId } from "../../engines/economy/building-service.js";
-import { buildingAcceptsWorkers, buildingMinOperationalQd } from "../../data/labor-model.js";
+import { buildingAcceptsWorkers } from "../../data/labor-model.js";
 import { reserveProductionInputs } from "../../engines/production/craft.js";
 
 function findV74Operation(building, functionId) {
@@ -48,7 +48,7 @@ export function workforceOperationalMinimum(building, tasks, targetFunctionId = 
   const functionId = operation ? productionOperationFunctionId(operation)
     : anyWorking ? "" : (requested ? workFunctionScope(requested) : buildingServiceFunctionId(building));
   const relevant = assignable.filter((task) => operation ? task.functionId === functionId : workFunctionMatches(task.functionId, functionId));
-  const minQd = operation?.minQd ?? buildingMinOperationalQd(building);
+  const minQd = relevant[0]?.minQd ?? 0;
   const qd = relevant.reduce((sum, task) => sum + Number(task.normalQd || 0) + Number(task.overtimeQd || 0), 0);
   return {
     minQd,
@@ -151,7 +151,7 @@ export function workforceTaskState(holding, target, building) {
       }
       return state;
     }
-    const minQd = Math.max(0, Number(v74Op.minQd) || 0);
+    const minQd = Math.max(0, Number(target.minQd) || 0);
     state.note = minQd > 0
       ? `Служба по выбору поселения. Активируется на 100% при достижении порога ${minQd} QD.`
       : "Служба по выбору поселения.";

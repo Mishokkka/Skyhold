@@ -172,7 +172,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const scheduled = !running && target.available && (plannedUnits > 0 || allocatedQd > 0);
       return [{
         functionId, label: target.label === functionId ? labels[target.kind] ?? "Работа" : target.label || labels[target.kind],
-        plannedUnits, allocatedQd, worked: last ? Boolean(last.workQd || last.completed?.length
+        minQd: target.minQd, plannedUnits, allocatedQd, worked: last ? Boolean(last.workQd || last.completed?.length
           || last.completedCount || last.harvestedQty || last.caredDays || last.ready && operation?.revenueMode !== "internal-demand") : null,
         workedQd: last?.workQd ?? null, hasLastResult: Boolean(last), missingQd,
         activity: activityLabel(operation, target, scheduled),

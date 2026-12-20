@@ -4,7 +4,8 @@ import { splitList, WORKER_TYPE_OPTIONS } from "../../../core/helpers.js";
 import { canReadResident } from "../../../data/access-guard.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { allocatedBuildingQd, buildingWorkerIds } from "../../../data/work-allocations.js";
-import { DEFAULT_NORMAL_LABOR_QD } from "../../../data/labor-budget.js";
+import { describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
+import { serviceUnitQd } from "../../../data/labor-budget.js";
 import { allocationFunctionId } from "../../../data/labor-primitives.js";
 import {
   buildingCompositionStatus,
@@ -127,6 +128,8 @@ _buildingEffectiveWorkers(holding, building, workerContext = null, functionId = 
   const publicDetails = [];
   const publicPeople = [];
   const finance = workerContext?.financeContext;
+  const target = describeBuildingWorkTargets(holding, building).find((row) => row.functionId === functionId);
+  const unitQd = serviceUnitQd(holding, target?.thresholdMode ?? building.activation?.thresholdMode);
   const activePeople = functionId && finance
     ? assignedPeople.filter((person) => !finance.blockedWorkerIds?.has(String(person.id))
       && allocatedBuildingQd(finance.plannedAssignmentsByWorkerId?.get(String(person.id)), building.id, functionId) > 0)
@@ -135,11 +138,11 @@ _buildingEffectiveWorkers(holding, building, workerContext = null, functionId = 
     const result = this._workerEfficiencyForPerson(holding, building, person);
     const rows = finance && functionId ? finance.plannedAssignmentsByWorkerId?.get(String(person.id)) : person.workAllocations;
     const share = functionId
-      ? Math.min(1.5, allocatedBuildingQd(rows, building.id, functionId) / DEFAULT_NORMAL_LABOR_QD)
+      ? Math.min(1.5, allocatedBuildingQd(rows, building.id, functionId) / unitQd)
       : 1;
     const productionShare = functionId ? share : Math.min(1.5, allocatedBuildingQd(
       (rows ?? []).filter((row) => allocationFunctionId(row) !== "defense"), building.id
-    ) / DEFAULT_NORMAL_LABOR_QD);
+    ) / unitQd);
     productionWorkUnitsPerQd += result.workUnits * productionShare;
     equivalentWorkers += share;
     if (result.suitable) suitableCount += 1;

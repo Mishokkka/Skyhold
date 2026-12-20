@@ -7,6 +7,9 @@ const labels = Object.freeze({
   "medical.patientsPerEfficiency": "Пациентов на единицу эффективности",
   name: "Название", notes: "Заметки", description: "Описание", icon: "Значок", img: "Изображение",
   visibility: "Видимость", audioTrack: "Звуковая дорожка", contents: "Содержимое", constructionCrewId: "Стройбригада",
+  overtimeAllowed: "Разрешить обычные переработки (двойная оплата, штраф морали)",
+  "defense.thresholdMode": "Режим порога обороны",
+  "activation.thresholdMode": "Режим порога службы",
   repeatSettlementEffects: "Повторять эффекты поселения", lifecycle: "Состояние", condition: "Повреждения",
   buildProgress: "Ход строительства", buildTarget: "Объём строительства", buildDifficulty: "Сложность строительства",
   materialCosts: "Материалы", baseUpkeepMonthlyCopper: "Основное содержание, медь в месяц",
@@ -49,6 +52,8 @@ export function choices(entries) {
 const conditions = choices([["intact", "Целое"], ["damaged", "Повреждено"], ["heavilyDamaged", "Сильно повреждено"], ["destroyed", "Разрушено"]]);
 export const visibilityChoices = choices([["public", "Видно игрокам"], ["gm", "Только ГМу"]]);
 const fieldChoices = {
+  "defense.thresholdMode": choices([["", "Как у здания"], ["calendar", "По календарю"], ["fixed", "Фиксированный"]]),
+  "activation.thresholdMode": choices([["calendar", "По календарю"], ["fixed", "Фиксированный"]]),
   visibility: visibilityChoices, condition: conditions, "repair.fromCondition": conditions,
   lifecycle: choices([["planned", "Проект"], ["building", "Строится"], ["active", "Действует"], ["disabled", "Отключено"], ["abandoned", "Заброшено"]]),
   feedingMode: choices([["seasonal", "По сезону"], ["stored", "Из запасов"]]),
@@ -56,7 +61,7 @@ const fieldChoices = {
 };
 const jsonFields = new Set(["operations", "contents", "materialCosts", "prerequisiteModes", "workerProfile"]);
 const listFields = new Set(["requiredBuildingIds", "requiredAnyBuildingIds", "workerAdmissionOverrideIds"]);
-const booleanFields = new Set(["repeatSettlementEffects", "enabled", "autoSow"]);
+const booleanFields = new Set(["overtimeAllowed", "repeatSettlementEffects", "enabled", "autoSow"]);
 const wholeFields = new Set(["buildProgress", "buildTarget", "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper",
   "wageDailyCopper", "orders.slaughterQty", "orders.shearQty", "orders.slaughterBreedingMales"]);
 const jsonArrays = new Set(["operations", "contents", "materialCosts"]);
@@ -85,7 +90,7 @@ const gmGroups = {
   project: { title: "Строительство и ремонт", fields: ["lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty",
     "materialCosts", "constructionCrewId", "repair"] },
   finance: { title: "Финансы", fields: ["baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper"] },
-  work: { title: "Работа и допуск", fields: ["labor", "operations", "activation", "workerProfile", "workerAdmissionOverrideIds"] },
+  work: { title: "Работа и допуск", fields: ["labor", "overtimeAllowed", "operations", "activation", "workerProfile", "workerAdmissionOverrideIds"] },
   site: { title: "Склад, жильё, лечение и оборона", fields: ["storage", "housing", "medical", "defense", "contents"] },
   effects: { title: "Функции и требования", fields: ["bonuses", "requirements", "requiredBuildingIds", "requiredAnyBuildingIds",
     "prerequisiteModes", "functions", "repeatSettlementEffects", "special"] }
@@ -107,7 +112,7 @@ export function describeInstanceFields(building, policy, { holding, user } = {})
     if (!gm && field === "operations") return [];
     if (policy.gmSections?.[field]) return Object.entries(policy.gmSections[field]).map(([key, kind]) => {
       const path = `${field}.${key}`;
-      const value = building[field]?.[key];
+      const value = building[field]?.[key] ?? (kind === "thresholdMode" ? "calendar" : undefined);
       const inactiveNote = (field === "storage" && !building.functions?.storage) || (field === "housing" && !building.functions?.housing)
         ? "Для сохранения включите соответствующую функцию здания." : "";
       const baseHint = key === "capacity" ? "0 = безлимит" : kind === "nullableWhole" ? "Пустое поле оставляет труд без общего предела." : "";
@@ -131,7 +136,7 @@ export function describeInstanceFields(building, policy, { holding, user } = {})
 export function parseBuildingFields(entries) {
   const patch = {};
   for (const { path, type, value } of entries) {
-    let parsed = value;
+    let parsed = type === "optionalThresholdMode" && value === "" ? null : value;
     if (type === "record") parsed = JSON.parse(value);
     if (type === "idList") parsed = value.split(/[,\n]+/).map((id) => id.trim()).filter(Boolean);
     if (numericTypes.includes(type)) {

@@ -116,6 +116,8 @@ function passportSummary(template, { catalog, user }) {
   return { summary, description: readableText(template.description) ? template.description : "" };
 }
 
+const thresholdModeLabel = (mode) => mode === "fixed" ? "фиксированный" : "по календарю";
+
 export function describeBlueprintPassportV74(snapshot, templateId) {
   const { holding, user } = snapshot;
   const template = findVisibleBlueprint(snapshot, templateId);
@@ -137,14 +139,16 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
     id: template.id, name: template.name, icon: template.icon || "fa-solid fa-drafting-compass",
     ...passportSummary(template, snapshot),
     sections: describeProductionSections(operations, (op) => {
-      const { label, minQd, maxQd } = targets.get(productionOperationFunctionId(op));
+      const { label, baseMinQd: minQd, thresholdMode, maxQd } = targets.get(productionOperationFunctionId(op));
       return { title: label === productionOperationFunctionId(op) ? "" : label,
         work: maxQd == null ? `От ${minQd} QD` : `${minQd}–${maxQd} QD`,
-        detail: [op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "",
+        detail: [minQd && `Базовый порог: ${minQd} QD (${thresholdModeLabel(thresholdMode)})`, op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "",
           op.finance?.operatingUpkeepCopper && `Содержание: ${formatCopperCurrency(op.finance.operatingUpkeepCopper)} за десятник`,
           op.finance?.dailyRateCopper && `Ставка: ${formatCopperCurrency(op.finance.dailyRateCopper)} в день`].filter(Boolean).join(" · ") };
     }),
-    labor: laborCapacity === null ? "Без общего предела труда" : `Предел труда — ${laborCapacity} QD`,
+    labor: [laborCapacity === null ? "Без общего предела труда" : `Предел труда — ${laborCapacity} QD`,
+      ...[...targets.values()].filter((row) => !row.operationId && row.baseMinQd)
+        .map((row) => `${row.label}: базовый порог ${row.baseMinQd} QD (${thresholdModeLabel(row.thresholdMode)})`)].join(" · "),
     canPlan, isGM, uniqueKind, uniqueBuildingId: instance?.id,
     unlockLabel: template.unlocked === false ? "Открыть чертёж" : "Закрыть чертёж",
     unlockNext: template.unlocked === false,

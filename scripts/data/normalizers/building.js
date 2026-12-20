@@ -1,3 +1,4 @@
+import { normalizeThresholdMode } from "../labor-budget.js";
 import { normalizeResourceId } from "../../core/resources.js";
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 import { LEGACY_BUILDING_FIELDS } from "../building-legacy-fields.js";
@@ -177,6 +178,8 @@ export function normalizeBuilding(building, options = {}) {
   building.siteRequirementsText = String(building.siteRequirementsText ?? "");
   building.activationConditionText = String(building.activationConditionText ?? "");
   if (!isPlainObject(building.activation)) building.activation = {};
+  building.overtimeAllowed = building.overtimeAllowed === true;
+  building.activation.thresholdMode = normalizeThresholdMode(building.activation.thresholdMode);
   building.activation.minWorkers = floorNonNegativeQuantity(building.activation.minWorkers, 0);
   building.activation.minOperationalQd = floorNonNegativeQuantity(
     building.activation.minOperationalQd ?? building.minOperationalQd,

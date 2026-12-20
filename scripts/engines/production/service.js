@@ -1,3 +1,4 @@
+import { workThreshold } from "./work-targets.js";
 import { buildingServiceBlockReasons, serviceFuelBlockReason } from "../economy/building-service.js";
 import { buildingProductionStatus, hasOperationalBuildingFunction } from "./building-queries.js";
 import { debitProductionInputs, reserveProductionInputs } from "./craft.js";
@@ -17,7 +18,8 @@ function prerequisiteMet(holding, { buildingId, functionId, mode }) {
 export function stepServiceOperation(holding, building, op, { workQd, workerQd = {}, funded = true, excludedLotIds, periodKey }, deps = {}) {
   if (!funded) return { blockedReason: "unfunded" };
   if (!op.enabled || !buildingProductionStatus(holding, building).operational) return { blockedReason: "unavailable" };
-  if (workQd < op.minQd) return { blockedReason: "insufficientWork" };
+  const { minQd, thresholdMode } = workThreshold(holding, building, op);
+  if (workQd < minQd) return { blockedReason: "insufficientWork" };
   const missingAll = op.prerequisites.some((req) => !prerequisiteMet(holding, req));
   const missingAny = (op.prerequisitesAny?.length ?? 0) > 0 && !op.prerequisitesAny.some((req) => prerequisiteMet(holding, req));
   if (missingAll || missingAny) {
@@ -47,7 +49,7 @@ export function stepServiceOperation(holding, building, op, { workQd, workerQd =
   debitProductionInputs(payment.debits);
   deps.onConsume?.(payment.receipt);
   const result = { sourceId: building.id, functionId: op.functionId, operationId: op.id, revenueMode: op.revenueMode,
-    workQd, workerQd, fixedIncomeCopper: op.fixedIncomeCopper, demandProfile: op.demandProfile };
+    workQd, workerQd, thresholdMode, fixedIncomeCopper: op.fixedIncomeCopper, demandProfile: op.demandProfile };
   if (op.revenueMode !== "internal-demand") recordServiceWork(building, result, periodKey);
   return result;
 }

@@ -1,5 +1,5 @@
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
-import { buildingMinOperationalQd } from "../../data/labor-model.js";
+import { workThreshold } from "./work-targets.js";
 import { completedTendayIndex } from "../economy/building-service.js";
 import { buildingProductionStatus, canonicalFunctionProviders } from "./work-targets.js";
 
@@ -18,8 +18,8 @@ export function buildingHasProduction(building) {
 function exactFunction(building, fn) {
   const provider = resolveCanonicalFunctionProvider(building, fn) ?? buildingProductionOperations(building)
     .find((operation) => productionOperationFunctionId(operation) === fn);
-  if (provider) return { functionId: productionOperationFunctionId(provider), enabled: provider.enabled !== false, minQd: provider.minQd };
-  if (building.functions?.[fn] === true) return { functionId: fn, enabled: true, minQd: building[fn]?.minQd };
+  if (provider) return { functionId: productionOperationFunctionId(provider), enabled: provider.enabled !== false, config: provider };
+  if (building.functions?.[fn] === true) return { functionId: fn, enabled: true, config: building[fn] };
   return null;
 }
 
@@ -48,7 +48,7 @@ export function hasConfirmedWorkedFunction(holding, building, fn, { periodKey, m
   const expectedPeriod = periodKey ?? (lastPeriod > 0 ? `tenday:${lastPeriod}` : null);
   const byFunction = state?.workedQdByFunction ?? {};
   return Boolean(expectedPeriod && state?.periodKey === expectedPeriod && Object.hasOwn(byFunction, target.functionId)
-    && Number(byFunction[target.functionId]) >= Math.max(1, minQd ?? target.minQd ?? buildingMinOperationalQd(building)));
+    && Number(byFunction[target.functionId]) >= Math.max(1, minQd ?? workThreshold(holding, building, target.config).minQd));
 }
 
 export function buildingProductionSummary(building) {
