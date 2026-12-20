@@ -2,7 +2,7 @@ import { fleetAccountingSummary } from "../engines/ships/fleet-accounting.js";
 import { quoteShipDeparture } from "../engines/ships/runtime.js";
 import { attentionLabel, contractGuidance } from "../engines/ships/contracts.js";
 import { getShipProfile, SHIP_PROFILES } from "../engines/ships/profiles.js";
-import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
+import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipRelocationPorts, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { canReadResident } from "../data/access-guard.js";
 import { MAGNIFIQUE_CREW_VERSION } from "../data/magnifique-crew.js";
@@ -18,7 +18,7 @@ import { prepareShipFinancePresentation } from "./domains/ship-finance-presentat
 import { shipPresentationTimelineQd } from "./domains/ship-command-availability.js";
 import { shipRemovalBlocker } from "../engines/ships/removal.js";
 import { formatShipMoney, formatShipMoneyHtml, shipGoldInput } from "../core/ship-gold.js";
-import { shortestMarketRoute, shortestMarketRouteDistanceKm } from "../engines/market/logistics.js";
+import { shortestMarketRouteDistanceKm } from "../engines/market/logistics.js";
 import { allResourceDefs } from "../core/resources.js";
 import { clientCargoLifetime } from "../engines/ships/client-cargo.js";
 import { createMarketVisibility } from "../data/market/visibility.js";
@@ -432,15 +432,7 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     });
     const management = isWorld ? prepareShipManagementState(holding, ship, { permissions, readiness, money: moneySummary, offers: availableOffers, returnOffer }) : null;
     const relocationPorts = isWorld && !inTransit && !ship.orderBundle && !ownSale && !transport.busy
-      ? worldContext.ports.filter((port) => port.regionId !== ship.location?.regionId
-        && port.regionId !== worldContext.home?.regionId)
-        .map((port) => {
-          const from = ship.location?.kind === "home" ? worldContext.home?.regionId : ship.location?.regionId;
-          const reachable = from ? shortestMarketRoute(from, port.regionId, worldContext.regions, { mode: "airship" }) : null;
-          return { id: port.id, label: port.label, unreachable: !reachable, selected: false };
-        }) : [];
-    const firstReachableRelocationPort = relocationPorts.find((port) => !port.unreachable);
-    if (firstReachableRelocationPort) firstReachableRelocationPort.selected = true;
+      ? worldShipRelocationPorts(worldContext, ship) : [];
     const bundle = ship.orderBundle;
     const presentedStop = stop => stop ? { ...stop, point: { ...stop.point, label: visibility.pointLabel(stop.point) } } : null;
     const bundleCurrentStop = presentedStop(bundle?.stops?.[bundle.nextStopIndex - 1]);

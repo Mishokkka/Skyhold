@@ -5,7 +5,7 @@ import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { createShipRecord } from "../data/ships.js";
 import { shortestMarketRouteDistanceKm } from "../engines/market/logistics.js";
-import { buildShipWorldContext, configureWorldShipEconomy, generateWorldShipOffers, quoteWorldShipHomeUpkeep, quoteWorldShipReturn, quoteWorldShipRelocation, repriceWorldShipOffer, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
+import { buildShipWorldContext, configureWorldShipEconomy, generateWorldShipOffers, quoteWorldShipHomeUpkeep, quoteWorldShipReturn, quoteWorldShipRelocation, repriceWorldShipOffer, worldShipRelocationPorts, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
 import { initializeWorldShip, departWorldShip, resolveWorldShip, advanceWorldShips } from "../engines/ships/world-voyage.js";
 import { embarkShipCrew, disembarkShipCrew } from "../engines/ships/crew.js";
 import { worldShipPresenceDays, advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
@@ -171,6 +171,19 @@ export function checkWorldShipMarketCharacterization() {
   assert.equal(relocation.quote.durationQd, 4, "repositioning includes only flight time");
   assert.throws(() => quoteWorldShipRelocation(data, holding, ship, "secret", { context }), /недоступен/);
   assert.throws(() => quoteWorldShipRelocation(data, holding, ship, "home", { context }), /уже находится/);
+  const legacyLocationShip = { ...ship, location: { kind: "market", id: "a" } };
+  const resolvedRelocationPorts = worldShipRelocationPorts(context, legacyLocationShip);
+  assert.deepEqual(resolvedRelocationPorts.map((port) => ({ id: port.id, unreachable: port.unreachable, selected: port.selected })),
+    [{ id: "b", unreachable: false, selected: true }],
+    "relocation port resolution must infer origin regionId from port id just like quoteWorldShipRelocation");
+  const unreachableFirst = worldShipRelocationPorts({
+    ...context,
+    ports: [{ id: "iso", label: "Изолированный", regionId: "iso-region" }, ...context.ports]
+  }, legacyLocationShip);
+  assert.deepEqual(unreachableFirst.map((port) => ({ id: port.id, unreachable: port.unreachable, selected: port.selected })), [
+    { id: "iso", unreachable: true, selected: false },
+    { id: "b", unreachable: false, selected: true }
+  ], "unreachable ports stay disabled while the first reachable port is selected by default");
   assert.equal(JSON.stringify(data), beforeView, "world lookup must never mutate holding/catalog");
   const offers = generateWorldShipOffers(data, holding, ship, { period: 0, random: () => 0.4 });
   assert.equal(offers.length, 3, "an ordinary market board has a variable number of offers");

@@ -784,3 +784,20 @@ export function quoteWorldShipRelocation(data, holding, ship, destinationId, { c
   return { mode: "world", id: `relocate:${ship.id}:${from.id}:${to.id}`, shipId: ship.id,
     title: `Передислокация: ${to.label}`, from: point(from), to: point(to), quote, contract: null };
 }
+
+/** Relocation destinations resolved with the same origin-port rules as quoteWorldShipRelocation. */
+export function worldShipRelocationPorts(context, ship) {
+  let from = null;
+  try { from = currentPort(context, ship, { allowClosed: true }); }
+  catch (_error) { from = null; }
+  const fromRegionId = from?.regionId ?? null;
+  const ports = (context?.ports ?? [])
+    .filter((port) => port.regionId !== fromRegionId && port.regionId !== context?.home?.regionId)
+    .map((port) => {
+      const reachable = fromRegionId ? shortestMarketRoute(fromRegionId, port.regionId, context.regions, { mode: "airship" }) : null;
+      return { id: port.id, label: port.label, unreachable: !reachable, selected: false };
+    });
+  const firstReachable = ports.find((port) => !port.unreachable);
+  if (firstReachable) firstReachable.selected = true;
+  return ports;
+}
