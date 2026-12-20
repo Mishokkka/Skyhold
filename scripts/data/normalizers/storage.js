@@ -1,5 +1,5 @@
 import { clone, isPlainObject, makeId, toBoolean, toNumber } from "../utils.js";
-import { normalizeWorldResourceImage } from "../resources/world-resource-bindings.js";
+import { normalizeWorldResourceImage, STANDARD_ITEM_ICON } from "../resources/world-resource-bindings.js";
 
 export function normalizeStorageItemRow(row) {
   if (!row || typeof row !== "object") return null;
@@ -11,7 +11,7 @@ export function normalizeStorageItemRow(row) {
     id: String(row.id || makeId("sitem")),
     name: String(row.name ?? itemData.name ?? "Предмет"),
     type: String(row.type ?? itemData.type ?? "gear"),
-    img: normalizeWorldResourceImage(row.img ?? itemData.img ?? "icons/svg/item-bag.svg"),
+    img: normalizeWorldResourceImage(row.img ?? itemData.img ?? STANDARD_ITEM_ICON, { fallback: STANDARD_ITEM_ICON }),
     qty,
     weight: String(row.weight ?? system.weight ?? ""),
     roomId: String(row.roomId ?? row.storageRoomId ?? "outdoors") || "outdoors",
@@ -22,7 +22,7 @@ export function normalizeStorageItemRow(row) {
       ...itemData,
       name: String(itemData.name ?? row.name ?? "Предмет"),
       type: String(itemData.type ?? row.type ?? "gear"),
-      img: normalizeWorldResourceImage(itemData.img ?? row.img ?? "icons/svg/item-bag.svg"),
+      img: normalizeWorldResourceImage(itemData.img ?? row.img ?? STANDARD_ITEM_ICON, { fallback: STANDARD_ITEM_ICON }),
       system
     },
     notes: String(row.notes ?? ""),

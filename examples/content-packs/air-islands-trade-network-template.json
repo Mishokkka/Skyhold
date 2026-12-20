@@ -17551,7 +17551,7 @@
         "label": "Древесина",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "3_F00L/Icons/Items/Regular/Wood.webp",
+        "img": "icons/commodities/wood/lumber-stack-brown.webp",
         "category": "Строительство",
         "aliases": [
           "wood",
@@ -17596,7 +17596,7 @@
         "label": "Камень",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "3_F00L/Icons/Items/TradeGoods/Stone.webp",
+        "img": "icons/commodities/stone/rock-pile-grey.webp",
         "category": "Строительство",
         "aliases": [
           "stone",
@@ -17639,7 +17639,7 @@
         "label": "Кирпич",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "",
+        "img": "icons/commodities/stone/masonry-bricks-brown.webp",
         "category": "Строительство",
         "aliases": [
           "bricks",
@@ -17677,7 +17677,7 @@
         "label": "Стекло",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "3_F00L/Icons/Items/TradeGoods/Glass.webp",
+        "img": "icons/commodities/materials/glass-cube.webp",
         "category": "Строительство",
         "aliases": [
           "glass",
@@ -17717,7 +17717,7 @@
         "label": "Солома",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "",
+        "img": "icons/consumables/plants/grass-dried-bundle-brown.webp",
         "category": "Строительство",
         "aliases": [
           "straw",
@@ -17754,7 +17754,7 @@
         "label": "Канат",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "",
+        "img": "icons/sundries/survival/rope-coiled-tan.webp",
         "category": "Строительство",
         "aliases": [
           "rope",
@@ -17794,7 +17794,7 @@
         "label": "Мрамор",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "",
+        "img": "icons/commodities/stone/masonry-block-cube-white.webp",
         "category": "Строительство",
         "aliases": [
           "marble",
@@ -17832,7 +17832,7 @@
         "label": "Редкая древесина",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
-        "img": "",
+        "img": "icons/commodities/wood/log-cut-cherry-brown.webp",
         "category": "Строительство",
         "aliases": [
           "rare wood",
@@ -17874,7 +17874,7 @@
         "label": "Железная руда",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/IronOre.webp",
+        "img": "icons/commodities/stone/ore-chunk-iron-black.webp",
         "category": "Металлы",
         "aliases": [
           "iron ore",
@@ -17916,7 +17916,7 @@
         "label": "Железо",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/Iron.webp",
+        "img": "icons/commodities/metal/ingot-iron.webp",
         "category": "Металлы",
         "aliases": [
           "iron",
@@ -17962,7 +17962,7 @@
         "label": "Сталь",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "",
+        "img": "icons/commodities/metal/ingot-steel.webp",
         "category": "Металлы",
         "aliases": [
           "steel",
@@ -18001,7 +18001,7 @@
         "label": "Медь",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/CopperIngot.webp",
+        "img": "icons/commodities/metal/ingot-copper.webp",
         "category": "Металлы",
         "aliases": [
           "copper",
@@ -18042,7 +18042,7 @@
         "label": "Цветные металлы",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "",
+        "img": "icons/commodities/metal/ingot-stamped-bronze.webp",
         "category": "Металлы",
         "aliases": [
           "цветные металлы",
@@ -18082,7 +18082,7 @@
         "label": "Редкоземельные металлы",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "",
+        "img": "icons/commodities/stone/ore-chunk-purple-brown.webp",
         "category": "Металлы",
         "aliases": [
           "редкоземельные металлы",
@@ -18119,7 +18119,7 @@
         "label": "Сплавы (лёгкие)",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "",
+        "img": "icons/commodities/metal/ingot-teal.webp",
         "category": "Металлы",
         "aliases": [
           "легкие сплавы",
@@ -18159,7 +18159,7 @@
         "label": "Сплавы (сложные)",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "",
+        "img": "icons/commodities/metal/ingot-stamped-steel-purple.webp",
         "category": "Металлы",
         "aliases": [
           "сложные сплавы",
@@ -18197,7 +18197,7 @@
         "label": "Серебро",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/Silver.webp",
+        "img": "icons/commodities/metal/ingot-silver.webp",
         "category": "Металлы",
         "aliases": [
           "silver",
@@ -18239,7 +18239,7 @@
         "label": "Золото",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
-        "img": "3_F00L/Icons/Items/TradeGoods/Gold.webp",
+        "img": "icons/commodities/metal/ingot-gold.webp",
         "category": "Металлы",
         "aliases": [
           "gold",
@@ -18281,7 +18281,7 @@
         "label": "Шерсть",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/Wool.webp",
+        "img": "icons/commodities/cloth/yarn-skein-white-grey.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "wool",
@@ -18322,7 +18322,7 @@
         "label": "Растительное волокно",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "",
+        "img": "icons/consumables/plants/flax-leaves-spiked-bundle-orange.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "plant fiber",
@@ -18365,7 +18365,7 @@
         "label": "Ткань",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/ClothWool.webp",
+        "img": "icons/commodities/cloth/cloth-roll-tan.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "cloth",
@@ -18412,7 +18412,7 @@
         "label": "Шкуры",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/Pelt.webp",
+        "img": "icons/commodities/leather/fur-pelt-brown.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "pelt",
@@ -18455,7 +18455,7 @@
         "label": "Кожа",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/Leather.webp",
+        "img": "icons/commodities/leather/leather-bolt-brown.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "leather",
@@ -18496,7 +18496,7 @@
         "label": "Шёлк",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
-        "img": "3_F00L/Icons/Items/TradeGoods/ClothSilk.webp",
+        "img": "icons/commodities/cloth/cloth-bolt-gold-red.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "silk",
@@ -18542,7 +18542,7 @@
         "label": "Жир",
         "unit": "ед.",
         "icon": "fa-solid fa-droplet",
-        "img": "3_F00L/Icons/Items/TradeGoods/Tallow.webp",
+        "img": "icons/sundries/lights/candle-unlit-tan.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "tallow",
@@ -18584,7 +18584,7 @@
         "label": "Письменные материалы",
         "unit": "ед.",
         "icon": "fa-solid fa-scroll",
-        "img": "",
+        "img": "icons/sundries/scrolls/scroll-bound-brown-tan.webp",
         "category": "Текстиль и ремесло",
         "aliases": [
           "parchment",
@@ -18626,7 +18626,7 @@
         "label": "Зерно",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Regular/Grain.webp",
+        "img": "icons/consumables/grains/wheat-gold.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "grain",
@@ -18677,7 +18677,7 @@
         "label": "Мука",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/TradeGoods/Flour.webp",
+        "img": "icons/consumables/grains/sack-rice-flour-brown.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "flour",
@@ -18719,7 +18719,7 @@
         "label": "Овощи",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Veggie.webp",
+        "img": "icons/consumables/vegetable/root-carrot-orange.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "vegetables",
@@ -18768,7 +18768,7 @@
         "label": "Фрукты",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Fruits.webp",
+        "img": "icons/consumables/fruit/apple-ripe-red.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "fruits",
@@ -18814,7 +18814,7 @@
         "label": "Мясо",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Meat.webp",
+        "img": "icons/consumables/meat/steak-raw-red-pink.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "meat",
@@ -18861,7 +18861,7 @@
         "label": "Рыба",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/meat/fillet-fish-pink-silver-gray.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "fish",
@@ -18902,7 +18902,7 @@
         "label": "Яйца",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/eggs/eggs-white.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "eggs",
@@ -18943,7 +18943,7 @@
         "label": "Молоко",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Milk.webp",
+        "img": "icons/consumables/drinks/pitcher-dripping-white.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "milk",
@@ -18987,7 +18987,7 @@
         "label": "Мёд",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/Kitchen/Honey.webp",
+        "img": "icons/consumables/food/honey-beehive-brown.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "honey",
@@ -19032,7 +19032,7 @@
         "label": "Травы",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "3_F00L/Icons/Items/TradeGoods/Herbs.webp",
+        "img": "icons/consumables/plants/herb-tied-bundle-green.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "herbs",
@@ -19077,7 +19077,7 @@
         "label": "Корм для животных",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/plants/grass-bundle-green.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "animal feed",
@@ -19121,7 +19121,7 @@
         "label": "Вода",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/drinks/water-jug-clay-brown.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "water",
@@ -19160,7 +19160,7 @@
         "label": "Соль",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/food/salt-seasoning-spice-pink.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "salt",
@@ -19199,7 +19199,7 @@
         "label": "Сахар",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/commodities/gems/powder-raw-white.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "sugar",
@@ -19238,7 +19238,7 @@
         "label": "Пряности",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/food/spice-anise-pod.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "spices",
@@ -19278,7 +19278,7 @@
         "label": "Хмель",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/plants/herb-bunch-dried-leaf-green.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "hops",
@@ -19318,7 +19318,7 @@
         "label": "Виноград",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/fruit/grapes-bunch-purple.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "grapes",
@@ -19358,7 +19358,7 @@
         "label": "Пищевое масло",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
-        "img": "",
+        "img": "icons/consumables/potions/bottle-conical-corked-yellow.webp",
         "category": "Пищевое сырьё",
         "aliases": [
           "cooking oil",
@@ -19398,7 +19398,7 @@
         "label": "Хлеб",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "3_F00L/Icons/Items/TradeGoods/Bread.webp",
+        "img": "icons/consumables/grains/bread-loaf-wheat-brown.webp",
         "category": "Готовая пища",
         "aliases": [
           "bread",
@@ -19442,7 +19442,7 @@
         "label": "Готовая пища (зерновая)",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/bowl-stew-brown.webp",
         "category": "Готовая пища",
         "aliases": [
           "grain food",
@@ -19483,7 +19483,7 @@
         "label": "Готовая пища (белковая)",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/plate-steak-grilled-brown-green.webp",
         "category": "Готовая пища",
         "aliases": [
           "protein food",
@@ -19523,7 +19523,7 @@
         "label": "Готовая пища (молочная)",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/cheese-wedge-swiss-yellow.webp",
         "category": "Готовая пища",
         "aliases": [
           "dairy food",
@@ -19561,7 +19561,7 @@
         "label": "Готовая пища (плодовая)",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/berries-cream-bowl-mint-red.webp",
         "category": "Готовая пища",
         "aliases": [
           "fruit food",
@@ -19599,7 +19599,7 @@
         "label": "Готовая пища (овощная)",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/bowl-salad-green.webp",
         "category": "Готовая пища",
         "aliases": [
           "vegetable food",
@@ -19637,7 +19637,7 @@
         "label": "Белковые заготовки",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/dried-meat-jerky-fish-red.webp",
         "category": "Готовая пища",
         "aliases": [
           "preserved meat",
@@ -19678,7 +19678,7 @@
         "label": "Белковые консервы",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/tools/cooking/can.webp",
         "category": "Готовая пища",
         "aliases": [
           "canned protein"
@@ -19715,7 +19715,7 @@
         "label": "Фруктовые консервы",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/preserves-jam-jelly-jar-brown-red.webp",
         "category": "Готовая пища",
         "aliases": [
           "canned fruit"
@@ -19751,7 +19751,7 @@
         "label": "Овощные консервы",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/vegetable/cucumber-pickle-green.webp",
         "category": "Готовая пища",
         "aliases": [
           "canned vegetables"
@@ -19787,7 +19787,7 @@
         "label": "Выдержанный сыр",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/cheese-wheel-round-yellow.webp",
         "category": "Готовая пища",
         "aliases": [
           "aged cheese",
@@ -19826,7 +19826,7 @@
         "label": "Сухофрукты",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
-        "img": "",
+        "img": "icons/consumables/food/dried-fruit-candy-brown.webp",
         "category": "Готовая пища",
         "aliases": [
           "dried fruit",
@@ -19864,7 +19864,7 @@
         "label": "Зерновой/хмельной алкоголь (дешёвый слабый)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-beer-stein-wooden-brown.webp",
         "category": "Алкоголь",
         "aliases": [
           "Хмельной алкоголь (дешёвый слабый)"
@@ -19902,7 +19902,7 @@
         "label": "Зерновой/хмельной алкоголь (дорогой слабый)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-beer-mug-yellow.webp",
         "category": "Алкоголь",
         "aliases": [
           "Хмельной алкоголь (дорогой слабый)"
@@ -19940,7 +19940,7 @@
         "label": "Зерновой/хмельной алкоголь (дешёвый крепкий)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-beer-stein-wooden-metal-brown.webp",
         "category": "Алкоголь",
         "aliases": [
           "Хмельной алкоголь (дешёвый крепкий)"
@@ -19978,7 +19978,7 @@
         "label": "Зерновой/хмельной алкоголь (дорогой крепкий)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/containers/barrels/barrel-hogshead-cask-oak-brown.webp",
         "category": "Алкоголь",
         "aliases": [
           "Хмельной алкоголь (дорогой крепкий)"
@@ -20016,7 +20016,7 @@
         "label": "Винный алкоголь (дешёвый слабый)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/wine-amphora-clay-red.webp",
         "category": "Алкоголь",
         "aliases": [
           "Винный алкоголь (дешёвый слабый)"
@@ -20054,7 +20054,7 @@
         "label": "Винный алкоголь (дорогой слабый)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/wine-bottle-glass-white.webp",
         "category": "Алкоголь",
         "aliases": [
           "Винный алкоголь (дорогой слабый)"
@@ -20092,7 +20092,7 @@
         "label": "Винный алкоголь (дешёвый крепкий)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/wine-amphora-clay-pink.webp",
         "category": "Алкоголь",
         "aliases": [
           "Винный алкоголь (дешёвый крепкий)"
@@ -20130,7 +20130,7 @@
         "label": "Винный алкоголь (дорогой крепкий)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/wine-amphora-cup-gray.webp",
         "category": "Алкоголь",
         "aliases": [
           "Винный алкоголь (дорогой крепкий)"
@@ -20168,7 +20168,7 @@
         "label": "Общий алкоголь (дешёвый слабый)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-jar-spirits-gray.webp",
         "category": "Алкоголь",
         "aliases": [
           "Общий алкоголь (дешёвый слабый)"
@@ -20206,7 +20206,7 @@
         "label": "Общий алкоголь (дорогой слабый)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-jug-spirits-brown.webp",
         "category": "Алкоголь",
         "aliases": [
           "Общий алкоголь (дорогой слабый)"
@@ -20244,7 +20244,7 @@
         "label": "Общий алкоголь (дешёвый крепкий)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-spirits-bottle-green.webp",
         "category": "Алкоголь",
         "aliases": [
           "Общий алкоголь (дешёвый крепкий)"
@@ -20282,7 +20282,7 @@
         "label": "Общий алкоголь (дорогой крепкий)",
         "unit": "ед.",
         "icon": "fa-solid fa-wine-bottle",
-        "img": "",
+        "img": "icons/consumables/drinks/alcohol-spirits-bottle-blue.webp",
         "category": "Алкоголь",
         "aliases": [
           "Общий алкоголь (дорогой крепкий)"
@@ -20320,7 +20320,7 @@
         "label": "Простые компоненты",
         "unit": "ед.",
         "icon": "fa-solid fa-gears",
-        "img": "",
+        "img": "icons/tools/fasteners/nails-steel-brown.webp",
         "category": "Промышленность",
         "aliases": [
           "simple components",
@@ -20362,7 +20362,7 @@
         "label": "Сложные компоненты",
         "unit": "ед.",
         "icon": "fa-solid fa-gears",
-        "img": "",
+        "img": "icons/commodities/tech/cog-brass.webp",
         "category": "Промышленность",
         "aliases": [
           "complex components",
@@ -20402,7 +20402,7 @@
         "label": "Высокотехнологичные компоненты",
         "unit": "ед.",
         "icon": "fa-solid fa-microchip",
-        "img": "",
+        "img": "icons/commodities/tech/tube-chamber-lightning.webp",
         "category": "Промышленность",
         "aliases": [
           "high-tech components",
@@ -20443,7 +20443,7 @@
         "label": "Простые инструменты",
         "unit": "ед.",
         "icon": "fa-solid fa-hammer",
-        "img": "",
+        "img": "icons/tools/hand/hammer-and-nail.webp",
         "category": "Промышленность",
         "aliases": [
           "simple tools",
@@ -20482,7 +20482,7 @@
         "label": "Сложные инструменты",
         "unit": "ед.",
         "icon": "fa-solid fa-hammer",
-        "img": "",
+        "img": "icons/tools/hand/wrench-steel-grey.webp",
         "category": "Промышленность",
         "aliases": [
           "complex tools",
@@ -20522,7 +20522,7 @@
         "label": "Твёрдое топливо",
         "unit": "ед.",
         "icon": "fa-solid fa-fire-flame-simple",
-        "img": "3_F00L/Icons/Items/Smith/BlackCoal.webp",
+        "img": "icons/commodities/stone/ore-chunk-black.webp",
         "category": "Промышленность",
         "aliases": [
           "solid fuel",
@@ -20575,7 +20575,7 @@
         "label": "Жидкое топливо",
         "unit": "ед.",
         "icon": "fa-solid fa-fire-flame-simple",
-        "img": "",
+        "img": "icons/containers/barrels/barrel-drum-steel-oil.webp",
         "category": "Промышленность",
         "aliases": [
           "liquid fuel",
@@ -20618,7 +20618,7 @@
         "label": "Простые химические материалы",
         "unit": "ед.",
         "icon": "fa-solid fa-flask",
-        "img": "",
+        "img": "icons/tools/laboratory/mortar-powder-green.webp",
         "category": "Промышленность",
         "aliases": [
           "simple chemicals",
@@ -20662,7 +20662,7 @@
         "label": "Сложные химические материалы",
         "unit": "ед.",
         "icon": "fa-solid fa-flask",
-        "img": "",
+        "img": "icons/tools/laboratory/alembic-glass-ball-blue.webp",
         "category": "Промышленность",
         "aliases": [
           "complex chemicals",
@@ -20704,7 +20704,7 @@
         "label": "Взрывчатка",
         "unit": "ед.",
         "icon": "fa-solid fa-bomb",
-        "img": "",
+        "img": "icons/weapons/thrown/bomb-fuse-black.webp",
         "category": "Промышленность",
         "aliases": [
           "explosives",
@@ -20747,7 +20747,7 @@
         "label": "Военные припасы (простые)",
         "unit": "ед.",
         "icon": "fa-solid fa-shield-halved",
-        "img": "",
+        "img": "icons/containers/ammunition/arrows-quiver-brown.webp",
         "category": "Военная экономика",
         "aliases": [
           "simple military supplies",
@@ -20787,7 +20787,7 @@
         "label": "Военные припасы (сложные)",
         "unit": "ед.",
         "icon": "fa-solid fa-shield-halved",
-        "img": "",
+        "img": "icons/weapons/ammunition/bullets-cartridge-shell-gray.webp",
         "category": "Военная экономика",
         "aliases": [
           "complex military supplies",
@@ -20828,7 +20828,7 @@
         "label": "Вооружение (простое)",
         "unit": "ед.",
         "icon": "fa-solid fa-swords",
-        "img": "",
+        "img": "icons/weapons/swords/sword-broad-worn.webp",
         "category": "Военная экономика",
         "aliases": [
           "simple armament",
@@ -20866,7 +20866,7 @@
         "label": "Вооружение (сложное)",
         "unit": "ед.",
         "icon": "fa-solid fa-gun",
-        "img": "",
+        "img": "icons/weapons/guns/gun-pistol-flintlock-metal.webp",
         "category": "Военная экономика",
         "aliases": [
           "complex armament",
@@ -20905,7 +20905,7 @@
         "label": "Вооружение (элитное)",
         "unit": "ед.",
         "icon": "fa-solid fa-shield-halved",
-        "img": "",
+        "img": "icons/equipment/chest/breastplate-layered-gold.webp",
         "category": "Военная экономика",
         "aliases": [
           "elite armament",
@@ -20945,7 +20945,7 @@
         "label": "Медицинские припасы",
         "unit": "ед.",
         "icon": "fa-solid fa-kit-medical",
-        "img": "",
+        "img": "icons/commodities/cloth/cloth-roll-worn-green-white.webp",
         "category": "Медицина",
         "aliases": [
           "medical supplies",
@@ -20986,7 +20986,7 @@
         "label": "Лекарства",
         "unit": "ед.",
         "icon": "fa-solid fa-pills",
-        "img": "",
+        "img": "icons/consumables/potions/potion-bottle-labeled-medicine-capped-red-black.webp",
         "category": "Медицина",
         "aliases": [
           "medicines",
@@ -21027,7 +21027,7 @@
         "label": "Простые бытовые товары",
         "unit": "ед.",
         "icon": "fa-solid fa-box-open",
-        "img": "",
+        "img": "icons/containers/kitchenware/mug-simple-wooden-brown.webp",
         "category": "Бытовые товары",
         "aliases": [
           "simple household goods",
@@ -21069,7 +21069,7 @@
         "label": "Дорогие бытовые товары",
         "unit": "ед.",
         "icon": "fa-solid fa-box-open",
-        "img": "",
+        "img": "icons/containers/kitchenware/goblet-jeweled-gold-red.webp",
         "category": "Бытовые товары",
         "aliases": [
           "fine household goods",
@@ -21110,7 +21110,7 @@
         "label": "Чай",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/consumables/drinks/tea-jug-gourd-brown.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "tea",
@@ -21148,7 +21148,7 @@
         "label": "Кофе",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/consumables/nuts/chestnut-roasted-brown-white.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "coffee",
@@ -21186,7 +21186,7 @@
         "label": "Какао",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/consumables/nuts/almond-shelled-brown.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "cocoa",
@@ -21224,7 +21224,7 @@
         "label": "Табак",
         "unit": "ед.",
         "icon": "fa-solid fa-smoking",
-        "img": "",
+        "img": "icons/consumables/plants/dried-herbs-leaves-brown.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "tobacco",
@@ -21261,7 +21261,7 @@
         "label": "Драгоценности",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/commodities/gems/gem-faceted-diamond-blue.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "gemstones",
@@ -21301,7 +21301,7 @@
         "label": "Предметы искусства",
         "unit": "ед.",
         "icon": "fa-solid fa-palette",
-        "img": "",
+        "img": "icons/commodities/treasure/bust-carved-stone.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "art goods",
@@ -21341,7 +21341,7 @@
         "label": "Волокно тсуками",
         "unit": "ед.",
         "icon": "fa-solid fa-leaf",
-        "img": "",
+        "img": "icons/commodities/materials/material-cotton-white.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "tsukami fiber",
@@ -21380,7 +21380,7 @@
         "label": "Бумага тсуками",
         "unit": "ед.",
         "icon": "fa-solid fa-file-lines",
-        "img": "",
+        "img": "icons/sundries/documents/paper-plain-white.webp",
         "category": "Торговля и роскошь",
         "aliases": [
           "tsukami paper",
@@ -21419,7 +21419,7 @@
         "label": "Кристаллическая пыль",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/commodities/materials/bowl-powder-blue.webp",
         "category": "Кристаллы",
         "aliases": [
           "crystal dust",
@@ -21456,7 +21456,7 @@
         "label": "Инертный кристалл",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/commodities/gems/gem-raw-rough-teal.webp",
         "category": "Кристаллы",
         "aliases": [
           "inert crystal",
@@ -21493,7 +21493,7 @@
         "label": "Активный кристалл",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/commodities/gems/gem-cluster-blue-white.webp",
         "category": "Кристаллы",
         "aliases": [
           "active crystal",
@@ -21534,7 +21534,7 @@
         "label": "Кристаллическое ядро",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
-        "img": "",
+        "img": "icons/commodities/treasure/crystal-ball-blue-purple.webp",
         "category": "Кристаллы",
         "aliases": [
           "crystal core",
@@ -21573,8 +21573,8 @@
         "id": "live-cattle",
         "label": "Крупный рогатый скот (живой)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-cow",
+        "img": "icons/creatures/mammals/livestock-cow-green.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],
@@ -21610,8 +21610,8 @@
         "id": "live-horses",
         "label": "Лошади (живые)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-horse",
+        "img": "icons/environment/creatures/horse-brown.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],
@@ -21647,8 +21647,8 @@
         "id": "live-pigs",
         "label": "Свиньи (живые)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-paw",
+        "img": "icons/creatures/mammals/livestock-pig-green.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],
@@ -21683,8 +21683,8 @@
         "id": "live-sheep",
         "label": "Овцы (живые)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-paw",
+        "img": "icons/creatures/mammals/livestock-sheep-green.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],
@@ -21720,8 +21720,8 @@
         "id": "live-goats",
         "label": "Козы (живые)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-paw",
+        "img": "icons/creatures/mammals/goat-horned-blue.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],
@@ -21757,8 +21757,8 @@
         "id": "live-poultry",
         "label": "Птица и гуси (живые)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-feather",
+        "img": "icons/creatures/birds/chicken-hen-white.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],
@@ -21793,8 +21793,8 @@
         "id": "live-rabbits",
         "label": "Кролики (живые)",
         "unit": "ед.",
-        "icon": "fa-solid fa-cube",
-        "img": "",
+        "icon": "fa-solid fa-paw",
+        "img": "icons/creatures/mammals/rabbit-movement-glowing-green.webp",
         "category": "Живой скот",
         "aliases": [],
         "materialGroups": [],

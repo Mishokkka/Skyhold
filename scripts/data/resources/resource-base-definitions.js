@@ -262,9 +262,9 @@ function alcohol(id, label, price, family, strength, quality, shelfLifeQd = 0) {
   });
 }
 
-function livestock(livestockSpeciesId, label, loadPoints, marketTags, marketAccessDifficulty = 0) {
+function livestock(livestockSpeciesId, label, loadPoints, marketTags, marketAccessDifficulty = 0, icon = "fa-solid fa-paw") {
   return {
-    ...resource(`live-${livestockSpeciesId}`, label, { category: "Живой скот", categoryTag: "", loadPoints,
+    ...resource(`live-${livestockSpeciesId}`, label, { category: "Живой скот", categoryTag: "", icon, loadPoints,
       marketTags, marketAccessDifficulty, noAutoConsume: true, foodEdible: false, shelfLifeQd: 0 }),
     livestockSpeciesId
   };
@@ -393,13 +393,13 @@ export const RESOURCE_BASE_DEFINITIONS = [
   resource("crystal-active", "Активный кристалл", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 300, loadPoints: 4, aliases: ["active crystal", "активный кристалл", "подъёмный кристалл", "подъемный кристалл", "эфирный кристалл"], marketTags: ["crystal", "strategic", "technology"], noAutoConsume: true, marketAccessDifficulty: 4 }),
   resource("crystal-core", "Кристаллическое ядро", { category: "Кристаллы", icon: ICON.crystal, basePriceCopper: 850, loadPoints: 32, aliases: ["crystal core", "кристаллическое ядро", "корабельное кристаллическое ядро"], marketTags: ["crystal", "strategic", "shipbuilding", "restricted"], noAutoConsume: true, marketAccessDifficulty: 4 }),
 
-  livestock("cattle", "Крупный рогатый скот (живой)", 40, ["livestock", "cattle", "dairy", "pasture"], 1),
-  livestock("horses", "Лошади (живые)", 40, ["livestock", "horse", "transport", "pasture"], 1),
-  livestock("pigs", "Свиньи (живые)", 16, ["livestock", "pig", "meat"]),
-  livestock("sheep", "Овцы (живые)", 12, ["livestock", "sheep", "wool", "pasture"]),
-  livestock("goats", "Козы (живые)", 12, ["livestock", "goat", "dairy", "pasture"]),
-  livestock("poultry", "Птица и гуси (живые)", 1, ["livestock", "poultry", "eggs"]),
-  livestock("rabbits", "Кролики (живые)", 1, ["livestock", "rabbit", "small-livestock"])
+  livestock("cattle", "Крупный рогатый скот (живой)", 40, ["livestock", "cattle", "dairy", "pasture"], 1, "fa-solid fa-cow"),
+  livestock("horses", "Лошади (живые)", 40, ["livestock", "horse", "transport", "pasture"], 1, "fa-solid fa-horse"),
+  livestock("pigs", "Свиньи (живые)", 16, ["livestock", "pig", "meat"], 0, "fa-solid fa-paw"),
+  livestock("sheep", "Овцы (живые)", 12, ["livestock", "sheep", "wool", "pasture"], 0, "fa-solid fa-paw"),
+  livestock("goats", "Козы (живые)", 12, ["livestock", "goat", "dairy", "pasture"], 0, "fa-solid fa-paw"),
+  livestock("poultry", "Птица и гуси (живые)", 1, ["livestock", "poultry", "eggs"], 0, "fa-solid fa-feather"),
+  livestock("rabbits", "Кролики (живые)", 1, ["livestock", "rabbit", "small-livestock"], 0, "fa-solid fa-paw")
 ];
 
 if (RESOURCE_BASE_DEFINITIONS.length !== ECONOMY_RESOURCE_CATALOG_SIZE) {

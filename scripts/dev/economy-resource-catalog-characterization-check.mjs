@@ -16,6 +16,9 @@ import {
   resourceMigrationTarget
 } from "./market-pack-resource-ids.mjs";
 import { allResourceDefs, normalizeResourceCatalogRow, normalizeResourceRow } from "../core/resources.js";
+import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
+import { normalizeMarketOffer } from "../data/market/market-catalog.js";
+import { STANDARD_ITEM_ICON, STANDARD_RESOURCE_IMAGES } from "../data/resources/standard-resource-images.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PACK_PATHS = [
@@ -149,11 +152,24 @@ export function checkEconomyResourceCatalogCharacterization() {
   }
 
   assert.ok(ids.every((id) => isCanonicalResourceId(id)));
-  const boundIcons = allResourceDefs().map((row) => String(row.img ?? "")).filter((img) => img.startsWith("3_F00L/"));
-  assert.ok(boundIcons.length >= 24, "built-in world resource bindings must stay present");
-  assert.ok(boundIcons.every((img) => img.endsWith(".webp")), "all built-in 3_F00L resource icons must use .webp");
+  const allDefs = allResourceDefs();
+  assert.equal(allDefs.filter((row) => String(row.img ?? "").startsWith("3_F00L/")).length, 0,
+    "built-in resources must not reference world-specific 3_F00L icon paths");
+  assert.ok(allDefs.every((row) => String(row.img ?? "").startsWith("icons/") && /\.(?:webp|svg)$/i.test(String(row.img ?? ""))),
+    "every built-in resource must have a standard Foundry icon");
   assert.equal(normalizeResourceRow({ resourceId: "wood", name: "Wood", img: "3_F00L/Icons/Items/Regular/Wood.png", qty: 1 }).img,
-    "3_F00L/Icons/Items/Regular/Wood.webp", "legacy saved .png world resource icon paths must normalize to .webp");
+    STANDARD_RESOURCE_IMAGES.wood, "legacy saved .png world resource icon paths must normalize to standard Foundry icons");
+  assert.equal(normalizeResourceCatalogRow({ id: "wood", label: "Древесина", img: "3_F00L/Icons/Items/Regular/Wood.webp" }).img,
+    STANDARD_RESOURCE_IMAGES.wood, "legacy saved .webp world resource catalog icon paths must normalize to standard Foundry icons");
+  assert.equal(normalizeResourceCatalogRow({ id: "bricks", label: "Кирпич", img: "" }).img,
+    STANDARD_RESOURCE_IMAGES.bricks, "empty built-in catalog resource icons must inherit their standard Foundry icon");
+  const legacyItem = normalizeStorageItemRow({ id: "legacy-sword", name: "Меч", img: "3_F00L/Icons/Items/Weapons/Sword.webp", qty: 1 });
+  assert.equal(legacyItem.img, STANDARD_ITEM_ICON, "legacy 3_F00L storage item icons must reset to the standard item icon");
+  assert.equal(legacyItem.itemData.img, STANDARD_ITEM_ICON, "legacy 3_F00L itemData icons must reset to the standard item icon");
+  const legacyRawItem = normalizeStorageItemRow({ id: "legacy-wood", name: "Wood", img: "3_F00L/Icons/Items/Regular/Wood.webp", qty: 2 });
+  assert.equal(legacyRawItem.img, STANDARD_RESOURCE_IMAGES.wood, "known 3_F00L raw-material item icons must normalize to their standard resource icon");
+  const legacyMarketOffer = normalizeMarketOffer({ id: "offer-item", sourceType: "item", itemUuid: "Item.abc", img: "3_F00L/Icons/Items/Custom.webp" });
+  assert.equal(legacyMarketOffer.img, "", "legacy 3_F00L market item offer images must clear so standard fallback/document normalization applies");
   return {
     resources: rows.length,
     preparedFood: prepared.length,

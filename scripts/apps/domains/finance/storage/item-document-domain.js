@@ -1,6 +1,7 @@
 import { normalizeResourceId, resourceDef, resourceLabel, resourceOptions, storageResourceId } from "../../../../core/resources.js";
 import { COMMAND_ERROR } from "../../../../data/command-result.js";
 import { MODULE_ID } from "../../../../data/constants.js";
+import { normalizeWorldResourceImage, STANDARD_ITEM_ICON } from "../../../../data/resources/world-resource-bindings.js";
 import { stableDataHash } from "../../../../data/storage-commit.js";
 import { makeId } from "../../../../data/utils.js";
 import { itemQuantity, itemQuantityUpdateData, setItemQuantityData } from "../../../../engines/storage/item-quantity.js";
@@ -242,10 +243,13 @@ async _foundryItemDataForResource(resourceId = "custom", name = "Ресурс", 
       if (doc?.toObject) source = doc.toObject();
     } catch (_error) {}
   }
+  if (source) {
+    source.img = normalizeWorldResourceImage(source.img, { resourceId: id, fallback: def?.img || STANDARD_ITEM_ICON });
+  }
   source ??= {
     name: id === "custom" ? (name || "Ресурс") : resourceLabel(id),
     type: def?.itemType || "rawMaterial",
-    img: def?.img || "icons/svg/item-bag.svg",
+    img: def?.img || STANDARD_ITEM_ICON,
     system: { quantity: 1, cost: def?.cost || "" }
   };
   return setStorageItemFlag(this._setItemQuantityData(source, qty), "storageResourceId", id);
@@ -367,11 +371,13 @@ _snapshotItemForStorage(item = {}, qty = null, roomId = "outdoors") {
   const source = item.toObject ? item.toObject() : cloneFoundryData(item);
   const amount = Math.max(1, Math.floor(this._safeNumber(qty ?? this._itemQuantity(source), 1)));
   const itemData = this._setItemQuantityData(source, amount);
+  const normalizedImg = normalizeWorldResourceImage(itemData.img ?? item.img ?? STANDARD_ITEM_ICON, { fallback: STANDARD_ITEM_ICON });
+  itemData.img = normalizedImg;
   const parent = item.parent;
   const parentDocumentName = parent?.documentName ?? parent?.constructor?.documentName;
   return {
     id: makeId("sitem", 12), name: String(itemData.name ?? item.name ?? "Предмет"),
-    type: String(itemData.type ?? item.type ?? "gear"), img: String(itemData.img ?? item.img ?? "icons/svg/item-bag.svg"),
+    type: String(itemData.type ?? item.type ?? "gear"), img: normalizedImg,
     qty: amount, weight: String(itemData.system?.weight ?? ""), cost: String(itemData.system?.cost ?? ""),
     roomId: this._normalizeStorageRoomId(roomId), forSale: Boolean(item.forSale ?? itemData.forSale ?? false),
     sourceActorId: parentDocumentName === "Actor" ? String(parent.id ?? "") : "",

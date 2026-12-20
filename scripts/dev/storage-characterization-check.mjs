@@ -18,6 +18,7 @@ import {
   storageUnitLoad
 } from "../engines/storage/capacity.js";
 import { moveStorageResource } from "../engines/storage/move.js";
+import { availableStorageMoveDestinations } from "../engines/storage/batch-move.js";
 import { payStorageCosts } from "../engines/storage/payment.js";
 import { planStorageCosts } from "../engines/storage/group-payment.js";
 import { addStorageWithOverflow } from "../engines/storage/placement.js";
@@ -660,6 +661,46 @@ export function checkStorageCharacterization() {
     const rewritten = clone(current);
     rewritten.holdings[0].storage.log[0].note = "подмена";
     assert.equal(validatePlayerPatch(current, buildPlayerPatch(current, rewritten), "player").ok, false, "the player write guard must enforce append-only storage history");
+  }
+
+  {
+    const rooms = [
+      { id: "outdoors", label: "Под открытым небом", available: true },
+      { id: "warehouse", label: "Крытый склад", available: true }
+    ];
+    const outdoorsLivestock = availableStorageMoveDestinations({
+      rooms,
+      fromRoomId: "outdoors",
+      rows: [resource("cattle-1", "live-cattle", 2, "outdoors")],
+      rowType: "resources"
+    });
+    assert.equal(outdoorsLivestock.includesLiveLivestock, true);
+    assert.deepEqual(outdoorsLivestock.targetRooms, [], "live livestock in outdoors must not offer indoor warehouses in the move dialog");
+    assert.equal(outdoorsLivestock.emptyMessage, "Живой скот можно держать только под открытым небом.");
+
+    const mixedBatch = availableStorageMoveDestinations({
+      rooms,
+      fromRoomId: "outdoors",
+      rows: [resource("wood-1", "wood", 2, "outdoors"), resource("poultry-1", "live-poultry", 4, "outdoors")],
+      rowType: "resources"
+    });
+    assert.deepEqual(mixedBatch.targetRooms, [], "batch selection containing live livestock must not offer indoor rooms");
+
+    const indoorsLivestock = availableStorageMoveDestinations({
+      rooms,
+      fromRoomId: "warehouse",
+      rows: [resource("cattle-indoor", "live-cattle", 1, "warehouse")],
+      rowType: "resources"
+    });
+    assert.deepEqual(indoorsLivestock.targetRooms.map((room) => room.id), ["outdoors"], "live livestock inside a room may only move outdoors");
+
+    const normalResource = availableStorageMoveDestinations({
+      rooms,
+      fromRoomId: "outdoors",
+      rows: [resource("wood-2", "wood", 5, "outdoors")],
+      rowType: "resources"
+    });
+    assert.deepEqual(normalResource.targetRooms.map((room) => room.id), ["warehouse"], "ordinary resources keep indoor warehouses available");
   }
 }
 

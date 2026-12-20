@@ -146,7 +146,7 @@ function checkResourceDataBoundaries(jsFiles) {
   assert.match(builtin, /WORLD_RESOURCE_BINDINGS/, "built-in resources must merge world bindings");
   assert.doesNotMatch(base, /\b(?:img|itemUuid|itemId|itemType|cost)\b/, "base resource definitions must stay free of world compendium bindings");
   assert.match(bindings, /Compendium\.world\.resursy/, "world bindings must own compendium UUID metadata");
-  assert.match(bindings, /3_F00L\/Icons\/Items/, "world bindings must own image metadata");
+  assert.match(bindings, /STANDARD_RESOURCE_IMAGES/, "world bindings must own standard resource image resolution");
   assert.match(settings, /SETTING_CATALOG/, "resource settings adapter must use the canonical split catalog setting");
   assert.match(settings, /SETTING_DATA/, "resource settings adapter must retain the legacy catalog fallback");
 
@@ -2262,7 +2262,7 @@ export async function runRepositoryContracts() {
   }
   const builtInWood = builtinResources.BUILTIN_RESOURCE_DEFS.find((resource) => resource.id === "wood");
   assert.equal(builtInWood.itemUuid, "Compendium.world.resursy.Item.zSA7X1QooILVS69A", "assembled resources must preserve world compendium UUIDs");
-  assert.equal(builtInWood.img, "3_F00L/Icons/Items/Regular/Wood.webp", "assembled resources must preserve world images");
+  assert.equal(builtInWood.img, "icons/commodities/wood/lumber-stack-brown.webp", "assembled resources must expose standard Foundry resource icons");
   assert.equal(resources.normalizeResourceId("Древесина"), "wood", "assembled resources must preserve aliases");
 
   const explicitCatalogRows = [

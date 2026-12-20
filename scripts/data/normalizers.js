@@ -14,6 +14,7 @@ import { normalizePoliticsState } from "./politics-state.js";
 import { eventRegionOptionValue, normalizeEventRegionOptions, normalizeEventTagThresholds, normalizeRandomEventTables } from "./random-events.js";
 import { normalizeDefenseSquad, normalizeMassCombatState } from "./normalizers/combat.js";
 import { normalizeStorageItemRow, normalizeStorageLogRow } from "./normalizers/storage.js";
+import { normalizeWorldResourceImage } from "./resources/world-resource-bindings.js";
 import { normalizeBuilding } from "./normalizers/building.js";
 import { normalizeEventArchive, normalizeEventHistory, normalizeEventSchedule, normalizeHoldingOperationLog, normalizeLastEventRoll } from "./normalizers/events.js";
 import { clearBuildingReferences, clearPersonReferences, normalizeConstructionCrew, normalizePerson } from "./normalizers/resident.js";
@@ -264,7 +265,7 @@ function normalizeMarketCargoRow(row, fallbackRoomId = "outdoors") {
     unitPriceCopper: Math.max(0, Math.floor(toNumber(row.unitPriceCopper, 0))),
     resourceId: String(row.resourceId ?? "custom"),
     unit: "ед.",
-    img: String(row.img ?? ""),
+    img: normalizeWorldResourceImage(row.img ?? "", { resourceId: String(row.resourceId ?? "custom") }),
     load: Math.max(0, toNumber(row.load ?? row.weight, 0))
   };
 }

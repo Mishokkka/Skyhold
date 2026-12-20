@@ -177,7 +177,7 @@ export function normalizeResourceCatalogRow(row = {}) {
     label,
     unit: isMoney ? "медн." : "ед.",
     icon: String(row.icon ?? "fa-solid fa-cube").trim() || "fa-solid fa-cube",
-    img: normalizeWorldResourceImage(row.img ?? row.image ?? ""),
+    img: normalizeWorldResourceImage(row.img ?? row.image ?? "", { resourceId: id }),
     category: String(row.category ?? "Пользовательское").trim() || "Пользовательское",
     aliases,
     materialGroups,
@@ -543,7 +543,7 @@ function resourceRowMetadata(row) {
   return {
     resourceId: id,
     name: id === "custom" ? name : def.label,
-    img: normalizeWorldResourceImage(id === "custom" ? (row.img ?? "") : (def?.img ?? row.img ?? "")),
+    img: normalizeWorldResourceImage(id === "custom" ? (row.img ?? "") : (def?.img ?? row.img ?? ""), { resourceId: id }),
     itemUuid: String(row.itemUuid ?? def?.itemUuid ?? ""),
     itemId: String(row.itemId ?? def?.itemId ?? ""),
     itemType: String(row.itemType ?? def?.itemType ?? ""),
