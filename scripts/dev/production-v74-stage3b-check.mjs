@@ -54,6 +54,23 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   const dormantDemolition = planBuildingDemolitionV74(holding, building.id, { user: player });
   assert.equal(dormantDemolition.ok, true, `dormant GM line must not block player demolition: ${templateId}`);
   assert.equal(JSON.stringify(dormantDemolition).includes(lineId), false, `demolition preview must not leak ${lineId}`);
+  const publicBarn = instantiateBuildingV74("warehouse", { id: `barn-${templateId}`, lifecycle: "active" });
+  const holdingWithRoom = { ...holding, buildings: { list: [building, publicBarn] } };
+  rare.preferredRoomId = publicBarn.id;
+  const playerWithHiddenRoomRef = planBuildingDemolitionV74(holdingWithRoom, building.id, { user: player });
+  assert.equal(playerWithHiddenRoomRef.ok, true, `dormant GM line with public preferredRoomId allows demolition: ${templateId}`);
+  assert.equal(playerWithHiddenRoomRef.affected.rooms.includes(publicBarn.id), false,
+    `player preview must not leak preferredRoomId from hidden op: ${templateId}`);
+  const gmWithHiddenRoomRef = planBuildingDemolitionV74(holdingWithRoom, building.id, { user: gm });
+  assert.equal(gmWithHiddenRoomRef.affected.rooms.includes(publicBarn.id), true,
+    `GM preview keeps preferredRoomId from hidden op: ${templateId}`);
+  rare.preferredRoomId = "auto";
+  const holdingWithObligation = {
+    ...holding,
+    finance: { ...(holding.finance ?? {}), obligations: [{ id: `obl-${lineId}`, sourceId: building.id, functionId: `craft:${lineId}`, dueCopper: 12 }] }
+  };
+  assert.deepEqual(planBuildingDemolitionV74(holdingWithObligation, building.id, { user: player }), { ok: false, blocked: true },
+    `dormant GM line with finance obligation must block player demolition: ${templateId}`);
   rare.enabled = true;
   assert.deepEqual(planBuildingDemolitionV74(holding, building.id, { user: player }), { ok: false, blocked: true },
     `enabled GM line must block player demolition: ${templateId}`);
