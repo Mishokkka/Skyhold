@@ -88,6 +88,8 @@ export function recordServiceWork(building, result, periodKey) {
     state.unitQdByFunction ??= {};
     state.unitQdByFunction[functionId] = result.unitQd;
   }
+  if (Number.isSafeInteger(result.buildingMinQd) && result.buildingMinQd >= 0) state.buildingMinQd = result.buildingMinQd;
+  if (Number.isSafeInteger(result.buildingUnitQd) && result.buildingUnitQd > 0) state.buildingUnitQd = result.buildingUnitQd;
   for (const [id, qd] of workers) {
     if (!Object.hasOwn(state.workedQdByWorkerAndFunction, id)) Object.defineProperty(state.workedQdByWorkerAndFunction, id,
       { value: {}, enumerable: true, writable: true, configurable: true });

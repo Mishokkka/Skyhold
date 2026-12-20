@@ -20,10 +20,12 @@ export function recordedWorkThreshold(holding, building, functionId, config = {}
   if (!state || (periodKey && state.periodKey !== periodKey)) {
     return { ...fallback, unitQd: fallbackUnit };
   }
-  const recordedMin = state.minQdByFunction && Object.hasOwn(state.minQdByFunction, functionId)
-    ? state.minQdByFunction[functionId] : null;
-  const recordedUnit = state.unitQdByFunction && Object.hasOwn(state.unitQdByFunction, functionId)
-    ? state.unitQdByFunction[functionId] : null;
+  const recordedMin = functionId
+    ? (state.minQdByFunction && Object.hasOwn(state.minQdByFunction, functionId) ? state.minQdByFunction[functionId] : null)
+    : (Object.hasOwn(state, "buildingMinQd") ? state.buildingMinQd : null);
+  const recordedUnit = functionId
+    ? (state.unitQdByFunction && Object.hasOwn(state.unitQdByFunction, functionId) ? state.unitQdByFunction[functionId] : null)
+    : (Object.hasOwn(state, "buildingUnitQd") ? state.buildingUnitQd : null);
   return {
     ...fallback,
     minQd: Number.isSafeInteger(recordedMin) && recordedMin >= 0 ? recordedMin : fallback.minQd,

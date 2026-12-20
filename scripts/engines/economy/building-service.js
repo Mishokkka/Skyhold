@@ -195,9 +195,17 @@ export function buildingActiveWorkerSummary(holding = {}, building = {}, functio
       const wage = laborWageRate({ dailyRateCopper: target?.dailyRateCopper ?? functionDailyRate(building, row.functionId),
         wageOverrideCopper: person.wageDailyOverrideCopper, volunteer: person.volunteerLabor === true || row.volunteer === true });
       if (!wage.ok) { summary.blocked.push({ code: "work-target-unpaid", text: "для работы нужна ставка или добровольный труд" }); continue; }
-      const effectiveQd = target?.overtimeAllowed ? allocationTotalQd(row) : allocationNormalQd(row);
-      if (!target?.available || !effectiveQd
+      if (!target?.available
         || financeBuildingFunctionBlockState({ finance: holding.finance, buildingId, functionId: row.functionId }).blocked) continue;
+      if (target.admissionProfile && target.admissionProfile !== building.workerProfile) {
+        const targetAdmission = workerAdmission({ ...building, workerProfile: target.admissionProfile }, person);
+        if (targetAdmission.hard && !targetAdmission.eligible && !targetAdmission.overridden) {
+          summary.blocked.push({ code: "worker-unavailable", text: "не выполнен допуск к работе" });
+          continue;
+        }
+      }
+      const effectiveQd = target.overtimeAllowed ? allocationTotalQd(row) : allocationNormalQd(row);
+      if (!effectiveQd) continue;
       qd += effectiveQd;
       summary.equivalentWorkers += effectiveQd / serviceUnitQd(holding, target.thresholdMode ?? building.activation?.thresholdMode);
       eligibleFunctions.add(text(row.functionId));

@@ -150,19 +150,51 @@ for (const overtimeQd of [2, 6]) {
     "completed tenday status must stay confirmed against recorded period threshold");
   assert.equal(hasConfirmedWorkedFunction(after, innAfter, "culture"), true);
 
-  // Audit fix 2: buildingActiveWorkerSummary keeps normalQd when overtime is disallowed (matches planProductionLabor).
+  // Audit fix 2 & CodeRabbit PR #49: buildingActiveWorkerSummary keeps normalQd when overtime is disallowed and enforces target.admissionProfile.
   const lm = instantiateBuildingV74("lumbermill", { id: "lm-ot-audit", lifecycle: "active" });
   const fn = `craft:${lm.production.operations[0].id}`;
   const otOwner = holding([lm], [{ ...worker("w1", lm.id, fn, 6, { overtimeQd: 2 }), attributes: { strength: 3 } }]);
   assert.equal(buildingActiveWorkerSummary(otOwner, lm, fn).qd, 6);
+  const gatedOp = craft("heavy", "wood", [], { workQdTotal: 1 }, {
+    admissionProfile: { source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum: 4 }]] } }
+  });
+  const gatedShop = solid("gated-shop", [gatedOp]);
+  const weak = { ...worker("weak", gatedShop.id, "craft:heavy", 6), attributes: { strength: 2 } };
+  assert.equal(buildingActiveWorkerSummary(holding([gatedShop], [weak]), gatedShop, "craft:heavy").qd, 0);
+  gatedShop.workerAdmissionOverrideIds = ["weak"];
+  assert.equal(buildingActiveWorkerSummary(holding([gatedShop], [weak]), gatedShop, "craft:heavy").qd, 6);
 
-  // Audit fix 4: workforceOperationalMinimum uses buildingMinQd when anyWorkingFunction is true and queried by craft.
+  // Audit fix 4 & CodeRabbit PR #49: workforceOperationalMinimum uses buildingMinQd for aggregate buildings without inflating from sibling shell mins.
   const aggInn = instantiateBuildingV74("inn", { id: "inn-agg", lifecycle: "active" });
   aggInn.activation.anyWorkingFunction = true;
   const aggOwner = holding([aggInn], []);
   const aggModel = buildWorkforceModel(aggOwner, createWorkforceDraft(aggOwner), {}, { isGM: true });
   const aggTasks = aggModel.tasks.filter((t) => t.buildingId === aggInn.id);
   assert.equal(workforceOperationalMinimum(aggInn, aggTasks, `craft:${aggInn.production.operations[0].id}`).minQd, 36);
+  const mixedAgg = solid("mixed-agg", [], {
+    functions: { defense: true, housing: true },
+    activation: { minOperationalQd: 18, anyWorkingFunction: true },
+    defense: { minQd: 18 },
+    housing: { minQd: 36 }
+  });
+  const mixedAggOwner = holding([mixedAgg], []);
+  const mixedAggModel = buildWorkforceModel(mixedAggOwner, createWorkforceDraft(mixedAggOwner), {}, { isGM: true });
+  assert.equal(workforceOperationalMinimum(mixedAgg, mixedAggModel.tasks.filter((t) => t.buildingId === mixedAgg.id), "defense").minQd, 18);
+
+  // CodeRabbit PR #49: aggregate building confirms individual craft line (2 QD + 2 QD = 4 QD >= 4) and preserves buildingMinQd snapshot across daysOff change.
+  const aggWork = solid("agg-work", [craft("line", "wood", [], { workQdTotal: 1 })], {
+    functions: { production: true, storage: true },
+    activation: { minOperationalQd: 6, thresholdMode: "calendar", anyWorkingFunction: true }
+  });
+  const aggWorkOwner = holding([aggWork], [worker("c1", aggWork.id, "craft:line", 2), worker("s1", aggWork.id, "storage", 2)]);
+  aggWorkOwner.gm.labor = { daysOffPerTenday: 4 };
+  const aggRan = await run(aggWorkOwner);
+  const aggAfter = aggRan.preparedHolding, aggBuildingAfter = aggAfter.buildings.list[0];
+  assert.equal(hasConfirmedWorkedFunction(aggAfter, aggBuildingAfter, "craft:line"), true);
+  assert.equal(buildingConfirmedSocialStatus(aggAfter, aggBuildingAfter, "").active, true);
+  aggAfter.gm.labor.daysOffPerTenday = 0;
+  assert.equal(hasConfirmedWorkedFunction(aggAfter, aggBuildingAfter, "craft:line"), true);
+  assert.equal(buildingConfirmedSocialStatus(aggAfter, aggBuildingAfter, "").active, true);
 
   // Audit fix 6b: productionWorkUnits respects operation-level admissionProfile.
   const customOp = { kind: "craft", useWorkerQualification: true, admissionProfile: { production: {}, optimalSelectors: ["ЛОВ"] } };

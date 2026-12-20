@@ -154,20 +154,21 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     let recordedMode = target.thresholdMode;
     if (index >= 0) {
       if (!aggregate || target.kind === "service" || !state.workQd) continue;
-      recordedMinQd = buildingThreshold.minQd;
-      recordedMode = buildingThreshold.thresholdMode;
+      recordedMinQd = 0;
+      recordedMode = target.thresholdMode;
     } else {
       const minimum = aggregate ? shellOwnMinQd(building, target.functionId) : target.minQd;
       if (!state.dayWorkQd || state.dayWorkQd < (minimum ?? 0)) continue;
       state.workQd = state.dayWorkQd;
-      recordedMinQd = aggregate ? (minimum ?? buildingThreshold.minQd) : target.minQd;
-      recordedMode = aggregate && minimum === null ? buildingThreshold.thresholdMode : target.thresholdMode;
+      recordedMinQd = aggregate ? (minimum ?? 0) : target.minQd;
+      recordedMode = target.thresholdMode;
     }
     recordServiceWork(building, {
       functionId: target.functionId,
       workQd: state.workQd,
       minQd: recordedMinQd,
       unitQd: serviceUnitQd(holding, recordedMode),
+      ...(aggregate ? { buildingMinQd: buildingThreshold.minQd, buildingUnitQd: serviceUnitQd(holding, buildingThreshold.thresholdMode) } : {}),
       workerQd: Object.fromEntries(state.serviceWorkerQd)
     }, periodKey);
   }
