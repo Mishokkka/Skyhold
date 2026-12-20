@@ -13,6 +13,22 @@ function roomReadable(holding, roomId, user) {
   return canReadWorkTarget(holding, { sourceId: roomId }, user);
 }
 
+function hasHiddenOperationImpact(holding, building, op) {
+  if (op.enabled !== false) return true;
+  if (op.activeBatches?.length) return true;
+  if (op.kind === "agriculture" && op.phase !== "empty") return true;
+  if (op.kind === "livestock" && livestockHeadcount(op.herd) > 0) return true;
+  const functionId = productionOperationFunctionId(op);
+  if (op.kind === "service" && Boolean(building.serviceState?.fuelBlockedByFunction?.[functionId])) return true;
+  const obligations = [
+    ...(holding?.economy?.obligations ?? []),
+    ...(holding?.economy?.previousObligations ?? []),
+    ...(holding?.economy?.debtLedger ?? [])
+  ];
+  return obligations.some((row) => String(row?.sourceId ?? "") === String(building.id)
+    && String(row?.functionId ?? "") === functionId);
+}
+
 function refundCraft(holding, op, buildingId, currentQd) {
   return cancelAllCraftBatches(holding, op, { currentQd }, { storeOutput: storeProductionOutput,
     canUseRoom: (_holding, room) => String(room.id) !== String(buildingId) });
@@ -51,7 +67,8 @@ export function planBuildingDemolitionV74(holding, buildingId, { transportState,
   }
   const blockedForUser = () => user !== undefined && (!canReadWorkTarget(holding, { sourceId: buildingId }, user)
     || !canReadBuildingLaborWithdrawal(holding, base.labor, user)
-    || operations.some((op) => !canReadWorkTarget(holding, source(op), user))
+    || operations.some((op) => !canReadWorkTarget(holding, source(op), user)
+      && hasHiddenOperationImpact(holding, base.building, op))
     || residents.some((person) => !canReadResident(person, user))
     || [...dependents, ...roomLinks].some((target) => !canReadWorkTarget(holding, target, user))
     || reservations.some((row) => !canReadWorkTarget(holding, row, user))

@@ -531,6 +531,14 @@ const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop
   const innEmptyRun = await run(holding([emptyInn], [], [stock("preserved-meat", 20)], 500));
   assert.equal(innEmptyRun.report.finance.currentObligations.filter((o) => o.kind === "building-operating-upkeep").length, 0);
   const innOneOp = emptyInn.production.operations[0];
+  assert.equal(emptyInn.activation.anyWorkingFunction, false);
+  for (const functionId of ["craft:line-grain-porridge", "service:inn-host"]) {
+    const staff = ["first", "second"].map((id) => worker(id, "inn-1", functionId, 18));
+    const result = await run(holding([structuredClone(emptyInn)], staff, [stock("grain", 240), stock("fuel-solid", 20)], 500));
+    const owner = result.preparedHolding, inn = owner.buildings.list[0];
+    assert.equal(result.report.production.operations.find((op) => op.functionId === functionId).workQd, 36, functionId);
+    assert.equal(buildingConfirmedSocialStatus(owner, inn, "culture").active, functionId === "service:inn-host", functionId);
+  }
   const innOneRun = await run(holding([structuredClone(emptyInn)], [worker("cook", "inn-1", `craft:${innOneOp.id}`, 4)],
     [stock("preserved-meat", 20)], 500));
   const oneOpObls = innOneRun.report.finance.currentObligations.filter((o) => o.kind === "building-operating-upkeep");

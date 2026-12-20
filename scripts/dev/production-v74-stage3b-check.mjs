@@ -6,7 +6,10 @@ import { createBuildingOperationExecutor } from "../apps/building-operation-exec
 import { createBuildingCommandClient } from "../apps/buildings/command-client.js";
 import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
-import { describeBuildingWindowV74 } from "../apps/domains/building/building-window-model-v74.js";
+import { describeBuildingWindowV74, visibleBuildingProduction } from "../apps/domains/building/building-window-model-v74.js";
+import { describeBuildingCardV74 } from "../apps/domains/building/card-model-v74.js";
+import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
+import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
 import { parseBuildingFields } from "../apps/domains/building/edit-fields-v74.js";
 import { describeBuildingPreview } from "../apps/domains/building/preview-model-v74.js";
 import { describeBuildingsTabV74 } from "../apps/domains/building/tab-model-v74.js";
@@ -28,6 +31,34 @@ for (const path of skyholdTemplatePaths("buildingsV74")) {
   renderer.registerPartial(path, renderer.compile(readFileSync(file, "utf8")));
 }
 const render = (name, context) => renderer.partials[templatePath(name)](context);
+
+for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry", "line-marble"]]) {
+  const building = instantiateBuildingV74(templateId, { id: `test-${templateId}`, lifecycle: "active" });
+  const holding = { ...LAPUTA_IMPORT.holding, buildings: { list: [building] } };
+  const rare = building.production.operations.find((op) => op.id === lineId);
+  assert.equal(rare.visibility, "gm");
+  for (const user of [player, gm]) {
+    const snapshot = { holding, user, catalog: { buildings: BUILDING_CATALOG_V74 } };
+    const passport = render("blueprint-passport", describeBlueprintPassportV74(snapshot, templateId));
+    const card = describeBuildingCardV74(holding, building, user);
+    const production = visibleBuildingProduction(holding, building, user);
+    const targets = describeBuildingWorkTargets(holding, building, { user });
+    for (const op of building.production.operations) {
+      const visible = user.isGM || op.id !== lineId;
+      assert.equal(passport.includes(op.label), visible, `passport: ${op.id}`);
+      assert.equal(card.targets.some((target) => target.functionId === `craft:${op.id}`), visible, `card: ${op.id}`);
+      assert.equal(production.some((row) => row.id === op.id), visible, `production: ${op.id}`);
+      assert.equal(targets.some((target) => target.operationId === op.id), visible, `work: ${op.id}`);
+    }
+  }
+  const dormantDemolition = planBuildingDemolitionV74(holding, building.id, { user: player });
+  assert.equal(dormantDemolition.ok, true, `dormant GM line must not block player demolition: ${templateId}`);
+  assert.equal(JSON.stringify(dormantDemolition).includes(lineId), false, `demolition preview must not leak ${lineId}`);
+  rare.enabled = true;
+  assert.deepEqual(planBuildingDemolitionV74(holding, building.id, { user: player }), { ok: false, blocked: true },
+    `enabled GM line must block player demolition: ${templateId}`);
+}
+
 function assertPlayerHtml(html) {
   const labels = [...html.matchAll(/\s(?:title|aria-label|alt|placeholder)="([^"]*)"/g)].map(([, value]) => value);
   const inputs = [...html.matchAll(/<input\b[^>]*\svalue="([^"]*)"[^>]*>/g)].map(([, value]) => value);
