@@ -70,13 +70,13 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         return placements;
       } };
       if (workQd) for (const id of slot.workerIds) state.workerIds.add(id);
-      const options = { ...season, currentQd, workQd, excludedLotIds, funded: isFunded, periodKey };
+      const options = { ...season, currentQd, workQd, workSlots: slot?.workSlots, excludedLotIds, funded: isFunded, periodKey };
       if (!target.available) state.warnings.add(target.blockedReason);
       else if (!isFunded) state.warnings.add("unfunded");
       if (op.kind === "craft") {
         const result = stepCraftOperation(holding, building, op, { ...options, reservationQd: startQd + step }, operationDeps);
         building.production.operations[index] = result.operation;
-        creditProductionWork(state, slot?.workerIds, result.workQdUsed);
+        creditProductionWork(state, result.usedWorkerIds, result.workQdUsed);
         state.started.push(...result.started);
         state.completed.push(...result.completed);
         state.spoiled.push(...result.spoiled);
@@ -92,7 +92,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         if (target.available && workQd && isFunded && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
       } else if (op.kind === "agriculture") {
         const result = stepAgricultureOperation(holding, building, op, options, operationDeps);
-        creditProductionWork(state, slot?.workerIds, result.workQdUsed);
+        creditProductionWork(state, result.usedWorkerIds, result.workQdUsed);
         state.harvestedQty += result.harvestedQty;
         if (result.blockedReason) state.warnings.add(result.blockedReason);
         if (result.spoiledQty) state.warnings.add(`Испорчено урожая: ${result.spoiledQty}`);

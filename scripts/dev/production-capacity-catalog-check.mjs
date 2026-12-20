@@ -15,15 +15,15 @@ function craftMarginCopper(op, building) {
 export function checkProductionCapacityCatalog() {
   assert.equal(TEMPLATE_CATALOG_VERSION, 21);
   const expected = [
-    ["cheesery", "aged-cheese", 80, 30, 30, [["milk", 2], ["fuel-solid", 1 / 8]], 1.375],
-    ["brewery", "alcohol-brewed-cheap-weak", 32, 12, 10, [["grain", 3], ["hops", 1], ["fuel-solid", 1 / 8]], 3.375],
+    ["cheesery", "aged-cheese", 48, 18, 30, [["milk", 2], ["fuel-solid", 1 / 8]], 1.375],
+    ["brewery", "alcohol-brewed-cheap-weak", 24, 9, 10, [["grain", 3], ["hops", 1], ["fuel-solid", 1 / 8]], 3.375],
     ["brewery", "alcohol-brewed-fine-weak", 32, 28, 20,
       [["grain", 4], ["hops", 2], ["sugar", 1], ["spices", 1 / 2], ["fuel-solid", 1 / 8]], 2.875],
-    ["winery", "alcohol-wine-cheap-weak", 20, 20, 30, [["grapes", 6]], 3],
-    ["winery", "alcohol-wine-fine-weak", 20, 40, 90, [["grapes", 16]], 6],
-    ["tannery", "leather", 30, 15, 30, [["pelt", 1]], 1.5],
+    ["winery", "alcohol-wine-cheap-weak", 18, 18, 30, [["grapes", 6]], 3],
+    ["winery", "alcohol-wine-fine-weak", 18, 36, 90, [["grapes", 16]], 6],
+    ["tannery", "leather", 36, 18, 30, [["pelt", 1]], 1.5],
     ["smokehouse", "dried-fruit", 24, 6, 1, [["fruits", 4 / 3], ["fuel-solid", 1 / 12]], 19 / 12],
-    ["brickworks", "bricks", 40, 20, 5, [["fuel-solid", 1 / 4]], 1]
+    ["brickworks", "bricks", 36, 18, 5, [["fuel-solid", 1 / 4]], 1]
   ];
   for (const [id, resource, qty, labor, days, costs, margin] of expected) {
     const building = DEFAULT_BUILDING_TEMPLATES.find((b) => b.id === id);

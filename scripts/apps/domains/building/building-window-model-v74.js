@@ -42,7 +42,7 @@ function productionFields(holding, operation, user, policy) {
       const recipes = (operation.allowedRecipes ?? [operation.recipe]).filter((row) => row.id && (user?.isGM || row.visibility !== "gm"));
       return recipes.length ? [buildingField(key, operation.recipeId, { options: choices(recipes.map((row, index) => [row.id, row.name || `Рецепт ${index + 1}`])) })] : [];
     }
-    return [buildingField(key, operation[key])];
+    return [buildingField(key, key === "useWorkerQualification" ? operation[key] !== false : operation[key])];
   });
 }
 
@@ -54,7 +54,7 @@ function productionRow(holding, operation, user, policy, target, bundleQd) {
   const actionList = target?.actions ?? [];
   const handles = new Set(actionList.map(({ action }) => action));
   const batches = craft ? operation.activeBatches.map((batch, index) => ({ id: batch.batchId, label: `Партия ${index + 1}`,
-    progress: `${batch.workQdDone} / ${batch.recipeSnapshot.workQdTotal} QD`, canCancel: handles.has("cancelCraftBatch") })) : [];
+    progress: `${Number(batch.workQdDone.toFixed(2))} / ${batch.recipeSnapshot.workQdTotal} QD`, canCancel: handles.has("cancelCraftBatch") })) : [];
   const harvestQd = target?.nextDeadline?.kind === "harvest"
     ? target.nextDeadline.qd - (holding.gm?.calendaria?.lastQd ?? 0) : null;
   return {

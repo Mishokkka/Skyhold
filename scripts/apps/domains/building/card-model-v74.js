@@ -1,3 +1,4 @@
+import { productionWorkUnits, WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
 import { productionPreparationGoal } from "../../../data/labor-model.js";
@@ -136,13 +137,14 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
     badges.push(labels[kind]);
   }
 
-  const allocated = new Map();
+  const allocated = new Map(), effective = new Map();
   for (const person of holding.people?.list ?? []) {
     if (!canReadResident(person, user ?? {})) continue;
     for (const row of person.workAllocations ?? []) {
       if (allocationSourceId(row) !== buildingId || !canReadWorkTarget(holding, row, user)) continue;
       const id = allocationFunctionId(row);
       allocated.set(id, (allocated.get(id) ?? 0) + allocationTotalQd(row));
+      effective.set(id, (effective.get(id) ?? 0) + allocationTotalQd(row) * productionWorkUnits(building, person, operations.get(id)));
     }
   }
   const goals = holding.workforcePlan?.productionGoals;
@@ -167,7 +169,8 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const workNeededQd = requiredWorkQd(operation, plannedUnits);
       const passiveStage = (operation?.kind === "agriculture" && operation.phase === "growing")
         || (operation?.kind === "craft" && operation.activeBatches.length > 0 && workNeededQd === 0);
-      const missingQd = passiveStage ? 0 : Math.max(0, Math.max(target.minQd, workNeededQd) - allocatedQd);
+      const missingWork = workNeededQd - (effective.get(functionId) ?? 0) / WORK_UNITS_PER_QD;
+      const missingQd = passiveStage ? 0 : Math.max(0, target.minQd - allocatedQd, Number(missingWork.toFixed(2)));
       const running = activeWork(operation);
       const scheduled = !running && target.available && (plannedUnits > 0 || allocatedQd > 0);
       return [{

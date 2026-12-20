@@ -864,9 +864,12 @@ for (const target of ["building", "operation", "override"]) {
     await edit(fields);
     assert.equal(test.owner.buildings.list[0].name, fields.name);
     for (const field of extraInstanceFields) await assert.rejects(edit({ [field]: "forbidden" }), invalid, field);
-    for (const [kind, { id, values }] of Object.entries(fixtures)) {
+    for (const [kind, { id, values: defaults }] of Object.entries(fixtures)) {
+      const qualified = role === "gm" && ["craft", "agriculture"].includes(kind);
+      const values = qualified ? { ...defaults, useWorkerQualification: false } : defaults;
       const patch = (value) => test.run(test.command("production", "configure", place.id, { operationId: id, patch: value }), role);
       assert.deepEqual(Object.keys(values).sort(), [...policy.operation[kind]].sort());
+      if (!qualified) await assert.rejects(patch({ useWorkerQualification: false }), invalid);
       await patch(values);
       const saved = operation(test, place.id, id);
       for (const [field, value] of Object.entries(values)) {

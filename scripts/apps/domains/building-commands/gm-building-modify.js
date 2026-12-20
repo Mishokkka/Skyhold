@@ -132,7 +132,7 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
     if (next === op) continue;
     const hasState = op.activeBatches?.length || (op.kind === "agriculture" && op.phase !== "empty")
       || (op.kind === "livestock" && livestockHeadcount(op.herd));
-    if (hasState && (!next || ["activeBatches", "phase", "phaseProgressQd", "seedsPaid", "herd", "cropId", "crops",
+    if (hasState && (!next || ["activeBatches", "phase", "phaseProgressQd", "phaseWorkUnits", "seedsPaid", "herd", "cropId", "crops",
       "readyAgeQd", "readySeasonKey", "harvestTotalQty", "harvestedQty", "speciesId"].some((field) =>
       canonicalSignatureV1([op[field] ?? null]) !== canonicalSignatureV1([next[field] ?? null])))) {
       reject("Сначала завершите партии, посев или переместите стадо.");

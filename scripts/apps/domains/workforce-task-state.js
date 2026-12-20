@@ -4,7 +4,7 @@ import { buildingServiceFunctionId } from "../../engines/economy/building-servic
 import { buildingAcceptsWorkers } from "../../data/labor-model.js";
 import { reserveProductionInputs } from "../../engines/production/craft.js";
 
-function findV74Operation(building, functionId) {
+export function findV74Operation(building, functionId) {
   if (building?.production?.version !== 2) return null;
   return buildingProductionOperations(building).find((op) => productionOperationFunctionId(op) === functionId) ?? null;
 }
@@ -94,21 +94,21 @@ export function workforceTaskState(holding, target, building) {
         state.category = "chosen";
         state.finite = true;
         state.effectiveNeed = Math.max(0, Number(crop?.harvestWorkQd) || 0);
-        state.note = `Предстоящий сбор: ${state.effectiveNeed} QD. Урожай созреет в течение этого десятника.`;
+        state.note = `Предстоящий сбор: ${Number(state.effectiveNeed.toFixed(2))} QD. Урожай созреет в течение этого десятника.`;
         return state;
       }
       if (phase === "ready" || phase === "harvesting") {
         state.category = "chosen";
         state.finite = true;
         state.effectiveNeed = Math.max(0, (Number(crop?.harvestWorkQd) || 0) - (Number(v74Op.phaseProgressQd) || 0));
-        state.note = `Сбор урожая: осталось ${state.effectiveNeed} QD.`;
+        state.note = `Сбор урожая: осталось ${Number(state.effectiveNeed.toFixed(2))} QD.`;
         return state;
       }
       if (phase === "sowing" || (phase === "empty" && v74Op.autoSow !== false)) {
         state.category = "chosen";
         state.finite = true;
         state.effectiveNeed = Math.max(0, (Number(crop?.sowingWorkQd) || 0) - (phase === "sowing" ? (Number(v74Op.phaseProgressQd) || 0) : 0));
-        state.note = `Посев: осталось ${state.effectiveNeed} QD. Сезонность уточняется при расчёте десятника.`;
+        state.note = `Посев: осталось ${Number(state.effectiveNeed.toFixed(2))} QD. Сезонность уточняется при расчёте десятника.`;
         return state;
       }
       state.idle = true;
@@ -132,7 +132,7 @@ export function workforceTaskState(holding, target, building) {
       if (open) {
         state.category = "chosen";
         state.effectiveNeed = Math.max(0, (Number(open.recipeSnapshot?.workQdTotal) || 1) - (Number(open.workQdDone) || 0));
-        state.note = `В работе партия: осталось ${state.effectiveNeed} QD.`;
+        state.note = `В работе партия: осталось ${Number(state.effectiveNeed.toFixed(2))} QD.`;
         return state;
       }
       if (v74Op.drainOnly || v74Op.runLimit === 0) {

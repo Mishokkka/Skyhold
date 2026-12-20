@@ -51,7 +51,10 @@ const commonActions = [Object.freeze({ type: "instance-edit", actions: Object.fr
 export const BUILDING_FIELD_POLICY = Object.freeze({
   player: Object.freeze({ instance, operation, productionActions, livestockOrders: playerOrders,
     actions: Object.freeze(commonActions) }),
-  gm: Object.freeze({ instance, gmInstance, gmSections, operation, productionActions,
+  gm: Object.freeze({ instance, gmInstance, gmSections,
+    operation: Object.freeze({ ...operation,
+      craft: Object.freeze([...operation.craft, "useWorkerQualification"]),
+      agriculture: Object.freeze([...operation.agriculture, "useWorkerQualification"]) }), productionActions,
     livestockOrders: Object.freeze([...playerOrders, "slaughterBreedingMales"]),
     actions: Object.freeze([...commonActions, Object.freeze({ type: "construction", actions: Object.freeze(["startRepair"]) }),
       Object.freeze({ type: "gm-building-modify", actions: Object.freeze(["patch"]) })]) })

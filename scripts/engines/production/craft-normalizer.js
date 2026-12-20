@@ -1,3 +1,4 @@
+import { progressUnits, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
 
 const say = (field) => new TypeError(`Invalid craft ${field}.`);
@@ -92,11 +93,13 @@ function inputReceipt(receipt) {
 function normalizeBatch(batch) {
   const snapshot = recipeSnapshot(batch?.recipeSnapshot);
   const startedAtQd = whole(batch?.startedAtQd, "startedAtQd");
-  const workQdDone = whole(batch?.workQdDone ?? 0, "workQdDone");
+  const workUnitsDone = progressUnits(batch?.workUnitsDone, batch?.workQdDone ?? 0, "workUnitsDone");
+  const goalUnits = snapshot.workQdTotal * WORK_UNITS_PER_QD;
+  const workQdDone = workUnitsDone / WORK_UNITS_PER_QD;
   const finishedAtQd = batch?.finishedAtQd == null ? null : whole(batch.finishedAtQd, "finishedAtQd", startedAtQd);
-  if (workQdDone > snapshot.workQdTotal || (workQdDone === snapshot.workQdTotal) !== (finishedAtQd !== null)) throw say("batch progress");
+  if (workUnitsDone > goalUnits || (workUnitsDone === goalUnits) !== (finishedAtQd !== null)) throw say("batch progress");
   return { batchId: text(batch?.batchId, "batchId"), startedAtQd, recipeSnapshot: snapshot,
-    inputReceipt: inputReceipt(batch?.inputReceipt), workQdDone, finishedAtQd };
+    inputReceipt: inputReceipt(batch?.inputReceipt), workUnitsDone, workQdDone, finishedAtQd };
 }
 
 export function normalizeCraftOperation(raw) {
@@ -111,6 +114,7 @@ export function normalizeCraftOperation(raw) {
   const activeBatches = rows(raw.activeBatches ?? [], "activeBatches").map(normalizeBatch);
   if (new Set(activeBatches.map((batch) => batch.batchId)).size !== activeBatches.length) throw say("duplicate batchId");
   const operation = { ...structuredClone(raw), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
+    useWorkerQualification: flag(raw.useWorkerQualification ?? true, "useWorkerQualification"),
     visibility, recipe, runLimit: raw.runLimit == null ? null : whole(raw.runLimit, "runLimit"),
     drainOnly: flag(raw.drainOnly ?? false, "drainOnly"), activeBatches, preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId) };
   const remainder = bonusRemainder(raw.productionBonusRemainder);

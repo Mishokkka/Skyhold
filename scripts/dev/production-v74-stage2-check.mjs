@@ -26,7 +26,7 @@ import { advanceBuildingProject, buildingOperationalState, startBuildingRepair }
 import { constructionAttemptGate, constructionPeriodForHolding, resolveConstructionAttempt } from "../engines/economy/construction-stages.js";
 import { planTransportChain } from "../engines/transport/planner.js";
 import { bookTransportOrder } from "../engines/transport/runtime.js";
-import { normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
+import { stepCraftOperation, normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
 import { buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
@@ -328,9 +328,55 @@ for (const [id, lifecycle, constructionStatus, status, progress] of [
   assert.equal(concentrated.care.caredDays, 5);
 }
 
+for (const useWorkerQualification of [true, false]) {
+  const line = craft("line", "wood", [], { workQdTotal: 3 }, { runLimit: 1, useWorkerQualification });
+  const workshop = solid("shop", [line], { workerProfile: { production: {}, optimalSelectors: ["СИЛ"] } });
+  const expert = { ...worker("master", "shop", "craft:line", 4), attributes: { strength: 5 } };
+  const owner = holding([workshop], [expert]);
+  const schedule = buildProductionWorkSchedule(planProductionLabor(owner).workers);
+  assert.deepEqual(schedule[0].get("shop::craft:line").workSlots, [{ workerId: "master", workUnits: useWorkerQualification ? 15000 : 10000 }]);
+  const report = (await run(owner)).report.production.operations[0];
+  assert.equal(report.completed.length, 1);
+  assert.equal(report.workQd, useWorkerQualification ? 2 : 3);
+}
+{
+  const line = craft("line", "wood", [], { workQdTotal: 1, agingQd: 4 }, { runLimit: 2 });
+  const workshop = solid("shop", [line]);
+  const owner = holding([workshop], []);
+  const slot = { workerId: "master", workUnits: 15000 };
+  const first = stepCraftOperation(owner, workshop, line, { currentQd: 1, workSlots: [slot] });
+  assert.deepEqual([first.workQdUsed, first.workUnitsUsed, first.usedWorkerIds], [1, 15000, ["master"]]);
+  assert.deepEqual(first.operation.activeBatches.map((batch) => [batch.workUnitsDone, batch.workQdDone, batch.finishedAtQd]),
+    [[10000, 1, 1], [5000, 0.5, null]]);
+  const next = stepCraftOperation(owner, workshop, first.operation, { currentQd: 2, workSlots: [slot, { ...slot, workerId: "idle" }] });
+  assert.deepEqual([next.workQdUsed, next.workUnitsUsed, next.usedWorkerIds, next.completed], [1, 5000, ["master"], []]);
+  assert.equal(stepCraftOperation(owner, workshop, next.operation, { currentQd: 5 }, { storeOutput: storeProductionOutput }).completed.length, 1);
+}
+
 const crop = { id: "rye", resourceId: "grain", outputQty: 4, seeds: [{ resourceId: "grain", qty: 1 }],
   sowingSeasons: ["spring"], sowingWorkQd: 1, growingQd: 2, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 3 };
 const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop], autoSow: true, ...extra });
+for (const useWorkerQualification of [true, false]) {
+  const field = solid("field");
+  const owner = holding([field], [], [stock("grain", 1)]);
+  let op = normalizeAgricultureOperation(fieldOp({ useWorkerQualification,
+    crops: [{ ...crop, outputQty: 7, sowingWorkQd: 4, harvestWorkQd: 4, readyExpiryQd: 8 }] }));
+  const step = () => {
+    op = normalizeAgricultureOperation(op);
+    return stepAgricultureOperation(owner, field, op, { seasonId: "spring",
+      workSlots: [{ workerId: "master", workUnits: 15000 }] }, { storeOutput: storeProductionOutput });
+  };
+  const count = useWorkerQualification ? 3 : 4;
+  for (let index = 0; index < count; index++) assert.deepEqual(step().usedWorkerIds, ["master"]);
+  assert.deepEqual([op.phase, op.phaseProgressQd, op.phaseWorkUnits], ["growing", 0, 0]);
+  assert.equal(step().workQdUsed, 0);
+  assert.equal(op.phaseProgressQd, 1);
+  assert.equal(step().workUnitsUsed, 0);
+  assert.equal(op.phase, "ready");
+  assert.deepEqual(Array.from({ length: count }, () => step().harvestedQty), useWorkerQualification ? [2, 3, 2] : [1, 2, 2, 2]);
+  assert.equal(qty(owner, "grain"), 7);
+  assert.equal(op.phase, "empty");
+}
 
 {
   const field = solid("field", [fieldOp()]);

@@ -1,3 +1,4 @@
+import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -11,6 +12,19 @@ import { LEGACY_BUILDING_FIELDS } from "../data/building-legacy-fields.js";
 
 export function checkBuildingCatalogCharacterization() {
   checkCatalogLoadBoundary();
+  const byId = new Map(DEFAULT_BUILDING_TEMPLATES.map((building) => [building.id, building]));
+  const defense = BuildingProductionDomain._buildingDefenseSummary.call({ _safeNumber: Number },
+    byId.get("barricade-line"), { people: { list: [] } }, null, { value: "built" });
+  assert.deepEqual([defense.assigned, defense.fromWorkers, defense.total], [0, 0, 1]);
+  for (const [id, comfort] of Object.entries({ "comfortable-house": 1, inn: 1, "family-house": 0, "common-house": 0,
+    "boarding-house": 0, barracks: 0, bunkhouse: -1, mansion: 2, "worker-dormitory": -1 })) {
+    assert.equal(byId.get(id).housing.comfort, comfort, id);
+  }
+  const dorm = byId.get("worker-dormitory");
+  assert.deepEqual([dorm.housing.staffedComfort, dorm.activation.minOperationalQd], [0, 10]);
+  assert.deepEqual(byId.get("greenhouse-complex").production.operations.filter((op) => op.kind === "craft")
+    .map(({ recipe }) => [recipe.outputs[0].resourceId, recipe.outputs[0].qty, recipe.workQdTotal]),
+  [["vegetables", 18, 18], ["fruits", 14, 18], ["herbs", 5, 18]]);
   for (const template of APPROVED_BUILDING_TEMPLATE_MANIFEST) {
     for (const line of template.productionLines ?? []) {
       assert.equal(line.costsText, line.expenses, `${template.id}:${line.id}`);
