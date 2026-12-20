@@ -394,7 +394,7 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
         add = Math.min(add, Math.max(0, task.capacityQd - allocated));
       }
       if (qd === null && !task.dailyNeed && coreIds.size > 0) add = Math.min(add, Math.max(1, Math.ceil(needed / coreIds.size)));
-      if (qd === null && ((task.dailyNeed && task.careGap) || task.effectiveStartStep > 0)) {
+      if (qd === null && ((task.dailyNeed && task.careGap) || (task.effectiveStartStep > 0 && task.effectiveRemaining > 0))) {
         const metric = task.dailyNeed ? "careGap" : "effectiveRemaining";
         let bestGap = task[metric], bestAdd = 0;
         for (let amount = 1; amount <= candidate.free; amount += 1) {
@@ -404,8 +404,9 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
           if (gap < bestGap) { bestGap = gap; bestAdd = amount; }
           if (!gap) break;
         }
-        if (!bestAdd) continue;
-        add = task.dailyNeed ? Math.max(bestAdd, Math.min(candidate.free, task.remaining)) : bestAdd;
+        const nonMetricNeed = Math.min(candidate.free, Math.max(task.remaining, effectGap(), coreIds.has(candidate.id) ? 1 : 0));
+        if (!bestAdd && !nonMetricNeed) continue;
+        add = Math.max(bestAdd, nonMetricNeed);
       }
       if (task.capacityQd !== null) {
         const allocated = model.reservedQdByBuilding?.get(task.buildingId) ?? 0;

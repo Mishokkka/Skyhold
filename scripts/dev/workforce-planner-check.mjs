@@ -314,6 +314,26 @@ assert.equal(proposeWorkforceAssignments(herd, herdDraft, service, { isGM: true 
   assert.equal(proposeWorkforceAssignments(field, plan, service, { ...options, taskKeys: [harvest.key] }).changes.length, 0);
   setWorkforceAllocation(plan, "p-0", harvest, 18);
   assert.equal(buildWorkforceModel(field, plan, service, options).taskMap.get(harvest.key).effectiveRemaining, 2);
+
+  // CodeRabbit PR #50: growing field preserves building minimum (effectGap) and required specialist composition (coreIds).
+  const minField = fixture(2);
+  minField.buildings.list[0].activation = { minOperationalQd: 12, anyWorkingFunction: true };
+  Object.assign(minField.buildings.list[0].production.operations[0], { kind: "agriculture", phase: "growing", phaseProgressQd: 39, cropId: "grain",
+    crops: [{ id: "grain", growingQd: 40, harvestWorkQd: 2 }] });
+  const minDraft = createWorkforceDraft(minField, service);
+  const minProposal = proposeWorkforceAssignments(minField, minDraft, service, { ...options, taskKeys: [harvest.key], useBuildingMinimum: true });
+  assert.equal(minProposal.model.taskMap.get(harvest.key).normalQd, 12, "growing harvest must not drop explicit building minimum");
+
+  const teamField = fixture(2);
+  teamField.people.list[0].background = "Жнец";
+  teamField.people.list[1].background = "Агроном";
+  teamField.buildings.list[0].workerProfile = { version: 1, composition: [{ count: 1, backgrounds: ["Жнец"] }, { count: 1, backgrounds: ["Агроном"] }] };
+  Object.assign(teamField.buildings.list[0].production.operations[0], { kind: "agriculture", phase: "growing", phaseProgressQd: 39, cropId: "grain",
+    crops: [{ id: "grain", growingQd: 40, harvestWorkQd: 2 }] });
+  const teamDraft = createWorkforceDraft(teamField, service);
+  const teamProposal = proposeWorkforceAssignments(teamField, teamDraft, service, { ...options, taskKeys: [harvest.key] });
+  assert.deepEqual(teamProposal.model.taskMap.get(harvest.key).assignments.map((row) => row.personId).sort(), ["p-0", "p-1"],
+    "growing harvest must still assign all required specialists after harvest need is covered");
 }
 
 const waiting = fixture();

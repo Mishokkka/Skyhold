@@ -85,8 +85,9 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       const state = buildingOperationalState(building);
       const controlFn = controlServiceFunctionId(building);
       const buildingId = String(building.id);
-      const functions = targets.filter((target) => target.sourceId === buildingId
-        && workFunctionMatches(target.functionId, controlFn));
+      const functions = controlFn
+        ? targets.filter((target) => target.sourceId === buildingId && workFunctionMatches(target.functionId, controlFn))
+        : [];
       const availableFunctions = functions.filter((target) => target.available);
       const namesByFunction = new Map(functions.map((target) => [target.functionId, target.functionName]));
       const workers = [];
@@ -95,7 +96,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
         if (!canReadResident(person, user) || person.dead || !isResidentPresent(person)) continue;
         for (const row of person.workAllocations ?? []) {
           const functionId = String(row?.functionId ?? "");
-          if (String(row?.sourceId ?? "") !== buildingId || !workFunctionMatches(functionId, controlFn)) continue;
+          if (!controlFn || String(row?.sourceId ?? "") !== buildingId || !workFunctionMatches(functionId, controlFn)) continue;
           const qd = whole(row?.normalQd ?? row?.qd) + whole(row?.overtimeQd);
           if (!qd) continue;
           allocatedQd += qd;
@@ -133,7 +134,8 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
     const owned = buildings.filter((building) => String(building.templateId || building.id) === String(template.id) && visible(building, user));
     const instances = owned.map((building) => {
       const state = buildingOperationalState(building);
-      const status = buildingServiceBlockReasons(scopedHolding, building, controlServiceFunctionId(building));
+      const instanceControlFn = controlServiceFunctionId(building);
+      const status = instanceControlFn ? buildingServiceBlockReasons(scopedHolding, building, instanceControlFn) : { active: false, reasons: [] };
       const source = sourcesById.get(String(building.id));
       return { id: building.id, name: building.name || template.name, stateLabel: state.label, active: Boolean(source),
         actualEffects: source ? `Общий ${source.general} · беспорядки +${source.unrestOnly} · охват ${source.capacity}${source.ceiling === null ? "" : ` · предел ${source.ceiling}`}` : "Сейчас Контроль не даёт",
@@ -149,10 +151,12 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       return ["active", "disabled"].includes(state.lifecycle) && state.condition !== "destroyed";
     }).length;
     const controlFn = controlServiceFunctionId(template);
-    const controlTarget = template.production?.version === 2
+    const controlTarget = controlFn && template.production?.version === 2
       ? describeBuildingWorkTargets(scopedHolding, template).find((target) => workFunctionMatches(target.functionId, controlFn))
       : null;
-    const { minQd: qd, thresholdMode } = controlTarget ?? workThreshold(scopedHolding, template, template[controlFn]);
+    const { minQd: qd, thresholdMode } = controlFn
+      ? (controlTarget ?? workThreshold(scopedHolding, template, template[controlFn]))
+      : { minQd: 0, thresholdMode: "calendar" };
     return { id: template.id, name: template.name || "Здание", stage: whole(template.developmentStage),
       effects: controlEffectText(template.control), activation: qd > 0
         ? `Исправность и обслуживание. Порог: ${qd} QD за десятник (${thresholdMode === "fixed" ? "фиксированный" : "по календарю"}).`

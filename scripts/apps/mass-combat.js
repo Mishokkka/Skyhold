@@ -75,7 +75,12 @@ function battleCalculationDependencies(manager = getSkyholdManager(), { publicOn
     dependencies.medicalAssignments = (holding) => manager._medicalAssignments(holding, null, { publicOnly });
   }
   if (typeof manager?._medicalCapacityForBuilding === "function") {
-    dependencies.medicalCapacityForBuilding = (holding, building) => manager._medicalCapacityForBuilding(holding, building);
+    dependencies.medicalCapacityForBuilding = (holding, building) => {
+      const stats = manager._medicalCapacityForBuilding(holding, building);
+      return publicOnly && stats
+        ? { ...stats, capacity: stats.publicCapacity ?? stats.capacity, efficiency: stats.publicEfficiency ?? stats.efficiency }
+        : stats;
+    };
   }
   if (typeof manager?._storageQuantity === "function") {
     dependencies.resourceQuantity = (holding, resourceId) => manager._storageQuantity(holding, { resourceId });

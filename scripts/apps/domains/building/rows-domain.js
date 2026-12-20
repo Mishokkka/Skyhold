@@ -69,9 +69,10 @@ _medicalAssignments(holding, workerContext = null, { publicOnly = false } = {}) 
   for (const building of buildings) {
     const stats = this._medicalCapacityForBuilding(holding, building, workerContext);
     const capacity = publicOnly ? stats.publicCapacity : stats.capacity;
+    const efficiency = publicOnly ? stats.publicEfficiency : stats.efficiency;
     const assignedPatients = patients.slice(cursor, cursor + capacity);
     cursor += assignedPatients.length;
-    result.set(String(building?.id ?? ""), { ...stats, patients: assignedPatients });
+    result.set(String(building?.id ?? ""), { ...stats, capacity, efficiency, patients: assignedPatients });
   }
   const overflow = patients.slice(cursor);
   for (const building of buildings) {

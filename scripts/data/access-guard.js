@@ -28,6 +28,14 @@ export function canReadWorkTarget(holding, row, user) {
     && productionOperationFunctionId(operation) === functionId);
 }
 
+const HIDDEN_SERVICE_FUNCTIONS = Symbol("hiddenServiceFunctions");
+
+export function hasHiddenServiceFunction(building, functionId = "") {
+  const hidden = building?.[HIDDEN_SERVICE_FUNCTIONS];
+  if (!hidden?.size) return false;
+  return functionId ? hidden.has(functionId) : true;
+}
+
 export function readableWorkBuilding(holding, building, user) {
   if (user?.isGM || !Array.isArray(building?.production?.operations)) return building;
   const operations = [];
@@ -42,7 +50,9 @@ export function readableWorkBuilding(holding, building, user) {
   const functions = hiddenFunctions.size && building.functions
     ? { ...building.functions, ...Object.fromEntries([...hiddenFunctions].map((fn) => [fn, false])) }
     : building.functions;
-  return { ...building, ...(functions ? { functions } : {}), production: { ...building.production, operations } };
+  const projected = { ...building, ...(functions ? { functions } : {}), production: { ...building.production, operations } };
+  if (hiddenFunctions.size) projected[HIDDEN_SERVICE_FUNCTIONS] = hiddenFunctions;
+  return projected;
 }
 
 export function readableWorkHolding(holding, user = globalThis.game?.user) {

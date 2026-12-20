@@ -1,7 +1,7 @@
 import { COMMAND_ERROR } from "../../data/command-result.js";
 import { SkyholdData, requestBuildingOperation, requestWorkforceOperation } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, canReadWorkTarget, findReadableHoldingEntry, readableWorkBuilding, readableWorkHolding } from "../../data/access-guard.js";
+import { canReadResident, canReadWorkTarget, findReadableHoldingEntry, readableWorkBuilding } from "../../data/access-guard.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { droppedLocksForAllocationChange } from "../../data/labor-mutations.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
@@ -393,7 +393,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
       const cap = buildingLaborCapacityQd(current.building);
       const remaining = cap === null
         ? freeNormal
-        : Math.max(0, cap - buildingReservedQd(readableWorkHolding(current.holding, game.user), current.building.id, { canRead: canReadResident }));
+        : Math.max(0, cap - buildingReservedQd(current.holding, current.building.id, { canRead: canReadResident }));
       const normalQd = Math.min(freeNormal, remaining);
       if (normalQd <= 0) {
         ui.notifications?.warn?.("Нет свободных QD или вместимости здания.");

@@ -11,7 +11,7 @@ import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { workerAdmission } from "../engines/workers/building-qualification.js";
 import { settlementControlSummary } from "../engines/settlement/control.js";
-import { prepareControlContext } from "../apps/domains/control-context.js";
+import { prepareControlContext, publicControlHolding } from "../apps/domains/control-context.js";
 import { executeControlWorkOperation } from "../apps/control-work-executor.js";
 
 const copy = (value) => structuredClone(value);
@@ -221,6 +221,17 @@ export async function checkControlTab() {
     assert.equal(playerJob.buildingUsedQd, 0);
     assert.doesNotMatch(JSON.stringify(playerJob), /SECRET|service:secret/);
     assert.equal(prepareControlContext(secret, [], {}, manager, { user: gm }).jobs[0].allocatedQd, 12);
+    // CodeRabbit PR #50: hidden defense service must not fall back to an active public culture service in public Control summary.
+    const mixedControl = fixture().holdings[0];
+    mixedControl.buildings.list[0].functions = { defense: true, culture: true };
+    mixedControl.buildings.list[0].production = { version: 2, operations: [
+      { kind: "service", id: "secret-guard", label: "SECRET", visibility: "gm", enabled: true, minQd: 18, fulfillsFunctions: ["defense"] },
+      { kind: "service", id: "public-hall", label: "Зал", visibility: "public", enabled: true, minQd: 1, fulfillsFunctions: ["culture"] }
+    ] };
+    mixedControl.people.list[0].workAllocations = [{ sourceId: "post", functionId: "service:public-hall", normalQd: 18 }];
+    assert.equal(settlementControlSummary(mixedControl, { includePolitics: false }).generalControl, 0);
+    assert.equal(settlementControlSummary(publicControlHolding(mixedControl, player), { includePolitics: false }).generalControl, 0);
+    assert.deepEqual(prepareControlContext(mixedControl, [], {}, manager, { user: player }).jobs[0].availableFunctions, []);
     secret.gm.labor = { daysOffPerTenday: 3 };
     const calendar = prepareControlContext(secret, data.catalog.buildings, {}, manager, { user: gm });
     for (const id of ["court", "town-hall", "military-academy", "meeting-house"]) {
