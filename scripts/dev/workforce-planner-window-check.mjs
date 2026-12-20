@@ -135,6 +135,19 @@ try {
           production: { version: 2, operations: [{ id: "logs", kind: "craft", label: "Древесина", enabled: true, visibility: "public", minQd: 0,
             finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }, recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2 } }] } }] } });
       activeHolding = holding;
+      const retained = new SkyholdWorkforcePlanner({ holdingId: holding.id });
+      retained._reset(holding, 6);
+      const goal = { sourceId: "wood", functionId: "craft:logs", preparedUnits: 4 };
+      retained.draft.plan.productionGoals.push(goal);
+      activeHolding = structuredClone(holding);
+      activeHolding.workforcePlan.productionGoals = [{ ...goal, visibility: "gm" }];
+      await retained._prepareContext({});
+      assert.equal(retained._model.draft.plan.productionGoals[0].visibility, "gm");
+      assert.equal(goal.visibility, undefined);
+      activeHolding.buildings.list[0].production.operations[0].visibility = "gm";
+      await retained._prepareContext({});
+      assert.equal(retained._model.tasks.some((task) => task.functionId === goal.functionId), isGM);
+      activeHolding = holding;
       const app = new SkyholdWorkforcePlanner({ holdingId: holding.id });
       app.permissions = { isGM, canEditBuildings: true };
       app.planningOptions = { isGM };

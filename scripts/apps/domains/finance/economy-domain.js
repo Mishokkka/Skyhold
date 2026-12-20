@@ -269,10 +269,10 @@ async _runTendayCycleV74(data, holding, options) {
     },
     seasonAtQd: (currentQd, _owner, startQd) => {
       const start = calendar.lastDateTime;
-      const date = start ? addCalendariaQd(start, currentQd - startQd) ?? start : null;
+      const date = start ? addCalendariaQd(start, Math.max(0, currentQd - startQd - 1)) ?? start : null;
       const snapshot = getCalendariaSeasonSnapshot(date, calendar.lastDateText ?? calendar.lastDateKey) ?? getCalendariaSnapshot();
       const seasonId = snapshot?.season?.key;
-      const yearKey = snapshot?.dateTime?.year ?? Math.floor(startQd / 960);
+      const yearKey = snapshot?.dateTime?.year ?? Math.floor(Math.max(0, currentQd - 1) / 960);
       return seasonId ? { seasonId, seasonKey: `${yearKey}:${seasonId}`, yearKey } : null;
     },
     politicsContext: (owner, world) => {

@@ -21,8 +21,8 @@ try {
   restorePicker = () => { SkyholdResourceCatalogEditor.pick = originalPick; };
   const originalPick = SkyholdResourceCatalogEditor.pick;
   SkyholdResourceCatalogEditor.pick = options => { picker = options; };
-  const event = (dataset, storageRowId) => ({ currentTarget: { dataset,
-    closest: () => ({ dataset: { storageHoldingId: "a", storageRowId, storageRowRoomId: "outdoors" } }) }, preventDefault() {} });
+  const event = (dataset, storageRowId, storageRowRoomId = "outdoors") => ({ currentTarget: { dataset,
+    closest: () => ({ dataset: { storageHoldingId: "a", storageRowId, storageRowRoomId } }) }, preventDefault() {} });
   const resource = { id: "stone", label: "Камень" };
   const data = { holdings: [
     { id: "a", storage: { resources: [{ id: "before", resourceId: "wood" }, { id: "target", resourceId: "iron" }] } },
@@ -90,6 +90,18 @@ try {
   assert.equal(changed.cost, "", "the new custom material must not inherit the old market price");
   assert.equal(changed.notes, "Опись");
   assert.deepEqual(changed.batches, [{ id: "aged", qty: 3, ageQd: 8 }]);
+
+  storage.resources = [normalizeResourceRow({ id: "indoor", resourceId: "wood", roomId: "shed", qty: 3,
+    batches: [{ id: "aged", qty: 3, ageQd: 8 }] }),
+  normalizeResourceRow({ id: "outside", resourceId: "live-cattle", roomId: "outdoors", qty: 2,
+    batches: [{ id: "new", qty: 2, ageQd: 0 }] })];
+  manager.activeStorageRoomId = "shed";
+  StorageEventDomain._onPickStorageResource.call(manager, event({ storagePickerScope: "row" }, "indoor", "shed"));
+  await picker.onSelect({ id: "live-cattle" });
+  assert.equal(manager.activeStorageRoomId, "outdoors");
+  assert.deepEqual(storage.resources.map((row) => [row.id, row.qty]), [["outside", 5]]);
+  assert.equal(storage.resources[0].batches.find((batch) => batch.ageQd === 8).qty, 3);
+  storage.resources = [changed];
 
   for (const isGM of [true, false]) {
     game.user.isGM = isGM;

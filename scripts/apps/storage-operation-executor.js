@@ -7,7 +7,7 @@ import { FinanceDomain } from "./domains/finance-domain.js";
 import { ResidentDomain } from "./domains/resident-domain.js";
 import { foundryActorOwnedBy, resolveFoundryActorReference, resolveFoundryUuid } from "../integrations/foundry-runtime.js";
 import { appendHoldingOperation, findHoldingOperation } from "../data/operations.js";
-import { hiddenStorageRoomIds } from "../data/access-guard.js";
+import { canReadWorkTarget, hiddenStorageRoomIds } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { createWriteQueue } from "../data/write-queue.js";
 import { isActorStorageTransfer, MAX_STORAGE_OPERATION_QUANTITY } from "../data/constants.js";
@@ -262,7 +262,9 @@ export function createStorageOperationExecutor({
         } else if (operation.type === "contributeUniqueBuilding") {
           const building = (holding?.buildings?.list ?? []).find((item) => String(item?.id ?? "") === operation.buildingId);
           const shop = building?.special?.kind === "fasti-shop" ? building.special.data : null;
-          if (!building || !shop) return skipTransaction({ ok: false, message: "Лавка Фасти не найдена." });
+          if (!shop || !canReadWorkTarget(holding, { sourceId: building.id, visibility: building.visibility }, requester)) {
+            return skipTransaction({ ok: false, message: "Лавка Фасти не найдена." });
+          }
           if (shop.unlocked) return skipTransaction({ ok: false, message: "Лавка уже открыта." });
           const treasury = Math.max(0, Math.floor(Number(holding?.storage?.moneyCopper) || 0));
           const remaining = Math.max(0, Math.floor(Number(shop.unlockCostCopper) || 399990) - Math.floor(Number(shop.contributedCopper) || 0));

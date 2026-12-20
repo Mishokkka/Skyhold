@@ -21,7 +21,9 @@ export function workforceProductionGoalState(building, functionId, preparedUnits
     const open = (op.activeBatches ?? []).find((batch) => batch.finishedAtQd === null);
     const ongoingOut = open ? (Number(open.recipeSnapshot?.outputs?.[0]?.qty) || outQty) : 0;
     const ongoingWork = open ? Math.max(0, (Number(open.recipeSnapshot?.workQdTotal) || workPerBatch) - (Number(open.workQdDone) || 0)) : 0;
-    const remainingUnits = Math.max(0, preparedUnits - ongoingOut);
+    const agingOut = (op.activeBatches ?? []).reduce((sum, batch) => sum + (batch.finishedAtQd !== null
+      ? Number(batch.recipeSnapshot?.outputs?.[0]?.qty) || outQty : 0), 0);
+    const remainingUnits = Math.max(0, preparedUnits - ongoingOut - agingOut);
     const newBatches = remainingUnits > 0 ? Math.ceil(remainingUnits / outQty) : 0;
     const limited = op.runLimit !== null && op.runLimit !== undefined && newBatches > op.runLimit;
     const allowedBatches = limited ? Math.max(0, op.runLimit) : newBatches;

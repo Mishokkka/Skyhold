@@ -7,7 +7,7 @@ import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { MAX_STORAGE_OPERATION_QUANTITY } from "../../../data/constants.js";
 import { findHoldingOperation } from "../../../data/operations.js";
 import { makeId } from "../../../data/utils.js";
-import { reservedResourceBatchQuantities } from "../../../core/resource-batches.js";
+import { addResourceBatches, reservedResourceBatchQuantities } from "../../../core/resource-batches.js";
 import { reclassifyResourceRow } from "../../../core/resources.js";
 import { availableStorageMoveDestinations } from "../../../engines/storage/batch-move.js";
 import { storageExpiresInQd } from "../../../engines/economy/perishable-storage.js";
@@ -234,10 +234,18 @@ _onPickStorageResource(event) {
           if (replacement.batches.some(batch => storageExpiresInQd(draft, replacement, batch.ageQd) <= 0)) {
             return SkyholdData.skipTransaction({ ok: false, message: "Для нового материала срок хранения одной из партий уже истёк. Сначала сверьте состав и возраст запасов." });
           }
-          draft.storage.resources[draft.storage.resources.indexOf(row)] = replacement;
-          return { ok: true };
+          const index = draft.storage.resources.indexOf(row);
+          const stack = replacement.roomId !== roomId ? this._findCompatibleStorageStack(draft, replacement, replacement.roomId) : null;
+          if (stack) {
+            addResourceBatches(stack, replacement, { holding: draft, makeId });
+            draft.storage.resources.splice(index, 1);
+          } else draft.storage.resources[index] = replacement;
+          return { ok: true, roomId: replacement.roomId };
         }, { fallback: false, reason: "storage:pick-row-resource" });
-        if (result?.ok) this.requestRender({ focus: false });
+        if (result?.ok) {
+          this.activeStorageRoomId = result.roomId ?? roomId;
+          this.requestRender({ focus: false });
+        }
         else ui.notifications.warn(result?.message ?? STORAGE_ROW_CHANGED);
         return;
       }

@@ -92,8 +92,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const context = await super._prepareContext(options);
     const data = SkyholdData.get();
     const { holding, index: holdingIndex } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
-    const buildingIndex = (holding?.buildings?.list ?? []).findIndex((item) => String(item?.id ?? "") === this.buildingId);
-    const building = buildingIndex >= 0 ? holding.buildings.list[buildingIndex] : null;
+    const { buildingIndex, building } = this._readableBuilding(holding);
     this.revision = data.meta.revision;
     const manager = getSkyholdManager();
     const permissions = holdingPermissionContext(holding);
@@ -150,11 +149,15 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     return holdingPermissionContext(holding).canEditBuildings;
   }
 
+  _readableBuilding(holding) {
+    const buildingIndex = (holding?.buildings?.list ?? []).findIndex((item) => String(item?.id ?? "") === this.buildingId
+      && canReadWorkTarget(holding, { sourceId: item.id, visibility: item.visibility }, game.user));
+    return { buildingIndex, building: buildingIndex >= 0 ? holding.buildings.list[buildingIndex] : null };
+  }
+
   _getMutableBuilding(data = SkyholdData.get()) {
     const { holding, index: holdingIndex } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
-    const buildingIndex = (holding?.buildings?.list ?? []).findIndex((item) => String(item?.id ?? "") === this.buildingId);
-    const building = buildingIndex >= 0 ? holding.buildings.list[buildingIndex] : null;
-    return { data, holding, holdingIndex, building, buildingIndex };
+    return { data, holding, holdingIndex, ...this._readableBuilding(holding) };
   }
 
   async _sendBuildingPatch(args) {

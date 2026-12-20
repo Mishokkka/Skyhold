@@ -41,6 +41,12 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
     const formKey = form.dataset.v74Form;
     const kind = form.dataset.v74Submit;
     const operationId = form.dataset.operationId;
+    if (["settleLivestock", "transferLivestock", "releaseLivestock"].includes(kind)) {
+      const { destination, ...args } = readBuildingForm(form);
+      if (kind === "transferLivestock") [args.targetBuildingId, args.targetOperationId] = JSON.parse(destination);
+      return this.runBuildingCommand({ type: "production", action: kind, buildingId: this.buildingId,
+        args: { operationId, ...args } }, button, { formKey });
+    }
     if (kind === "mode") {
       const { mode, runLimit } = readBuildingForm(form);
       return this.runBuildingCommand({ type: "production", action: "setCraftMode", buildingId: this.buildingId,

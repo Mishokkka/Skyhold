@@ -62,7 +62,7 @@ function resolveHoldingSeasonAtQd(holding, currentQd) {
     ?? getCalendariaSnapshot();
   const seasonId = snapshot?.season?.key;
   if (!seasonId) return productionSeasonAtQd(currentQd);
-  const yearKey = snapshot?.dateTime?.year ?? Math.floor((Number(currentQd) || 0) / 960);
+  const yearKey = snapshot?.dateTime?.year ?? Math.floor(Math.max(0, currentQd - 1) / 960);
   return { seasonId, seasonKey: `${yearKey}:${seasonId}`, yearKey };
 }
 

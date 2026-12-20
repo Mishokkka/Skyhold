@@ -89,6 +89,11 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
     ] },
     workforcePlan: { version: 2, locks: [], productionGoals: [{ sourceId: lm.id, functionId: fn, preparedUnits: 6 }] }
   };
+  const allocated = () => describeBuildingCardV74(holding, lm, gm).targets.find((target) => target.functionId === fn).allocatedQd;
+  assert.equal(allocated(), 0, "invalid overtime budget is rejected");
+  holding.people.list[1].workAllocations[0].overtimeQd = 0;
+  assert.equal(allocated(), 0, "hard admission excludes an unqualified worker");
+  lm.workerAdmissionOverrideIds = ["live-w", "dead-w"];
   const card = describeBuildingCardV74(holding, lm, gm);
   const row = card.targets.find((target) => target.functionId === fn);
   assert.equal(row.allocatedQd, 1);

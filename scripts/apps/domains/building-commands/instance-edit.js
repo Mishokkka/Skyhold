@@ -75,8 +75,8 @@ export function instanceEditCommand(context) {
     }
   }
   const nextOvertime = Object.hasOwn(args, "overtimeAllowed") ? args.overtimeAllowed : building.overtimeAllowed;
-  if (command.preview === true || (building.overtimeAllowed === true && !nextOvertime)) {
-    const { prompt, plans } = confirmBuildingLaborChange(context, { ...building, overtimeAllowed: nextOvertime });
+  if (command.preview === true || editedBuilding || (building.overtimeAllowed === true && !nextOvertime)) {
+    const { prompt, plans } = confirmBuildingLaborChange(context, { ...(editedBuilding ?? building), overtimeAllowed: nextOvertime });
     if (prompt) return prompt;
     for (const plan of plans) {
       residentIds.push(...plan.personIds);

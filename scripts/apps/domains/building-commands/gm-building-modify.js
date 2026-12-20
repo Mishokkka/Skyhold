@@ -59,9 +59,7 @@ function withdrawalRequests(holding, building, nextBuilding) {
       continue;
     }
     if (prior.overtimeAllowed && !next.overtimeAllowed && allocations.some((row) => allocationTotalQd(row) > allocationNormalQd(row))) {
-      const overtimeOnly = building.overtimeAllowed === true && !nextBuilding.overtimeAllowed;
-      requests.push({ functionId, overtimeOnly });
-      if (!overtimeOnly) continue;
+      requests.push({ functionId, overtimeOnly: true });
     }
     if (prior.admissionProfile === next.admissionProfile
       && building.workerAdmissionOverrideIds === nextBuilding.workerAdmissionOverrideIds) continue;

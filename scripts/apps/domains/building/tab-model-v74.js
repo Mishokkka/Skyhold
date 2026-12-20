@@ -1,7 +1,9 @@
-import { describeBuildingCardV74 } from "./card-model-v74.js";
+import { buildingCardLabor, describeBuildingCardV74 } from "./card-model-v74.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 
 export const BUILDING_ACTION_LABELS = Object.freeze({
+  "production.settleLivestock": "Заселить скот", "production.transferLivestock": "Перевести в другой загон",
+  "production.releaseLivestock": "Выпустить под открытое небо",
   "construction.plan": "Запланировать стройку", "construction.cancel": "Отменить стройку",
   "construction.roll": "Бросок стройбригады", "construction.startRepair": "Начать ремонт",
   "demolition.demolish": "Снести здание", "production.startSowing": "Начать посев",
@@ -19,8 +21,9 @@ export function presentBuildingActions(actions) {
 }
 
 export function describeBuildingsTabV74({ holding, user, workTargets, lastReport }) {
+  const labor = buildingCardLabor(holding, user);
   const cards = (holding?.buildings?.list ?? []).flatMap((building) => {
-    const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport });
+    const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport, labor });
     return card ? [{ ...card, icon: building.icon || "fa-solid fa-house", img: building.img, notes: building.notes,
       actions: presentBuildingActions(card.actions) }] : [];
   });
