@@ -1,6 +1,8 @@
 export const STANDARD_ITEM_ICON = "icons/svg/item-bag.svg";
 
 // Verified Foundry VTT core icons (available in standard V13/V14 distributions).
+// Six resources (tallow, hops, canned-vegetables, coffee, cocoa, tobacco) intentionally
+// omit a raster image so they display their exact Font Awesome 6 Pro icon instead.
 export const STANDARD_RESOURCE_IMAGES = Object.freeze({
   money: "icons/commodities/currency/coins-assorted-mix-copper-silver-gold.webp",
 
@@ -33,7 +35,6 @@ export const STANDARD_RESOURCE_IMAGES = Object.freeze({
   pelt: "icons/commodities/leather/fur-pelt-brown.webp",
   leather: "icons/commodities/leather/leather-bolt-brown.webp",
   silk: "icons/commodities/cloth/cloth-bolt-gold-red.webp",
-  tallow: "icons/sundries/lights/candle-unlit-tan.webp",
   parchment: "icons/sundries/scrolls/scroll-bound-brown-tan.webp",
 
   // Пищевое сырьё
@@ -52,7 +53,6 @@ export const STANDARD_RESOURCE_IMAGES = Object.freeze({
   salt: "icons/consumables/food/salt-seasoning-spice-pink.webp",
   sugar: "icons/commodities/gems/powder-raw-white.webp",
   spices: "icons/consumables/food/spice-anise-pod.webp",
-  hops: "icons/consumables/plants/herb-bunch-dried-leaf-green.webp",
   grapes: "icons/consumables/fruit/grapes-bunch-purple.webp",
   "cooking-oil": "icons/consumables/potions/bottle-conical-corked-yellow.webp",
 
@@ -66,7 +66,6 @@ export const STANDARD_RESOURCE_IMAGES = Object.freeze({
   "preserved-meat": "icons/consumables/food/dried-meat-jerky-fish-red.webp",
   "canned-protein": "icons/tools/cooking/can.webp",
   "canned-fruit": "icons/consumables/food/preserves-jam-jelly-jar-brown-red.webp",
-  "canned-vegetables": "icons/consumables/vegetable/cucumber-pickle-green.webp",
   "aged-cheese": "icons/consumables/food/cheese-wheel-round-yellow.webp",
   "dried-fruit": "icons/consumables/food/dried-fruit-candy-brown.webp",
 
@@ -113,9 +112,6 @@ export const STANDARD_RESOURCE_IMAGES = Object.freeze({
 
   // Торговля и роскошь
   tea: "icons/consumables/drinks/tea-jug-gourd-brown.webp",
-  coffee: "icons/consumables/nuts/chestnut-roasted-brown-white.webp",
-  cocoa: "icons/consumables/nuts/almond-shelled-brown.webp",
-  tobacco: "icons/consumables/plants/dried-herbs-leaves-brown.webp",
   gemstones: "icons/commodities/gems/gem-faceted-diamond-blue.webp",
   "art-goods": "icons/commodities/treasure/bust-carved-stone.webp",
   "tsukami-fiber": "icons/commodities/materials/material-cotton-white.webp",

@@ -140,6 +140,131 @@ const CATEGORY = Object.freeze({
   LUXURY: "luxury"
 });
 
+// Every canonical resource owns one distinct Font Awesome 6 Pro solid icon
+// (no duplicates within resources and no overlap with built-in building templates).
+export const RESOURCE_FA_ICONS = Object.freeze({
+  money: "fa-solid fa-coins",
+
+  wood: "fa-solid fa-tree-deciduous",
+  stone: "fa-solid fa-mound",
+  bricks: "fa-solid fa-block-brick",
+  glass: "fa-solid fa-window-frame",
+  straw: "fa-solid fa-wheat-slash",
+  rope: "fa-solid fa-lasso",
+  marble: "fa-solid fa-cube",
+  "rare-wood": "fa-solid fa-tree-palm",
+
+  "iron-ore": "fa-solid fa-hill-rockslide",
+  iron: "fa-solid fa-cubes",
+  steel: "fa-solid fa-square-bolt",
+  copper: "fa-solid fa-circle-dot",
+  "nonferrous-metals": "fa-solid fa-shapes",
+  "rare-earth-metals": "fa-solid fa-atom",
+  "light-alloys": "fa-solid fa-feather-pointed",
+  "complex-alloys": "fa-solid fa-hexagon-nodes",
+  silver: "fa-solid fa-coin-vertical",
+  gold: "fa-solid fa-coin",
+
+  wool: "fa-solid fa-cloud",
+  "plant-fiber": "fa-solid fa-leaf-maple",
+  cloth: "fa-solid fa-rug",
+  pelt: "fa-solid fa-paw-claws",
+  leather: "fa-solid fa-vest",
+  silk: "fa-solid fa-ribbon",
+  tallow: "fa-solid fa-butter",
+  parchment: "fa-solid fa-scroll",
+
+  grain: "fa-solid fa-wheat-awn",
+  flour: "fa-solid fa-sack",
+  vegetables: "fa-solid fa-carrot",
+  fruits: "fa-solid fa-apple-whole",
+  meat: "fa-solid fa-meat",
+  fish: "fa-solid fa-fish",
+  eggs: "fa-solid fa-egg",
+  milk: "fa-solid fa-jug",
+  honey: "fa-solid fa-honey-pot",
+  herbs: "fa-solid fa-leaf",
+  "animal-feed": "fa-solid fa-bag-seedling",
+  water: "fa-solid fa-droplet",
+  salt: "fa-solid fa-salt-shaker",
+  sugar: "fa-solid fa-cubes-stacked",
+  spices: "fa-solid fa-pepper-hot",
+  hops: "fa-solid fa-clover",
+  grapes: "fa-solid fa-grapes",
+  "cooking-oil": "fa-solid fa-bottle-droplet",
+
+  bread: "fa-solid fa-bread-loaf",
+  "food-grain": "fa-solid fa-bowl-spoon",
+  "food-protein": "fa-solid fa-steak",
+  "food-dairy": "fa-solid fa-cheese",
+  "food-fruit": "fa-solid fa-pie",
+  "food-vegetables": "fa-solid fa-salad",
+  "preserved-meat": "fa-solid fa-bacon",
+  "canned-protein": "fa-solid fa-can-food",
+  "canned-fruit": "fa-solid fa-jar-wheat",
+  "canned-vegetables": "fa-solid fa-jar",
+  "aged-cheese": "fa-solid fa-cheese-swiss",
+  "dried-fruit": "fa-solid fa-peach",
+
+  "alcohol-brewed-cheap-weak": "fa-solid fa-mug",
+  "alcohol-brewed-fine-weak": "fa-solid fa-beer-mug",
+  "alcohol-brewed-cheap-strong": "fa-solid fa-glass-half-full",
+  "alcohol-brewed-fine-strong": "fa-solid fa-beer-mug-empty",
+  "alcohol-wine-cheap-weak": "fa-solid fa-wine-glass",
+  "alcohol-wine-fine-weak": "fa-solid fa-wine-bottle",
+  "alcohol-wine-cheap-strong": "fa-solid fa-wine-glass-empty",
+  "alcohol-wine-fine-strong": "fa-solid fa-champagne-glass",
+  "alcohol-general-cheap-weak": "fa-solid fa-cup-togo",
+  "alcohol-general-fine-weak": "fa-solid fa-whiskey-glass",
+  "alcohol-general-cheap-strong": "fa-solid fa-jug-bottle",
+  "alcohol-general-fine-strong": "fa-solid fa-whiskey-glass-ice",
+
+  "components-simple": "fa-solid fa-screwdriver",
+  "components-complex": "fa-solid fa-gears",
+  "components-high-tech": "fa-solid fa-microchip",
+  "tools-simple": "fa-solid fa-hammer",
+  "tools-complex": "fa-solid fa-wrench",
+  "fuel-solid": "fa-solid fa-fire-flame-simple",
+  "fuel-liquid": "fa-solid fa-oil-can",
+  "chemicals-simple": "fa-solid fa-flask",
+  "chemicals-complex": "fa-solid fa-vials",
+  explosives: "fa-solid fa-bomb",
+
+  "military-supplies-simple": "fa-solid fa-bow-arrow",
+  "military-supplies-complex": "fa-solid fa-explosion",
+  "armament-simple": "fa-solid fa-swords",
+  "armament-complex": "fa-solid fa-gun",
+  "armament-elite": "fa-solid fa-helmet-battle",
+
+  "medical-supplies": "fa-solid fa-bandage",
+  medicines: "fa-solid fa-pills",
+
+  "household-goods-simple": "fa-solid fa-lamp",
+  "household-goods-fine": "fa-solid fa-couch",
+
+  tea: "fa-solid fa-mug-tea",
+  coffee: "fa-solid fa-coffee-beans",
+  cocoa: "fa-solid fa-mug-marshmallows",
+  tobacco: "fa-solid fa-pipe-smoking",
+  gemstones: "fa-solid fa-gem",
+  "art-goods": "fa-solid fa-palette",
+  "tsukami-fiber": "fa-solid fa-flower-daffodil",
+  "tsukami-paper": "fa-solid fa-file-lines",
+
+  "crystal-dust": "fa-solid fa-sparkles",
+  "crystal-inert": "fa-solid fa-diamond",
+  "crystal-active": "fa-solid fa-star-of-life",
+  "crystal-core": "fa-solid fa-atom-simple",
+
+  "live-cattle": "fa-solid fa-cow",
+  "live-horses": "fa-solid fa-horse",
+  "live-pigs": "fa-solid fa-pig",
+  "live-sheep": "fa-solid fa-sheep",
+  "live-goats": "fa-solid fa-ram",
+  "live-poultry": "fa-solid fa-duck",
+  "live-rabbits": "fa-solid fa-rabbit"
+});
+
 const ICON = Object.freeze({
   alcohol: "fa-solid fa-wine-bottle",
   chemical: "fa-solid fa-flask",
@@ -179,7 +304,7 @@ function resource(id, label, {
     id,
     label,
     unit: "ед.",
-    icon,
+    icon: RESOURCE_FA_ICONS[id] ?? icon,
     category,
     categoryTag,
     marketTags,
@@ -409,4 +534,9 @@ if (RESOURCE_BASE_DEFINITIONS.length !== ECONOMY_RESOURCE_CATALOG_SIZE) {
 if (Object.keys(ECONOMY_RESOURCE_PRICE_COPPER).length !== ECONOMY_RESOURCE_CATALOG_SIZE
   || RESOURCE_BASE_DEFINITIONS.some((row) => !Object.hasOwn(ECONOMY_RESOURCE_PRICE_COPPER, row.id))) {
   throw new Error("FBL Skyhold | Every economy resource must own one canonical neutral wholesale price.");
+}
+
+if (Object.keys(RESOURCE_FA_ICONS).length !== ECONOMY_RESOURCE_CATALOG_SIZE
+  || RESOURCE_BASE_DEFINITIONS.some((row) => !Object.hasOwn(RESOURCE_FA_ICONS, row.id))) {
+  throw new Error("FBL Skyhold | Every economy resource must own one canonical Font Awesome icon.");
 }

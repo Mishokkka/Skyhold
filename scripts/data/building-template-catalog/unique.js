@@ -5,7 +5,7 @@ export const BUILDING_TEMPLATES_UNIQUE = [
     "name": "Лавка редкостей Фасти ди Ото",
     "type": "Особые",
     "primaryDev": "culture",
-    "icon": "fa-solid fa-book-sparkles",
+    "icon": "fa-solid fa-crystal-ball",
     "img": "",
     "unlocked": true,
     "description": "Закрытая лавка редкостей. Откроется после общего вклада в 3999.9 ЗМ.",
