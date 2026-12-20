@@ -1,3 +1,4 @@
+import { workBudget, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { availableResourceBatchInventory, resourceBatchAgeDelayQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
 import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
@@ -143,13 +144,14 @@ export function advanceCraftOperation(holding, building, raw, options, deps = {}
   return stepCraftOperation(structuredClone(holding), building, raw, options, deps);
 }
 
-export function stepCraftOperation(draft, building, raw, { currentQd, reservationQd = currentQd, workQd = 0, excludedLotIds = [], funded = true }, deps = {}) {
+export function stepCraftOperation(draft, building, raw, { currentQd, reservationQd = currentQd, workQd = 0, workSlots, excludedLotIds = [], funded = true }, deps = {}) {
   whole(currentQd, "currentQd");
   if (whole(reservationQd, "reservationQd") > currentQd) throw say("batch clock");
   whole(workQd, "workQd");
   const operation = normalizeCraftOperation(raw);
   const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
-  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], losses: [], workQdUsed: 0 };
+  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], losses: [] };
+  const budget = workBudget(operation, workSlots, workQd, results);
   const working = funded && operation.enabled && buildingProductionStatus(draft, building).operational;
   const usedIds = new Set(operation.activeBatches.map((batch) => batch.batchId));
   const expiresIn = deps.expiresIn ?? storageExpiresInQd;
@@ -190,7 +192,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
   operation.activeBatches = operation.activeBatches.filter((batch) => !settle(batch));
   if (!working) return results;
 
-  while (workQd > 0) {
+  while (budget.remaining > 0) {
     let batch = operation.activeBatches.find((entry) => entry.finishedAtQd === null);
     if (!batch) {
       if (operation.drainOnly || operation.runLimit === 0) break;
@@ -200,7 +202,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
       while (usedIds.has(`${operation.id}:${currentQd}:${ordinal}`)) ordinal++;
       const batchId = `${operation.id}:${currentQd}:${ordinal}`;
       batch = { batchId, startedAtQd: reservationQd, recipeSnapshot: recipeSnapshot(operation.recipe),
-        inputReceipt: reservation.receipt, workQdDone: 0, finishedAtQd: null };
+        inputReceipt: reservation.receipt, workUnitsDone: 0, workQdDone: 0, finishedAtQd: null };
       debitProductionInputs(reservation.debits);
       deps.onConsume?.(reservation.receipt);
       if (operation.runLimit !== null) operation.runLimit--;
@@ -208,11 +210,10 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
       operation.activeBatches.push(batch);
       results.started.push(batchId);
     }
-    const used = Math.min(workQd, batch.recipeSnapshot.workQdTotal - batch.workQdDone);
-    workQd -= used;
-    results.workQdUsed += used;
-    batch.workQdDone += used;
-    if (batch.workQdDone < batch.recipeSnapshot.workQdTotal) continue;
+    const goal = batch.recipeSnapshot.workQdTotal * WORK_UNITS_PER_QD;
+    batch.workUnitsDone += budget.spend(goal - batch.workUnitsDone);
+    batch.workQdDone = batch.workUnitsDone / WORK_UNITS_PER_QD;
+    if (batch.workUnitsDone < goal) continue;
     batch.finishedAtQd = currentQd;
     if (settle(batch)) operation.activeBatches = operation.activeBatches.filter((entry) => entry !== batch);
   }

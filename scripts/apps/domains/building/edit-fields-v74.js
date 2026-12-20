@@ -41,6 +41,7 @@ const labels = Object.freeze({
   "repair.target": "Объём ремонта", "repair.startedAt": "Начало ремонта",
   "special.kind": "Особый тип", "special.data": "Параметры особого типа",
   enabled: "Включено", preferredRoomId: "Куда складывать результат", recipeId: "Рецепт", cropId: "Культура",
+  useWorkerQualification: "Учитывать квалификацию работников",
   autoSow: "Сеять автоматически", "orders.slaughterQty": "Голов к забою", "orders.shearQty": "Голов к стрижке",
   "orders.slaughterBreedingMales": "Племенных самцов к забою", feedingMode: "Кормление", feedPriority: "Кому корм в первую очередь"
 });
@@ -61,7 +62,7 @@ const fieldChoices = {
 };
 const jsonFields = new Set(["operations", "contents", "materialCosts", "prerequisiteModes", "workerProfile"]);
 const listFields = new Set(["requiredBuildingIds", "requiredAnyBuildingIds", "workerAdmissionOverrideIds"]);
-const booleanFields = new Set(["overtimeAllowed", "repeatSettlementEffects", "enabled", "autoSow"]);
+const booleanFields = new Set(["overtimeAllowed", "repeatSettlementEffects", "enabled", "autoSow", "useWorkerQualification"]);
 const wholeFields = new Set(["buildProgress", "buildTarget", "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper",
   "wageDailyCopper", "orders.slaughterQty", "orders.shearQty", "orders.slaughterBreedingMales"]);
 const jsonArrays = new Set(["operations", "contents", "materialCosts"]);

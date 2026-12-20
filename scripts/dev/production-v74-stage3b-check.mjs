@@ -332,7 +332,7 @@ for (const user of [player, gm]) {
   }
   if (user.isGM) assert.equal(test.readState().holding.buildings.list[0].buildDifficulty, -1);
   const production = describeBuildingWindowV74(test.readState(), shop.id, "production");
-  const settings = { preferredRoomId: "outdoors", recipeId: recipe.id, cropId: crop.id, enabled: true, autoSow: false,
+  const settings = { useWorkerQualification: false, preferredRoomId: "outdoors", recipeId: recipe.id, cropId: crop.id, enabled: true, autoSow: false,
     "orders.slaughterQty": 1, "orders.shearQty": 0, "orders.slaughterBreedingMales": 1, feedingMode: "stored", feedPriority: "young" };
   for (const section of production.sections) {
     for (const row of section.rows) {

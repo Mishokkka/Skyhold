@@ -21,6 +21,7 @@ export function applyOperationSettings({ holding, building, user }, operationId,
   const target = { sourceId: building.id, functionId: productionOperationFunctionId(op) };
   requireTarget(holding, user, target.sourceId, target.functionId);
   exactFields(patch, policy.operation[op.kind]);
+  if (Object.hasOwn(patch, "useWorkerQualification")) op.useWorkerQualification = boolean(patch.useWorkerQualification);
   const targets = [target];
   if (Object.hasOwn(patch, "preferredRoomId")) {
     const roomId = text(patch.preferredRoomId, "preferredRoomId");

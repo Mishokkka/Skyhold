@@ -1,3 +1,4 @@
+import { productionWorkUnits, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { residentLaborUnavailableReason, productionPreparationGoal } from "../../data/labor-model.js";
 import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity, holdingNormalLaborQd } from "../../data/labor-budget.js";
 import { normalizeWorkAllocation, workAllocationTargetKey, workAllocationTotals } from "../../data/work-allocations.js";
@@ -96,6 +97,7 @@ export function planProductionLabor(holding, options = {}) {
       const overtimeQd = target.overtimeAllowed ? allocate(candidate, Math.min(overtime, assignment.overtimeQd)) : 0;
       overtime -= overtimeQd;
       if (normalQd || overtimeQd) assignments.push({ ...assignment, normalQd, overtimeQd,
+        workUnitsPerQd: productionWorkUnits(buildingsById.get(target.sourceId), person, target),
         dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode, visibility: target.visibility });
     }
     if (assignments.length) workers.push({ ...worker, assignments });
@@ -123,8 +125,9 @@ export function buildProductionWorkSchedule(workers) {
           if (step === undefined) throw new Error(`No labor slot for ${worker.id}: ${key}`);
           used.add(step);
           days[Math.floor(step / 4)]++;
-          const slot = schedule[step].get(key) ?? { workQd: 0, workerIds: new Set() };
+          const slot = schedule[step].get(key) ?? { workQd: 0, workerIds: new Set(), workSlots: [] };
           slot.workQd++;
+          slot.workSlots.push({ workerId: worker.id, workUnits: assignment.workUnitsPerQd ?? WORK_UNITS_PER_QD });
           slot.workerIds.add(worker.id);
           schedule[step].set(key, slot);
         }

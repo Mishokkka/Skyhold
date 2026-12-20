@@ -15,7 +15,7 @@ function fromCraft(line, finance, index) {
   const costs = parseResourceCosts(line.expenses || line.costsText);
   const fuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid";
   return { id: line.id || `line-${index + 1}`, kind: "craft", label: line.name || line.mode,
-    enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
+    useWorkerQualification: line.useWorkerQualification ?? true, enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
     preferredRoomId: line.storageRoomId,
     finance: { ...finance, dailyRateCopper: line.wageDailyCopper ?? finance.dailyRateCopper,
       operatingUpkeepCopper: Math.ceil((line.operatingUpkeepMonthlyCopper ?? 0) / 3) },
@@ -27,7 +27,7 @@ function fromCraft(line, finance, index) {
 function fromAgriculture(agriculture, finance) {
   const state = normalizeAgricultureState(agriculture.state, { activeCropId: agriculture.activeCropId });
   return { id: "field", kind: "agriculture", label: "Земледелие", enabled: agriculture.enabled !== false,
-    visibility: agriculture.visibility ?? "public", finance, minQd: 0, crops: agriculture.crops,
+    useWorkerQualification: agriculture.useWorkerQualification ?? true, visibility: agriculture.visibility ?? "public", finance, minQd: 0, crops: agriculture.crops,
     cropId: state.cropId || agriculture.activeCropId, autoSow: agriculture.operations?.sow !== false,
     phase: state.phase,
     phaseProgressQd: state.phase === "sowing" ? state.sowingProgressQd

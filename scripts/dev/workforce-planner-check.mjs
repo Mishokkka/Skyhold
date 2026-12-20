@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
-import { createWorkforceDraft, buildWorkforceModel, setWorkforceAllocation, reviseWorkforceAssignment, workforceDraftError, proposeWorkforceAssignments, applyWorkforceDraft, proposeWorkforceIdleReview } from "../apps/domains/workforce-planner.js";
+import { workforceCandidate, createWorkforceDraft, buildWorkforceModel, setWorkforceAllocation, reviseWorkforceAssignment, workforceDraftError, proposeWorkforceAssignments, applyWorkforceDraft, proposeWorkforceIdleReview } from "../apps/domains/workforce-planner.js";
 import { workforceTaskGroups, workforceBuildingRequirement } from "../apps/domains/workforce-planner-view.js";
 import { workforceChangeError } from "../data/workforce-plan.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
@@ -25,7 +25,40 @@ function fixture(count = 3) {
       recipe: { outputs: [{ resourceId: "wood", qty: 2 }], workQdTotal: 2 } }] } };
   return mergeHoldingDefaults({ id: "test", name: "Тест", visibility: "public", buildings: { list: [building] }, people: { list: Array.from({ length: count }, (_, index) => resident(`p-${index}`)) }, gm: { playersCanEditBuildings: true } });
 }
+export function checkEffectiveWorkforce() {
+  const service = getSkyholdWorkflowService();
+  const owner = fixture();
+  const building = owner.buildings.list[0];
+  building.workerProfile = { production: {}, optimalSelectors: ["СИЛ"] };
+  owner.people.list[2].attributes.strength = 5;
+  const line = building.production.operations[0];
+  const draft = createWorkforceDraft(owner, service);
+  draft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 12 }];
+  const proposal = proposeWorkforceAssignments(owner, draft, service, { isGM: true });
+  assert.equal(proposal.changes[0].personId, "p-2");
+  assert.equal(proposal.model.normalQd, 8);
+  const task = proposal.model.taskMap.get("wood::craft:logs");
+  assert.deepEqual([task.effectiveQd, task.effectiveRemaining], [12, 0]);
+  for (const [kind, enabled, expected] of [["craft", true, 1.5], ["craft", false, 1], ["service", true, 1],
+    ["agriculture", true, 1.5], ["agriculture", false, 1], ["livestock", true, 1]]) {
+    const operation = { ...line, kind, useWorkerQualification: enabled };
+    const target = { ...task, building: { ...building, production: { version: 2, operations: [operation] } }, functionId: `${kind}:logs` };
+    const candidate = workforceCandidate(proposal.model, proposal.model.people.find((row) => row.id === "p-2"), target, service);
+    assert.deepEqual([candidate.effectiveLabor, candidate.efficiencyText], [expected, `${expected * 100}%`]);
+  }
+  const zeroOwner = fixture(1);
+  zeroOwner.buildings.list[0].workerProfile = {
+    modifiers: [{ kind: "trait", target: "слабый", percent: -100, label: "Слабый" }]
+  };
+  zeroOwner.people.list[0].traitsText = "Слабый";
+  const zeroDraft = createWorkforceDraft(zeroOwner, service);
+  zeroDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 12 }];
+  const zeroProposal = proposeWorkforceAssignments(zeroOwner, zeroDraft, service, { isGM: true });
+  assert.equal(zeroProposal.changes.length, 0, "0%-efficiency worker must not be auto-assigned for effective production goal");
+}
+
 export async function checkWorkforcePlanner() {
+checkEffectiveWorkforce();
 const service = getSkyholdWorkflowService();
 const holding = fixture(), original = JSON.stringify(holding), draft = createWorkforceDraft(holding, service);
 let model = buildWorkforceModel(holding, draft, service, { isGM: true });
