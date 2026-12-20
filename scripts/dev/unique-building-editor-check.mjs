@@ -9,7 +9,7 @@ import { prepareSkyholdCommit } from "../data/commit-preparation.js";
 import { MODULE_ID, SETTING_DATA, SETTING_META, SETTING_HOLDINGS, SETTING_CATALOG } from "../data/constants.js";
 import { instantiateBuildingV74 } from "../data/v74/building-catalog.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
-import { registerSkyholdAppClass } from "../apps/registry.js";
+import { getSkyholdManager, registerSkyholdAppClass } from "../apps/registry.js";
 
 // Run the real unique-building registry, command executor and split persistence
 // with in-memory settings; this does not start Foundry or touch world data.
@@ -180,6 +180,19 @@ try {
     assert.equal(building.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
     assert.equal(building.medicalDoctorOptions.some(row => row.id === "gm-doctor"), user.isGM);
     assert.match(fasti(await openedFasti._prepareContext({})), /fa-book-sparkles/);
+    clinic.production = { version: 2, operations: [{ kind: "service", id: "secret", label: "SECRET", enabled: true,
+      visibility: "gm", fulfillsFunctions: ["medical"] }] };
+    home.people.list[0].workAllocations = [{ sourceId: clinic.id, functionId: "service:secret", normalQd: 18 }];
+    const projected = (await app._prepareContext({})).building;
+    assert.equal(projected.laborPlannedQd, user.isGM ? 29 : 0);
+    if (!user.isGM) {
+      assert.deepEqual(projected.plannedWorkerRows, []);
+      assert.equal(projected.medicalSummary.capacity, 0);
+      assert.equal(getSkyholdManager()._medicalAssignments(home, null, { publicOnly: true }).get(clinic.id)?.capacity, 0,
+        "publicOnly medicalAssignments must expose public capacity for Mass Combat parity");
+      assert.equal(projected.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
+      assert.doesNotMatch(JSON.stringify(projected), /SECRET|service:secret/);
+    }
     shop.img = "fasti.webp";
     assert.match(fasti(await openedFasti._prepareContext({})), /src="fasti.webp" alt="Original fasti"/);
   }

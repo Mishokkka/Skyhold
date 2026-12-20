@@ -28,6 +28,51 @@ export function canReadWorkTarget(holding, row, user) {
     && productionOperationFunctionId(operation) === functionId);
 }
 
+const HIDDEN_SERVICE_FUNCTIONS = Symbol("hiddenServiceFunctions");
+
+export function hasHiddenServiceFunction(building, functionId = "") {
+  const hidden = building?.[HIDDEN_SERVICE_FUNCTIONS];
+  if (!hidden?.size) return false;
+  return functionId ? hidden.has(functionId) : true;
+}
+
+export function readableWorkBuilding(holding, building, user) {
+  if (user?.isGM || !Array.isArray(building?.production?.operations)) return building;
+  const operations = [];
+  const hiddenFunctions = new Set();
+  for (const op of building.production.operations) {
+    if (canReadWorkTarget(holding, { sourceId: building.id, functionId: productionOperationFunctionId(op), visibility: op.visibility }, user)) {
+      operations.push(op);
+    } else if (op?.kind === "service") {
+      for (const fn of op.fulfillsFunctions ?? []) hiddenFunctions.add(fn);
+    }
+  }
+  const functions = hiddenFunctions.size && building.functions
+    ? { ...building.functions, ...Object.fromEntries([...hiddenFunctions].map((fn) => [fn, false])) }
+    : building.functions;
+  const projected = { ...building, ...(functions ? { functions } : {}), production: { ...building.production, operations } };
+  if (hiddenFunctions.size) projected[HIDDEN_SERVICE_FUNCTIONS] = hiddenFunctions;
+  return projected;
+}
+
+export function readableWorkHolding(holding, user = globalThis.game?.user) {
+  if (!holding || typeof holding !== "object" || user?.isGM) return holding;
+  const buildings = (holding.buildings?.list ?? []).filter((row) => row.visibility !== "gm")
+    .map((row) => readableWorkBuilding(holding, row, user));
+  const people = (holding.people?.list ?? []).filter((person) => canReadResident(person, user)).map((person) => {
+    if (!Array.isArray(person.workAllocations)) return person;
+    const workAllocations = person.workAllocations.filter((row) => canReadWorkTarget(holding, row, user));
+    return workAllocations.length === person.workAllocations.length ? person : { ...person, workAllocations };
+  });
+  const visiblePersonIds = new Set(people.map((person) => String(person?.id ?? "")));
+  const plan = holding.workforcePlan;
+  const visible = (row) => canReadWorkTarget(holding, row, user);
+  const visibleLock = (row) => visible(row) && (!row?.personId || visiblePersonIds.has(String(row.personId)));
+  return { ...holding, buildings: { ...holding.buildings, list: buildings }, people: { ...holding.people, list: people },
+    ...(plan ? { workforcePlan: { ...plan, productionGoals: (plan.productionGoals ?? []).filter(visible),
+      locks: (plan.locks ?? []).filter(visibleLock) } } : {}) };
+}
+
 export function readableHoldings(data, user = globalThis.game?.user) {
   const holdings = Array.isArray(data?.holdings) ? data.holdings : [];
   return holdings.filter((holding) => canReadHolding(holding, user));

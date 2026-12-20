@@ -46,6 +46,23 @@ function productionFields(holding, operation, user, policy) {
   });
 }
 
+const formatQd = (value) => Number((Number(value) || 0).toFixed(2));
+
+function agriculturePhaseSummary(operation) {
+  if (operation.kind !== "agriculture") return "";
+  const crop = (operation.crops ?? []).find((row) => row.id === operation.cropId) ?? operation.crops?.[0];
+  if (!crop) return "";
+  const phase = operation.phase ?? "empty";
+  if (phase === "sowing") return `Посев: ${formatQd(operation.phaseProgressQd)} / ${crop.sowingWorkQd} QD`;
+  if (phase === "growing") return `Рост: ${formatQd(operation.phaseProgressQd)} / ${crop.growingQd} QD`;
+  if (phase === "ready") return `Готово к уборке: 0 / ${crop.harvestWorkQd} QD (урожай ${operation.harvestTotalQty || crop.outputQty})`;
+  if (phase === "harvesting") {
+    const total = operation.harvestTotalQty || crop.outputQty;
+    return `Уборка: ${formatQd(operation.phaseProgressQd)} / ${crop.harvestWorkQd} QD (собрано ${operation.harvestedQty ?? 0} из ${total})`;
+  }
+  return "Поле пусто";
+}
+
 function productionRow(holding, operation, user, policy, target, bundleQd) {
   const id = operation.id;
   const craft = operation.kind === "craft";
@@ -54,11 +71,12 @@ function productionRow(holding, operation, user, policy, target, bundleQd) {
   const actionList = target?.actions ?? [];
   const handles = new Set(actionList.map(({ action }) => action));
   const batches = craft ? operation.activeBatches.map((batch, index) => ({ id: batch.batchId, label: `Партия ${index + 1}`,
-    progress: `${Number(batch.workQdDone.toFixed(2))} / ${batch.recipeSnapshot.workQdTotal} QD`, canCancel: handles.has("cancelCraftBatch") })) : [];
+    progress: `${formatQd(batch.workQdDone)} / ${batch.recipeSnapshot.workQdTotal} QD`, canCancel: handles.has("cancelCraftBatch") })) : [];
   const harvestQd = target?.nextDeadline?.kind === "harvest"
     ? target.nextDeadline.qd - (holding.gm?.calendaria?.lastQd ?? 0) : null;
   return {
     id, title: target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
+    phaseSummary: agriculturePhaseSummary(operation),
     fields: productionFields(holding, operation, user, policy), formKey: `settings:${id}`, modeKey: `mode:${id}`,
     mode: craft && handles.has("setCraftMode")
       ? [buildingField("mode", mode, { label: "Режим работы", options: modes }),

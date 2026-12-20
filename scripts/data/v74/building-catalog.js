@@ -65,7 +65,7 @@ function fromService(shell, income, finance) {
   return { id: id === "inn" ? "inn-host" : medical ? "care" : "service", kind: "service", label: shell.workerRole || "Услуга",
     enabled: true, visibility: income?.visibility ?? "public",
     fulfillsFunctions: [...(shell.functions?.income ? ["income"] : []), ...(medical ? ["medical"] : []),
-      ...(shell.functions?.culture ? ["culture"] : [])],
+      ...(shell.functions?.culture ? ["culture"] : []), ...(id === "inn" && shell.functions?.housing ? ["housing"] : [])],
     prerequisites, prerequisitesAny,
     ...(income?.thresholdMode ? { thresholdMode: income.thresholdMode } : {}),
     minQd: Math.max(1, shell.activation?.minOperationalQd ?? 1),

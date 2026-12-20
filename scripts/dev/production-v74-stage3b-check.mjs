@@ -93,6 +93,27 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   const row = card.targets.find((target) => target.functionId === fn);
   assert.equal(row.allocatedQd, 1);
   assert.equal(row.missingQd, 2);
+
+  // Smoke fix S2: blueprint passport shows recipe inputs -> outputs and Russian shell role labels; inn housing has minQd=0.
+  const snap = { holding, user: gm, catalog: { buildings: BUILDING_CATALOG_V74 } };
+  const tanneryPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "tannery"));
+  assert.ok(tanneryPassport.includes("36 Шкуры → 36 Кожа"));
+  const thPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "town-hall"));
+  assert.ok(thPassport.includes("Оборона: базовый порог 18 QD (фиксированный)"));
+  const innPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "inn"));
+  assert.equal(innPassport.includes("housing:"), false);
+  assert.equal(innPassport.includes("Жильё: базовый порог"), false);
+
+  // Smoke fix S6: agriculture fractional progress is shown in Production tab.
+  const field = instantiateBuildingV74("grain-field", { id: "smoke-ag-field", lifecycle: "active" });
+  const agOp = field.production.operations[0];
+  agOp.phase = "sowing";
+  agOp.phaseWorkUnits = 15000;
+  agOp.phaseProgressQd = 1.5;
+  const fieldHolding = { ...holding, buildings: { list: [field] } };
+  const fieldWindow = describeBuildingWindowV74({ holding: fieldHolding, user: gm }, field.id, "production");
+  const fieldHtml = render("building-window", fieldWindow);
+  assert.ok(fieldHtml.includes(`Посев: 1.5 / ${agOp.crops[0].sowingWorkQd} QD`));
 }
 
 function assertPlayerHtml(html) {
@@ -272,7 +293,7 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   const passport = () => describeBlueprintPassportV74(snapshot, plan.id);
   const html = render("blueprint-passport", passport());
   assertPlayerHtml(html);
-  assert.match(html, /Объём: 17.*Сложность: -1.*Stone × 6, Кладочные материалы × 2, Смесь × 3/);
+  assert.match(html, /Объём: 17.*Сложность: -1.*Камень × 6, Кладочные материалы × 2, Смесь × 3/);
   assert.match(html, /Основное: 4 ММ в месяц.*Рабочее: 5 ММ в месяц.*Оплата труда: 2 ММ в день/);
   assert.match(html, /Содержание: 7 ММ за десятник.*Ставка: 8 ММ в день/);
   assert.match(html, /Требования: П 1, Т 2, К 3, В 4.*Бонусы: П \+3, Репутация \+1, Мораль -2, Оборона \+4/);
@@ -798,6 +819,83 @@ for (const user of [player, gm]) {
   const gmCrewCard = crewHost._constructionCrew(crewCardHolding, null, { user: gm });
   assert.deepEqual(gmCrewCard.busyLines.map((row) => row.id), ["crew-pub", "crew-gm"], "GM sees all crews in crew card");
   assert.match(gmCrewCard.busyLines[0].label, /Секретный бункер/, "GM sees assigned GM-only project in crew card");
+
+  // Smoke S4 regression: player disabling overtimeAllowed through command-client must preview, confirm, and trim OT (never silently save).
+  const otHolding = structuredClone(initialHolding);
+  otHolding.buildings.list[0].overtimeAllowed = true;
+  otHolding.people.list = [
+    { id: "w-mix", name: "Плотник", visibility: "public", workAllocations: [{ id: "a1", sourceId: shop.id, functionId: "craft:work", normalQd: 6, overtimeQd: 2 }] },
+    { id: "w-ot", name: "Подёнщик", visibility: "public", workAllocations: [{ id: "a2", sourceId: shop.id, functionId: "craft:work", normalQd: 0, overtimeQd: 2 }] }
+  ];
+  otHolding.workforcePlan = {
+    locks: [
+      { personId: "w-mix", sourceId: shop.id, functionId: "craft:work" },
+      { personId: "w-ot", sourceId: shop.id, functionId: "craft:work" }
+    ],
+    productionGoals: [],
+    lastAutoSummary: null
+  };
+  const otTest = harness(player, otHolding);
+  const otPrompts = [];
+  const otNotices = [];
+  let acceptPrompt = false;
+  const otClient = createBuildingCommandClient({
+    dispatch: otTest.dispatch,
+    refresh: () => otTest.readState().revision,
+    confirm: (preview, command) => {
+      otPrompts.push(render("confirmation", describeBuildingPreview(preview, command)));
+      return acceptPrompt;
+    },
+    notify: (entry) => otNotices.push(entry),
+    user: () => player
+  });
+  // Cancel preserves overtimeAllowed, allocations and locks with no saved notice.
+  const cancelled = await send(otTest, otClient, shopIntent("instance-edit", "patch", { overtimeAllowed: false }));
+  assert.equal(cancelled, null);
+  assert.equal(otPrompts.length, 1);
+  assert.match(otPrompts[0], /Сократятся сверхурочные на 4 QD/);
+  assert.match(otPrompts[0], /Снимутся закрепления — 1/);
+  assert.equal(otNotices.length, 0, "cancelled confirmation must not show saved notice");
+  assert.equal(otTest.readState().holding.buildings.list[0].overtimeAllowed, true);
+  assert.equal(otTest.readState().holding.people.list[0].workAllocations[0].overtimeQd, 2);
+  assert.equal(otTest.readState().holding.workforcePlan.locks.length, 2);
+
+  // Confirm disables overtimeAllowed, keeps normalQd + its lock, removes OT-only allocation + its lock.
+  acceptPrompt = true;
+  const confirmedOt = await send(otTest, otClient, shopIntent("instance-edit", "patch", { overtimeAllowed: false }));
+  assert.ok(confirmedOt?.ok);
+  assert.equal(otPrompts.length, 2);
+  assert.equal(otNotices.at(-1)?.tone, "info");
+  assert.equal(otTest.readState().holding.buildings.list[0].overtimeAllowed, false);
+  assert.deepEqual(otTest.readState().holding.people.list[0].workAllocations.map((row) => [row.normalQd, row.overtimeQd]), [[6, 0]]);
+  assert.deepEqual(otTest.readState().holding.people.list[1].workAllocations, []);
+  assert.deepEqual(otTest.readState().holding.workforcePlan.locks.map((row) => row.personId), ["w-mix"]);
+
+  // Plain player rename commits without confirmation prompt.
+  const renamed = await send(otTest, otClient, shopIntent("instance-edit", "patch", { name: "Обновлённый цех" }));
+  assert.ok(renamed?.ok);
+  assert.equal(otPrompts.length, 2, "plain rename must not trigger confirmation dialog");
+  assert.equal(otTest.readState().holding.buildings.list[0].name, "Обновлённый цех");
+
+  // Hidden worker assigned to OT still blocks player from disabling overtimeAllowed.
+  const hiddenOtHolding = structuredClone(otHolding);
+  hiddenOtHolding.people.list.push({
+    id: "w-gm", name: "Тайный мастер", visibility: "gm",
+    workAllocations: [{ id: "a3", sourceId: shop.id, functionId: "craft:work", normalQd: 0, overtimeQd: 2 }]
+  });
+  const blockedTest = harness(player, hiddenOtHolding);
+  const blockedNotices = [];
+  const blockedClient = createBuildingCommandClient({
+    dispatch: blockedTest.dispatch,
+    refresh: () => blockedTest.readState().revision,
+    confirm: () => true,
+    notify: (entry) => blockedNotices.push(entry),
+    user: () => player
+  });
+  const blockedOt = await send(blockedTest, blockedClient, shopIntent("instance-edit", "patch", { overtimeAllowed: false }));
+  assert.equal(blockedOt, null);
+  assert.equal(blockedNotices.at(-1)?.tone, "error");
+  assert.equal(blockedTest.readState().holding.buildings.list[0].overtimeAllowed, true);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

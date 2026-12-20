@@ -6,7 +6,7 @@ import {
   buildingServiceFunctionId
 } from "../economy/building-service.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
-import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
+import { buildingProductionOperations, hasHiddenServiceFunction, productionOperationFunctionId } from "../../data/access-guard.js";
 import { resolveCanonicalFunctionProvider } from "../production/building-queries.js";
 import { politicsRuntimeEffects } from "../politics/runtime-effects.js";
 import { isSheriffAppointment } from "../../data/control-appointments.js";
@@ -48,13 +48,16 @@ function controlValue(control = {}, workforce = {}, kind = "general", factor = 1
 /** Control effects belong to defense whenever present, falling back to the primary service function (e.g. meeting-house). */
 export function controlServiceFunctionId(building = {}) {
   if (building?.production?.version === 2) {
+    if (hasHiddenServiceFunction(building, "defense")) return null;
     const defenseProvider = resolveCanonicalFunctionProvider(building, "defense");
     if (defenseProvider) return productionOperationFunctionId(defenseProvider);
     const primary = buildingServiceFunctionId(building);
+    if (hasHiddenServiceFunction(building, primary)) return null;
     const primaryProvider = resolveCanonicalFunctionProvider(building, primary)
-      ?? resolveCanonicalFunctionProvider(building, "culture")
-      ?? buildingProductionOperations(building).find((op) => op.kind === "service");
+      ?? (hasHiddenServiceFunction(building, "culture") ? null : resolveCanonicalFunctionProvider(building, "culture"))
+      ?? (hasHiddenServiceFunction(building) ? null : buildingProductionOperations(building).find((op) => op.kind === "service"));
     if (primaryProvider) return productionOperationFunctionId(primaryProvider);
+    if (hasHiddenServiceFunction(building)) return null;
   }
   return building?.functions?.defense === true ? "defense" : buildingServiceFunctionId(building);
 }
@@ -86,7 +89,9 @@ export function settlementControlSummary(holding = {}, { rawMorale = 0, includeP
   for (const building of holding?.buildings?.list ?? []) {
     const control = building?.control;
     if (!control || typeof control !== "object") continue;
-    const status = buildingServiceBlockReasons(holding, building, controlServiceFunctionId(building));
+    const controlFn = controlServiceFunctionId(building);
+    if (!controlFn) continue;
+    const status = buildingServiceBlockReasons(holding, building, controlFn);
     if (!status.active) continue;
     const factor = buildingServiceEffectFactor(holding, building, status.functionId);
     const workforce = buildingActiveWorkerSummary(holding, building, status.functionId);

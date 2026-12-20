@@ -1,7 +1,7 @@
 import { workFunctionMatches, workFunctionScope } from "../../data/work-allocations.js";
 import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingServiceFunctionId } from "../../engines/economy/building-service.js";
-import { buildingAcceptsWorkers } from "../../data/labor-model.js";
+import { buildingAcceptsWorkers, buildingMinOperationalQd } from "../../data/labor-model.js";
 import { reserveProductionInputs } from "../../engines/production/craft.js";
 
 export function findV74Operation(building, functionId) {
@@ -49,8 +49,8 @@ export function workforceOperationalMinimum(building, tasks, targetFunctionId = 
     : anyWorking ? "" : (requested ? workFunctionScope(requested) : buildingServiceFunctionId(building));
   const relevant = assignable.filter((task) => operation ? task.functionId === functionId : workFunctionMatches(task.functionId, functionId));
   const minQd = anyWorking && !operation
-    ? (relevant[0]?.buildingMinQd ?? 0)
-    : (relevant[0]?.minQd ?? 0);
+    ? (relevant[0]?.buildingMinQd ?? buildingMinOperationalQd(building))
+    : (relevant[0]?.minQd ?? operation?.minQd ?? buildingMinOperationalQd(building));
   const qd = relevant.reduce((sum, task) => sum + Number(task.normalQd || 0) + Number(task.overtimeQd || 0), 0);
   return {
     minQd,
@@ -95,6 +95,7 @@ export function workforceTaskState(holding, target, building) {
         }
         state.category = "chosen";
         state.finite = true;
+        state.effectiveStartStep = remainingGrow;
         state.effectiveNeed = Math.max(0, Number(crop?.harvestWorkQd) || 0);
         state.note = `Предстоящий сбор: ${Number(state.effectiveNeed.toFixed(2))} QD. Урожай созреет в течение этого десятника.`;
         return state;

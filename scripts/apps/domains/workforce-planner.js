@@ -121,6 +121,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
   // A retained draft must not bring back residents who have since died or left.
   const presentPeople = new Map((presenceHolding.people?.list ?? []).filter((person) => isResidentInPopulation(person, presenceHolding))
     .map((person) => [String(person.id), person]));
+  const coverage = new Map();
   const people = (holding.people?.list ?? []).filter((person) => canReadResident(person, { isGM }) && presentPeople.has(String(person.id))).map((person) => {
     const id = String(person.id);
     const unavailable = workforceUnavailable(presenceHolding, presentPeople.get(id))
@@ -165,9 +166,9 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     };
     if (!unavailable) {
       // Daily windows are independent of the personal tenday budget.
-      const child = person.ageGroup === "Ре";
+      const child = capacity.overtimeQd === 0;
       const slots = buildPlannedWorkSlots(rows, 40, { normalQdPerDay: child ? 1 : 2,
-        overtimeQdPerDay: child ? 0 : 1, workingDays: normalLaborQdPerTenday(working) / 2 });
+        overtimeQdPerDay: child ? 0 : 1, workingDays: normalLaborQdPerTenday(working) / 2, coverage: priced.ok ? coverage : undefined });
       slotsByPerson.set(id, priced.ok ? slots : new Map());
       for (const row of rows) {
         const task = taskMap.get(row.key);
@@ -175,7 +176,10 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
         const efficiency = priced.ok ? laborEfficiency(task, person) : 0;
         task.normalQd += row.normalQd;
         task.overtimeQd += row.overtimeQd;
-        task.effectiveQd = Number((task.effectiveQd + (row.normalQd + row.overtimeQd) * efficiency).toFixed(4));
+        const productive = task.effectiveStartStep > 0
+          ? [...slots].filter(([step, slot]) => step >= task.effectiveStartStep && workforceKey(slot) === row.key).length
+          : row.normalQd + row.overtimeQd;
+        task.effectiveQd = Number((task.effectiveQd + productive * efficiency).toFixed(4));
         task.assignments.push({ ...row, personId: id, name: candidate.name, efficiency });
       }
       for (const [step, row] of slots) {
@@ -390,17 +394,19 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
         add = Math.min(add, Math.max(0, task.capacityQd - allocated));
       }
       if (qd === null && !task.dailyNeed && coreIds.size > 0) add = Math.min(add, Math.max(1, Math.ceil(needed / coreIds.size)));
-      if (task.dailyNeed && qd === null && task.careGap) {
-        let bestGap = task.careGap, bestAdd = 0;
+      if (qd === null && ((task.dailyNeed && task.careGap) || (task.effectiveStartStep > 0 && task.effectiveRemaining > 0))) {
+        const metric = task.dailyNeed ? "careGap" : "effectiveRemaining";
+        let bestGap = task[metric], bestAdd = 0;
         for (let amount = 1; amount <= candidate.free; amount += 1) {
           const trial = clone(proposed);
           setWorkforceAllocation(trial, candidate.id, task, candidate.existingNormal + amount, candidate.existingOvertime, { isGM });
-          const gap = buildWorkforceModel(holding, trial, service, { isGM, presenceHolding }).taskMap.get(task.key).careGap;
+          const gap = buildWorkforceModel(holding, trial, service, { isGM, presenceHolding }).taskMap.get(task.key)[metric];
           if (gap < bestGap) { bestGap = gap; bestAdd = amount; }
           if (!gap) break;
         }
-        if (!bestAdd) continue;
-        add = Math.max(bestAdd, Math.min(candidate.free, task.remaining));
+        const nonMetricNeed = Math.min(candidate.free, Math.max(task.remaining, effectGap(), coreIds.has(candidate.id) ? 1 : 0));
+        if (!bestAdd && !nonMetricNeed) continue;
+        add = Math.max(bestAdd, nonMetricNeed);
       }
       if (task.capacityQd !== null) {
         const allocated = model.reservedQdByBuilding?.get(task.buildingId) ?? 0;

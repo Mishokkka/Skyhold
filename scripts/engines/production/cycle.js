@@ -5,7 +5,7 @@ import { stepAgricultureOperation } from "./agriculture.js";
 import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
 import { recordServiceWork, stepServiceOperation } from "./service.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
-import { serviceUnitQd } from "../../data/labor-budget.js";
+import { holdingNormalLaborQd, serviceUnitQd } from "../../data/labor-budget.js";
 import { workThreshold } from "./work-targets.js";
 
 function creditProductionWork(state, ids, used) {
@@ -18,7 +18,8 @@ function creditProductionWork(state, ids, used) {
 }
 
 export function runProductionCycleV74(holding, { startQd, periodKey, targets, workers, excludedLotIds = new Set(), funded }, deps) {
-  const schedule = buildProductionWorkSchedule(workers);
+  const workingDays = Math.max(1, Math.min(10, Math.floor(holdingNormalLaborQd(holding) / 2)));
+  const schedule = buildProductionWorkSchedule(workers, { workingDays });
   const rows = new Map((holding.buildings?.list ?? []).map((building) => [building.id, building]));
   const states = targets.map((target) => {
     const building = rows.get(target.sourceId);

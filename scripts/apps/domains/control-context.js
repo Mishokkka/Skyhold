@@ -3,8 +3,7 @@ import { isSheriffAppointment } from "../../data/control-appointments.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { buildingAcceptsWorkers, buildingLaborCapacityQd, buildingWorkReservations } from "../../data/labor-model.js";
 import { buildWorkAllocationTargets, residentWorkUnavailable, workFunctionMatches } from "../../data/work-allocations.js";
-import { canReadResident } from "../../data/access-guard.js";
-import { allocationSourceId } from "../../data/labor-primitives.js";
+import { canReadResident, canReadWorkTarget, readableWorkBuilding, readableWorkHolding } from "../../data/access-guard.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { isResidentPresent } from "../../data/resident-presence.js";
 import { buildingServiceBlockReasons } from "../../engines/economy/building-service.js";
@@ -16,28 +15,7 @@ const DEVELOPMENT_LABELS = { food: "Пища", technology: "Технологии
 const whole = (value) => Math.max(0, Math.floor(Number(value) || 0));
 const visible = (row, user) => user?.isGM || row?.visibility !== "gm";
 
-export function publicControlHolding(holding, user = globalThis.game?.user) {
-  if (!holding || typeof holding !== "object" || user?.isGM === true) return holding;
-  const hiddenBuildings = new Set((holding.buildings?.list ?? [])
-    .filter((building) => building?.visibility === "gm")
-    .map((building) => String(building?.id ?? ""))
-    .filter(Boolean));
-  const buildings = (holding.buildings?.list ?? []).filter((building) => visible(building, user));
-  const people = (holding.people?.list ?? [])
-    .filter((person) => canReadResident(person, user))
-    .map((person) => {
-      if (!hiddenBuildings.size || !Array.isArray(person?.workAllocations)) return person;
-      const visibleAllocations = person.workAllocations.filter((row) => !hiddenBuildings.has(allocationSourceId(row)));
-      return visibleAllocations.length === person.workAllocations.length
-        ? person
-        : { ...person, workAllocations: visibleAllocations };
-    });
-  return {
-    ...holding,
-    buildings: holding.buildings ? { ...holding.buildings, list: buildings } : holding.buildings,
-    people: holding.people ? { ...holding.people, list: people } : holding.people
-  };
-}
+export const publicControlHolding = readableWorkHolding;
 
 export function hasControlEffect(building = {}) {
   return ["generalFlat", "generalPerWorker", "unrestOnlyFlat", "unrestOnlyPerWorker"]
@@ -83,7 +61,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
   const scopedHolding = publicControlHolding(holding, user);
   const people = scopedHolding?.people?.list ?? [];
   const buildings = scopedHolding?.buildings?.list ?? [];
-  const targets = buildWorkAllocationTargets(scopedHolding);
+  const targets = buildWorkAllocationTargets(scopedHolding).filter((row) => canReadWorkTarget(holding, row, user));
   const reservedQd = buildingWorkReservations(scopedHolding, { canRead: (person) => canReadResident(person, user) });
   const sourcesById = new Map((summary.sources ?? []).map((source) => [String(source.id), source]));
   const totals = manager?._developmentSummary?.(holding)?.totals ?? {};
@@ -107,8 +85,9 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       const state = buildingOperationalState(building);
       const controlFn = controlServiceFunctionId(building);
       const buildingId = String(building.id);
-      const functions = targets.filter((target) => target.sourceId === buildingId
-        && workFunctionMatches(target.functionId, controlFn));
+      const functions = controlFn
+        ? targets.filter((target) => target.sourceId === buildingId && workFunctionMatches(target.functionId, controlFn))
+        : [];
       const availableFunctions = functions.filter((target) => target.available);
       const namesByFunction = new Map(functions.map((target) => [target.functionId, target.functionName]));
       const workers = [];
@@ -117,7 +96,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
         if (!canReadResident(person, user) || person.dead || !isResidentPresent(person)) continue;
         for (const row of person.workAllocations ?? []) {
           const functionId = String(row?.functionId ?? "");
-          if (String(row?.sourceId ?? "") !== buildingId || !workFunctionMatches(functionId, controlFn)) continue;
+          if (!controlFn || String(row?.sourceId ?? "") !== buildingId || !workFunctionMatches(functionId, controlFn)) continue;
           const qd = whole(row?.normalQd ?? row?.qd) + whole(row?.overtimeQd);
           if (!qd) continue;
           allocatedQd += qd;
@@ -150,11 +129,13 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
     const key = String(building.templateId || building.id);
     if (!rows.has(key)) rows.set(key, { ...building, id: key });
   }
-  const progression = [...rows.values()].map((template) => {
+  const progression = [...rows.values()].map((entry) => {
+    const template = readableWorkBuilding(scopedHolding, entry, user);
     const owned = buildings.filter((building) => String(building.templateId || building.id) === String(template.id) && visible(building, user));
     const instances = owned.map((building) => {
       const state = buildingOperationalState(building);
-      const status = buildingServiceBlockReasons(scopedHolding, building, controlServiceFunctionId(building));
+      const instanceControlFn = controlServiceFunctionId(building);
+      const status = instanceControlFn ? buildingServiceBlockReasons(scopedHolding, building, instanceControlFn) : { active: false, reasons: [] };
       const source = sourcesById.get(String(building.id));
       return { id: building.id, name: building.name || template.name, stateLabel: state.label, active: Boolean(source),
         actualEffects: source ? `Общий ${source.general} · беспорядки +${source.unrestOnly} · охват ${source.capacity}${source.ceiling === null ? "" : ` · предел ${source.ceiling}`}` : "Сейчас Контроль не даёт",
@@ -170,13 +151,18 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       return ["active", "disabled"].includes(state.lifecycle) && state.condition !== "destroyed";
     }).length;
     const controlFn = controlServiceFunctionId(template);
-    const controlTarget = template.production?.version === 2
+    const controlTarget = controlFn && template.production?.version === 2
       ? describeBuildingWorkTargets(scopedHolding, template).find((target) => workFunctionMatches(target.functionId, controlFn))
       : null;
+    const { minQd: qd, thresholdMode } = controlFn
+      ? (controlTarget ?? workThreshold(scopedHolding, template, template[controlFn]))
+      : { minQd: 0, thresholdMode: "calendar" };
     return { id: template.id, name: template.name || "Здание", stage: whole(template.developmentStage),
-      effects: controlEffectText(template.control), activation: template.activationConditionText || "Требуются исправность, обслуживание и работа функции.",
+      effects: controlEffectText(template.control), activation: qd > 0
+        ? `Исправность и обслуживание. Порог: ${qd} QD за десятник (${thresholdMode === "fixed" ? "фиксированный" : "по календарю"}).`
+        : "Исправность и обслуживание.",
       minWorkers: whole(template.activation?.minWorkers ?? template.workersMin), maxWorkers: whole(template.workersMax),
-      qd: controlTarget?.minQd ?? workThreshold(scopedHolding, template, template[controlFn]).minQd, prerequisites: [required.length ? `Нужны: ${required.join(", ")}` : "",
+      qd, prerequisites: [required.length ? `Нужны: ${required.join(", ")}` : "",
         any.length ? `Одно из: ${any.join(", ")}` : ""].filter(Boolean).join(". "), requirements,
       instances, present: builtCount > 0, statusLabel: builtCount ? `Построено: ${builtCount} · работает: ${instances.filter((row) => row.active).length}`
         : owned.length ? `Не построено · записей: ${owned.length}` : "Отсутствует" };

@@ -6,8 +6,7 @@ import { buildingServiceBlockReasons } from "../../../engines/economy/building-s
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { reservedOccupation } from "../../../data/labor-model.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../../data/labor-budget.js";
-import { hiddenBuildingIds } from "../../../data/access-guard.js";
-import { allocationSourceId } from "../../../data/labor-primitives.js";
+import { canReadWorkTarget, readableWorkHolding } from "../../../data/access-guard.js";
 
 export const BuildingRowsDomain = {
 _isMedicalBuildingRecord(building = {}) {
@@ -42,17 +41,15 @@ _medicalCapacityForBuilding(holding, building, _workerContext = null) {
   const built = buildingOperationalState(building).operational;
   const status = buildingServiceBlockReasons(holding, building, "medical");
   const assigned = status.workforce?.count ?? 0;
-  const visibleAssigned = (status.workforce?.workers ?? []).filter((person) => person?.visibility !== "gm").length;
   const total = status.active ? Math.max(0, this._safeNumber(status.workforce?.equivalentWorkers, 0)) : 0;
   const perEfficiency = Math.max(1, this._safeNumber(building?.medical?.patientsPerEfficiency, def.patientsPerEfficiency) || def.patientsPerEfficiency);
   const maxPatients = Math.max(0, this._safeNumber(building?.medical?.maxPatients ?? building?.medical?.capacity, def.defaultMaxPatients) || def.defaultMaxPatients);
   const rawCapacity = built && status.active && assigned > 0 ? Math.floor(total * perEfficiency) : 0;
   const capacity = Math.min(maxPatients, rawCapacity);
-  const publicHolding = holding
-    ? { ...holding, people: { ...(holding.people ?? {}), list: (holding.people?.list ?? []).filter((person) => person?.visibility !== "gm") } }
-    : holding;
-  const publicStatus = publicHolding?.people?.list.length === holding?.people?.list?.length
-    ? status : buildingServiceBlockReasons(publicHolding, building, "medical");
+  const publicHolding = readableWorkHolding(holding, { isGM: false });
+  const publicBuilding = publicHolding?.buildings.list.find((row) => row.id === building.id);
+  const publicStatus = publicBuilding ? buildingServiceBlockReasons(publicHolding, publicBuilding, "medical") : { reasons: [] };
+  const visibleAssigned = publicStatus.workforce?.count ?? 0;
   const publicEfficiency = publicStatus.active ? Math.max(0, this._safeNumber(publicStatus.workforce?.equivalentWorkers, 0)) : 0;
   const publicRawCapacity = built && publicStatus.active && visibleAssigned > 0 ? Math.floor(publicEfficiency * perEfficiency) : 0;
   const publicCapacity = Math.min(maxPatients, publicRawCapacity);
@@ -72,9 +69,10 @@ _medicalAssignments(holding, workerContext = null, { publicOnly = false } = {}) 
   for (const building of buildings) {
     const stats = this._medicalCapacityForBuilding(holding, building, workerContext);
     const capacity = publicOnly ? stats.publicCapacity : stats.capacity;
+    const efficiency = publicOnly ? stats.publicEfficiency : stats.efficiency;
     const assignedPatients = patients.slice(cursor, cursor + capacity);
     cursor += assignedPatients.length;
-    result.set(String(building?.id ?? ""), { ...stats, patients: assignedPatients });
+    result.set(String(building?.id ?? ""), { ...stats, capacity, efficiency, patients: assignedPatients });
   }
   const overflow = patients.slice(cursor);
   for (const building of buildings) {
@@ -146,7 +144,6 @@ _buildingStatus(building) {
 
 _medicalDoctorOptions(holding, building, options = {}) {
   const isGM = Boolean(options?.isGM ?? (typeof game !== "undefined" ? game?.user?.isGM : false));
-  const hidden = hiddenBuildingIds(holding, isGM);
   const optionsList = [{ id: "", name: "— Назначить врача —", disabled: false, hint: "" }];
   const people = (holding?.people?.list ?? [])
     .filter((person) => person && !person.dead && (isGM || person.visibility !== "gm") && isResidentInPopulation(person, holding) && this._safeNumber(person?.injuredDays, 0) <= 0);
@@ -156,7 +153,7 @@ _medicalDoctorOptions(holding, building, options = {}) {
     if (this._canResidentWork && !this._canResidentWork(person, holding)) continue;
     if (reservedOccupation(holding, person)) continue;
     const cap = residentLaborCapacity(person, normalLaborQdPerTenday(holding));
-    const usedNormal = (person.workAllocations ?? []).filter((row) => !hidden.has(allocationSourceId(row)))
+    const usedNormal = (person.workAllocations ?? []).filter((row) => canReadWorkTarget(holding, row, { isGM }))
       .reduce((sum, allocation) => sum + Math.max(0, Math.floor(this._safeNumber(allocation?.normalQd ?? allocation?.qd, 0))), 0);
     const freeNormal = Math.max(0, cap.normalQd - usedNormal);
     if (freeNormal <= 0) continue;

@@ -473,7 +473,7 @@ export function plannedAssignmentQd(assignments = [], sourceId = "", functionId 
   }, 0);
 }
 
-export function buildPlannedWorkSlots(assignments = [], periodQd = 40, { normalQdPerDay = 2, overtimeQdPerDay = 1, workingDays = WORKING_DAYS_PER_TENDAY } = {}) {
+export function buildPlannedWorkSlots(assignments = [], periodQd = 40, { normalQdPerDay = 2, overtimeQdPerDay = 1, workingDays = WORKING_DAYS_PER_TENDAY, coverage = new Map() } = {}) {
   const elapsed = whole(periodQd);
   const normalDaily = Math.max(0, Math.min(2, whole(normalQdPerDay, 2)));
   const overtimeDaily = normalDaily >= 2 ? Math.max(0, Math.min(1, whole(overtimeQdPerDay, 1))) : 0;
@@ -508,17 +508,15 @@ export function buildPlannedWorkSlots(assignments = [], periodQd = 40, { normalQ
       if (!herds.has(herdKey)) herds.set(herdKey, []);
       herds.get(herdKey).push(row);
     }
-    for (const rows of herds.values()) {
-      while (rows.length) {
-        let placed = false;
-        for (let day = 0; day * 4 < elapsed && rows.length; day += 1) {
-          const step = allNormalSteps.find((value) => Math.floor(value / 4) === day && !slots.has(value));
-          if (step !== undefined) {
-            slots.set(step, rows.shift());
-            placed = true;
-          }
-        }
-        if (!placed) break;
+    for (const [key, rows] of herds) {
+      const days = coverage.get(key) ?? Array(Math.ceil(elapsed / 4)).fill(0);
+      coverage.set(key, days);
+      for (const row of rows) {
+        const free = allNormalSteps.filter((step) => !slots.has(step));
+        const step = free.sort((first, second) => days[Math.floor(first / 4)] - days[Math.floor(second / 4)])[0];
+        if (step === undefined) break;
+        slots.set(step, row);
+        days[Math.floor(step / 4)]++;
       }
     }
     for (const row of queued.filter((row) => !isDailyLivestock(row))) slots.set(takeFirstFree(), row);
