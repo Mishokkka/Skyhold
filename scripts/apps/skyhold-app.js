@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
+import { readableHeaderHolding } from "../data/access-guard.js";
 import { isResidentInPopulation } from "../data/resident-presence.js";
 import { canCurrentUserOpenSkyhold } from "../data/settings.js";
 import { HOLDING_TYPES } from "../data/schema/base-holding.js";
@@ -478,6 +479,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
   }
 
   _prepareHeaderContext(holding, holdingIndex = -1, canEdit = false) {
+    holding = readableHeaderHolding(holding);
     const rawMorale = this._calculateMorale(holding);
     const moraleState = this._moraleState(rawMorale);
     const development = this._developmentSummary(holding);

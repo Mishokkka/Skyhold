@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
 import { buildingShellPatch } from "../apps/domains/building-commands/building-shell-patch.js";
+import { workforceProductionGoalState } from "../apps/domains/workforce-task-state.js";
+import { livestockStateSignature } from "../engines/economy/livestock.js";
+import { productionStorageRooms, minimumStorageCapacityV74, storeProductionOutput } from "../engines/production/storage.js";
+import { readableHeaderHolding } from "../data/access-guard.js";
+import { describeBuildingWindowV74 } from "../apps/domains/building/building-window-model-v74.js";
 import { describeBuildingCardV74 } from "../apps/domains/building/card-model-v74.js";
+import { describeBuildingsTabV74 } from "../apps/domains/building/tab-model-v74.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
 import { canReadWorkTarget } from "../data/access-guard.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
@@ -26,7 +32,6 @@ import { normalizeBuildingProduction } from "../engines/production/operations.js
 import { projectStorageLogV74 } from "../engines/production/projection.js";
 import { livestockProfileForSpecies } from "../data/livestock.js";
 import { planLivestockTenday } from "../engines/economy/livestock.js";
-import { minimumStorageCapacityV74 } from "../engines/production/storage.js";
 import { prepareSingleTendayV74, prepareTendaysV74 } from "../engines/production/tenday-v74.js";
 import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
 
@@ -52,6 +57,48 @@ const craft = (id, extra = {}) => ({ id, kind: "craft", recipe: { inputs: [{ res
 const holding = (list = [], people = [], resources = [], moneyCopper = 0) => ({ id: "test", name: "Fixture", visibility: "public",
   gm: { calendaria: { lastQd: 0 }, playersCanEditBuildings: true }, buildings: { list }, people: { list: people },
   storage: { resources, items: [], log: [], moneyCopper }, workforcePlan: { locks: [], productionGoals: [] } });
+{
+  const room = building("store", [], { functions: { storage: true }, storage: { capacity: 2 } });
+  const owner = holding([room, building("secret", [], { visibility: "gm" })], [person("private", { visibility: "gm" })],
+    [stock("seed", "grain", 4, room.id)]);
+  owner.gm.modifiers = { reputation: 5, morale: 2 };
+  const visible = readableHeaderHolding(owner, users.player);
+  assert.deepEqual(visible.gm.modifiers, {});
+  assert.deepEqual(visible.people.list, []);
+  assert.deepEqual(visible.buildings.list.map((row) => row.id), [room.id]);
+  assert.equal(readableHeaderHolding(owner, users.gm), owner);
+  assert.equal(productionStorageRooms(owner).find((row) => row.id === room.id).used, 1);
+  assert.equal(minimumStorageCapacityV74(owner, room.id), 1);
+  assert.equal(storeProductionOutput(owner, { resourceId: "grain", roomId: room.id }, 5)[0].qty, 4);
+
+  const itemRoom = building("item-store", [], { functions: { storage: true }, storage: { capacity: 2 } });
+  const itemOwner = holding([itemRoom], [], []);
+  itemOwner.storage.items = [{ id: "heavy-wood-item", name: "Wood", qty: 1, weight: "heavy", roomId: itemRoom.id }];
+  assert.equal(productionStorageRooms(itemOwner).find((row) => row.id === itemRoom.id).used, 2,
+    "storage items without resourceId must preserve Foundry item weight instead of resource name lookup");
+  assert.equal(storeProductionOutput(itemOwner, { resourceId: "wood", roomId: itemRoom.id }, 1)[0].roomId, "outdoors");
+
+  assert.deepEqual(describeBuildingsTabV74({ holding: null, user: users.player }).cards, [],
+    "describeBuildingsTabV74 must tolerate null holding during refresh");
+
+  const splitBld = building("split-bld", [
+    craft("secret-op", { visibility: "gm", minQd: 0, maxQd: 20, finance: { dailyRateCopper: 12 } }),
+    craft("public-op", { visibility: "public", minQd: 0, maxQd: 20, overtimeAllowed: true, finance: { dailyRateCopper: 12 } })
+  ], { overtimeAllowed: true });
+  const splitWorker = person("split-worker", {
+    workAllocations: [
+      { sourceId: splitBld.id, functionId: "craft:secret-op", normalQd: 16, overtimeQd: 0 },
+      { sourceId: splitBld.id, functionId: "craft:public-op", normalQd: 2, overtimeQd: 2 }
+    ]
+  });
+  const splitHolding = holding([splitBld], [splitWorker]);
+  const splitPlayerCard = describeBuildingCardV74(splitHolding, splitBld, users.player);
+  assert.equal(splitPlayerCard.targets.length, 1);
+  assert.equal(splitPlayerCard.targets[0].allocatedQd, 4,
+    "public allocations must remain counted when the worker's normal budget is completed on a hidden operation");
+  assert.equal(describeBuildingCardV74(splitHolding, splitBld, users.gm).targets.length, 2);
+}
+
 function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6), extra = {}) {
   let data = { meta: { revision: 10 }, holdings: [owner], ...(catalog ? { catalog: structuredClone(catalog) } : {}) };
   let writes = 0;
@@ -485,15 +532,16 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
       { operations: [...(patch ? [{ ...shop.production.operations[0], ...patch }] : []), shop.production.operations[1]] });
     const preview = await test.run(request, "gm");
     assert.equal(preview.requiresConfirmation, true);
-    assert.deepEqual(preview.preview.labor[0].removedAllocations, [job]);
-    assert.deepEqual(preview.preview.labor[0].removedGoals, [goal]);
-    assert.equal(preview.preview.labor[0].removedLocks.length, 1);
+    const trimOnly = patch?.overtimeAllowed === false;
+    assert.deepEqual(preview.preview.labor[0].removedAllocations, trimOnly ? [] : [job]);
+    assert.deepEqual(preview.preview.labor[0].removedGoals, trimOnly ? [] : [goal]);
+    assert.equal(preview.preview.labor[0].removedLocks.length, trimOnly ? 0 : 1);
     assert.equal(test.writes, 0);
     await assert.rejects(test.run({ ...request, confirmed: true, token: "stale" }, "gm"), conflict);
     await test.run(confirm(request, preview), "gm");
-    assert.deepEqual(test.owner.people.list[0].workAllocations, [other]);
-    assert.deepEqual(test.owner.workforcePlan.productionGoals, []);
-    assert.deepEqual(test.owner.workforcePlan.locks, []);
+    assert.deepEqual(test.owner.people.list[0].workAllocations, trimOnly ? [{ ...job, overtimeQd: 0 }, other] : [other]);
+    assert.deepEqual(test.owner.workforcePlan.productionGoals, trimOnly ? [goal] : []);
+    assert.deepEqual(test.owner.workforcePlan.locks, trimOnly ? owner.workforcePlan.locks : []);
     assert.equal(operation(test, shop.id, "work")?.maxQd, patch ? patch.maxQd ?? 4 : undefined);
   }
 }
@@ -1096,7 +1144,7 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
 
   // 4. Passive growth (agriculture) and passive aging (craft) do not report missingQd
   const passiveCrop = { id: "wheat", resourceId: "grain", outputQty: 4, sowingSeasons: ["spring"],
-    sowingWorkQd: 2, growingQd: 20, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 5 };
+    sowingWorkQd: 2, growingQd: 45, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 5 };
   const passiveBld = building("passive-bld", [
     { id: "field", kind: "agriculture", minQd: 4, crops: [passiveCrop], phase: "growing", phaseProgressQd: 5 },
     craft("cheese", { minQd: 4, activeBatches: [{ batchId: "cheese:1:1", startedAtQd: 0, workQdDone: 4, finishedAtQd: 4,
@@ -1107,6 +1155,10 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   assert.equal(passiveCard.targets[0].missingQd, 0, "growing field does not need labor");
   assert.equal(passiveCard.targets[0].idleReason, "");
   assert.equal(passiveCard.targets[1].missingQd, 0, "aging craft batch does not need labor");
+  passiveBld.production.operations[0].phaseProgressQd++;
+  assert.equal(describeBuildingCardV74(holding([passiveBld]), passiveBld, users.player).targets[0].missingQd, 4);
+  assert.equal(workforceProductionGoalState(passiveBld, "craft:cheese", 1).effectiveNeed, 0);
+  assert.equal(workforceProductionGoalState(passiveBld, "craft:cheese", 2).effectiveNeed, 4);
 
   // 5. Empty field with autoSow: false emits no spurious season/harvestLimit blockedReason
   const idleFieldBld = building("idle-field", [{ id: "field", kind: "agriculture", crops: [passiveCrop], phase: "empty", autoSow: false }]);
@@ -1177,6 +1229,15 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const seasonCrop = { id: "wheat", resourceId: "grain", outputQty: 4, sowingSeasons: ["spring"],
     sowingWorkQd: 2, growingQd: 4, harvestWorkQd: 2, expiryRule: "never", seeds: [{ resourceId: "grain", qty: 1 }] };
   const seasonFarm = building("season-farm", [{ id: "field", kind: "agriculture", crops: [seasonCrop], cropId: "wheat", phase: "empty" }]);
+  for (const [lastQd, season] of [[240, "summer"], [960, "spring"]]) {
+    const field = structuredClone(seasonFarm);
+    field.production.operations[0].crops[0].sowingSeasons = [season];
+    const owner = holding([field], [], [stock("seed", "grain", 5)]);
+    owner.gm.calendaria.lastQd = lastQd;
+    const test = fixture(owner);
+    await test.run(test.command("production", "startSowing", field.id, { operationId: "field" }));
+    assert.equal(operation(test, field.id, "field").phase, "sowing");
+  }
   const winterQdHolding = holding([seasonFarm], [], [stock("seeds", "grain", 5)]);
   winterQdHolding.gm.calendaria.lastQd = 720; // raw fallback would be winter
   winterQdHolding.gm.calendaria.lastDateText = "Теплорост, 3 день";
@@ -1322,6 +1383,9 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
 {
   const pen = (id, fields = {}) => building(id, [{ id: "pen", kind: "livestock", speciesId: "goats",
     speciesOptions: ["goats", "sheep"], ...fields }]);
+  for (const key of ["birthProcessedSeasonKey", "birthProcessedFemales", "woolProcessedSeasonKey", "woolProcessedAdults"]) {
+    assert.notEqual(livestockStateSignature({}), livestockStateSignature({ [key]: 1 }));
+  }
   const cohort = { id: "lambs", ageQd: 27, qty: 2, bornSeasonKey: "0" };
   const owner = holding([pen("source", { speciesId: "sheep", herd: { adults: 2, breedingMales: 1,
     lastWoolSeasonKey: "0", lastBirthSeasonKey: "0", woolReady: 1, young: [cohort] } }), pen("second"),
@@ -1330,6 +1394,13 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
     cargo: [{ rowId: "flock", lotId: "reserved", batchId: "flock-lot", qty: 3 }] }] } };
   const test = fixture(owner);
   const request = (action, fields, id = "source") => test.command("production", action, id, { operationId: "pen", ...fields });
+  const view = (user) => describeBuildingWindowV74({ holding: owner, user }, "source", "production").sections[0].rows[0];
+  const { herdSummary, herdForms } = view(users.player);
+  assert.match(herdSummary, /Взрослые: 2.*Молодняк: 2.*Готовая шерсть: 1/);
+  assert.deepEqual(herdForms.map((form) => form.action).sort(), ["releaseLivestock", "settleLivestock", "transferLivestock"]);
+  assert.match(JSON.stringify(herdForms), /доступно: 2/);
+  assert.doesNotMatch(JSON.stringify(herdForms), /hidden/);
+  assert.match(JSON.stringify(view(users.gm).herdForms), /hidden/);
   const settle = (adults, fields = {}) => request("settleLivestock", { adults, ...fields });
   const move = (fields = {}) => request("transferLivestock", { targetBuildingId: "second", targetOperationId: "pen",
     adults: 2, breedingMales: 1, youngIndices: [0], ...fields });

@@ -6,7 +6,7 @@
       {{#if building.hasImage}}
         <img class="fbls-fasti-splash-image" src="{{building.img}}" alt="{{building.name}}" />
       {{else}}
-        <div class="fbls-fasti-splash-placeholder"><i class="fa-solid fa-book-sparkles"></i></div>
+        <div class="fbls-fasti-splash-placeholder"><i class="{{#if building.icon}}{{building.icon}}{{else}}fa-solid fa-crystal-ball{{/if}}"></i></div>
       {{/if}}
 
       <div class="fbls-fasti-splash-overlay">

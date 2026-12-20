@@ -179,7 +179,11 @@ try {
     assert.equal(html.includes("gm-doctor"), user.isGM);
     assert.equal(building.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
     assert.equal(building.medicalDoctorOptions.some(row => row.id === "gm-doctor"), user.isGM);
-    assert.match(fasti(await openedFasti._prepareContext({})), /fa-book-sparkles/);
+    assert.match(fasti(await openedFasti._prepareContext({})), /fa-crystal-ball/);
+    shop.visibility = "gm";
+    assert.equal((await openedFasti._prepareContext({})).hasBuilding, user.isGM);
+    assert.equal(Boolean(openedFasti._getMutableBuilding().building), user.isGM);
+    shop.visibility = "public";
     clinic.production = { version: 2, operations: [{ kind: "service", id: "secret", label: "SECRET", enabled: true,
       visibility: "gm", fulfillsFunctions: ["medical"] }] };
     home.people.list[0].workAllocations = [{ sourceId: clinic.id, functionId: "service:secret", normalQd: 18 }];

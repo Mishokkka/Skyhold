@@ -146,9 +146,23 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     for (const key of ["people", "buildings"]) for (const row of display[key]?.list ?? []) {
       const current = holding[key]?.list?.find((entry) => String(entry.id) === String(row.id));
       row.visibility = current?.visibility ?? (current ? "public" : "gm");
+      for (const op of row.production?.operations ?? []) {
+        const live = current?.production?.operations?.find((entry) => entry.id === op.id);
+        op.visibility = live?.visibility ?? (live ? "public" : "gm");
+      }
     }
+    const plan = copy(this.draft.plan);
+    for (const [kind, keyFor] of [["locks", workforceLockKey], ["productionGoals", workforceProductionGoalKey]]) {
+      const live = new Map((holding.workforcePlan?.[kind] ?? []).map((row) => [keyFor(row), row]));
+      const original = new Set((display.workforcePlan?.[kind] ?? []).map(keyFor));
+      for (const row of plan[kind] ?? []) {
+        const key = keyFor(row), current = live.get(key);
+        if (current || original.has(key)) row.visibility = current?.visibility ?? (current ? "public" : "gm");
+      }
+    }
+    display.workforcePlan = plan;
     this.planningOptions = { ...this.permissions, presenceHolding: holding };
-    const model = buildWorkforceModel(display, this.draft, this.service, this.planningOptions);
+    const model = buildWorkforceModel(display, { ...this.draft, plan }, this.service, this.planningOptions);
     const templates = data.catalog?.buildings ?? [];
     const categories = this.service._buildingCategoryOptions();
     for (const task of model.tasks) {

@@ -147,7 +147,7 @@ function normalizeCatalogWithResources(storedCatalog) {
   catalog.markets = [];
   const hasStoredMarketEconomy = Boolean(stored.marketEconomy && typeof stored.marketEconomy === "object");
   catalog.marketEconomy = hasStoredMarketEconomy
-    ? normalizeMarketEconomy(stored.marketEconomy, { locations: catalog.eventRegions })
+    ? normalizeMarketEconomy(stored.marketEconomy, { locations: catalog.eventRegions, includeLegacyLivestockOffers: true })
     : createDefaultMarketEconomy(catalog.eventRegions);
   if (!hasStoredMarketEconomy) {
     // Promote former region-wide economy modifiers into the newly created

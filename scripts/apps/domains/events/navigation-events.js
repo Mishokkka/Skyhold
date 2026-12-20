@@ -3,7 +3,7 @@ import { createHolding } from "../../../data/holding-factory.js";
 import { SkyholdData } from "../../../data/store.js";
 import { daysOffConflictSummary } from "../../../data/labor-budget.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
-import { findReadableHoldingEntry } from "../../../data/access-guard.js";
+import { findReadableHoldingEntry, readableHeaderHolding } from "../../../data/access-guard.js";
 import { normalizeBelief } from "../../../generators/resident-rules.js";
 import { SkyholdCrewEditor } from "../../editors/crew-editor.js";
 import { openMarketApp, openBankApp, openMassCombatApp, openPoliticsApp, openPoliticsBalanceEditor } from "../../lazy-apps.js";
@@ -129,7 +129,7 @@ async _onRollHoldingStat(event) {
   }
 
   const label = "Репутация";
-  const value = Math.max(0, this._safeNumber(this._reputationSummary(holding).total, 0));
+  const value = Math.max(0, this._safeNumber(this._reputationSummary(readableHeaderHolding(holding)).total, 0));
   if (!value) { ui.notifications.warn(`${label}: 0к6.`); return; }
   const rolls = rollD6Pool(value);
   const successes = rolls.filter((roll) => roll >= 6).length;
@@ -145,7 +145,7 @@ async _onShowMoraleHelp(event) {
   event.preventDefault();
   event.stopPropagation();
   const data = SkyholdData.get();
-  const { holding } = findReadableHoldingEntry(data, this.activeHoldingId, { fallback: false });
+  const holding = readableHeaderHolding(findReadableHoldingEntry(data, this.activeHoldingId, { fallback: false }).holding);
   if (!holding) {
     globalThis.ui?.notifications?.warn?.("Поселение недоступно.");
     return;

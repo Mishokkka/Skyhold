@@ -1,8 +1,8 @@
-import { productionWorkUnits, WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
+import { WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
+import { planProductionLabor } from "../../../engines/production/labor.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
-import { productionPreparationGoal, residentLaborUnavailableReason } from "../../../data/labor-model.js";
-import { allocationFunctionId, allocationNormalQd, allocationSourceId, allocationTotalQd } from "../../../data/labor-primitives.js";
+import { productionPreparationGoal } from "../../../data/labor-model.js";
 import { buildingProductionStatus, canonicalFunctionProviders, describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 
@@ -46,6 +46,7 @@ function requiredWorkQd(operation, plannedUnits) {
   if (operation.phase === "sowing" || (operation.phase === "empty" && operation.autoSow)) {
     return crop.sowingWorkQd - operation.phaseProgressQd;
   }
+  if (operation.phase === "growing" && crop.growingQd - operation.phaseProgressQd < 40) return crop.harvestWorkQd;
   return ["ready", "harvesting"].includes(operation.phase) ? crop.harvestWorkQd - operation.phaseProgressQd : 0;
 }
 
@@ -110,13 +111,20 @@ function cardActions(policy, state, building) {
 
 function targetActions(policy, operation, target) {
   return (policy?.productionActions[operation?.kind] ?? []).filter((action) => {
+    if (action === "settleLivestock" || action === "transferLivestock") return target.available;
     if (action === "startSowing") return target.available && operation.phase === "empty";
     if (action === "cancelCraftBatch" || action === "cancelAllCraftBatches") return operation.activeBatches.length > 0;
     return true;
   }).map((action) => ({ type: "production", action, operationId: operation.id }));
 }
 
-export function describeBuildingCardV74(holding, building, user, { workTargets, lastReport } = {}) {
+export function buildingCardLabor(holding) {
+  if (!holding) return { workers: [] };
+  const periodIndex = Math.floor((holding.gm?.calendaria?.lastQd ?? 0) / 40) + 1;
+  return planProductionLabor(holding, { periodIndex, periodKey: `tenday:${periodIndex}` });
+}
+
+export function describeBuildingCardV74(holding, building, user, { workTargets, lastReport, labor } = {}) {
   const buildingId = building?.id;
   if (!buildingId || !canReadWorkTarget(holding, { sourceId: buildingId, visibility: building.visibility }, user)) return null;
   const state = buildingProductionStatus(holding, building);
@@ -139,18 +147,17 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
 
   const rawTargets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
     .filter(visible);
-  const targetByFunction = new Map(rawTargets.map((target) => [target.functionId, target]));
+  const personById = new Map((holding.people?.list ?? []).map((person) => [String(person?.id ?? ""), person]));
   const allocated = new Map(), effective = new Map();
-  for (const person of holding.people?.list ?? []) {
-    if (!canReadResident(person, user ?? {}) || residentLaborUnavailableReason(holding, person)) continue;
-    for (const row of person.workAllocations ?? []) {
-      if (allocationSourceId(row) !== buildingId || !canReadWorkTarget(holding, row, user)) continue;
-      const id = allocationFunctionId(row);
-      const target = targetByFunction.get(id);
-      const qd = target && !target.overtimeAllowed ? allocationNormalQd(row) : allocationTotalQd(row);
-      if (!qd) continue;
+  for (const worker of (labor ?? buildingCardLabor(holding)).workers) {
+    const person = personById.get(String(worker.id ?? ""));
+    if (!person || !canReadResident(person, user ?? {})) continue;
+    for (const row of worker.assignments) {
+      if (!visible(row)) continue;
+      const id = row.functionId;
+      const qd = row.normalQd + row.overtimeQd;
       allocated.set(id, (allocated.get(id) ?? 0) + qd);
-      effective.set(id, (effective.get(id) ?? 0) + qd * productionWorkUnits(building, person, operations.get(id)));
+      effective.set(id, (effective.get(id) ?? 0) + qd * row.workUnitsPerQd);
     }
   }
   const goals = holding.workforcePlan?.productionGoals;
@@ -172,7 +179,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const plannedUnits = productionPreparationGoal(planned, buildingId, functionId);
       const allocatedQd = allocated.get(functionId) ?? 0;
       const workNeededQd = requiredWorkQd(operation, plannedUnits);
-      const passiveStage = (operation?.kind === "agriculture" && operation.phase === "growing")
+      const passiveStage = (operation?.kind === "agriculture" && operation.phase === "growing" && !workNeededQd)
         || (operation?.kind === "craft" && operation.activeBatches.length > 0 && workNeededQd === 0);
       const missingWork = workNeededQd - (effective.get(functionId) ?? 0) / WORK_UNITS_PER_QD;
       const missingQd = passiveStage ? 0 : Math.max(0, target.minQd - allocatedQd, Number(missingWork.toFixed(2)));

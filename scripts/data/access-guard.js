@@ -73,6 +73,11 @@ export function readableWorkHolding(holding, user = globalThis.game?.user) {
       locks: (plan.locks ?? []).filter(visibleLock) } } : {}) };
 }
 
+export function readableHeaderHolding(holding, user = globalThis.game?.user) {
+  if (!holding || !user || user.isGM) return holding;
+  return { ...readableWorkHolding(holding, user), gm: { ...holding.gm, modifiers: {} } };
+}
+
 export function readableHoldings(data, user = globalThis.game?.user) {
   const holdings = Array.isArray(data?.holdings) ? data.holdings : [];
   return holdings.filter((holding) => canReadHolding(holding, user));

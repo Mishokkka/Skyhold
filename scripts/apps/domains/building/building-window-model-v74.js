@@ -1,5 +1,9 @@
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
-import { isAvailableProductionStorageRoom } from "../../../engines/production/building-queries.js";
+import { buildingProductionStatus, isAvailableProductionStorageRoom } from "../../../engines/production/building-queries.js";
+import { availableResourceBatchInventory } from "../../../core/resource-batches.js";
+import { liveLivestockResourceId, resourceLabel, storageResourceId } from "../../../core/resources.js";
+import { livestockHeadcount } from "../../../engines/economy/livestock.js";
+import { livestockProfileForSpecies } from "../../../data/livestock.js";
 import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 import { describeBuildingCardV74 } from "./card-model-v74.js";
@@ -63,6 +67,48 @@ function agriculturePhaseSummary(operation) {
   return "Поле пусто";
 }
 
+function herdControls(holding, op, user, actions) {
+  const { herd, profile, speciesId } = op;
+  const count = livestockHeadcount(herd);
+  const herdSummary = `${profile.label} · Взрослые: ${herd.adults} (производители: ${herd.breedingMales}) · Молодняк: ${count - herd.adults} · Готовая шерсть: ${herd.woolReady} · Вместимость: ${count}/${profile.capacity}`;
+  const herdForms = [];
+  const add = (action, fields, moving = false) => {
+    const entry = actions.find((row) => row.action === action);
+    if (!entry) return;
+    fields.push(buildingField("adults", moving ? 0 : 1, { kind: "whole", label: "Взрослые" }),
+      buildingField("breedingMales", 0, { kind: "whole", label: "Из них производители" }));
+    if (moving) fields.push(buildingField("youngCount", 0, { kind: "whole", label: "Молодняк" }));
+    herdForms.push({ ...entry, fields, formKey: `${action}:${op.id}` });
+  };
+  if (herd.adults && liveLivestockResourceId(speciesId)) add("releaseLivestock", []);
+  if (!actions.some((row) => row.action !== "releaseLivestock")) return { herdSummary, herdForms };
+  const stock = [...new Set([speciesId, ...(count ? [] : op.speciesOptions ?? [])])].flatMap((id) => {
+    const resourceId = liveLivestockResourceId(id);
+    const free = (id === speciesId ? profile : livestockProfileForSpecies(id)).capacity - count;
+    if (!resourceId || free <= 0) return [];
+    const qty = (holding.storage?.resources ?? []).filter((row) => storageResourceId(row) === resourceId && (!row.roomId || row.roomId === "outdoors"))
+      .flatMap((row) => availableResourceBatchInventory(row, holding)).reduce((sum, lot) => sum + lot.qty, 0);
+    return qty ? [[id, `${resourceLabel(resourceId)} (доступно: ${Math.min(qty, free)})`]] : [];
+  });
+  if (stock.length) add("settleLivestock", [buildingField("speciesId", stock[0][0], { label: "Вид", options: choices(stock) })]);
+  const destinations = [];
+  if (count) for (const building of holding.buildings.list) {
+    if (!canReadWorkTarget(holding, { sourceId: building.id, visibility: building.visibility }, user)
+      || !buildingProductionStatus(holding, building).operational) continue;
+    for (const other of visibleBuildingProduction(holding, building, user)) {
+      if (other === op || other.kind !== "livestock" || !other.enabled) continue;
+      const occupied = livestockHeadcount(other.herd);
+      const same = other.speciesId === speciesId;
+      if (!same && (occupied || !other.speciesOptions?.includes(speciesId))) continue;
+      const free = (same ? other.profile : livestockProfileForSpecies(speciesId)).capacity - occupied;
+      if (free > 0) destinations.push([JSON.stringify([building.id, other.id]), `${building.name} — ${other.label || other.profile.label} (мест: ${free})`]);
+    }
+  }
+  if (destinations.length) add("transferLivestock", [buildingField("destination", destinations[0][0],
+    { label: "Загон", options: choices(destinations) })], true);
+  return { herdSummary, herdForms };
+}
+
 function productionRow(holding, operation, user, policy, target, bundleQd) {
   const id = operation.id;
   const craft = operation.kind === "craft";
@@ -77,6 +123,7 @@ function productionRow(holding, operation, user, policy, target, bundleQd) {
   return {
     id, title: target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
     phaseSummary: agriculturePhaseSummary(operation),
+    ...(operation.kind === "livestock" ? herdControls(holding, operation, user, presentBuildingActions(actionList)) : {}),
     fields: productionFields(holding, operation, user, policy), formKey: `settings:${id}`, modeKey: `mode:${id}`,
     mode: craft && handles.has("setCraftMode")
       ? [buildingField("mode", mode, { label: "Режим работы", options: modes }),

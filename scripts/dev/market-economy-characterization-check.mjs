@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { normalizeMarketEconomy } from "../data/market/economy.js";
+import { DEFAULT_MARKET_BASE_OFFERS, normalizeMarketEconomy } from "../data/market/economy.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
@@ -63,6 +63,26 @@ const locations = normalizeEventRegionOptions([
     marketTransportModes: ["caravan", "airship"]
   }
 ], { fallback: false });
+
+{
+  const legacy = DEFAULT_MARKET_BASE_OFFERS.filter((row) => !row.id.startsWith("market-live-"));
+  const sheep = DEFAULT_MARKET_BASE_OFFERS.find((row) => row.id === "market-live-sheep");
+  assert.equal(normalizeMarketEconomy({ baseOffers: legacy }).baseOffers.length, legacy.length,
+    "default market normalization must preserve imported/edited baseOffers lengths without auto-inserting rows");
+  const upgraded = normalizeMarketEconomy({ baseOffers: legacy }, { includeLegacyLivestockOffers: true });
+  assert.equal(upgraded.baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 7);
+  const afterDelete = normalizeMarketEconomy({
+    baseOffers: upgraded.baseOffers.filter((row) => row.id !== "market-live-sheep")
+  });
+  assert.equal(afterDelete.baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 6,
+    "deleting a livestock base offer in the editor must not resurrect it");
+  assert.equal(normalizeMarketEconomy(afterDelete, { includeLegacyLivestockOffers: true }).baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 6,
+    "subsequent world loads must not resurrect an explicitly deleted livestock offer once livestock is present");
+  const customOnly = normalizeMarketEconomy({ baseOffers: [...legacy, { ...sheep, id: "local-sheep", active: false }] }, { includeLegacyLivestockOffers: true });
+  assert.equal(customOnly.baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 1);
+  assert.equal(customOnly.baseOffers.find((row) => row.id === "local-sheep").active, false);
+  assert.deepEqual(normalizeMarketEconomy({ baseOffers: [] }, { includeLegacyLivestockOffers: true }).baseOffers, []);
+}
 
 const economy = normalizeMarketEconomy({
   settings: { quotePeriodDays: 10, deliveryMode: "scheduled", baseDeliveryQd: 2, handlingFlatCopper: 8, handlingSubtotalRate: 0.02, handlingLoadCopper: 1, airshipHireCopper: 120 },

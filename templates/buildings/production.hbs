@@ -10,6 +10,14 @@
             title="Открыть план труда" aria-label="План труда: {{label}}">План труда</button>
         {{/with}}
         {{#if phaseSummary}}<p>{{phaseSummary}}</p>{{/if}}
+        {{#if herdSummary}}<p>{{herdSummary}}</p>{{/if}}
+        {{#each herdForms}}
+          <form class="fbls-toolbar" data-v74-form="{{formKey}}" data-operation-id="{{operationId}}" data-v74-submit="{{action}}">
+            {{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}
+            <button type="button" class="fbls-button-role primary" data-action="v74-submit" title="{{label}}"
+              {{#if ../../../notice.canRetry}}disabled{{/if}}>{{label}}</button>
+          </form>
+        {{/each}}
         {{#if harvestWarning}}<p class="fbls-callout warning">{{harvestWarning}}</p>{{/if}}
         {{#if mode}}
           <form class="fbls-toolbar" data-v74-form="{{modeKey}}" data-operation-id="{{id}}" data-v74-submit="mode">

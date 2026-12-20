@@ -465,11 +465,24 @@ export function createDefaultMarketEconomy(locations = []) {
   }, { locations });
 }
 
-export function normalizeMarketEconomy(source = null, { locations = [] } = {}) {
+export function normalizeMarketEconomy(source = null, { locations = [], includeLegacyLivestockOffers = false } = {}) {
   const hasSource = source && typeof source === "object" && !Array.isArray(source);
   const row = hasSource ? source : {};
   const settings = row.settings && typeof row.settings === "object" ? row.settings : {};
-  const baseOffers = Array.isArray(row.baseOffers) ? row.baseOffers : DEFAULT_MARKET_BASE_OFFERS;
+  const baseOffers = normalizeOffers(Array.isArray(row.baseOffers) ? row.baseOffers : DEFAULT_MARKET_BASE_OFFERS);
+  if (includeLegacyLivestockOffers) {
+    const ids = new Set(baseOffers.map((offer) => offer.id));
+    const livestockResourceIds = new Set(DEFAULT_MARKET_BASE_OFFERS
+      .filter((offer) => offer.id.startsWith("market-live-"))
+      .map((offer) => offer.resourceId));
+    const hasStandardOffer = DEFAULT_MARKET_BASE_OFFERS.some((offer) => !offer.id.startsWith("market-live-") && ids.has(offer.id));
+    const hasAnyLivestockOffer = baseOffers.some((offer) => offer.id.startsWith("market-live-") || livestockResourceIds.has(offer.resourceId));
+    if (hasStandardOffer && !hasAnyLivestockOffer) {
+      for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
+        if (offer.id.startsWith("market-live-")) baseOffers.push(normalizeMarketOffer(offer, baseOffers.length));
+      }
+    }
+  }
   const sizeProfiles = Array.isArray(row.sizeProfiles) ? row.sizeProfiles : DEFAULT_MARKET_SIZE_PROFILES;
   const conditions = Array.isArray(row.conditions) ? row.conditions : DEFAULT_MARKET_CONDITIONS;
   const specialties = Array.isArray(row.specialties) ? row.specialties : DEFAULT_MARKET_SPECIALTIES;
@@ -490,7 +503,7 @@ export function normalizeMarketEconomy(source = null, { locations = [] } = {}) {
       handlingSubtotalRate: bounded(settings.handlingSubtotalRate, 0.02, 0, 0.4),
       handlingLoadCopper: bounded(settings.handlingLoadCopper, 0.1, 0, 1_000_000)
     },
-    baseOffers: normalizeOffers(baseOffers),
+    baseOffers,
     sizeProfiles: uniqueRows(sizeProfiles, normalizeMarketSizeProfile, 100),
     conditions: uniqueRows(conditions, normalizeMarketCondition, 100),
     specialties: uniqueRows(specialties, normalizeMarketSpecialty, 500),

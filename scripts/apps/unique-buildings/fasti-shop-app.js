@@ -51,7 +51,7 @@ SkyholdFastiShopApp.DEFAULT_OPTIONS = {
   tag: "section",
   window: {
     title: "Лавка редкостей Фасти ди Ото",
-    icon: "fa-solid fa-book-sparkles",
+    icon: "fa-solid fa-crystal-ball",
     resizable: true
   },
   position: {
