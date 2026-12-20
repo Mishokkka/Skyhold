@@ -1,7 +1,7 @@
 import { COMMAND_ERROR } from "../../data/command-result.js";
 import { SkyholdData, requestBuildingOperation, requestWorkforceOperation } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
-import { canReadResident, canReadWorkTarget, findReadableHoldingEntry } from "../../data/access-guard.js";
+import { canReadResident, canReadWorkTarget, findReadableHoldingEntry, readableWorkBuilding, readableWorkHolding } from "../../data/access-guard.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { droppedLocksForAllocationChange } from "../../data/labor-mutations.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
@@ -47,19 +47,19 @@ function uniqueBuildingView(holding, building, basePath, templates, manager, { i
   const template = (key(building.templateId) && templates.find(row => key(row.id) === key(building.templateId)))
     || (key(building.name) && templates.find(row => key(row.name) === key(building.name)));
   const { img } = buildingAppearance(building, template);
-  const view = { ...building, basePath, img, hasImage: Boolean(img) };
+  const view = { ...readableWorkBuilding(holding, building, { isGM }), basePath, img, hasImage: Boolean(img) };
   if (!isMedicalBuilding(building)) return view;
 
   const canRead = person => canReadResident(person, { isGM });
   view.plannedWorkerRows = (holding.people?.list ?? []).filter(canRead).flatMap(person => {
-    const allocations = buildingWorkAllocationsForBuilding(person, building.id);
+    const allocations = buildingWorkAllocationsForBuilding(person, building.id).filter(row => canReadWorkTarget(holding, row, { isGM }));
     if (!allocations.length || !person.id) return [];
     const { normalQd, overtimeQd } = workAllocationTotals(allocations);
     return [{ id: person.id, name: person.name ?? "Житель", normalQd, overtimeQd,
       qdLine: `${normalQd} QD${overtimeQd ? ` + ${overtimeQd} OT` : ""}` }];
   });
   view.laborCapacityValue = buildingLaborCapacityQd(building) ?? "";
-  view.laborPlannedQd = buildingReservedQd(holding, building.id, { canRead });
+  view.laborPlannedQd = view.plannedWorkerRows.reduce((sum, row) => sum + row.normalQd + row.overtimeQd, 0);
   view.medicalSummary = manager._medicalBuildingSummary(holding, view, null, null, { isGM });
   if (!isGM) view.medicalSummary.doctors = view.plannedWorkerRows.length;
   view.medicalDoctorOptions = canEditBuildings ? manager._medicalDoctorOptions(holding, building, { isGM }) : [];
@@ -393,7 +393,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
       const cap = buildingLaborCapacityQd(current.building);
       const remaining = cap === null
         ? freeNormal
-        : Math.max(0, cap - buildingReservedQd(current.holding, current.building.id, { canRead: canReadResident }));
+        : Math.max(0, cap - buildingReservedQd(readableWorkHolding(current.holding, game.user), current.building.id, { canRead: canReadResident }));
       const normalQd = Math.min(freeNormal, remaining);
       if (normalQd <= 0) {
         ui.notifications?.warn?.("Нет свободных QD или вместимости здания.");

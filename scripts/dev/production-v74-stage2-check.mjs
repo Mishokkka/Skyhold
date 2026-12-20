@@ -124,6 +124,29 @@ for (const thresholdMode of ["calendar", "fixed"]) {
   assert.equal((await run(owner)).report.trade.sold, thresholdMode === "calendar" ? 1 : 0);
 }
 
+for (let daysOff = 0; daysOff <= 5; daysOff++) {
+  const workingDays = 9 - daysOff;
+  const place = solid("shop", [service("work")], { overtimeAllowed: true });
+  const adult = worker("staff", place.id, "service:work", workingDays * 2, { overtimeQd: workingDays });
+  const owner = holding([place], [adult]);
+  owner.gm.labor = { daysOffPerTenday: daysOff };
+  if (!daysOff) {
+    const extended = holding([place], [worker("extended", place.id, "service:work", 20, { overtimeQd: 10 })]);
+    extended.gm.labor = { daysOffPerTenday: 0 };
+    const full = planProductionLabor(extended, { baseNormalQd: 20 });
+    assert.equal(buildProductionWorkSchedule(full.workers, { workingDays: 10 }).filter(slot => slot.size).length, 30);
+    assert.equal(planProductionLabor(extended).workers.length, 0, "standard calendar rejects excess QD before scheduling");
+    assert.doesNotThrow(() => run(extended));
+  }
+  const schedule = buildProductionWorkSchedule(planProductionLabor(owner).workers, { workingDays });
+  assert.equal(schedule.filter(slot => slot.size).length, workingDays * 3);
+  assert.doesNotThrow(() => run(owner));
+  const child = { ...worker("child", place.id, "service:work", workingDays), age: 12, ageGroup: "Ре" };
+  owner.people.list = [child];
+  const childSlots = buildProductionWorkSchedule(planProductionLabor(owner).workers, { workingDays });
+  assert.deepEqual(childSlots.flatMap((slot, step) => slot.size ? [step] : []), Array.from({ length: workingDays }, (_, day) => day * 4));
+}
+
 for (const overtimeQd of [2, 6]) {
   const place = solid("shop", [service("work")]);
   const staff = worker("staff", place.id, "service:work", 12, { overtimeQd, volunteer: false, dailyRateCopper: 2 });

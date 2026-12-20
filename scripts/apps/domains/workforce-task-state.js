@@ -95,6 +95,7 @@ export function workforceTaskState(holding, target, building) {
         }
         state.category = "chosen";
         state.finite = true;
+        state.effectiveStartStep = remainingGrow;
         state.effectiveNeed = Math.max(0, Number(crop?.harvestWorkQd) || 0);
         state.note = `Предстоящий сбор: ${Number(state.effectiveNeed.toFixed(2))} QD. Урожай созреет в течение этого десятника.`;
         return state;

@@ -180,6 +180,17 @@ try {
     assert.equal(building.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
     assert.equal(building.medicalDoctorOptions.some(row => row.id === "gm-doctor"), user.isGM);
     assert.match(fasti(await openedFasti._prepareContext({})), /fa-book-sparkles/);
+    clinic.production = { version: 2, operations: [{ kind: "service", id: "secret", label: "SECRET", enabled: true,
+      visibility: "gm", fulfillsFunctions: ["medical"] }] };
+    home.people.list[0].workAllocations = [{ sourceId: clinic.id, functionId: "service:secret", normalQd: 18 }];
+    const projected = (await app._prepareContext({})).building;
+    assert.equal(projected.laborPlannedQd, user.isGM ? 29 : 0);
+    if (!user.isGM) {
+      assert.deepEqual(projected.plannedWorkerRows, []);
+      assert.equal(projected.medicalSummary.capacity, 0);
+      assert.equal(projected.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
+      assert.doesNotMatch(JSON.stringify(projected), /SECRET|service:secret/);
+    }
     shop.img = "fasti.webp";
     assert.match(fasti(await openedFasti._prepareContext({})), /src="fasti.webp" alt="Original fasti"/);
   }

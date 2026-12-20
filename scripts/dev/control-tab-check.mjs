@@ -210,6 +210,25 @@ export async function checkControlTab() {
     assert.doesNotMatch(hiddenContext.chain.find((row) => row.id === "guard-house").prerequisites, /Пост шерифа/);
 
     globalThis.game.user = gm;
+    const secret = fixture().holdings[0];
+    secret.buildings.list[0].production = { version: 2, operations: [{ kind: "service", id: "secret", label: "SECRET",
+      visibility: "gm", enabled: true, fulfillsFunctions: ["defense"] }] };
+    secret.people.list[0].workAllocations = [{ sourceId: "post", functionId: "service:secret", normalQd: 12 }];
+    const playerJob = prepareControlContext(secret, [], {}, manager, { user: player }).jobs[0];
+    assert.deepEqual(playerJob.workers, []);
+    assert.deepEqual(playerJob.availableFunctions, [], "hidden service provider must not synthesize a public shell function");
+    assert.equal(playerJob.allocatedQd, 0);
+    assert.equal(playerJob.buildingUsedQd, 0);
+    assert.doesNotMatch(JSON.stringify(playerJob), /SECRET|service:secret/);
+    assert.equal(prepareControlContext(secret, [], {}, manager, { user: gm }).jobs[0].allocatedQd, 12);
+    secret.gm.labor = { daysOffPerTenday: 3 };
+    const calendar = prepareControlContext(secret, data.catalog.buildings, {}, manager, { user: gm });
+    for (const id of ["court", "town-hall", "military-academy", "meeting-house"]) {
+      const row = [...calendar.chain, ...calendar.otherBuildings].find(entry => entry.id === id);
+      assert.ok(row.activation.includes(`${row.qd} QD`));
+      assert.doesNotMatch(row.activation, /\b(18|36|20)\b/);
+    }
+
     const explicit = fixture();
     const explicitPerson = explicit.holdings[0].people.list[0];
     explicitPerson.workAllocations = [{ id: "qd", sourceId: "post", functionId: "defense", normalQd: 18, overtimeQd: 0 }];

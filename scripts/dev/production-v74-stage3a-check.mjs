@@ -124,6 +124,12 @@ for (const [actor, type] of [["player", "instance-edit"], ["gm", "instance-edit"
   owner.workforcePlan.locks.push({ sourceId: placeB.id, functionId: "service:extra", personId: "staff" });
   const test = fixture(owner);
   const req = test.command("instance-edit", "patch", placeB.id, { overtimeAllowed: false });
+  const edit = { operationId: "extra", patch: { enabled: false } };
+  for (const operations of [null, [edit, edit], [{ ...edit, unexpected: true }], [{ ...edit, patch: { enabled: 123 } }]]) {
+    const preview = test.command("instance-edit", "patch", placeB.id, { overtimeAllowed: false, operations });
+    await assert.rejects(test.run({ ...preview, preview: true }, "player"), invalid);
+  }
+  assert.equal(test.writes, 0);
   const prompt = await test.run(req, "player");
   assert.equal(prompt.requiresConfirmation, true);
   assert.equal(prompt.preview.labor[0].removedLocks.length, 1);

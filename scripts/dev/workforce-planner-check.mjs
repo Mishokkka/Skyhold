@@ -297,8 +297,24 @@ assert.equal(careProposal.model.taskMap.get(herdTask.key).missedDays, 0);
 assert.equal(careProposal.model.normalQd, 10, "care uses one QD each calendar day of the tenday");
 setWorkforceAllocation(herdDraft, "p-0", herdTask, 5); setWorkforceAllocation(herdDraft, "p-1", herdTask, 5);
 herdModel = buildWorkforceModel(herd, herdDraft, service, { isGM: true });
-assert.equal(herdModel.taskMap.get(herdTask.key).missedDays, 5, "two first-half schedules are not ten days of care");
+assert.equal(herdModel.taskMap.get(herdTask.key).missedDays, 0, "two workers coordinate daily care across the tenday");
+assert.equal(herdModel.taskMap.get(herdTask.key).careGap, 0);
+assert.deepEqual(herdModel.taskMap.get(herdTask.key).daily, Array(10).fill(1));
 assert.equal(proposeWorkforceAssignments(herd, herdDraft, service, { isGM: true }).model.taskMap.get(herdTask.key).missedDays, 0);
+
+{
+  const field = fixture(1);
+  const crop = field.buildings.list[0].production.operations[0];
+  Object.assign(crop, { kind: "agriculture", phase: "growing", phaseProgressQd: 1, cropId: "grain",
+    crops: [{ id: "grain", growingQd: 40, harvestWorkQd: 2 }] });
+  const plan = createWorkforceDraft(field, service);
+  const options = { isGM: true };
+  const harvest = buildWorkforceModel(field, plan, service, options).taskMap.get("wood::agriculture:logs");
+  assert.equal(harvest.effectiveStartStep, 39);
+  assert.equal(proposeWorkforceAssignments(field, plan, service, { ...options, taskKeys: [harvest.key] }).changes.length, 0);
+  setWorkforceAllocation(plan, "p-0", harvest, 18);
+  assert.equal(buildWorkforceModel(field, plan, service, options).taskMap.get(harvest.key).effectiveRemaining, 2);
+}
 
 const waiting = fixture();
 const op = waiting.buildings.list[0].production.operations[0];

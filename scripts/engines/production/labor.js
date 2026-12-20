@@ -100,12 +100,12 @@ export function planProductionLabor(holding, options = {}) {
         workUnitsPerQd: productionWorkUnits(buildingsById.get(target.sourceId), person, target),
         dailyRateCopper: target.finance.dailyRateCopper, scheduleMode: target.scheduleMode, visibility: target.visibility });
     }
-    if (assignments.length) workers.push({ ...worker, assignments });
+    if (assignments.length) workers.push({ ...worker, normalQdPerDay: budget.normalQd < baseNormalQd ? 1 : 2, assignments });
   }
   return { targets, workers, constructionWorkers, roleWorkers };
 }
 
-export function buildProductionWorkSchedule(workers) {
+export function buildProductionWorkSchedule(workers, { workingDays = 9 } = {}) {
   const schedule = Array.from({ length: 40 }, () => new Map());
   const coverage = new Map();
   for (const worker of workers) {
@@ -117,9 +117,10 @@ export function buildProductionWorkSchedule(workers) {
       const daily = assignment.scheduleMode === "daily-4qd";
       if (!coverage.has(key)) coverage.set(key, Array(10).fill(0));
       const days = coverage.get(key);
-      for (const [qty, windows] of [[assignment.normalQd, [0, 1]], [assignment.overtimeQd, [2]]]) {
+      const normalWindows = worker.normalQdPerDay === 1 || worker.ageGroup === "Ре" ? [0] : [0, 1];
+      for (const [qty, windows] of [[assignment.normalQd, normalWindows], [assignment.overtimeQd, [2]]]) {
         for (let count = 0; count < qty; count++) {
-          const eligibleDays = Array.from({ length: daily ? 10 : 9 }, (_, day) => day);
+          const eligibleDays = Array.from({ length: daily ? 10 : workingDays }, (_, day) => day);
           if (daily) eligibleDays.sort((first, second) => days[first] - days[second] || first - second);
           const step = eligibleDays.flatMap((day) => windows.map((offset) => day * 4 + offset)).find((candidate) => !used.has(candidate));
           if (step === undefined) throw new Error(`No labor slot for ${worker.id}: ${key}`);

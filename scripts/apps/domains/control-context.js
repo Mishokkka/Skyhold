@@ -3,8 +3,7 @@ import { isSheriffAppointment } from "../../data/control-appointments.js";
 import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { buildingAcceptsWorkers, buildingLaborCapacityQd, buildingWorkReservations } from "../../data/labor-model.js";
 import { buildWorkAllocationTargets, residentWorkUnavailable, workFunctionMatches } from "../../data/work-allocations.js";
-import { canReadResident } from "../../data/access-guard.js";
-import { allocationSourceId } from "../../data/labor-primitives.js";
+import { canReadResident, canReadWorkTarget, readableWorkBuilding, readableWorkHolding } from "../../data/access-guard.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { isResidentPresent } from "../../data/resident-presence.js";
 import { buildingServiceBlockReasons } from "../../engines/economy/building-service.js";
@@ -16,28 +15,7 @@ const DEVELOPMENT_LABELS = { food: "Пища", technology: "Технологии
 const whole = (value) => Math.max(0, Math.floor(Number(value) || 0));
 const visible = (row, user) => user?.isGM || row?.visibility !== "gm";
 
-export function publicControlHolding(holding, user = globalThis.game?.user) {
-  if (!holding || typeof holding !== "object" || user?.isGM === true) return holding;
-  const hiddenBuildings = new Set((holding.buildings?.list ?? [])
-    .filter((building) => building?.visibility === "gm")
-    .map((building) => String(building?.id ?? ""))
-    .filter(Boolean));
-  const buildings = (holding.buildings?.list ?? []).filter((building) => visible(building, user));
-  const people = (holding.people?.list ?? [])
-    .filter((person) => canReadResident(person, user))
-    .map((person) => {
-      if (!hiddenBuildings.size || !Array.isArray(person?.workAllocations)) return person;
-      const visibleAllocations = person.workAllocations.filter((row) => !hiddenBuildings.has(allocationSourceId(row)));
-      return visibleAllocations.length === person.workAllocations.length
-        ? person
-        : { ...person, workAllocations: visibleAllocations };
-    });
-  return {
-    ...holding,
-    buildings: holding.buildings ? { ...holding.buildings, list: buildings } : holding.buildings,
-    people: holding.people ? { ...holding.people, list: people } : holding.people
-  };
-}
+export const publicControlHolding = readableWorkHolding;
 
 export function hasControlEffect(building = {}) {
   return ["generalFlat", "generalPerWorker", "unrestOnlyFlat", "unrestOnlyPerWorker"]
@@ -83,7 +61,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
   const scopedHolding = publicControlHolding(holding, user);
   const people = scopedHolding?.people?.list ?? [];
   const buildings = scopedHolding?.buildings?.list ?? [];
-  const targets = buildWorkAllocationTargets(scopedHolding);
+  const targets = buildWorkAllocationTargets(scopedHolding).filter((row) => canReadWorkTarget(holding, row, user));
   const reservedQd = buildingWorkReservations(scopedHolding, { canRead: (person) => canReadResident(person, user) });
   const sourcesById = new Map((summary.sources ?? []).map((source) => [String(source.id), source]));
   const totals = manager?._developmentSummary?.(holding)?.totals ?? {};
@@ -150,7 +128,8 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
     const key = String(building.templateId || building.id);
     if (!rows.has(key)) rows.set(key, { ...building, id: key });
   }
-  const progression = [...rows.values()].map((template) => {
+  const progression = [...rows.values()].map((entry) => {
+    const template = readableWorkBuilding(scopedHolding, entry, user);
     const owned = buildings.filter((building) => String(building.templateId || building.id) === String(template.id) && visible(building, user));
     const instances = owned.map((building) => {
       const state = buildingOperationalState(building);
@@ -173,10 +152,13 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
     const controlTarget = template.production?.version === 2
       ? describeBuildingWorkTargets(scopedHolding, template).find((target) => workFunctionMatches(target.functionId, controlFn))
       : null;
+    const { minQd: qd, thresholdMode } = controlTarget ?? workThreshold(scopedHolding, template, template[controlFn]);
     return { id: template.id, name: template.name || "Здание", stage: whole(template.developmentStage),
-      effects: controlEffectText(template.control), activation: template.activationConditionText || "Требуются исправность, обслуживание и работа функции.",
+      effects: controlEffectText(template.control), activation: qd > 0
+        ? `Исправность и обслуживание. Порог: ${qd} QD за десятник (${thresholdMode === "fixed" ? "фиксированный" : "по календарю"}).`
+        : "Исправность и обслуживание.",
       minWorkers: whole(template.activation?.minWorkers ?? template.workersMin), maxWorkers: whole(template.workersMax),
-      qd: controlTarget?.minQd ?? workThreshold(scopedHolding, template, template[controlFn]).minQd, prerequisites: [required.length ? `Нужны: ${required.join(", ")}` : "",
+      qd, prerequisites: [required.length ? `Нужны: ${required.join(", ")}` : "",
         any.length ? `Одно из: ${any.join(", ")}` : ""].filter(Boolean).join(". "), requirements,
       instances, present: builtCount > 0, statusLabel: builtCount ? `Построено: ${builtCount} · работает: ${instances.filter((row) => row.active).length}`
         : owned.length ? `Не построено · записей: ${owned.length}` : "Отсутствует" };

@@ -62,6 +62,18 @@ export function instanceEditCommand(context) {
     if (field === "overtimeAllowed" || field === "name" || field === "operations" || field === "constructionCrewId") continue;
     if (typeof value !== "string") reject("Недопустимое описание здания.");
   }
+  let editedBuilding;
+  if (Object.hasOwn(args, "operations")) {
+    if (!Array.isArray(args.operations)) reject("Недопустимые настройки операций.");
+    editedBuilding = structuredClone(building);
+    const ids = new Set();
+    for (const row of args.operations) {
+      const { operationId, patch } = exactFields(row, ["operationId", "patch"]);
+      if (ids.has(operationId)) reject("Операция указана дважды.");
+      ids.add(operationId);
+      targets.push(...applyOperationSettings({ ...context, building: editedBuilding }, operationId, patch));
+    }
+  }
   const nextOvertime = Object.hasOwn(args, "overtimeAllowed") ? args.overtimeAllowed : building.overtimeAllowed;
   if (command.preview === true || (building.overtimeAllowed === true && !nextOvertime)) {
     const { prompt, plans } = confirmBuildingLaborChange(context, { ...building, overtimeAllowed: nextOvertime });
@@ -81,15 +93,6 @@ export function instanceEditCommand(context) {
     if (field === "overtimeAllowed" || field === "name" || field === "operations" || field === "constructionCrewId") continue;
     building[field] = value;
   }
-  if (Object.hasOwn(args, "operations")) {
-    if (!Array.isArray(args.operations)) reject("Недопустимые настройки операций.");
-    const ids = new Set();
-    for (const row of args.operations) {
-      const { operationId, patch } = exactFields(row, ["operationId", "patch"]);
-      if (ids.has(operationId)) reject("Операция указана дважды.");
-      ids.add(operationId);
-      targets.push(...applyOperationSettings(context, operationId, patch));
-    }
-  }
+  if (editedBuilding) building.production = editedBuilding.production;
   return { targets, residentIds };
 }
