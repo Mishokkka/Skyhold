@@ -71,6 +71,9 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
   const quantities = selectedYoung(source.young, args);
   const count = quantities.reduce((total, qty) => total + qty, adults);
   if (!count) reject("Выберите хотя бы одно животное.");
+  const destBeforeHeadcount = livestockHeadcount(destination.herd);
+  const destBeforeAdults = destination.herd.adults;
+  const sourceBeforeHeadcount = livestockHeadcount(source);
   const next = receivingHerd(destination, op.speciesId, count);
   const herd = next.herd;
   herd.adults += adults;
@@ -84,13 +87,59 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
   }
   const wool = Math.min(adults, source.woolReady);
   herd.woolReady += wool;
-  for (const key of ["lastWoolSeasonKey", "lastBirthSeasonKey"]) {
-    if (!herd[key] || source[key] === seasonKey) herd[key] = source[key];
+  if (adults > 0) {
+    const movedFemales = Math.max(0, adults - males);
+    const sourceBirthDone = source.lastBirthSeasonKey === seasonKey;
+    const sourceBirthExcluded = sourceBirthDone
+      ? movedFemales
+      : (source.birthProcessedSeasonKey === seasonKey ? Math.min(movedFemales, source.birthProcessedFemales ?? 0) : 0);
+    if (destBeforeAdults === 0) {
+      if (sourceBirthDone) herd.lastBirthSeasonKey = seasonKey;
+      else if (sourceBirthExcluded > 0) {
+        herd.birthProcessedSeasonKey = seasonKey;
+        herd.birthProcessedFemales = sourceBirthExcluded;
+      }
+    } else if (herd.lastBirthSeasonKey !== seasonKey && sourceBirthExcluded > 0) {
+      const prior = herd.birthProcessedSeasonKey === seasonKey ? (herd.birthProcessedFemales ?? 0) : 0;
+      herd.birthProcessedSeasonKey = seasonKey;
+      herd.birthProcessedFemales = prior + sourceBirthExcluded;
+    }
+    if (!sourceBirthDone && source.birthProcessedSeasonKey === seasonKey && sourceBirthExcluded > 0) {
+      source.birthProcessedFemales = Math.max(0, (source.birthProcessedFemales ?? 0) - sourceBirthExcluded);
+    }
+
+    const sourceWoolDone = source.lastWoolSeasonKey === seasonKey;
+    const sourceWoolExcluded = sourceWoolDone
+      ? adults
+      : (source.woolProcessedSeasonKey === seasonKey ? Math.min(adults, source.woolProcessedAdults ?? 0) : 0);
+    if (destBeforeAdults === 0) {
+      if (sourceWoolDone) herd.lastWoolSeasonKey = seasonKey;
+      else if (sourceWoolExcluded > 0) {
+        herd.woolProcessedSeasonKey = seasonKey;
+        herd.woolProcessedAdults = sourceWoolExcluded;
+      }
+    } else if (herd.lastWoolSeasonKey !== seasonKey && sourceWoolExcluded > 0) {
+      const prior = herd.woolProcessedSeasonKey === seasonKey ? (herd.woolProcessedAdults ?? 0) : 0;
+      herd.woolProcessedSeasonKey = seasonKey;
+      herd.woolProcessedAdults = prior + sourceWoolExcluded;
+    }
+    if (!sourceWoolDone && source.woolProcessedSeasonKey === seasonKey && sourceWoolExcluded > 0) {
+      source.woolProcessedAdults = Math.max(0, (source.woolProcessedAdults ?? 0) - sourceWoolExcluded);
+    }
+  }
+  const fullTransferToEmpty = destBeforeHeadcount === 0 && count === sourceBeforeHeadcount;
+  if (fullTransferToEmpty) {
+    herd.feedCreditNumerator = source.feedCreditNumerator ?? 0;
+    herd.productionRemainders = structuredClone(source.productionRemainders ?? { eggs: 0, milk: 0 });
   }
   const normalized = normalizeLivestockOperation(next);
   if (normalized.herd.young.length !== herd.young.length) reject("В загоне слишком много возрастных групп.");
   Object.assign(destination, normalized);
   source.woolReady -= wool;
+  if (fullTransferToEmpty) {
+    source.feedCreditNumerator = 0;
+    source.productionRemainders = { eggs: 0, milk: 0 };
+  }
   source.young = source.young.map((row, index) => ({ ...row, qty: row.qty - quantities[index] })).filter((row) => row.qty);
   return target;
 }

@@ -1311,6 +1311,12 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
     assert.equal(warning.includes("Крупный рогатый скот"), seasonId === "winter");
     assert.deepEqual(result.preparedHolding.storage.resources.map((row) => row.qty), [2, 3]);
   }
+  // CodeRabbit PR #51: at lastQd = 960, tenday processes spring QDs 961..1000 — no false winter warning for grazing cattle.
+  const springBoundary = holding([], [], [stock("cows", "live-cattle", 2)]);
+  springBoundary.gm.calendaria = { lastQd: 960 };
+  const boundaryResult = await runTenday(springBoundary);
+  assert.equal(boundaryResult.report.skipped.join(" ").includes("Крупный рогатый скот"), false,
+    "tenday 961..1000 is spring and must not emit a winter feed warning for outdoors cattle");
 }
 
 {
@@ -1377,6 +1383,46 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   assert.equal(total(), 5);
   assert.equal(test.owner.storage.log.filter((row) => row.operationId === demolition.operationId).length, 1);
   assert.ok(test.owner.storage.resources.every((row) => row.roomId === "outdoors"));
+
+  // CodeRabbit PR #51: young-only transfer does not poison destination's seasonal markers; mixed adult transfer preserves
+  // untreated destination animals while excluding already-processed incoming adults; full transfer to empty pen moves credit/remainders.
+  const seasonalOwner = holding([
+    pen("treated", { speciesId: "sheep", herd: { adults: 2, breedingMales: 1, lastBirthSeasonKey: "0", lastWoolSeasonKey: "0",
+      woolReady: 1, young: [{ id: "y-1", ageQd: 10, qty: 1, bornSeasonKey: "0" }], feedCreditNumerator: 15, productionRemainders: { eggs: 2500, milk: 5000 } } }),
+    pen("untreated", { speciesId: "sheep", herd: { adults: 3, breedingMales: 1, lastBirthSeasonKey: "", lastWoolSeasonKey: "", woolReady: 0, young: [] } }),
+    pen("empty-dest", { speciesId: "sheep", herd: { adults: 0, breedingMales: 0, young: [] } })
+  ]);
+  const sTest = fixture(seasonalOwner);
+  // 1) Young-only transfer from treated -> untreated must leave untreated's seasonal keys intact.
+  await sTest.run(sTest.command("production", "transferLivestock", "treated", {
+    operationId: "pen", targetBuildingId: "untreated", targetOperationId: "pen", adults: 0, youngIndices: [0]
+  }));
+  assert.equal(operation(sTest, "untreated", "pen").herd.lastBirthSeasonKey, "");
+  assert.equal(operation(sTest, "untreated", "pen").herd.lastWoolSeasonKey, "");
+  // 2) Transfer 2 already-treated adults (1 male, 1 female, 1 woolReady) into untreated (3 adults: 1 male, 2 females).
+  await sTest.run(sTest.command("production", "transferLivestock", "treated", {
+    operationId: "pen", targetBuildingId: "untreated", targetOperationId: "pen", adults: 2, breedingMales: 1
+  }));
+  const mixedPlan = planLivestockTenday({
+    profile: livestockProfileForSpecies("sheep"),
+    state: operation(sTest, "untreated", "pen").herd,
+    seasonId: "spring", seasonKey: "0", availableFeedUnits: 10, availableWorkQd: 20, elapsedQd: 4
+  });
+  assert.equal(mixedPlan.born, 2, "only the 2 untreated destination females breed, not the already-bred incoming female");
+  assert.equal(mixedPlan.stateAfter.woolReady, 4, "1 carried woolReady + 3 newly grown wool on untreated destination sheep");
+  // 3) Full transfer into an empty pen carries feedCreditNumerator & productionRemainders and clears source.
+  const creditOwner = holding([
+    pen("full-src", { speciesId: "goats", herd: { adults: 2, breedingMales: 1, feedCreditNumerator: 17, productionRemainders: { eggs: 0, milk: 4000 }, young: [] } }),
+    pen("empty-dst", { speciesId: "goats", herd: { adults: 0, breedingMales: 0, young: [] } })
+  ]);
+  const cTest = fixture(creditOwner);
+  await cTest.run(cTest.command("production", "transferLivestock", "full-src", {
+    operationId: "pen", targetBuildingId: "empty-dst", targetOperationId: "pen", adults: 2, breedingMales: 1
+  }));
+  assert.equal(operation(cTest, "empty-dst", "pen").herd.feedCreditNumerator, 17);
+  assert.equal(operation(cTest, "empty-dst", "pen").herd.productionRemainders.milk, 4000);
+  assert.equal(operation(cTest, "full-src", "pen").herd.feedCreditNumerator, 0);
+  assert.equal(operation(cTest, "full-src", "pen").herd.productionRemainders.milk, 0);
 }
 
 console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");

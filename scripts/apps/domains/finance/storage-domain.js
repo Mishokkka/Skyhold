@@ -303,11 +303,15 @@ _storageAvailableRowQuantity(holding, row = {}) {
 },
 
 _storageRowFitsAfterEdit(holding, row, replacement) {
-  const roomId = this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
-  const room = this._storageRooms(holding, { includeUnavailable: true }).find((entry) => entry.id === roomId);
-  const effectiveLoad = resource => storageEffectiveRowLoad(room, resource, this._storageRowLoad(resource));
-  const load = effectiveLoad(replacement) - effectiveLoad(row);
-  return load <= 0 || Boolean(room?.available && (room.unlimited || load <= room.free + 0.0001));
+  const oldRoomId = this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
+  const nextRoomId = this._normalizeStorageRoomId(replacement?.roomId ?? replacement?.storageRoomId ?? oldRoomId);
+  const rooms = this._storageRooms(holding, { includeUnavailable: true });
+  const nextRoom = rooms.find((entry) => entry.id === nextRoomId);
+  const effectiveLoad = (room, resource) => storageEffectiveRowLoad(room, resource, this._storageRowLoad(resource));
+  const load = nextRoomId === oldRoomId
+    ? effectiveLoad(nextRoom, replacement) - effectiveLoad(nextRoom, row)
+    : effectiveLoad(nextRoom, replacement);
+  return load <= 0 || Boolean(nextRoom?.available && (nextRoom.unlimited || load <= nextRoom.free + 0.0001));
 },
 
 _setStorageResourceQuantity(holding, row, quantity) {

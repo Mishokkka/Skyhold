@@ -91,6 +91,10 @@ export function normalizeLivestockState(value = {}, profile = {}) {
     woolReady: Math.min(adults, whole(value.woolReady)),
     lastBirthSeasonKey: text(value.lastBirthSeasonKey),
     lastWoolSeasonKey: text(value.lastWoolSeasonKey),
+    birthProcessedSeasonKey: text(value.birthProcessedSeasonKey),
+    birthProcessedFemales: Math.min(Math.max(0, adults - breedingMales), whole(value.birthProcessedFemales)),
+    woolProcessedSeasonKey: text(value.woolProcessedSeasonKey),
+    woolProcessedAdults: Math.min(adults, whole(value.woolProcessedAdults)),
     productionRemainders: { eggs: Math.min(9999, whole(value.productionRemainders?.eggs)), milk: Math.min(9999, whole(value.productionRemainders?.milk)) },
     shortagePeriods: whole(value.shortagePeriods),
     shortageQd: whole(value.shortageQd, whole(value.shortagePeriods) * 40),
@@ -200,16 +204,20 @@ function feedingPlan(state, profile, seasonId, availableFeedUnits, feedPriority 
 
 function seasonalBirths(state, profile, feeding, seasonId, seasonKey) {
   if (!profile.breedingSeasonId || text(seasonId) !== profile.breedingSeasonId) return 0;
-  if (!text(seasonKey) || state.lastBirthSeasonKey === text(seasonKey)) return 0;
+  const activeSeasonKey = text(seasonKey);
+  if (!activeSeasonKey || state.lastBirthSeasonKey === activeSeasonKey) return 0;
   if (state.breedingMales < 1 || feeding.fedAdults < 2) return 0;
   const fedBreedingMales = Math.min(state.breedingMales, feeding.fedAdults);
   if (!fedBreedingMales) return 0;
-  const fedFemales = Math.max(0, feeding.fedAdults - fedBreedingMales);
+  const excludedFemales = state.birthProcessedSeasonKey === activeSeasonKey ? whole(state.birthProcessedFemales) : 0;
+  const fedFemales = Math.max(0, feeding.fedAdults - fedBreedingMales - excludedFemales);
   const requested = Math.floor((fedFemales * profile.offspringNumerator) / profile.offspringDenominator);
   const born = Math.min(requested, Math.max(0, state.capacity - livestockHeadcount(state)));
   if (born > 0) {
-    state.lastBirthSeasonKey = text(seasonKey);
-    state.young = normalizeCohorts([...state.young, { id: `young-${text(seasonKey)}`, qty: born, ageQd: 0, bornSeasonKey: text(seasonKey) }]);
+    state.lastBirthSeasonKey = activeSeasonKey;
+    state.birthProcessedSeasonKey = "";
+    state.birthProcessedFemales = 0;
+    state.young = normalizeCohorts([...state.young, { id: `young-${activeSeasonKey}`, qty: born, ageQd: 0, bornSeasonKey: activeSeasonKey }]);
   }
   return born;
 }
@@ -258,8 +266,12 @@ function woolPlan(state, profile, feeding, seasonId, seasonKey, requestedQty, av
     && activeSeasonKey
     && state.lastWoolSeasonKey !== activeSeasonKey
   ) {
+    const excludedAdults = state.woolProcessedSeasonKey === activeSeasonKey ? whole(state.woolProcessedAdults) : 0;
+    const newlyGrown = Math.max(0, Math.min(state.adults, feeding.fedAdults) - excludedAdults);
     state.lastWoolSeasonKey = activeSeasonKey;
-    state.woolReady = Math.max(state.woolReady, Math.min(state.adults, feeding.fedAdults));
+    state.woolProcessedSeasonKey = "";
+    state.woolProcessedAdults = 0;
+    state.woolReady = Math.min(state.adults, Math.max(state.woolReady, state.woolReady + newlyGrown));
   }
   const readyBefore = state.woolReady;
   const canShear = availableWorkQd >= profile.shearBatchWorkQd;

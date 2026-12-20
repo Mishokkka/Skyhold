@@ -194,6 +194,18 @@ export function checkContentPackCharacterization() {
       assert.deepEqual([offer.ubiquity, offer.baseStock, offer.baseDemand], [tier, stock, stock], species);
     }
   }
+  const sangrenLocation = loreTemplate.content.regions.find((row) => row.countryId === "sangren");
+  const sangrenComposed = composeMarketLocation({
+    location: sangrenLocation,
+    economy: loreTemplate.content.marketEconomy,
+    resources: loreTemplate.content.resources,
+    locations: loreTemplate.content.regions
+  });
+  const sangrenHorses = sangrenComposed.offers.find((row) => row.resourceId === "live-horses");
+  assert.equal(sangrenHorses?.id, "market-live-horses",
+    "country rule tags must not materialize live-horses with a synthetic generated offer");
+  assert.ok(sangrenHorses.baseStock > 0 && sangrenHorses.baseStock < 60,
+    "Sangren live-horses stock must scale from species baseStock 8, not materialized 36");
   assert.equal(libraryRaw.version, loreTemplateRaw.version, "the materials library and full network must share one generator version");
   assert.deepEqual(libraryRaw.content.resources, loreTemplateRaw.content.resources, "both generated packs must carry the same canonical resource catalog");
   assert.equal(library.content.resources.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "material library must provide every canonical good and omit system money");

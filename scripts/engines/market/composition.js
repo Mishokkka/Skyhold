@@ -1,3 +1,4 @@
+import { isLiveLivestockResource } from "../../core/resources.js";
 import { normalizeEventRegionOptions } from "../../data/random-events.js";
 import { normalizeMarketEconomy } from "../../data/market/economy.js";
 import { resolveMarketOfferEconomics } from "./pricing.js";
@@ -185,7 +186,7 @@ function materializedOffers(source = {}, resources = []) {
   const output = [];
   for (const resource of resources ?? []) {
     const resourceId = String(resource?.id ?? "");
-    if (!resourceId || resourceId === "money" || resource.hidden || resource.isMoney || explicitIds.has(resourceId)) continue;
+    if (!resourceId || resourceId === "money" || resource.hidden || resource.isMoney || explicitIds.has(resourceId) || isLiveLivestockResource(resource)) continue;
     const tags = marketOfferTags({ resourceId, kind: "material", tags: resource.marketTags ?? [] }, resource);
     if (!selectors.some((selector) => tags.some((tag) => materializationTagMatches(tag, selector)))) continue;
     const groups = new Set(resource.materialGroups ?? []);

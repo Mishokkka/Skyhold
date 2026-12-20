@@ -280,8 +280,8 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
       return advanceTendayClock(holding);
     });
     const seasonIds = new Set([
-      (deps.seasonAtQd?.(startQd, holding, startQd) ?? productionSeasonAtQd(startQd)).seasonId,
-      (deps.seasonAtQd?.(endQd - 1, holding, startQd) ?? productionSeasonAtQd(endQd - 1)).seasonId
+      (deps.seasonAtQd?.(startQd + 1, holding, startQd) ?? productionSeasonAtQd(startQd + 1)).seasonId,
+      (deps.seasonAtQd?.(endQd, holding, startQd) ?? productionSeasonAtQd(endQd)).seasonId
     ]);
     const unattended = new Set();
     for (const row of holding.storage.resources) {
