@@ -59,6 +59,8 @@ export function checkEconomyResourceCatalogCharacterization() {
   assert.ok(rows.every((row) => Number.isInteger(row.shelfLifeQd) && row.shelfLifeQd >= 0));
   assert.ok(rows.every((row) => Array.isArray(row.marketTags)), "broad market taxonomy must use marketTags");
   assert.ok(rows.every((row) => typeof row.categoryTag === "string"), "each resource owns at most one substitution tag");
+  assert.deepEqual(rows.filter((row) => /[A-Za-z]/.test(row.label)).map((row) => row.id), [],
+    "all built-in resource labels must be localized in Russian");
 
   assert.equal(byId.get("stone").categoryTag, "masonry");
   assert.equal(byId.get("bricks").categoryTag, "masonry");

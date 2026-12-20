@@ -17374,7 +17374,7 @@
     "resources": [
       {
         "id": "wood",
-        "label": "Wood",
+        "label": "Древесина",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "3_F00L/Icons/Items/Regular/Wood.webp",
@@ -17419,7 +17419,7 @@
       },
       {
         "id": "stone",
-        "label": "Stone",
+        "label": "Камень",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "3_F00L/Icons/Items/TradeGoods/Stone.webp",
@@ -17462,7 +17462,7 @@
       },
       {
         "id": "bricks",
-        "label": "Bricks",
+        "label": "Кирпич",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "",
@@ -17500,7 +17500,7 @@
       },
       {
         "id": "glass",
-        "label": "Glass",
+        "label": "Стекло",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "3_F00L/Icons/Items/TradeGoods/Glass.webp",
@@ -17540,7 +17540,7 @@
       },
       {
         "id": "straw",
-        "label": "Straw",
+        "label": "Солома",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "",
@@ -17577,7 +17577,7 @@
       },
       {
         "id": "rope",
-        "label": "Rope",
+        "label": "Канат",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "",
@@ -17617,7 +17617,7 @@
       },
       {
         "id": "marble",
-        "label": "Marble",
+        "label": "Мрамор",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "",
@@ -17655,7 +17655,7 @@
       },
       {
         "id": "rare-wood",
-        "label": "Rare Wood",
+        "label": "Редкая древесина",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes-stacked",
         "img": "",
@@ -17697,7 +17697,7 @@
       },
       {
         "id": "iron-ore",
-        "label": "Iron Ore",
+        "label": "Железная руда",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
         "img": "3_F00L/Icons/Items/TradeGoods/IronOre.webp",
@@ -17739,7 +17739,7 @@
       },
       {
         "id": "iron",
-        "label": "Iron",
+        "label": "Железо",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
         "img": "3_F00L/Icons/Items/TradeGoods/Iron.webp",
@@ -17785,7 +17785,7 @@
       },
       {
         "id": "steel",
-        "label": "Steel",
+        "label": "Сталь",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
         "img": "",
@@ -17824,7 +17824,7 @@
       },
       {
         "id": "copper",
-        "label": "Copper",
+        "label": "Медь",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
         "img": "3_F00L/Icons/Items/TradeGoods/CopperIngot.webp",
@@ -18020,7 +18020,7 @@
       },
       {
         "id": "silver",
-        "label": "Silver",
+        "label": "Серебро",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
         "img": "3_F00L/Icons/Items/TradeGoods/Silver.webp",
@@ -18062,7 +18062,7 @@
       },
       {
         "id": "gold",
-        "label": "Gold",
+        "label": "Золото",
         "unit": "ед.",
         "icon": "fa-solid fa-cubes",
         "img": "3_F00L/Icons/Items/TradeGoods/Gold.webp",
@@ -18104,7 +18104,7 @@
       },
       {
         "id": "wool",
-        "label": "Wool",
+        "label": "Шерсть",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
         "img": "3_F00L/Icons/Items/TradeGoods/Wool.webp",
@@ -18145,7 +18145,7 @@
       },
       {
         "id": "plant-fiber",
-        "label": "Plant Fiber",
+        "label": "Растительное волокно",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
         "img": "",
@@ -18188,7 +18188,7 @@
       },
       {
         "id": "cloth",
-        "label": "Cloth",
+        "label": "Ткань",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
         "img": "3_F00L/Icons/Items/TradeGoods/ClothWool.webp",
@@ -18235,7 +18235,7 @@
       },
       {
         "id": "pelt",
-        "label": "Pelt",
+        "label": "Шкуры",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
         "img": "3_F00L/Icons/Items/TradeGoods/Pelt.webp",
@@ -18278,7 +18278,7 @@
       },
       {
         "id": "leather",
-        "label": "Leather",
+        "label": "Кожа",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
         "img": "3_F00L/Icons/Items/TradeGoods/Leather.webp",
@@ -18319,7 +18319,7 @@
       },
       {
         "id": "silk",
-        "label": "Silk",
+        "label": "Шёлк",
         "unit": "ед.",
         "icon": "fa-solid fa-shirt",
         "img": "3_F00L/Icons/Items/TradeGoods/ClothSilk.webp",
@@ -18365,7 +18365,7 @@
       },
       {
         "id": "tallow",
-        "label": "Tallow",
+        "label": "Жир",
         "unit": "ед.",
         "icon": "fa-solid fa-droplet",
         "img": "3_F00L/Icons/Items/TradeGoods/Tallow.webp",
@@ -18449,7 +18449,7 @@
       },
       {
         "id": "grain",
-        "label": "Grain",
+        "label": "Зерно",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/Regular/Grain.webp",
@@ -18500,7 +18500,7 @@
       },
       {
         "id": "flour",
-        "label": "Flour",
+        "label": "Мука",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/TradeGoods/Flour.webp",
@@ -18542,7 +18542,7 @@
       },
       {
         "id": "vegetables",
-        "label": "Vegetables",
+        "label": "Овощи",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/Kitchen/Veggie.webp",
@@ -18591,7 +18591,7 @@
       },
       {
         "id": "fruits",
-        "label": "Fruits",
+        "label": "Фрукты",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/Kitchen/Fruits.webp",
@@ -18637,7 +18637,7 @@
       },
       {
         "id": "meat",
-        "label": "Meat",
+        "label": "Мясо",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/Kitchen/Meat.webp",
@@ -18684,7 +18684,7 @@
       },
       {
         "id": "fish",
-        "label": "Fish",
+        "label": "Рыба",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -18725,7 +18725,7 @@
       },
       {
         "id": "eggs",
-        "label": "Eggs",
+        "label": "Яйца",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -18766,7 +18766,7 @@
       },
       {
         "id": "milk",
-        "label": "Milk",
+        "label": "Молоко",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/Kitchen/Milk.webp",
@@ -18810,7 +18810,7 @@
       },
       {
         "id": "honey",
-        "label": "Honey",
+        "label": "Мёд",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/Kitchen/Honey.webp",
@@ -18855,7 +18855,7 @@
       },
       {
         "id": "herbs",
-        "label": "Herbs",
+        "label": "Травы",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "3_F00L/Icons/Items/TradeGoods/Herbs.webp",
@@ -18900,7 +18900,7 @@
       },
       {
         "id": "animal-feed",
-        "label": "Animal Feed",
+        "label": "Корм для животных",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -18944,7 +18944,7 @@
       },
       {
         "id": "water",
-        "label": "Water",
+        "label": "Вода",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -18983,7 +18983,7 @@
       },
       {
         "id": "salt",
-        "label": "Salt",
+        "label": "Соль",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -19022,7 +19022,7 @@
       },
       {
         "id": "sugar",
-        "label": "Sugar",
+        "label": "Сахар",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -19061,7 +19061,7 @@
       },
       {
         "id": "spices",
-        "label": "Spices",
+        "label": "Пряности",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -19101,7 +19101,7 @@
       },
       {
         "id": "hops",
-        "label": "Hops",
+        "label": "Хмель",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -19141,7 +19141,7 @@
       },
       {
         "id": "grapes",
-        "label": "Grapes",
+        "label": "Виноград",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -19181,7 +19181,7 @@
       },
       {
         "id": "cooking-oil",
-        "label": "Cooking Oil",
+        "label": "Пищевое масло",
         "unit": "ед.",
         "icon": "fa-solid fa-basket-shopping",
         "img": "",
@@ -19221,7 +19221,7 @@
       },
       {
         "id": "bread",
-        "label": "Bread",
+        "label": "Хлеб",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
         "img": "3_F00L/Icons/Items/TradeGoods/Bread.webp",
@@ -19610,7 +19610,7 @@
       },
       {
         "id": "aged-cheese",
-        "label": "Aged Cheese",
+        "label": "Выдержанный сыр",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
         "img": "",
@@ -19649,7 +19649,7 @@
       },
       {
         "id": "dried-fruit",
-        "label": "Dried Fruit",
+        "label": "Сухофрукты",
         "unit": "ед.",
         "icon": "fa-solid fa-bowl-food",
         "img": "",
@@ -20527,7 +20527,7 @@
       },
       {
         "id": "explosives",
-        "label": "Explosives",
+        "label": "Взрывчатка",
         "unit": "ед.",
         "icon": "fa-solid fa-bomb",
         "img": "",
@@ -20933,7 +20933,7 @@
       },
       {
         "id": "tea",
-        "label": "Tea",
+        "label": "Чай",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
         "img": "",
@@ -20971,7 +20971,7 @@
       },
       {
         "id": "coffee",
-        "label": "Coffee",
+        "label": "Кофе",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
         "img": "",
@@ -21009,7 +21009,7 @@
       },
       {
         "id": "cocoa",
-        "label": "Cocoa",
+        "label": "Какао",
         "unit": "ед.",
         "icon": "fa-solid fa-gem",
         "img": "",
@@ -21047,7 +21047,7 @@
       },
       {
         "id": "tobacco",
-        "label": "Tobacco",
+        "label": "Табак",
         "unit": "ед.",
         "icon": "fa-solid fa-smoking",
         "img": "",

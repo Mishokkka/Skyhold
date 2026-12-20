@@ -97,7 +97,7 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   // Smoke fix S2: blueprint passport shows recipe inputs -> outputs and Russian shell role labels; inn housing has minQd=0.
   const snap = { holding, user: gm, catalog: { buildings: BUILDING_CATALOG_V74 } };
   const tanneryPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "tannery"));
-  assert.match(tanneryPassport, /36\s.*→\s*36/);
+  assert.ok(tanneryPassport.includes("36 Шкуры → 36 Кожа"));
   const thPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "town-hall"));
   assert.ok(thPassport.includes("Оборона: базовый порог 18 QD (фиксированный)"));
   const innPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "inn"));
@@ -293,7 +293,7 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   const passport = () => describeBlueprintPassportV74(snapshot, plan.id);
   const html = render("blueprint-passport", passport());
   assertPlayerHtml(html);
-  assert.match(html, /Объём: 17.*Сложность: -1.*Stone × 6, Кладочные материалы × 2, Смесь × 3/);
+  assert.match(html, /Объём: 17.*Сложность: -1.*Камень × 6, Кладочные материалы × 2, Смесь × 3/);
   assert.match(html, /Основное: 4 ММ в месяц.*Рабочее: 5 ММ в месяц.*Оплата труда: 2 ММ в день/);
   assert.match(html, /Содержание: 7 ММ за десятник.*Ставка: 8 ММ в день/);
   assert.match(html, /Требования: П 1, Т 2, К 3, В 4.*Бонусы: П \+3, Репутация \+1, Мораль -2, Оборона \+4/);
