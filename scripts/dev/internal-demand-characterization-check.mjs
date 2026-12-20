@@ -84,6 +84,9 @@ export function checkInternalDemandCharacterization() {
     ["market-flow", 120]
   ], "resident wage ratio must not reduce independent guest demand");
 
+  const livestock = planInternalDemand({ pools: [{ id: "population", budgetCopper: 10000, allowedTags: ["all"] }],
+    channels: [channel("tavern")], candidates: [candidate("cattle", { resourceId: "live-cattle", forSale: true })] });
+  assert.equal(livestock.soldUnits, 0);
   const sharedPoolPlan = planInternalDemand({
     operationId: "demand-1",
     pools: [{ id: "population", budgetCopper: 50, allowedTags: ["all"], priority: 1 }],

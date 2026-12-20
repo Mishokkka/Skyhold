@@ -103,6 +103,14 @@ function dependencies() {
 export async function checkStorageBatchCharacterization() {
   const deps = dependencies();
   const holding = fixture();
+  const mixed = fixture();
+  mixed.storage.resources[0].roomId = "outdoors";
+  mixed.storage.resources.push({ id: "live", resourceId: "live-goats", qty: 1, roomId: "outdoors" });
+  const before = structuredClone(mixed);
+  const move = { holding: mixed, rowIds: ["res-a", "live"], fromRoomId: "outdoors", toRoomId: "target", dependencies: deps };
+  assert.match(planStorageBatchMove(move).message, /Живой скот/);
+  assert.equal(applyStorageBatchMove(move).ok, false);
+  assert.deepEqual(mixed, before);
   const oversized = fixture();
   oversized.storage.items = Array.from({ length: 201 }, (_, index) => ({
     id: `stack-${index}`, roomId: "source", qty: 1, weight: 1

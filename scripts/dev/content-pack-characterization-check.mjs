@@ -186,6 +186,14 @@ export function checkContentPackCharacterization() {
   const libraryPath = path.join(root, "examples/content-packs/air-islands-materials-and-country-markets.json");
   const libraryRaw = JSON.parse(readFileSync(libraryPath, "utf8"));
   const library = normalizeContentPack(libraryRaw);
+  for (const pack of [libraryRaw, loreTemplateRaw]) {
+    for (const [species, tier, stock] of [["cattle", "specialized", 10], ["horses", "specialized", 8],
+      ["pigs", "ordinary", 18], ["sheep", "ordinary", 24], ["goats", "ordinary", 24],
+      ["poultry", "common", 48], ["rabbits", "common", 48]]) {
+      const offer = pack.content.marketEconomy.baseOffers.find((row) => row.resourceId === `live-${species}`);
+      assert.deepEqual([offer.ubiquity, offer.baseStock, offer.baseDemand], [tier, stock, stock], species);
+    }
+  }
   assert.equal(libraryRaw.version, loreTemplateRaw.version, "the materials library and full network must share one generator version");
   assert.deepEqual(libraryRaw.content.resources, loreTemplateRaw.content.resources, "both generated packs must carry the same canonical resource catalog");
   assert.equal(library.content.resources.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "material library must provide every canonical good and omit system money");

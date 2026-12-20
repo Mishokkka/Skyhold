@@ -68,10 +68,11 @@ export function readBuildingForm(form, paths) {
     ({ path: control.name, type: control.dataset.v74Type, value: readControl(control) })));
 }
 
-export function buildingControlCommand({ commandType: type, commandAction: action, operationId, batchId, mode, buildingId }, { crewId, herdDiscard } = {}) {
+export function buildingControlCommand({ commandType: type, commandAction: action, operationId, batchId, mode, buildingId }, { crewId, herdDiscard, herdRelease } = {}) {
   const args = { ...(operationId ? { operationId } : {}), ...(batchId ? { batchId } : {}), ...(mode ? { mode } : {}) };
   if (type === "construction" && action === "roll") args.crewId = crewId;
   if (type === "demolition" && herdDiscard) args.herdDisposition = "discard";
+  else if (type === "demolition" && herdRelease) args.herdDisposition = "release";
   return { type, action, buildingId, args };
 }
 

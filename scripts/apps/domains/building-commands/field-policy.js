@@ -40,7 +40,7 @@ const operation = Object.freeze({
 const productionActions = Object.freeze({
   craft: Object.freeze(["configure", "setCraftMode", "cancelCraftBatch", "cancelAllCraftBatches"]),
   agriculture: Object.freeze(["configure", "startSowing"]),
-  livestock: Object.freeze(["configure"]),
+  livestock: Object.freeze(["configure", "settleLivestock", "transferLivestock", "releaseLivestock"]),
   service: Object.freeze(["configure"])
 });
 const playerOrders = Object.freeze(["slaughterQty", "shearQty"]);

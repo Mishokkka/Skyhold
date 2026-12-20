@@ -1,3 +1,4 @@
+import { isLiveLivestockResource } from "../../core/resources.js";
 export function moveStorageResource({
   holding,
   resourceId = "",
@@ -36,6 +37,9 @@ export function moveStorageResource({
   const toRoom = deps.normalizeStorageRoomId(toRoomId);
   if (fromRoom === toRoom) return { ok: false, message: "Выбери разные склады." };
   const id = deps.storageResourceId({ resourceId, name });
+  if (isLiveLivestockResource(id) && toRoom !== "outdoors") {
+    return { ok: false, message: "Живой скот можно держать только под открытым небом." };
+  }
   if (deps.isStorageMoneyResource({ resourceId, name })) {
     return { ok: false, message: "Деньги перемещаются через казну, не через склады." };
   }

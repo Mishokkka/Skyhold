@@ -2,6 +2,7 @@
 import { clone, makeId } from "../../../data/utils.js";
 import {
   isMoneyResource,
+  isLiveLivestockResource,
   isStorageMoneyResource,
   normalizeResourceId,
   normalizeResourceRow,
@@ -255,7 +256,7 @@ _findCompatibleStorageStack(holding, resource, roomId) {
 },
 
 _replenishStorageSaleStock(holding, resource, roomId) {
-  if (resource.resourceId === "custom" || resource.forSale !== undefined) return resource;
+  if (isLiveLivestockResource(resource) || resource.resourceId === "custom" || resource.forSale !== undefined) return resource;
   const rows = (holding?.storage?.resources ?? []).filter((row) =>
     this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId) === roomId
       && this._storageResourceMatches(row, resource));
@@ -345,7 +346,7 @@ _storageAdd(holding, resource = {}, qty = 0) {
     return { id: "money", resourceId: "money", name: "Деньги", qty: this._moneyCopper(holding), unit: "медн.", notes: "" };
   }
   const name = id === "custom" ? String(resource.name ?? "Ресурс") : resourceLabel(id);
-  const roomId = this._normalizeStorageRoomId(resource.roomId ?? resource.storageRoomId);
+  const roomId = isLiveLivestockResource(id) ? "outdoors" : this._normalizeStorageRoomId(resource.roomId ?? resource.storageRoomId);
   const identity = { resourceId: id, name, roomId, storageRowId: resource.storageRowId };
   let incoming = { ...resource, ...identity };
   let row = resource.storageRowId || amount < 0 ? this._storageFind(holding, identity) : null;

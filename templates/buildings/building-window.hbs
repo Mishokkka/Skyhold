@@ -40,7 +40,13 @@
           {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=actions buildingId=card.buildingId blocked=notice.canRetry}}
         </div>
         {{#if canDiscardHerd}}
-          <label class="fbls-choice-card"><input type="checkbox" data-v74-herd-discard {{#if herdDiscard}}checked{{/if}}> При сносе вывести стадо из владения</label>
+          <label class="fbls-field">Стадо при сносе
+            <select data-v74-herd-disposition aria-label="Стадо при сносе">
+              <option value="">Выберите действие</option>
+              <option value="release" {{#if herdRelease}}selected{{/if}}>Выпустить взрослых под открытое небо, потерять молодняк</option>
+              <option value="discard" {{#if herdDiscard}}selected{{/if}}>Вывести всё стадо из владения</option>
+            </select>
+          </label>
         {{/if}}
       {{else if production}}
         {{> "modules/fbl-skyhold/templates/buildings/production.hbs"}}

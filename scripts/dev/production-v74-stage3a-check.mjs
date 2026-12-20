@@ -24,6 +24,8 @@ import { stepCraftOperation } from "../engines/production/craft.js";
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
 import { normalizeBuildingProduction } from "../engines/production/operations.js";
 import { projectStorageLogV74 } from "../engines/production/projection.js";
+import { livestockProfileForSpecies } from "../data/livestock.js";
+import { planLivestockTenday } from "../engines/economy/livestock.js";
 import { minimumStorageCapacityV74 } from "../engines/production/storage.js";
 import { prepareSingleTendayV74, prepareTendaysV74 } from "../engines/production/tenday-v74.js";
 import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
@@ -1289,6 +1291,92 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   assert.equal(functionDailyRate(mixed, "craft:mill"), 0);
   assert.ok(validateHoldingWorkAllocations(owner).issues.some(({ code }) => code === "work-target-unpaid"));
   assert.deepEqual(planProductionLabor(owner).workers, []);
+}
+
+{
+  for (const species of ["cattle", "horses", "goats", "sheep", "poultry", "pigs", "rabbits"]) {
+    const profile = livestockProfileForSpecies(species);
+    assert.equal(profile.feedResourceId, "animal-feed");
+    for (const seasonId of ["spring", "summer", "autumn", "winter"]) {
+      const { feeding } = planLivestockTenday({ profile, seasonId, state: { adults: 2 } });
+      const grazing = seasonId !== "winter" && ["cattle", "horses", "goats", "sheep"].includes(species);
+      assert.equal(feeding.feedRequired === 0, grazing, `${species}: ${seasonId}`);
+    }
+  }
+  for (const seasonId of ["summer", "winter"]) {
+    const result = await runTenday(holding([], [], [stock("cows", "live-cattle", 2), stock("pigs", "live-pigs", 3)]),
+      { seasonAtQd: () => ({ seasonId, seasonKey: seasonId }) });
+    const warning = result.report.skipped.join(" ");
+    assert.match(warning, /Свиньи/);
+    assert.equal(warning.includes("Крупный рогатый скот"), seasonId === "winter");
+    assert.deepEqual(result.preparedHolding.storage.resources.map((row) => row.qty), [2, 3]);
+  }
+}
+
+{
+  const pen = (id, fields = {}) => building(id, [{ id: "pen", kind: "livestock", speciesId: "goats",
+    speciesOptions: ["goats", "sheep"], ...fields }]);
+  const cohort = { id: "lambs", ageQd: 27, qty: 2, bornSeasonKey: "0" };
+  const owner = holding([pen("source", { speciesId: "sheep", herd: { adults: 2, breedingMales: 1,
+    lastWoolSeasonKey: "0", lastBirthSeasonKey: "0", woolReady: 1, young: [cohort] } }), pen("second"),
+  pen("hidden", { visibility: "gm" })], [], [stock("flock", "live-sheep", 5)]);
+  owner.special = { transportV2: { orders: [{ direction: "outbound", status: "scheduled",
+    cargo: [{ rowId: "flock", lotId: "reserved", batchId: "flock-lot", qty: 3 }] }] } };
+  const test = fixture(owner);
+  const request = (action, fields, id = "source") => test.command("production", action, id, { operationId: "pen", ...fields });
+  const settle = (adults, fields = {}) => request("settleLivestock", { adults, ...fields });
+  const move = (fields = {}) => request("transferLivestock", { targetBuildingId: "second", targetOperationId: "pen",
+    adults: 2, breedingMales: 1, youngIndices: [0], ...fields });
+  const get = (id) => operation(test, id, "pen").herd;
+  const total = () => test.owner.storage.resources.reduce((sum, row) => sum + row.qty, 0);
+  for (const bad of [settle(3), settle(1.5), settle(1, { breedingMales: 2 }), settle(1, { speciesId: "goats" }),
+    move({ youngIndices: [0, 0] }), move({ youngIndices: [1] }), move({ targetBuildingId: "source" }),
+    move({ adults: 0, breedingMales: 0, youngIndices: [] })]) await assert.rejects(test.run(bad), invalid);
+  await assert.rejects(test.run(move({ targetBuildingId: "hidden" })), forbidden);
+  assert.equal(test.writes, 0);
+  const buy = settle(2);
+  await test.run(buy);
+  await test.run(buy);
+  assert.equal(test.writes, 1);
+  assert.equal(total(), 3);
+  const transfer = move();
+  await test.run(transfer);
+  await test.run(transfer);
+  assert.equal(get("source").adults, 2);
+  assert.equal(get("source").breedingMales, 0);
+  assert.deepEqual(get("source").young, []);
+  const target = get("second");
+  assert.equal(operation(test, "second", "pen").label, "Овцы");
+  assert.deepEqual(target.young, [cohort]);
+  assert.deepEqual([target.speciesId, target.adults, target.breedingMales, target.lastBirthSeasonKey,
+    target.lastWoolSeasonKey, target.woolReady], ["sheep", 2, 1, "0", "0", 1]);
+  // Partial youngCount transfer splits cohort without duplicating cohort id.
+  await test.run(request("transferLivestock", { targetBuildingId: "source", targetOperationId: "pen",
+    adults: 0, youngCount: 1 }, "second"));
+  assert.equal(get("second").young[0].qty, 1);
+  assert.equal(get("source").young[0].qty, 1);
+  assert.notEqual(get("source").young[0].id, get("second").young[0].id);
+  await test.run(request("transferLivestock", { targetBuildingId: "second", targetOperationId: "pen",
+    adults: 0, youngCount: 1 }, "source"));
+  assert.equal(get("second").young.reduce((sum, row) => sum + row.qty, 0), 2);
+  assert.equal(new Set(get("second").young.map((row) => row.id)).size, get("second").young.length);
+  await assert.rejects(test.run(request("releaseLivestock", { adults: 3 }, "second")), invalid);
+  const release = request("releaseLivestock", { adults: 1 }, "second");
+  await test.run(release);
+  await test.run(release);
+  assert.equal(get("second").breedingMales, 1);
+  assert.equal(total(), 4);
+  const demolition = test.command("demolition", "demolish", "second", { herdDisposition: "release" });
+  const preview = await test.run(demolition);
+  assert.equal(total(), 4);
+  assert.equal(preview.preview.herds[0].lostYoungHeads, 2);
+  assert.equal(preview.preview.herds[0].releasedAdults, 1);
+  const confirmed = confirm(demolition, preview);
+  await test.run(confirmed);
+  await test.run(confirmed);
+  assert.equal(total(), 5);
+  assert.equal(test.owner.storage.log.filter((row) => row.operationId === demolition.operationId).length, 1);
+  assert.ok(test.owner.storage.resources.every((row) => row.roomId === "outdoors"));
 }
 
 console.log("Production v74 stages 3A and 3A+: commands, labor, catalog, card projection and static imports passed.");

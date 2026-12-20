@@ -12,6 +12,7 @@ import { choice, text, whole } from "../../../engines/production/operation-field
 import { storeProductionOutput } from "../../../engines/production/storage.js";
 import { confirmation, exactFields, reject, requireBuilding, requireTarget, unavailable } from "./contract.js";
 import { buildingFieldPolicy } from "./field-policy.js";
+import { livestockCommand } from "./livestock.js";
 
 const boolean = (value) => choice(value, [true, false], "flag");
 
@@ -85,6 +86,7 @@ export function productionCommand(context) {
   if (!policy.productionActions[op.kind].includes(command.action)) reject("Недопустимое действие операции.");
   const targets = [target];
   const currentQd = holding.gm?.calendaria?.lastQd ?? 0;
+  if (op.kind === "livestock") return livestockCommand(context, op, target, seasonAtQd(currentQd).seasonKey);
   if (command.action === "setCraftMode") {
     exactFields(args, [...fields, "mode", "runLimit"]);
     const mode = choice(args.mode, ["continuous", "runLimit", "drainOnly", "paused"], "mode");

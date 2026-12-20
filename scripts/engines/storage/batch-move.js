@@ -1,3 +1,4 @@
+import { isLiveLivestockResource } from "../../core/resources.js";
 function requireDependencies(dependencies = {}) {
   const required = [
     "safeNumber",
@@ -155,6 +156,9 @@ function planSelectedRows({
     return { ok: false, message: selection.message ?? "Выбери хотя бы одну позицию в текущем помещении.", rowType: type, rows: [] };
   }
   const { rows } = selection;
+  if (type === "resources" && toRoom !== "outdoors" && rows.some(isLiveLivestockResource)) {
+    return { ok: false, message: "Живой скот можно держать только под открытым небом.", rowType: type, rows: [] };
+  }
 
   const plannedRows = rows.map((row) => {
     const { available, requested } = requestedRowQuantity(row, type, rowQuantities, deps, holding);

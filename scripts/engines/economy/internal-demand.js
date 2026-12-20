@@ -1,3 +1,4 @@
+import { isLiveLivestockResource } from "../../core/resources.js";
 const MAX_SAFE_BUDGET = Number.MAX_SAFE_INTEGER;
 
 function finite(value, fallback = 0) {
@@ -210,7 +211,8 @@ export function buildInternalDemandPools({
 export function planInternalDemand({ pools = [], channels = [], candidates = [], operationId = "" } = {}) {
   const normalizedPools = (Array.isArray(pools) ? pools : []).map(normalizedPool).filter((row) => row.id && row.budgetCopper > 0).sort(comparePriorityThenId);
   const normalizedChannels = (Array.isArray(channels) ? channels : []).map(normalizedChannel).filter((row) => row.id && row.throughputUnits > 0 && row.sourceIds.length).sort(comparePriorityThenId);
-  const normalizedCandidates = (Array.isArray(candidates) ? candidates : []).map(normalizedCandidate).filter((row) => row.id && row.qty > 0 && row.basePriceCopper > 0);
+  const normalizedCandidates = (Array.isArray(candidates) ? candidates : [])
+    .filter((row) => !isLiveLivestockResource(row)).map(normalizedCandidate).filter((row) => row.id && row.qty > 0 && row.basePriceCopper > 0);
   const remainingQty = new Map(normalizedCandidates.map((row) => [row.id, row.qty]));
   const remainingThroughput = new Map(normalizedChannels.map((row) => [row.id, Math.floor(row.throughputUnits * row.diminishingFactor)]));
   const sales = [];

@@ -20,6 +20,7 @@ export function describeBuildingPreview(preview, { type, action, args }) {
   add("Возврат на склад", lines(preview.refunds ?? preview.placements ?? preview.craft?.flatMap((row) => row.returned ?? [])));
   add("Перенос запасов", lines(preview.moved));
   const consumedFuelQty = preview.consumedFuelQty ?? sum(preview.craft, "consumedFuelQty");
+  if (sum(preview.herds, "releasedAdults")) add("Под открытое небо", [`Взрослых животных — ${sum(preview.herds, "releasedAdults")}`]);
   add("Потери", [
     ...(consumedFuelQty ? [`Потрачено топлива — ${consumedFuelQty}`] : []),
     ...(preview.spentWorkQd ? [`Уже вложено труда — ${preview.spentWorkQd} QD`] : []),
@@ -27,7 +28,8 @@ export function describeBuildingPreview(preview, { type, action, args }) {
     ...(preview.spoiledQty ? [`Испорчено запасов — ${preview.spoiledQty}`] : []),
     ...((preview.discardedQty || sum(preview.craft, "discardedQty")) ? [`Утрачено запасов — ${preview.discardedQty || sum(preview.craft, "discardedQty")}`] : []),
     ...(sum(preview.crops, "lostQty") ? [`Утрачено урожая — ${sum(preview.crops, "lostQty")}`] : []),
-    ...(sum(preview.herds, "headcount") ? [`Стадо покинет владение — ${sum(preview.herds, "headcount")} голов`] : [])
+    ...(sum(preview.herds, "lostYoungHeads") ? [`Молодняк будет потерян — ${sum(preview.herds, "lostYoungHeads")} голов`] : []),
+    ...(args?.herdDisposition === "discard" && sum(preview.herds, "headcount") ? [`Стадо покинет владение — ${sum(preview.herds, "headcount")} голов`] : [])
   ]);
   add("Труд", [
     ...(released ? [`Снимутся назначения на ${released} QD`] : []),
