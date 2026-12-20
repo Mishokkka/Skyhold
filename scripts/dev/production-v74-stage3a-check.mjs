@@ -8,6 +8,7 @@ import { productionStorageRooms, minimumStorageCapacityV74, storeProductionOutpu
 import { readableHeaderHolding } from "../data/access-guard.js";
 import { describeBuildingWindowV74 } from "../apps/domains/building/building-window-model-v74.js";
 import { describeBuildingCardV74 } from "../apps/domains/building/card-model-v74.js";
+import { describeBuildingsTabV74 } from "../apps/domains/building/tab-model-v74.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
 import { canReadWorkTarget } from "../data/access-guard.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
@@ -69,6 +70,33 @@ const holding = (list = [], people = [], resources = [], moneyCopper = 0) => ({ 
   assert.equal(productionStorageRooms(owner).find((row) => row.id === room.id).used, 1);
   assert.equal(minimumStorageCapacityV74(owner, room.id), 1);
   assert.equal(storeProductionOutput(owner, { resourceId: "grain", roomId: room.id }, 5)[0].qty, 4);
+
+  const itemRoom = building("item-store", [], { functions: { storage: true }, storage: { capacity: 2 } });
+  const itemOwner = holding([itemRoom], [], []);
+  itemOwner.storage.items = [{ id: "heavy-wood-item", name: "Wood", qty: 1, weight: "heavy", roomId: itemRoom.id }];
+  assert.equal(productionStorageRooms(itemOwner).find((row) => row.id === itemRoom.id).used, 2,
+    "storage items without resourceId must preserve Foundry item weight instead of resource name lookup");
+  assert.equal(storeProductionOutput(itemOwner, { resourceId: "wood", roomId: itemRoom.id }, 1)[0].roomId, "outdoors");
+
+  assert.deepEqual(describeBuildingsTabV74({ holding: null, user: users.player }).cards, [],
+    "describeBuildingsTabV74 must tolerate null holding during refresh");
+
+  const splitBld = building("split-bld", [
+    craft("secret-op", { visibility: "gm", minQd: 0, maxQd: 20, finance: { dailyRateCopper: 12 } }),
+    craft("public-op", { visibility: "public", minQd: 0, maxQd: 20, overtimeAllowed: true, finance: { dailyRateCopper: 12 } })
+  ], { overtimeAllowed: true });
+  const splitWorker = person("split-worker", {
+    workAllocations: [
+      { sourceId: splitBld.id, functionId: "craft:secret-op", normalQd: 16, overtimeQd: 0 },
+      { sourceId: splitBld.id, functionId: "craft:public-op", normalQd: 2, overtimeQd: 2 }
+    ]
+  });
+  const splitHolding = holding([splitBld], [splitWorker]);
+  const splitPlayerCard = describeBuildingCardV74(splitHolding, splitBld, users.player);
+  assert.equal(splitPlayerCard.targets.length, 1);
+  assert.equal(splitPlayerCard.targets[0].allocatedQd, 4,
+    "public allocations must remain counted when the worker's normal budget is completed on a hidden operation");
+  assert.equal(describeBuildingCardV74(splitHolding, splitBld, users.gm).targets.length, 2);
 }
 
 function fixture(owner, catalog, rollDice = (count) => Array(count).fill(6), extra = {}) {

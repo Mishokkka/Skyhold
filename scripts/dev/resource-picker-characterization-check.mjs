@@ -95,12 +95,20 @@ try {
     batches: [{ id: "aged", qty: 3, ageQd: 8 }] }),
   normalizeResourceRow({ id: "outside", resourceId: "live-cattle", roomId: "outdoors", qty: 2,
     batches: [{ id: "new", qty: 2, ageQd: 0 }] })];
+  manager.activeHoldingId = "a";
   manager.activeStorageRoomId = "shed";
   StorageEventDomain._onPickStorageResource.call(manager, event({ storagePickerScope: "row" }, "indoor", "shed"));
   await picker.onSelect({ id: "live-cattle" });
   assert.equal(manager.activeStorageRoomId, "outdoors");
   assert.deepEqual(storage.resources.map((row) => [row.id, row.qty]), [["outside", 5]]);
   assert.equal(storage.resources[0].batches.find((batch) => batch.ageQd === 8).qty, 3);
+
+  storage.resources = [normalizeResourceRow({ id: "indoor-other", resourceId: "wood", roomId: "shed", qty: 1 })];
+  manager.activeHoldingId = "b";
+  manager.activeStorageRoomId = "vault-b";
+  StorageEventDomain._onPickStorageResource.call(manager, event({ storagePickerScope: "row" }, "indoor-other", "shed"));
+  await picker.onSelect({ id: "live-cattle" });
+  assert.equal(manager.activeStorageRoomId, "vault-b", "reclassifying in holding A must not switch activeStorageRoomId of holding B");
   storage.resources = [changed];
 
   for (const isGM of [true, false]) {

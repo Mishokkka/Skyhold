@@ -1,6 +1,6 @@
 import { WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { planProductionLabor } from "../../../engines/production/labor.js";
-import { buildingProductionOperations, readableWorkHolding, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
+import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
 import { productionPreparationGoal } from "../../../data/labor-model.js";
 import { buildingProductionStatus, canonicalFunctionProviders, describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
@@ -118,9 +118,10 @@ function targetActions(policy, operation, target) {
   }).map((action) => ({ type: "production", action, operationId: operation.id }));
 }
 
-export function buildingCardLabor(holding, user) {
+export function buildingCardLabor(holding) {
+  if (!holding) return { workers: [] };
   const periodIndex = Math.floor((holding.gm?.calendaria?.lastQd ?? 0) / 40) + 1;
-  return planProductionLabor(readableWorkHolding(holding, user), { periodIndex, periodKey: `tenday:${periodIndex}` });
+  return planProductionLabor(holding, { periodIndex, periodKey: `tenday:${periodIndex}` });
 }
 
 export function describeBuildingCardV74(holding, building, user, { workTargets, lastReport, labor } = {}) {
@@ -146,10 +147,13 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
 
   const rawTargets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
     .filter(visible);
+  const personById = new Map((holding.people?.list ?? []).map((person) => [String(person?.id ?? ""), person]));
   const allocated = new Map(), effective = new Map();
-  for (const worker of (labor ?? buildingCardLabor(holding, user)).workers) {
+  for (const worker of (labor ?? buildingCardLabor(holding)).workers) {
+    const person = personById.get(String(worker.id ?? ""));
+    if (!person || !canReadResident(person, user ?? {})) continue;
     for (const row of worker.assignments) {
-      if (row.sourceId !== buildingId) continue;
+      if (!visible(row)) continue;
       const id = row.functionId;
       const qd = row.normalQd + row.overtimeQd;
       allocated.set(id, (allocated.get(id) ?? 0) + qd);

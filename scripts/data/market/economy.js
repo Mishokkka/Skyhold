@@ -465,17 +465,21 @@ export function createDefaultMarketEconomy(locations = []) {
   }, { locations });
 }
 
-export function normalizeMarketEconomy(source = null, { locations = [] } = {}) {
+export function normalizeMarketEconomy(source = null, { locations = [], includeLegacyLivestockOffers = false } = {}) {
   const hasSource = source && typeof source === "object" && !Array.isArray(source);
   const row = hasSource ? source : {};
   const settings = row.settings && typeof row.settings === "object" ? row.settings : {};
   const baseOffers = normalizeOffers(Array.isArray(row.baseOffers) ? row.baseOffers : DEFAULT_MARKET_BASE_OFFERS);
-  const ids = new Set(baseOffers.map((offer) => offer.id));
-  const resources = new Set(baseOffers.map((offer) => offer.resourceId));
-  if (DEFAULT_MARKET_BASE_OFFERS.some((offer) => !offer.id.startsWith("market-live-") && ids.has(offer.id))) {
-    for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
-      if (offer.id.startsWith("market-live-") && !ids.has(offer.id) && !resources.has(offer.resourceId)) {
-        baseOffers.push(normalizeMarketOffer(offer, baseOffers.length));
+  if (includeLegacyLivestockOffers) {
+    const ids = new Set(baseOffers.map((offer) => offer.id));
+    const livestockResourceIds = new Set(DEFAULT_MARKET_BASE_OFFERS
+      .filter((offer) => offer.id.startsWith("market-live-"))
+      .map((offer) => offer.resourceId));
+    const hasStandardOffer = DEFAULT_MARKET_BASE_OFFERS.some((offer) => !offer.id.startsWith("market-live-") && ids.has(offer.id));
+    const hasAnyLivestockOffer = baseOffers.some((offer) => offer.id.startsWith("market-live-") || livestockResourceIds.has(offer.resourceId));
+    if (hasStandardOffer && !hasAnyLivestockOffer) {
+      for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
+        if (offer.id.startsWith("market-live-")) baseOffers.push(normalizeMarketOffer(offer, baseOffers.length));
       }
     }
   }

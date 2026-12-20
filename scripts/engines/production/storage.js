@@ -8,8 +8,11 @@ import { storageEffectiveRowLoad, storageProfileEffectFactor, storageProfileLoad
 import { buildingProductionStatus, hasOperationalBuildingFunction } from "./building-queries.js";
 
 function storageUnitLoad(row) {
-  const id = storageResourceId(row);
-  return id === "custom" ? customUnitLoad(row) : resourceUnitLoad(id);
+  if (row?.resourceId !== undefined && row?.resourceId !== null && String(row.resourceId).trim()) {
+    const id = storageResourceId(row);
+    return id === "custom" ? customUnitLoad(row) : resourceUnitLoad(id);
+  }
+  return customUnitLoad(row);
 }
 
 function storageRowLoad(row) {

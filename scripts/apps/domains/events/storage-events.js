@@ -243,7 +243,7 @@ _onPickStorageResource(event) {
           return { ok: true, roomId: replacement.roomId };
         }, { fallback: false, reason: "storage:pick-row-resource" });
         if (result?.ok) {
-          this.activeStorageRoomId = result.roomId ?? roomId;
+          if (this.activeHoldingId === holdingId) this.activeStorageRoomId = result.roomId ?? roomId;
           this.requestRender({ focus: false });
         }
         else ui.notifications.warn(result?.message ?? STORAGE_ROW_CHANGED);

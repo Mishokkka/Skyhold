@@ -21,7 +21,7 @@ export function presentBuildingActions(actions) {
 }
 
 export function describeBuildingsTabV74({ holding, user, workTargets, lastReport }) {
-  const labor = buildingCardLabor(holding, user);
+  const labor = holding ? buildingCardLabor(holding) : null;
   const cards = (holding?.buildings?.list ?? []).flatMap((building) => {
     const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport, labor });
     return card ? [{ ...card, icon: building.icon || "fa-solid fa-house", img: building.img, notes: building.notes,
