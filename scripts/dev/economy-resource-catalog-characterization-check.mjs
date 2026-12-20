@@ -155,10 +155,30 @@ export function checkEconomyResourceCatalogCharacterization() {
   const allDefs = allResourceDefs();
   assert.equal(allDefs.filter((row) => String(row.img ?? "").startsWith("3_F00L/")).length, 0,
     "built-in resources must not reference world-specific 3_F00L icon paths");
-  assert.ok(allDefs.every((row) => String(row.img ?? "").startsWith("icons/") && /\.(?:webp|svg)$/i.test(String(row.img ?? ""))),
-    "every built-in resource must have a standard Foundry icon");
+  const rasterImages = allDefs.map((row) => String(row.img ?? "")).filter(Boolean);
+  assert.equal(rasterImages.length, Object.keys(STANDARD_RESOURCE_IMAGES).length,
+    "every standard Foundry resource image must be assigned to a built-in resource");
+  assert.ok(rasterImages.every((img) => img.startsWith("icons/") && /\.(?:webp|svg)$/i.test(img)),
+    "every built-in resource raster image must use a standard Foundry icon");
+  assert.equal(new Set(rasterImages).size, rasterImages.length,
+    "built-in resource raster images must not contain duplicates");
+  const resourceFaIcons = allDefs.map((row) => String(row.icon ?? "").trim());
+  assert.ok(resourceFaIcons.every((icon) => /^fa-solid fa-[a-z0-9-]+$/.test(icon)),
+    "every built-in resource must own a valid Font Awesome solid icon");
+  assert.equal(new Set(resourceFaIcons).size, resourceFaIcons.length,
+    "built-in resources must not share duplicate Font Awesome icons");
+  const buildingFaIcons = DEFAULT_BUILDING_TEMPLATES.map((template) => String(template.icon ?? "").trim());
+  assert.ok(buildingFaIcons.every((icon) => /^fa-solid fa-[a-z0-9-]+$/.test(icon)),
+    "every built-in building template must own a valid Font Awesome solid icon");
+  assert.equal(new Set(buildingFaIcons).size, buildingFaIcons.length,
+    "built-in building templates must not share duplicate Font Awesome icons");
+  const resourceFaSet = new Set(resourceFaIcons);
+  const crossIconOverlap = DEFAULT_BUILDING_TEMPLATES.filter((template) => resourceFaSet.has(String(template.icon ?? "").trim())).map((t) => `${t.id}:${t.icon}`);
+  assert.deepEqual(crossIconOverlap, [], "built-in building icons must not collide with built-in resource icons");
   assert.equal(normalizeResourceRow({ resourceId: "wood", name: "Wood", img: "3_F00L/Icons/Items/Regular/Wood.png", qty: 1 }).img,
     STANDARD_RESOURCE_IMAGES.wood, "legacy saved .png world resource icon paths must normalize to standard Foundry icons");
+  assert.equal(normalizeResourceRow({ resourceId: "tallow", name: "Tallow", img: "3_F00L/Icons/Items/TradeGoods/Tallow.webp", qty: 1 }).img,
+    "", "legacy 3_F00L icon paths for FA-primary resources must clear so the Font Awesome icon renders");
   assert.equal(normalizeResourceCatalogRow({ id: "wood", label: "Древесина", img: "3_F00L/Icons/Items/Regular/Wood.webp" }).img,
     STANDARD_RESOURCE_IMAGES.wood, "legacy saved .webp world resource catalog icon paths must normalize to standard Foundry icons");
   assert.equal(normalizeResourceCatalogRow({ id: "bricks", label: "Кирпич", img: "" }).img,
@@ -166,6 +186,8 @@ export function checkEconomyResourceCatalogCharacterization() {
   const legacyItem = normalizeStorageItemRow({ id: "legacy-sword", name: "Меч", img: "3_F00L/Icons/Items/Weapons/Sword.webp", qty: 1 });
   assert.equal(legacyItem.img, STANDARD_ITEM_ICON, "legacy 3_F00L storage item icons must reset to the standard item icon");
   assert.equal(legacyItem.itemData.img, STANDARD_ITEM_ICON, "legacy 3_F00L itemData icons must reset to the standard item icon");
+  const legacyTallowItem = normalizeStorageItemRow({ id: "legacy-tallow", name: "Tallow", img: "3_F00L/Icons/Items/TradeGoods/Tallow.webp", qty: 1 });
+  assert.equal(legacyTallowItem.img, STANDARD_ITEM_ICON, "legacy 3_F00L FA-primary raw-material storage items must fall back to the standard item icon");
   const legacyRawItem = normalizeStorageItemRow({ id: "legacy-wood", name: "Wood", img: "3_F00L/Icons/Items/Regular/Wood.webp", qty: 2 });
   assert.equal(legacyRawItem.img, STANDARD_RESOURCE_IMAGES.wood, "known 3_F00L raw-material item icons must normalize to their standard resource icon");
   const legacyMarketOffer = normalizeMarketOffer({ id: "offer-item", sourceType: "item", itemUuid: "Item.abc", img: "3_F00L/Icons/Items/Custom.webp" });
