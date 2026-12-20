@@ -21,6 +21,8 @@ function record(value, field) {
 
 const fieldTypes = {
   string, boolean, whole, text, nonnegative, positive, capacityMultiplier, idList, record, number: finite,
+  optionalThresholdMode: (value) => choice(value, [null, "calendar", "fixed"], "thresholdMode"),
+  thresholdMode: (value) => choice(value, ["calendar", "fixed"], "thresholdMode"),
   condition: (value) => choice(value, BUILDING_CONDITIONS, "condition"),
   nullableWhole: (value, field) => value === null ? null : whole(value, field)
 };
@@ -42,7 +44,7 @@ const fieldRules = {
   visibility: (value) => choice(value, ["public", "gm"], "visibility"),
   notes: string, description: string, icon: string, img: string, audioTrack: string, constructionCrewId: string,
   contents: rows({ id: "text", name: "text", qty: "whole", capacity: "nonnegative", notes: "string" }, ["name", "qty"]),
-  repeatSettlementEffects: boolean,
+  overtimeAllowed: boolean, repeatSettlementEffects: boolean,
   lifecycle: (value) => choice(value, BUILDING_LIFECYCLES, "lifecycle"),
   condition: (value) => choice(value, BUILDING_CONDITIONS, "condition"),
   buildProgress: whole, buildTarget: (value, field) => whole(value, field, 1),

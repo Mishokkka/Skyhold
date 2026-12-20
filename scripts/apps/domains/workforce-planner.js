@@ -217,9 +217,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     task.attention = Boolean(task.warnings.length || task.remaining > 0 || task.effectiveRemaining > 0);
     task.totalQd = task.normalQd + task.overtimeQd;
     const activation = task.building?.activation;
-    const effectiveMinQd = task.building?.production?.version === 2
-      ? Math.max(0, Number(task.minQd) || 0)
-      : Math.max(0, Number(activation?.minOperationalQd) || 0);
+    const effectiveMinQd = Math.max(0, Number(task.minQd) || 0);
     if (effectiveMinQd > 0) {
       task.note += ` Порог активации: ${effectiveMinQd} QD (включается на 100%).`;
       const relevantTotal = task.building?.production?.version === 2

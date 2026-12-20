@@ -1,10 +1,11 @@
+import { workThreshold } from "../production/work-targets.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
 import { allocationTotalQd, buildWorkAllocationTargets, functionDailyRate, workAllocationTargetKey, workAllocationTotals, workFunctionMatches } from "../../data/work-allocations.js";
 import { buildingAcceptsWorkers, buildingMinOperationalQd, reservedOccupation, residentLaborUnavailableReason } from "../../data/labor-model.js";
 import { isMedicalBuilding } from "../../core/building-specials.js";
 import { laborWageRate } from "./labor-wage-rate.js";
-import { DEFAULT_NORMAL_LABOR_QD, normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
+import { serviceUnitQd, normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { financeBuildingFunctionBlockState, financeWorkerBlockState } from "./finance-obligations.js";
 import { buildingCompositionStatus, workerAdmission } from "../workers/building-qualification.js";
 
@@ -171,19 +172,8 @@ function hasActiveServiceContract(building = {}) {
 export function buildingActiveWorkerSummary(holding = {}, building = {}, functionId = "", { includeIdleCollection = false } = {}) {
   const buildingId = text(building.id);
   const effectiveFn = functionId ? resolvedBuildingFunctionId(building, functionId) : "";
-  const targets = new Map(buildWorkAllocationTargets({ buildings: { list: [building] } }, { includeIdleCollection }).map((row) => [row.key, row]));
-  if (building?.production?.version === 2) {
-    const operational = buildingOperationalState(building).operational;
-    for (const op of buildingProductionOperations(building)) {
-      const fnId = productionOperationFunctionId(op);
-      const medical = op.kind === "medical" || (op.fulfillsFunctions ?? []).includes("medical");
-      targets.set(workAllocationTargetKey(buildingId, fnId), {
-        available: operational && op.enabled !== false,
-        overtimeAllowed: medical ? op.overtimeAllowed !== false : op.overtimeAllowed === true,
-        dailyRateCopper: op.finance?.dailyRateCopper ?? building.wageDailyCopper
-      });
-    }
-  }
+  const targets = new Map(buildWorkAllocationTargets({ ...holding, buildings: { list: [building] } }, { includeIdleCollection })
+    .map((row) => [row.key, row]));
   const summary = { workers: [], count: 0, qd: 0, equivalentWorkers: 0, blocked: [], activeFunctionsByWorkerId: new Map() };
   const budget = normalLaborQdPerTenday(holding);
   for (const person of holding.people?.list ?? []) {
@@ -208,12 +198,12 @@ export function buildingActiveWorkerSummary(holding = {}, building = {}, functio
       if (!target?.available || row.overtimeQd > 0 && !target.overtimeAllowed
         || financeBuildingFunctionBlockState({ finance: holding.finance, buildingId, functionId: row.functionId }).blocked) continue;
       qd += allocationTotalQd(row);
+      summary.equivalentWorkers += allocationTotalQd(row) / serviceUnitQd(holding, target.thresholdMode ?? building.activation?.thresholdMode);
       eligibleFunctions.add(text(row.functionId));
     }
     if (!qd) continue;
     summary.workers.push(person);
     summary.qd += qd;
-    summary.equivalentWorkers += qd / DEFAULT_NORMAL_LABOR_QD;
     summary.activeFunctionsByWorkerId.set(text(person.id), eligibleFunctions);
   }
   summary.count = summary.workers.length;
@@ -276,7 +266,8 @@ export function buildingConfirmedSocialStatus(holding = {}, building = {}, funct
   } else {
     qd = candidateWorkers.length === recordedIds.length ? traceFunctionQd(state, functionId) : 0;
   }
-  const minOperationalQd = Math.max(1, provider?.minQd ?? buildingMinOperationalQd(building));
+  const threshold = workThreshold(holding, building, provider ?? building[functionId]);
+  const minOperationalQd = Math.max(1, threshold.minQd);
   if (qd < minOperationalQd) {
     reasons.push({ code: "qd-missing", text: `нужно фактических QD: ${minOperationalQd}, подтверждено: ${qd}` });
   }
@@ -296,7 +287,7 @@ export function buildingConfirmedSocialStatus(holding = {}, building = {}, funct
     active: uniqueReasons.length === 0,
     reasons: uniqueReasons,
     functionId,
-    workforce: { workers, count: workers.length, qd, equivalentWorkers: qd / DEFAULT_NORMAL_LABOR_QD },
+    workforce: { workers, count: workers.length, qd, equivalentWorkers: qd / serviceUnitQd(holding, threshold.thresholdMode) },
     laborFactor: uniqueReasons.length === 0 ? 1 : 0,
     periodKey: text(state?.periodKey)
   };
@@ -348,7 +339,7 @@ export function buildingServiceBlockReasons(holding = {}, building = {}, functio
   const activationWorkforce = building?.activation?.anyWorkingFunction === true && functionId
     ? buildingActiveWorkerSummary(holding, building, "")
     : workforce;
-  const minOperationalQd = hasActiveServiceContract(building) ? Math.max(1, provider?.minQd ?? buildingMinOperationalQd(building)) : 0;
+  const minOperationalQd = hasActiveServiceContract(building) ? Math.max(1, workThreshold(holding, building, provider ?? building[functionId]).minQd) : 0;
   if (activationWorkforce.qd < minOperationalQd) {
     reasons.push({ code: "qd-missing", text: `нужно QD: ${minOperationalQd}, выделено: ${activationWorkforce.qd}` });
     reasons.push(...new Map(activationWorkforce.blocked.map((row) => [row.code + row.text, row])).values());
@@ -376,17 +367,19 @@ export function buildingServiceCapacity(holding = {}, building = {}, functionIdA
   if (!service || !status.active) return 0;
   const functionId = text(functionIdArg) || buildingServiceFunctionId(building);
   const workforce = buildingActiveWorkerSummary(holding, building, functionId);
-  return serviceCapacityForWorkforce(service, building, workforce, status.laborFactor);
+  return serviceCapacityForWorkforce(holding, functionId, service, building, workforce, status.laborFactor);
 }
 
-function serviceCapacityForWorkforce(service = {}, building = {}, workforce = {}, laborFactor = 1) {
+function serviceCapacityForWorkforce(holding, functionId, service = {}, building = {}, workforce = {}, laborFactor = 1) {
   const workers = Number(workforce.equivalentWorkers ?? 0);
   let capacity = whole(service.capacity) * laborFactor;
   if (whole(service.capacityBase) || whole(service.capacityPerWorker)) {
     capacity = whole(service.capacityBase) * laborFactor + workers * whole(service.capacityPerWorker);
   }
   if (whole(service.capacityPerWorkerStep)) {
-    const minWorkers = buildingMinOperationalQd(building) / DEFAULT_NORMAL_LABOR_QD;
+    const config = resolveV74ServiceProvider(building, functionId) ?? building[functionId];
+    const { minQd, thresholdMode } = workThreshold(holding, building, config);
+    const minWorkers = minQd / serviceUnitQd(holding, thresholdMode);
     const extraWorkers = Math.max(0, workers - minWorkers);
     capacity = whole(service.capacityBase) * laborFactor + Math.floor(extraWorkers / Math.max(1, whole(service.workerStep, 1))) * whole(service.capacityPerWorkerStep);
   }
@@ -401,7 +394,7 @@ export function buildingConfirmedServiceCapacity(holding = {}, building = {}, fu
   if (!service) return 0;
   const status = buildingConfirmedSocialStatus(holding, building, functionIdArg);
   if (!status.active) return 0;
-  return serviceCapacityForWorkforce(service, building, status.workforce, status.laborFactor ?? 1);
+  return serviceCapacityForWorkforce(holding, status.functionId, service, building, status.workforce, status.laborFactor ?? 1);
 }
 
 export function buildingConfirmedLeisureCapacity(holding = {}, building = {}) {

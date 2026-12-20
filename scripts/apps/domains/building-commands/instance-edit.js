@@ -2,6 +2,7 @@ import { canReadConstructionCrew, canReadWorkTarget } from "../../../data/access
 import { exactFields, requireBuilding, reject, unavailable } from "./contract.js";
 import { buildingFieldPolicy } from "./field-policy.js";
 import { applyOperationSettings } from "./production.js";
+import { confirmBuildingLaborChange } from "./gm-building-modify.js";
 import { renameBuilding } from "./resident-links.js";
 
 export function readBuildingReorder({ command, holding, user }) {
@@ -49,6 +50,18 @@ export function instanceEditCommand(context) {
   const args = exactFields(command.args, policy.instance);
   const targets = [];
   const residentIds = [];
+  if (Object.hasOwn(args, "overtimeAllowed")) {
+    if (typeof args.overtimeAllowed !== "boolean") reject("Недопустимый режим переработок.");
+    if (building.overtimeAllowed === true && !args.overtimeAllowed) {
+      const { prompt, plans } = confirmBuildingLaborChange(context, { ...building, overtimeAllowed: false });
+      if (prompt) return prompt;
+      for (const plan of plans) {
+        residentIds.push(...plan.personIds);
+        targets.push({ sourceId: building.id, functionId: plan.functionId });
+      }
+    }
+    building.overtimeAllowed = args.overtimeAllowed;
+  }
   if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
   if (Object.hasOwn(args, "constructionCrewId")) {
     const crew = validateConstructionCrewId(holding, args.constructionCrewId, user);
@@ -56,7 +69,7 @@ export function instanceEditCommand(context) {
     residentIds.push(...crew.residentIds);
   }
   for (const [field, value] of Object.entries(args)) {
-    if (field === "name" || field === "operations" || field === "constructionCrewId") continue;
+    if (field === "overtimeAllowed" || field === "name" || field === "operations" || field === "constructionCrewId") continue;
     if (typeof value !== "string") reject("Недопустимое описание здания.");
     building[field] = value;
   }

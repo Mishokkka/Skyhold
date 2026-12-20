@@ -1,3 +1,4 @@
+import { workThreshold } from "../../../engines/production/work-targets.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import {
   storageResourceId,
@@ -98,7 +99,7 @@ function v74FixedIncomeForBuilding(holding, building, plannedQdByTarget, blocker
     const fnId = productionOperationFunctionId(op);
     if (Number(buildingBlock.operatingByFunction?.[fnId]?.debtCopper) > 0) continue;
     const workedQd = plannedQdByTarget.get(productionTargetKey({ sourceId: building.id, functionId: fnId })) ?? 0;
-    if (workedQd < Math.max(0, Math.floor(Number(op.minQd) || 0))) continue;
+    if (workedQd < workThreshold(holding, building, op).minQd) continue;
     total += fixedCopper;
   }
   return total;

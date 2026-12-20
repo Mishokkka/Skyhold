@@ -5,7 +5,7 @@ import { stepAgricultureOperation } from "./agriculture.js";
 import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
 import { recordServiceWork, stepServiceOperation } from "./service.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
-import { buildingMinOperationalQd } from "../../data/labor-model.js";
+import { workThreshold } from "./work-targets.js";
 
 function creditProductionWork(state, ids, used) {
   state.workQd += used;
@@ -129,7 +129,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
   }
   const shellOwnMinQd = (building, functionId) => {
     const raw = building?.[functionId]?.minQd;
-    return Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
+    return Number.isSafeInteger(raw) && raw >= 0 ? workThreshold(holding, building, building[functionId]).minQd : null;
   };
   const buildingWorkedQd = new Map();
   for (const state of states) {
@@ -147,7 +147,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     const { target, building, index } = state;
     if (!target.available || !funded(target)) continue;
     const aggregate = building?.activation?.anyWorkingFunction === true;
-    if (aggregate && (buildingWorkedQd.get(target.sourceId) ?? 0) < buildingMinOperationalQd(building)) continue;
+    if (aggregate && (buildingWorkedQd.get(target.sourceId) ?? 0) < workThreshold(holding, building).minQd) continue;
     if (index >= 0) {
       if (!aggregate || target.kind === "service" || !state.workQd) continue;
     } else {

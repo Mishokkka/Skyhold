@@ -5,6 +5,7 @@
     <div><dt>Сработало</dt><dd>{{#if worked}}Да{{else if hasLastResult}}Нет{{else}}—{{/if}}</dd></div>
     <div><dt>Не хватает</dt><dd>{{missingQd}} QD</dd></div>
   </dl>
+  {{#if minQd}}<p>Порог активации: {{minQd}} QD</p>{{/if}}
   {{#if activity}}<p>{{activity}}</p>{{/if}}
   {{#if nextDeadline}}<p>{{nextDeadline.label}} · QD {{nextDeadline.qd}}</p>{{/if}}
   {{#if idleReason}}<p class="fbls-v74-idle">{{idleReason}}</p>{{/if}}

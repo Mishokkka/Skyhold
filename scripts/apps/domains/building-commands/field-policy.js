@@ -1,7 +1,7 @@
 import { canReadHolding } from "../../../data/access-guard.js";
 
 const description = Object.freeze(["notes", "description", "icon", "img"]);
-const instance = Object.freeze(["name", ...description, "constructionCrewId", "operations"]);
+const instance = Object.freeze(["name", ...description, "overtimeAllowed", "constructionCrewId", "operations"]);
 const gmInstance = Object.freeze([
   ...instance, "visibility", "audio", "medical", "audioTrack", "contents", "repeatSettlementEffects",
   "lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty", "materialCosts", "repair",
@@ -14,7 +14,7 @@ const gmSections = Object.freeze({
   bonuses: development,
   requirements: development,
   repair: Object.freeze({ active: "boolean", fromCondition: "condition", progress: "whole", target: "whole", startedAt: "string" }),
-  defense: Object.freeze({ base: "number", perStep: "number", workerStep: "nonnegative", combatTag: "text" }),
+  defense: Object.freeze({ thresholdMode: "optionalThresholdMode", base: "number", perStep: "number", workerStep: "nonnegative", combatTag: "text" }),
   storage: Object.freeze({ profileId: "string", profileLabel: "string",
     shelfLifeMultiplier: "positive", capacity: "whole", security: "nonnegative", quality: "nonnegative",
     autoReceive: "boolean", profilePerishableFood: "boolean", profileRequiresStaff: "boolean",
@@ -23,7 +23,7 @@ const gmSections = Object.freeze({
   housing: Object.freeze({ capacity: "whole", comfort: "number", staffedComfort: "number", quality: "nonnegative", notes: "string" }),
   functions: Object.freeze({ production: "boolean", income: "boolean", defense: "boolean", housing: "boolean",
     storage: "boolean", culture: "boolean", medical: "boolean" }),
-  activation: Object.freeze({ minWorkers: "whole", minOperationalQd: "whole", requiresMeaningfulResult: "boolean",
+  activation: Object.freeze({ thresholdMode: "thresholdMode", minWorkers: "whole", minOperationalQd: "whole", requiresMeaningfulResult: "boolean",
     anyWorkingFunction: "boolean", harmWhileOperational: "boolean" }),
   labor: Object.freeze({ capacityQd: "nullableWhole" }),
   medical: Object.freeze({ enabled: "boolean", patientsPerEfficiency: "nonnegative", maxPatients: "whole" }),

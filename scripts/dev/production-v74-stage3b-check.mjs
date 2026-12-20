@@ -310,7 +310,7 @@ for (const user of [player, gm]) {
   if (user.isGM) assert.equal((html.replaceAll("&#x3D;", "=").match(/0 = безлимит/g) ?? []).length, 2);
   const fixtures = {
     name: "Новое название", icon: "fa-solid fa-hammer", img: "", notes: "Заметки", description: "Описание",
-    visibility: "public", lifecycle: "active", condition: "intact", "repair.fromCondition": "intact",
+    visibility: "public", lifecycle: "active", condition: "intact", "repair.fromCondition": "intact", "activation.thresholdMode": "calendar", "defense.thresholdMode": "",
     operations: owner.buildings.list[0].production.operations, "functions.storage": true, "functions.housing": true,
     "storage.profileCapacityMultiplier": 0.9, "storage.shelfLifeMultiplier": 2,
     buildDifficulty: -1, buildTarget: 1, workerProfile: null

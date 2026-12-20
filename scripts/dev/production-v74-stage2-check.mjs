@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import { daysOffConflictSummary, effectiveServiceUnitQd, resolveMinOperationalQd } from "../data/labor-budget.js";
+import { calculatePlannedWorkerWage } from "../engines/economy/finance-obligations.js";
+import { FinanceTreasuryDomain } from "../apps/domains/finance/treasury-domain.js";
+import { BuildingMetaDomain } from "../apps/domains/building/meta-domain.js";
+import { buildWorkforceModel, createWorkforceDraft } from "../apps/domains/workforce-planner.js";
+import { workforceOperationalMinimum } from "../apps/domains/workforce-task-state.js";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 import { DECLARATIVE_BUILDING_TEMPLATES } from "../data/building-template-source.js";
 import { assertSupportedWorldData } from "../data/storage-format.js";
@@ -49,6 +55,85 @@ const holding = (buildings, people, resources = [], moneyCopper = 0) => ({ id: "
 const qty = (owner, id) => owner.storage.resources.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
 const run = (owner, qd = 40, deps, meta = {}, operationId = "test") => prepareTendaysV74({ data: { holdings: [owner], meta }, holdingId: owner.id, qd, operationId }, deps);
 const service = (id, extra = {}) => ({ id, kind: "service", minQd: 2, revenueMode: "fixed", fixedIncomeCopper: 3, ...extra });
+for (const [daysOffPerTenday, unit] of [18, 16, 14, 12, 12, 12].entries()) {
+  const owner = { daysOffPerTenday };
+  assert.equal(effectiveServiceUnitQd(owner), unit);
+  assert.equal(resolveMinOperationalQd(owner, 18), unit);
+  assert.equal(resolveMinOperationalQd(owner, 10), Math.ceil(10 * unit / 18));
+  assert.equal(resolveMinOperationalQd(owner, 10, { mode: "fixed" }), 10);
+  assert.equal(resolveMinOperationalQd(owner, NaN), 0);
+}
+assert.equal(resolveMinOperationalQd({ daysOffPerTenday: 3 }, 2, { multiplier: 1.5 }), 2);
+
+{
+  const fixed = new Set(`lazaret hospital watch-post sheriff-post guard-tower guard-house guard-precinct dungeon signal-tower
+    field-fort gatehouse artillery-platform militia-headquarters garrison-administration bastion main-headquarters citadel arsenal
+    guarded-storehouse powder-magazine barricade-line lighthouse fire-station waterworks gasworks sewer-system industrial-icehouse`.split(/\s+/));
+  const seen = new Set();
+  for (const building of BUILDING_CATALOG_V74) {
+    assert.equal(building.overtimeAllowed, false);
+    for (const target of describeBuildingWorkTargets({ daysOffPerTenday: 2 }, building)) {
+      if (target.overtimeKind !== "medical") assert.equal(target.overtimeAllowed, false, building.id);
+      if (!target.baseMinQd && target.kind !== "service") continue;
+      seen.add(building.id);
+      const continuous = fixed.has(building.id) || target.kind === "defense";
+      assert.equal(target.thresholdMode, continuous ? "fixed" : "calendar", `${building.id}:${target.functionId}`);
+      assert.equal(target.minQd, continuous ? target.baseMinQd : Math.ceil(target.baseMinQd * 14 / 18));
+    }
+  }
+  for (const id of fixed) assert.ok(seen.has(id), id);
+  for (const id of ["town-hall", "court", "military-academy"]) {
+    const targets = describeBuildingWorkTargets({ daysOffPerTenday: 4 }, instantiateBuildingV74(id));
+    assert.equal(targets.find((row) => row.kind === "service").thresholdMode, "calendar");
+    assert.equal(targets.find((row) => row.kind === "defense").thresholdMode, "fixed");
+  }
+}
+
+for (const daysOffPerTenday of [2, 4]) {
+  const unit = daysOffPerTenday === 2 ? 14 : 12;
+  const place = solid("mixed", [service("hall", { minQd: 18, fulfillsFunctions: ["income"] })], {
+    functions: { income: true, defense: true }, activation: { minOperationalQd: 18 }, defense: { thresholdMode: "fixed" }
+  });
+  const people = ["service:hall", "defense"].flatMap((fn) => [worker(`${fn}-a`, place.id, fn, unit / 2), worker(`${fn}-b`, place.id, fn, unit / 2)]);
+  const owner = holding([place], people);
+  owner.gm.labor = { daysOffPerTenday };
+  const { tasks } = buildWorkforceModel(owner, createWorkforceDraft(owner), {}, { isGM: true });
+  assert.equal(workforceOperationalMinimum(place, tasks, "service:hall").minQd, unit);
+  assert.equal(workforceOperationalMinimum(place, tasks, "defense").minQd, 18);
+  assert.equal(buildingServiceBlockReasons(owner, place, "income").active, true);
+  assert.equal(buildingServiceBlockReasons(owner, place, "defense").active, false);
+  const treasury = FinanceTreasuryDomain._canonicalFinanceProjection.call({ _moneyCopper: () => 0, _safeNumber: (value) => value ?? 0 }, owner);
+  assert.equal(treasury.incomeTenDayCopper, 3);
+  const settled = (await run(owner)).preparedHolding;
+  const result = settled.buildings.list[0];
+  assert.equal(hasConfirmedWorkedFunction(settled, result, "income"), true);
+  assert.equal(hasConfirmedWorkedFunction(settled, result, "defense"), false);
+  assert.equal(buildingConfirmedSocialStatus(settled, result, "income").workforce.equivalentWorkers, 1);
+  owner.people.list.push(worker("reinforcement", place.id, "defense", 18 - unit));
+  const reinforced = (await run(owner)).preparedHolding;
+  assert.equal(hasConfirmedWorkedFunction(reinforced, reinforced.buildings.list[0], "defense"), true);
+}
+
+for (const thresholdMode of ["calendar", "fixed"]) {
+  const seller = service("seller", { minQd: 2, thresholdMode, revenueMode: "internal-demand", fixedIncomeCopper: 0,
+    fulfillsFunctions: ["income"], demandProfile: { throughputUnitsPerWorker: 1, sourceIds: ["population"],
+      service: { enabled: true, unitsPerWorker: 1, categoryTag: "service.inn", basePriceCopper: 1 } } });
+  const owner = holding([solid("market", [seller])], [worker("seller", "market", "service:seller", 14)], [stock("food-protein", 10)]);
+  owner.gm.labor = { daysOffPerTenday: 2 };
+  assert.equal((await run(owner)).report.trade.sold, thresholdMode === "calendar" ? 1 : 0);
+}
+
+for (const overtimeQd of [2, 6]) {
+  const place = solid("shop", [service("work")]);
+  const staff = worker("staff", place.id, "service:work", 12, { overtimeQd, volunteer: false, dailyRateCopper: 2 });
+  const owner = holding([place], [staff]);
+  assert.equal(daysOffConflictSummary(owner).conflicts[0].overtimeDisabled, true);
+  place.overtimeAllowed = true;
+  assert.equal(daysOffConflictSummary(owner).hasConflicts, false);
+  assert.equal(calculatePlannedWorkerWage({ id: staff.id, assignments: staff.workAllocations }).dueCopper, 12 + 2 * overtimeQd);
+  assert.equal(BuildingMetaDomain._workMoraleForPeriod.call({ _safeNumber: (value) => value ?? 0 }, staff, owner).overtime, overtimeQd === 6 ? -2 : -1);
+}
+
 const livestock = (id, extra = {}) => ({ id, kind: "livestock", speciesId: "goats", herd: { adults: 2 }, ...extra });
 const constructionDependencies = {
   buildingOperationalState, advanceBuildingProject, constructionAttemptGate, constructionPeriodForHolding, resolveConstructionAttempt,

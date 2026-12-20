@@ -1,3 +1,4 @@
+import { serviceUnitQd } from "../../data/labor-budget.js";
 import { availableResourceBatchInventory, isResourceBatchPeriodActive, resourceBatchAvailableToInternalDemand,
   setResourceBatchPeriodStep, takeResourceBatchById } from "../../core/resource-batches.js";
 import { parseCurrencyCopper } from "../../core/currency.js";
@@ -34,7 +35,7 @@ export function settleProductionDemand(holding, readyServices, {
   for (const result of readyServices) {
     const { demandProfile: profile, sourceId, workQd } = result;
     const id = productionTargetKey(result);
-    const workerShare = workQd / 18;
+    const workerShare = workQd / serviceUnitQd(holding, result.thresholdMode);
     const throughputUnits = profile.throughputUnits ?? Math.floor(workerShare * (profile.throughputUnitsPerWorker ?? 0));
     const sellerEfficiency = profile.sellerEfficiency ?? 2;
     channels.push({ ...profile, id, buildingId: sourceId, throughputUnits, sellerEfficiency });

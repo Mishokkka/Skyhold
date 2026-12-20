@@ -4,9 +4,9 @@ import { buildingAcceptsWorkers, buildingLaborCapacityQd } from "../../data/labo
 const total = (rows, key) => rows.reduce((value, row) => value + Number(row[key] || 0), 0);
 
 /** Planned labor only: execution still checks money, inputs, qualifications and results. */
-export function workforceBuildingRequirement(building, tasks) {
+export function workforceBuildingRequirement(building, tasks, targetFunctionId = "") {
   if (!building) return null;
-  const { minQd, functionId, relevant, qd, workers } = workforceOperationalMinimum(building, tasks);
+  const { minQd, functionId, relevant, qd, workers } = workforceOperationalMinimum(building, tasks, targetFunctionId);
   const scope = functionId ? [...new Set(relevant.map((task) => task.functionName))].join(", ") || "функция эффекта здания" : "суммарно по рабочим функциям";
   return {
     minQd,

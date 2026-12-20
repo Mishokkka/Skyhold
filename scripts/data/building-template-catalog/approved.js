@@ -99,6 +99,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Участок с доступным водоносным слоем.",
     "activationConditionText": "2 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 2,
       "requiresMeaningfulResult": false
@@ -285,6 +286,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Достаточно ровная плодородная земля вне плотной застройки.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -488,6 +490,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Плодородная земля и бытовой доступ к воде.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -673,6 +676,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Доступ к возобновляемому лесному массиву.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -866,6 +870,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Выход подходящей каменной породы и безопасный подъезд.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -1009,6 +1014,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -1129,6 +1135,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Сухой участок вдали от питьевой воды.",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -1256,6 +1263,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -1383,6 +1391,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -1516,6 +1525,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -1649,6 +1659,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -1778,6 +1789,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -1915,6 +1927,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Сухой огороженный участок с доступом к корму и воде.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -2090,6 +2103,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Спокойный участок рядом с цветущими угодьями.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -2301,6 +2315,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Рыбный водоём и безопасный берег.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -2450,6 +2465,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Освещённый склон или иной подходящий участок.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -2625,6 +2641,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Плодородный участок с опорами и доступом к воде.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -2831,6 +2848,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Достаточная площадь выпаса и доступ к воде.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -3022,6 +3040,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -3210,6 +3229,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -3421,6 +3441,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -3589,6 +3610,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -3747,6 +3769,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -3908,6 +3931,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -4085,6 +4109,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Судоходный берег с безопасным подходом.",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -4236,6 +4261,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -4368,6 +4394,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false,
@@ -4506,6 +4533,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -4654,6 +4682,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -4787,6 +4816,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -4932,6 +4962,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -5081,6 +5112,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -5228,6 +5260,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -5383,6 +5416,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 4 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -5533,6 +5567,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Сухой безопасный участок с бытовым доступом к воде.",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -5664,6 +5699,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -5866,6 +5902,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -6239,6 +6276,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "36 QD работы в Зале за десятник дают поселению +15 довольства.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 36,
       "requiresMeaningfulResult": false,
@@ -6429,6 +6467,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -6636,6 +6675,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -6885,6 +6925,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -7101,6 +7142,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -7317,6 +7359,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -7618,6 +7661,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -7821,6 +7865,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -8018,6 +8063,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -8228,6 +8274,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -8415,6 +8462,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -8634,6 +8682,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -8796,6 +8845,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 4 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -8942,6 +8992,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -9089,6 +9140,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -9233,6 +9285,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 4 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -9389,6 +9442,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -9552,6 +9606,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -9716,6 +9771,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -9861,6 +9917,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -10036,6 +10093,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -10263,6 +10321,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -10436,6 +10495,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -10583,6 +10643,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -10733,6 +10794,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Рядом с опасным производством требуется отдельное ролевое решение ГМ.",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -10880,6 +10942,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -11073,6 +11136,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Доступный участок подходящей глины и воды",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -11361,6 +11425,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Подтверждённое ГМ месторождение выбранного профиля.",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -11551,6 +11616,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Доступный источник стекольного песка и минеральных добавок",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -11743,6 +11809,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: хотя бы один обеспеченный производственный цикл или сезонная операция; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -11938,6 +12005,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -12091,6 +12159,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -12321,6 +12390,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -12500,6 +12570,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 4 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -12686,6 +12757,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Хорошо видимая точка у действующего судоходного подхода.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -12849,6 +12921,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -13015,6 +13088,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 4 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -13165,6 +13239,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -13298,6 +13373,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -13443,6 +13519,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "4 QD профильной службы за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -13565,6 +13642,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -13705,6 +13783,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -13879,6 +13958,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -14041,6 +14121,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -14180,6 +14261,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Плотная городская застройка; желателен охват пожарной службы.",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -14332,6 +14414,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Безопасный участок вне промышленного загрязнения.",
     "activationConditionText": "Построено, не законсервировано.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": false
@@ -14499,6 +14582,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Сухой участок с грузовым подъездом.",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -14671,6 +14755,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -14853,6 +14938,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Сухой защищённый участок с удобным грузовым доступом.",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -15020,6 +15106,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Подтверждённый источник воды и маршрут городской сети.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -15201,6 +15288,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -15384,6 +15472,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -15578,6 +15667,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -15867,6 +15957,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -16053,6 +16144,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Маршрут отвода ниже источников питьевой воды.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -16234,6 +16326,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Промышленный участок вдали от плотного жилья.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -16416,6 +16509,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Подтверждённый железнодорожный подход и транзитная площадка.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -16588,6 +16682,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -16769,6 +16864,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Подтверждённый водный маршрут к выбранным хозяйствам.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -16946,6 +17042,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Безопасный транспортный узел рядом с хранилищем.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -17168,6 +17265,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -17454,6 +17552,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -17713,6 +17812,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -17887,6 +17987,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       "illegal": false
     },
     "defense": {
+      "thresholdMode": "fixed",
       "base": 0,
       "perStep": 0,
       "workerStep": 0
@@ -17915,6 +18016,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -18115,6 +18217,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -18324,6 +18427,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -18512,6 +18616,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "от 24 QD культуры, 120 QD на полную программу за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 24,
       "requiresMeaningfulResult": false
@@ -18699,6 +18804,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "от 16 QD культуры, 80 QD на полную программу за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 16,
       "requiresMeaningfulResult": false
@@ -18889,6 +18995,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Крупный престижный участок и городской доступ к воде.",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -19019,6 +19126,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       "illegal": false
     },
     "defense": {
+      "thresholdMode": "fixed",
       "base": 0,
       "perStep": 0,
       "workerStep": 0
@@ -19047,6 +19155,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -19298,6 +19407,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Освещённый незагрязнённый участок с городской водой.",
     "activationConditionText": "Для активации нужен содержательный результат: хотя бы одна готовая партия овощей, фруктов или лекарственных трав за десятник. Минимального порога QD нет.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -19496,6 +19606,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Защищённый штаб рядом с гарнизоном.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -19738,6 +19849,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -19956,6 +20068,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 36 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 36,
       "requiresMeaningfulResult": false
@@ -20159,6 +20272,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 36 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 36,
       "requiresMeaningfulResult": false
@@ -20425,6 +20539,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: содержательный результат функции за период; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 0,
       "requiresMeaningfulResult": true
@@ -20615,6 +20730,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       "illegal": false
     },
     "defense": {
+      "thresholdMode": "fixed",
       "base": 0,
       "perStep": 0,
       "workerStep": 0
@@ -20643,6 +20759,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 36 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 36,
       "requiresMeaningfulResult": false
@@ -20836,6 +20953,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 10 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 10,
       "requiresMeaningfulResult": false
@@ -21029,6 +21147,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Безопасный кампус с опытными участками.",
     "activationConditionText": "Эффект действует при условиях: не менее 36 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 36,
       "requiresMeaningfulResult": false
@@ -21230,6 +21349,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Укреплённый узел связи рядом с оборонным командованием.",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -21434,6 +21554,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "Эффект действует при условиях: не менее 18 фактических QD за десятник; здание исправно, функция не заблокирована долгом.",
     "activation": {
+      "thresholdMode": "fixed",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -21573,6 +21694,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       "culture": true
     },
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 18,
       "requiresMeaningfulResult": false
@@ -21744,6 +21866,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Открытая безопасная площадка, доступная жителям; проверка GM",
     "activationConditionText": "минимум 4 QD, 18 QD на полную мощность досуга за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -21887,6 +22010,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "минимум 4 QD, 18 QD на полную мощность досуга за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false
@@ -22036,6 +22160,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "минимум 8 QD, 36 QD на полную мощность досуга за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 8,
       "requiresMeaningfulResult": false
@@ -22191,6 +22316,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "",
     "activationConditionText": "минимум 12 QD, 60 QD на полную мощность досуга за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 12,
       "requiresMeaningfulResult": false
@@ -22342,6 +22468,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "siteRequirementsText": "Свободный безопасный участок с доступом к воде; проверка GM",
     "activationConditionText": "минимум 4 QD, 18 QD на полную мощность досуга за десятник",
     "activation": {
+      "thresholdMode": "calendar",
       "minWorkers": 0,
       "minOperationalQd": 4,
       "requiresMeaningfulResult": false

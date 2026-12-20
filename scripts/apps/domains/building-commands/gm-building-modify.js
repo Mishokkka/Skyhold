@@ -2,7 +2,7 @@ import { productionOperationFunctionId } from "../../../data/access-guard.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
 import { buildingLaborCapacityQd, buildingReservedQd } from "../../../data/labor-model.js";
-import { applyBuildingLaborWithdrawal, hasBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
+import { applyBuildingLaborWithdrawal, canReadBuildingLaborWithdrawal, hasBuildingLaborWithdrawal, planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
 import { allocationFunctionId, allocationNormalQd, allocationSourceId, allocationTotalQd } from "../../../data/labor-primitives.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { canonicalSignatureV1 } from "../../../data/sha256.js";
@@ -31,8 +31,7 @@ function invalidatedWorkTarget(prior, next, allocations) {
   const usedQd = allocations.reduce((sum, row) => sum + allocationTotalQd(row), 0);
   const maxQd = next.maxQd ?? Infinity;
   return (maxQd < (prior.maxQd ?? Infinity) && (usedQd > maxQd || maxQd === 0 || next.minQd > maxQd))
-    || (next.minQd > prior.minQd && usedQd < next.minQd)
-    || (prior.overtimeAllowed && !next.overtimeAllowed && allocations.some((row) => allocationTotalQd(row) > allocationNormalQd(row)));
+    || (next.minQd > prior.minQd && usedQd < next.minQd);
 }
 
 function admits(building, target, person) {
@@ -59,6 +58,11 @@ function withdrawalRequests(holding, building, nextBuilding) {
       requests.push({ functionId });
       continue;
     }
+    if (prior.overtimeAllowed && !next.overtimeAllowed && allocations.some((row) => allocationTotalQd(row) > allocationNormalQd(row))) {
+      const overtimeOnly = building.overtimeAllowed === true && !nextBuilding.overtimeAllowed;
+      requests.push({ functionId, overtimeOnly });
+      if (!overtimeOnly) continue;
+    }
     if (prior.admissionProfile === next.admissionProfile
       && building.workerAdmissionOverrideIds === nextBuilding.workerAdmissionOverrideIds) continue;
     const peopleWithWork = new Set((holding.workforcePlan?.locks ?? []).filter(matches).map((row) => row.personId));
@@ -70,17 +74,37 @@ function withdrawalRequests(holding, building, nextBuilding) {
   return requests;
 }
 
-function prepareLabor(holding, building, requests) {
+function prepareLabor(holding, building, requests, user) {
   const draft = structuredClone(holding);
   const plans = [];
-  for (const { functionId, personIds } of requests) {
-    const plan = planBuildingLaborWithdrawal(draft, building.id, functionId, { personIds });
+  for (const { functionId, personIds, overtimeOnly } of requests) {
+    const options = { personIds, overtimeOnly, isGM: user.isGM };
+    const plan = planBuildingLaborWithdrawal(draft, building.id, functionId, options);
     if (!hasBuildingLaborWithdrawal(plan)) continue;
-    const applied = applyBuildingLaborWithdrawal(draft, plan, { confirmed: true, personIds });
+    if (!canReadBuildingLaborWithdrawal(draft, plan, user)) unavailable();
+    const applied = applyBuildingLaborWithdrawal(draft, plan, { confirmed: true, ...options });
     if (!applied.ok) reject(applied.message, COMMAND_ERROR.CONFLICT);
     plans.push(plan);
   }
   return { draft, plans };
+}
+
+export function confirmBuildingLaborChange({ command, holding, building, user }, nextBuilding) {
+  const requests = withdrawalRequests(holding, building, nextBuilding);
+  const { draft, plans } = requests.length ? prepareLabor(holding, building, requests, user) : { plans: [] };
+  const prompt = confirmation(command, { buildingId: building.id, labor: plans }, {
+    required: plans.length > 0, token: canonicalSignatureV1([building.id, command.args, plans.map(({ token }) => token)])
+  });
+  if (prompt) return { prompt };
+  if (plans.length) {
+    holding.people = draft.people;
+    if (draft.workforcePlan) holding.workforcePlan = draft.workforcePlan;
+    for (const [index, row] of holding.buildings.list.entries()) {
+      const after = draft.buildings.list[index].workerAdmissionOverrideIds;
+      if (after !== undefined) row.workerAdmissionOverrideIds = after;
+    }
+  }
+  return { plans };
 }
 
 export function gmBuildingModifyCommand({ command, holding, building, user }) {
@@ -115,20 +139,8 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
     }
   }
   if (production !== previous) patch.production = production;
-  const requests = withdrawalRequests(holding, building, Object.assign(nextBuilding, patch));
-  const { draft, plans } = requests.length ? prepareLabor(holding, building, requests) : { plans: [] };
-  const prompt = confirmation(command, { buildingId: building.id, labor: plans }, {
-    required: plans.length > 0, token: canonicalSignatureV1([building.id, args, plans.map(({ token }) => token)])
-  });
+  const { prompt } = confirmBuildingLaborChange({ command, holding, building, user }, Object.assign(nextBuilding, patch));
   if (prompt) return prompt;
-  if (plans.length) {
-    holding.people = draft.people;
-    if (draft.workforcePlan) holding.workforcePlan = draft.workforcePlan;
-    for (const [index, row] of holding.buildings.list.entries()) {
-      const after = draft.buildings.list[index].workerAdmissionOverrideIds;
-      if (after !== undefined) row.workerAdmissionOverrideIds = after;
-    }
-  }
   Object.assign(building, patch);
   if (Object.hasOwn(args, "name")) renameBuilding(holding, building, args.name);
   return {};

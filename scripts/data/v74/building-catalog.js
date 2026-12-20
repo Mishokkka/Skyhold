@@ -67,6 +67,7 @@ function fromService(shell, income, finance) {
     fulfillsFunctions: [...(shell.functions?.income ? ["income"] : []), ...(medical ? ["medical"] : []),
       ...(shell.functions?.culture ? ["culture"] : [])],
     prerequisites, prerequisitesAny,
+    ...(income?.thresholdMode ? { thresholdMode: income.thresholdMode } : {}),
     minQd: Math.max(1, shell.activation?.minOperationalQd ?? 1),
     consumables: medical ? [{ resourceId: "medical-supplies", qty: 1 }] : [],
     revenueMode: trade?.enabled ? "internal-demand" : fixedIncomeCopper ? "fixed" : "none", fixedIncomeCopper,
@@ -86,7 +87,7 @@ export function convertBuildingToV74(building) {
   if (livestock) operations.push(fromLivestock(livestock, finance));
   const service = fromService(shell, income, finance);
   if (service) operations.push(service);
-  const result = { ...shell, production: { version: 2, operations } };
+  const result = { ...shell, overtimeAllowed: shell.overtimeAllowed === true, production: { version: 2, operations } };
   result.production = normalizeBuildingProduction(result);
   return result;
 }

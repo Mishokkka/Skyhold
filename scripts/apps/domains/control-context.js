@@ -8,6 +8,7 @@ import { allocationSourceId } from "../../data/labor-primitives.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { isResidentPresent } from "../../data/resident-presence.js";
 import { buildingServiceBlockReasons } from "../../engines/economy/building-service.js";
+import { describeBuildingWorkTargets, workThreshold } from "../../engines/production/work-targets.js";
 import { controlServiceFunctionId } from "../../engines/settlement/control.js";
 
 const CHAIN_IDS = ["sheriff-post", "guard-house", "guard-precinct", "court"];
@@ -136,7 +137,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
         hasCapacityLimit: capacityQd !== null,
         capacityFull: canAssign && state.operational && availableFunctions.length > 0
           && capacityQd !== null && buildingUsedQd >= capacityQd,
-        count: new Set(workerIds).size, qd: whole(building.activation?.minOperationalQd), admission: building.workerProfile?.admission?.text || "",
+        count: new Set(workerIds).size, qd: functions[0]?.minQd ?? 0, admission: building.workerProfile?.admission?.text || "",
         candidates, availableFunctions, multipleFunctions: availableFunctions.length > 1, firstFunctionId: availableFunctions[0]?.functionId,
         canAdd: canAssign && state.operational && availableFunctions.length > 0
           && (capacityQd === null || buildingUsedQd < capacityQd) && candidates.length > 0,
@@ -168,10 +169,14 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       const state = buildingOperationalState(building);
       return ["active", "disabled"].includes(state.lifecycle) && state.condition !== "destroyed";
     }).length;
+    const controlFn = controlServiceFunctionId(template);
+    const controlTarget = template.production?.version === 2
+      ? describeBuildingWorkTargets(scopedHolding, template).find((target) => workFunctionMatches(target.functionId, controlFn))
+      : null;
     return { id: template.id, name: template.name || "Здание", stage: whole(template.developmentStage),
       effects: controlEffectText(template.control), activation: template.activationConditionText || "Требуются исправность, обслуживание и работа функции.",
       minWorkers: whole(template.activation?.minWorkers ?? template.workersMin), maxWorkers: whole(template.workersMax),
-      qd: whole(template.activation?.minOperationalQd), prerequisites: [required.length ? `Нужны: ${required.join(", ")}` : "",
+      qd: controlTarget?.minQd ?? workThreshold(scopedHolding, template, template[controlFn]).minQd, prerequisites: [required.length ? `Нужны: ${required.join(", ")}` : "",
         any.length ? `Одно из: ${any.join(", ")}` : ""].filter(Boolean).join(". "), requirements,
       instances, present: builtCount > 0, statusLabel: builtCount ? `Построено: ${builtCount} · работает: ${instances.filter((row) => row.active).length}`
         : owned.length ? `Не построено · записей: ${owned.length}` : "Отсутствует" };

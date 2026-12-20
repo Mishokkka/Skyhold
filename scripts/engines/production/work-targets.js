@@ -1,3 +1,4 @@
+import { normalizeThresholdMode, resolveMinOperationalQd, targetOvertimeKind } from "../../data/labor-budget.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingLaborCapacityQd, buildingMinOperationalQd } from "../../data/labor-model.js";
@@ -5,6 +6,12 @@ import { buildingLaborCapacityQd, buildingMinOperationalQd } from "../../data/la
 export const SHELL_WORK_FUNCTIONS = Object.freeze(["defense", "storage", "housing", "medical", "culture"]);
 
 const whole = (value, fallback = 0) => Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+
+export function workThreshold(holding, building, config = {}) {
+  const baseMinQd = whole(config?.minQd, buildingMinOperationalQd(building));
+  const thresholdMode = normalizeThresholdMode(config?.thresholdMode, building.activation?.thresholdMode);
+  return { baseMinQd, thresholdMode, minQd: resolveMinOperationalQd(holding, baseMinQd, { mode: thresholdMode }) };
+}
 
 export function canonicalFunctionProviders(building) {
   const providers = new Map();
@@ -34,17 +41,15 @@ export function describeBuildingWorkTargets(holding, building, { user, baseNorma
   const operations = buildingProductionOperations(building);
   const shell = SHELL_WORK_FUNCTIONS.filter((fn) => building.functions?.[fn] === true && !providers.has(fn));
   const describe = (kind, functionId, config, operationId = null) => {
-    const minQd = whole(config.minQd, buildingMinOperationalQd(building));
+    const { minQd, baseMinQd, thresholdMode } = workThreshold(holding, building, config);
     const limit = whole(config.maxQd, capacity);
     const maxQd = capacity === null ? limit : Math.min(capacity, limit);
     const fulfills = [...new Set(config.fulfillsFunctions ?? [])];
-    const configuredOvertime = config.overtimeKind ?? (kind === "medical" || fulfills.includes("medical") ? "medical" : "standard");
-    const overtimeAllowed = configuredOvertime !== "none" && (configuredOvertime === "medical"
-      ? allowMedicalOvertime && config.overtimeAllowed !== false : config.overtimeAllowed === true);
+    const overtimeKind = targetOvertimeKind(building, kind, config, allowMedicalOvertime);
     const blockedReason = state.blockedReason || (config.enabled === false ? "disabled" : maxQd === 0 ? "noCapacity"
       : maxQd !== null && minQd > maxQd ? "insufficientCapacity" : "");
     return { sourceId, functionId, operationId, kind, label: config.label || functionId, maxQd, minQd, buildingCapacityQd: capacity,
-      overtimeAllowed, overtimeKind: overtimeAllowed ? configuredOvertime : "none",
+      baseMinQd, thresholdMode, overtimeAllowed: overtimeKind !== "none", overtimeKind,
       admissionProfile: config.admissionProfile ?? building.workerProfile ?? null,
       scheduleMode: kind === "livestock" || config.scheduleMode === "daily-4qd" ? "daily-4qd" : "tenday",
       fulfillsFunctions: fulfills,
