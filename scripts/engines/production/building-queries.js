@@ -1,5 +1,5 @@
 import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
-import { workThreshold } from "./work-targets.js";
+import { recordedWorkThreshold } from "./work-targets.js";
 import { completedTendayIndex } from "../economy/building-service.js";
 import { buildingProductionStatus, canonicalFunctionProviders } from "./work-targets.js";
 
@@ -48,7 +48,7 @@ export function hasConfirmedWorkedFunction(holding, building, fn, { periodKey, m
   const expectedPeriod = periodKey ?? (lastPeriod > 0 ? `tenday:${lastPeriod}` : null);
   const byFunction = state?.workedQdByFunction ?? {};
   return Boolean(expectedPeriod && state?.periodKey === expectedPeriod && Object.hasOwn(byFunction, target.functionId)
-    && Number(byFunction[target.functionId]) >= Math.max(1, minQd ?? workThreshold(holding, building, target.config).minQd));
+    && Number(byFunction[target.functionId]) >= Math.max(1, minQd ?? recordedWorkThreshold(holding, building, target.functionId, target.config, { periodKey: expectedPeriod }).minQd));
 }
 
 export function buildingProductionSummary(building) {

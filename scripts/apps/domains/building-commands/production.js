@@ -6,6 +6,7 @@ import { financeBuildingFunctionBlockState } from "../../../engines/economy/fina
 import { productionSeasonAtQd, startAgricultureSowing } from "../../../engines/production/agriculture.js";
 import { buildingProductionStatus } from "../../../engines/production/building-queries.js";
 import { cancelAllCraftBatches, cancelCraftBatch, normalizeCraftOperation, productionOutputRoom } from "../../../engines/production/craft.js";
+import { progressUnits, WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { normalizeLivestockOperation } from "../../../engines/production/livestock.js";
 import { choice, text, whole } from "../../../engines/production/operation-fields.js";
 import { storeProductionOutput } from "../../../engines/production/storage.js";
@@ -131,9 +132,10 @@ export function productionCommand(context) {
       const names = new Set(inputs.filter((lot) => lot.resourceId === row.resourceId && lot.name).map((lot) => lot.name));
       return { ...row, name: names.size === 1 ? [...names][0] : resourceLabel({ resourceId: row.resourceId }) };
     });
+    const spentUnits = active.reduce((sum, batch) => sum + progressUnits(batch.workUnitsDone, batch.workQdDone ?? 0, "workUnitsDone"), 0);
     const returned = { cancelled: cancellation.cancelled, refunds, discardedQty: cancellation.discardedQty,
       consumedFuelQty: active.reduce((sum, batch) => sum + batch.inputReceipt.fuelConsumedOnStart.reduce((qty, lot) => qty + lot.qty, 0), 0),
-      spentWorkQd: active.reduce((sum, batch) => sum + batch.workQdDone, 0) };
+      spentWorkQd: Number((spentUnits / WORK_UNITS_PER_QD).toFixed(2)) };
     const prompt = confirmation(command, returned);
     if (prompt) return prompt;
     holding.storage = cancellation.holding.storage;

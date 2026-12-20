@@ -128,7 +128,8 @@ _buildingEffectiveWorkers(holding, building, workerContext = null, functionId = 
   const publicDetails = [];
   const publicPeople = [];
   const finance = workerContext?.financeContext;
-  const target = describeBuildingWorkTargets(holding, building).find((row) => row.functionId === functionId);
+  const target = describeBuildingWorkTargets(holding, building)
+    .find((row) => row.functionId === functionId || row.fulfillsFunctions?.includes(functionId));
   const unitQd = serviceUnitQd(holding, target?.thresholdMode ?? building.activation?.thresholdMode);
   const activePeople = functionId && finance
     ? assignedPeople.filter((person) => !finance.blockedWorkerIds?.has(String(person.id))

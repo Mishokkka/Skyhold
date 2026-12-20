@@ -217,6 +217,7 @@ export function buildWorkAllocationTargets(holding = {}, { allowMedicalOvertime 
           dailyRateCopper: rate,
           kind: entry.kind,
           minQd: entry.minQd,
+          buildingMinQd: entry.buildingMinQd,
           baseMinQd: entry.baseMinQd,
           thresholdMode: entry.thresholdMode,
           maxQd: entry.maxQd,

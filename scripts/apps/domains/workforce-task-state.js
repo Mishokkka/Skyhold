@@ -48,7 +48,9 @@ export function workforceOperationalMinimum(building, tasks, targetFunctionId = 
   const functionId = operation ? productionOperationFunctionId(operation)
     : anyWorking ? "" : (requested ? workFunctionScope(requested) : buildingServiceFunctionId(building));
   const relevant = assignable.filter((task) => operation ? task.functionId === functionId : workFunctionMatches(task.functionId, functionId));
-  const minQd = relevant[0]?.minQd ?? 0;
+  const minQd = anyWorking && !operation
+    ? Math.max(relevant[0]?.buildingMinQd ?? 0, ...relevant.map((task) => Number(task.minQd) || 0))
+    : (relevant[0]?.minQd ?? 0);
   const qd = relevant.reduce((sum, task) => sum + Number(task.normalQd || 0) + Number(task.overtimeQd || 0), 0);
   return {
     minQd,

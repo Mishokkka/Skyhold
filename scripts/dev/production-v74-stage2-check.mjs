@@ -29,7 +29,8 @@ import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { stepCraftOperation, normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
-import { buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
+import { buildingActiveWorkerSummary, buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
+import { productionWorkUnits } from "../engines/production/effective-work.js";
 import { economyLedgerTotals } from "../engines/economy/ledger.js";
 import { applyBuildingDemolition } from "../data/building-demolition.js";
 import { tendayDependencySnapshot } from "../apps/domains/events/tenday-preview.js";
@@ -132,6 +133,41 @@ for (const overtimeQd of [2, 6]) {
   assert.equal(daysOffConflictSummary(owner).hasConflicts, false);
   assert.equal(calculatePlannedWorkerWage({ id: staff.id, assignments: staff.workAllocations }).dueCopper, 12 + 2 * overtimeQd);
   assert.equal(BuildingMetaDomain._workMoraleForPeriod.call({ _safeNumber: (value) => value ?? 0 }, staff, owner).overtime, overtimeQd === 6 ? -2 : -1);
+}
+
+{
+  // Audit fix 1: changing daysOffPerTenday after a completed tenday must not retroactively invalidate confirmed status.
+  const inn = instantiateBuildingV74("inn", { id: "inn-audit", lifecycle: "active" });
+  const people = ["h1", "h2", "h3"].map((id) => worker(id, inn.id, "service:inn-host", 8));
+  const owner = holding([inn], people, [stock("food-grain", 500, { forSale: true })], 5000);
+  owner.gm.labor = { daysOffPerTenday: 4 };
+  const ran = await run(owner);
+  const after = ran.preparedHolding, innAfter = after.buildings.list[0];
+  assert.equal(buildingConfirmedSocialStatus(after, innAfter, "culture").active, true);
+  assert.equal(hasConfirmedWorkedFunction(after, innAfter, "culture"), true);
+  after.gm.labor.daysOffPerTenday = 0;
+  assert.equal(buildingConfirmedSocialStatus(after, innAfter, "culture").active, true,
+    "completed tenday status must stay confirmed against recorded period threshold");
+  assert.equal(hasConfirmedWorkedFunction(after, innAfter, "culture"), true);
+
+  // Audit fix 2: buildingActiveWorkerSummary keeps normalQd when overtime is disallowed (matches planProductionLabor).
+  const lm = instantiateBuildingV74("lumbermill", { id: "lm-ot-audit", lifecycle: "active" });
+  const fn = `craft:${lm.production.operations[0].id}`;
+  const otOwner = holding([lm], [{ ...worker("w1", lm.id, fn, 6, { overtimeQd: 2 }), attributes: { strength: 3 } }]);
+  assert.equal(buildingActiveWorkerSummary(otOwner, lm, fn).qd, 6);
+
+  // Audit fix 4: workforceOperationalMinimum uses buildingMinQd when anyWorkingFunction is true and queried by craft.
+  const aggInn = instantiateBuildingV74("inn", { id: "inn-agg", lifecycle: "active" });
+  aggInn.activation.anyWorkingFunction = true;
+  const aggOwner = holding([aggInn], []);
+  const aggModel = buildWorkforceModel(aggOwner, createWorkforceDraft(aggOwner), {}, { isGM: true });
+  const aggTasks = aggModel.tasks.filter((t) => t.buildingId === aggInn.id);
+  assert.equal(workforceOperationalMinimum(aggInn, aggTasks, `craft:${aggInn.production.operations[0].id}`).minQd, 36);
+
+  // Audit fix 6b: productionWorkUnits respects operation-level admissionProfile.
+  const customOp = { kind: "craft", useWorkerQualification: true, admissionProfile: { production: {}, optimalSelectors: ["ЛОВ"] } };
+  const agile = { id: "ag", attributes: { strength: 2, agility: 5, wits: 2, empathy: 2 } };
+  assert.equal(productionWorkUnits(lm, agile, customOp), 15000);
 }
 
 const livestock = (id, extra = {}) => ({ id, kind: "livestock", speciesId: "goats", herd: { adults: 2 }, ...extra });

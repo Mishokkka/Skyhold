@@ -8,7 +8,7 @@ import { mergeHoldingDefaults } from "../../../data/normalizers.js";
 import { withResourceCatalog } from "../../../core/resources.js";
 import { adjustResidentAttributesForAgeTransition, ageGroupFromAge, ageThresholdsFor, raceKeyFromResident } from "../../../generators/resident-rules.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
-import { workThreshold } from "../../../engines/production/work-targets.js";
+import { recordedWorkThreshold } from "../../../engines/production/work-targets.js";
 import { buildingServiceBlockReasons, serviceFuelBlockReason, traceFunctionQd, traceFunctionWorkerIds } from "../../../engines/economy/building-service.js";
 import { buildingCompositionStatus, workerMatchesCompositionRequirement } from "../../../engines/workers/building-qualification.js";
 import { SCHOOL_MILESTONE_REPORT_PREFIX } from "../../../engines/tenday/operation-payload.js";
@@ -277,7 +277,7 @@ _schoolEducationContext(holding, periodKey) {
     const totalWorkedQd = workerQd && typeof workerQd === "object"
       ? workedPeople.reduce((sum, person) => sum + traceFunctionQd({ workedQdByFunction: workerQd[String(person.id)] }, traceFnId), 0)
       : workedPeople.length === recordedIds.length ? traceFunctionQd(state, traceFnId) : 0;
-    const requiredQd = Math.max(1, workThreshold(holding, building, provider ?? building.culture).minQd);
+    const requiredQd = Math.max(1, recordedWorkThreshold(holding, building, traceFnId, provider ?? building.culture, { periodKey }).minQd);
     if (totalWorkedQd < requiredQd) continue;
     const adults = workedPeople.filter((person) => ageGroupFromAge(person.age, person.race, person.subrace) !== "Ре");
     if (!adults.length) continue;

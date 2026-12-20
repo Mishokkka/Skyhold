@@ -113,6 +113,37 @@ for (const [actor, type] of [["player", "instance-edit"], ["gm", "instance-edit"
   assert.equal(test.owner.workforcePlan.locks.length, 1);
 }
 
+{
+  // Audit fix 3: overtimeOnly trimming an OT-only locked row reports the dropped lock in preview.removedLocks.
+  const placeA = building("shop-a", [service("main")], { overtimeAllowed: true });
+  const placeB = building("shop-b", [service("extra")], { overtimeAllowed: true });
+  const owner = holding([placeA, placeB], [person("staff", {
+    volunteerLabor: true,
+    workAllocations: [work(placeA.id, "service:main", 6), { ...work(placeB.id, "service:extra", 0), overtimeQd: 2 }]
+  })]);
+  owner.workforcePlan.locks.push({ sourceId: placeB.id, functionId: "service:extra", personId: "staff" });
+  const test = fixture(owner);
+  const req = test.command("instance-edit", "patch", placeB.id, { overtimeAllowed: false });
+  const prompt = await test.run(req, "player");
+  assert.equal(prompt.requiresConfirmation, true);
+  assert.equal(prompt.preview.labor[0].removedLocks.length, 1);
+  await test.run(confirm(req, prompt), "player");
+  assert.equal(test.owner.workforcePlan.locks.length, 0);
+
+  // Audit fix 7: spentWorkQd in cancelAllCraftBatches has no float drift (0.1 + 0.2 === 0.3).
+  const batch = (id, units) => ({
+    batchId: id, startedAtQd: 0, workUnitsDone: units, finishedAtQd: null,
+    recipeSnapshot: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 3, agingQd: 0, shelfLifeQd: null },
+    inputReceipt: { refundableInputs: [{ resourceId: "stone", qty: 1, lotId: `l-${id}`, sourceRoomId: "outdoors", originalAgeQd: 0, shelfLifeQd: null }], fuelConsumedOnStart: [] }
+  });
+  const shop = building("float-shop", [{ id: "brew", kind: "craft", enabled: true, visibility: "public",
+    recipe: { outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 3, inputs: [{ resourceId: "stone", qty: 1 }], fuel: [] },
+    activeBatches: [batch("b1", 1000), batch("b2", 2000)] }]);
+  const testFloat = fixture(holding([shop], []));
+  const cancelPrompt = await testFloat.run(testFloat.command("production", "cancelAllCraftBatches", shop.id, { operationId: "brew" }), "gm");
+  assert.equal(cancelPrompt.preview.spentWorkQd, 0.3);
+}
+
 for (const hidden of ["worker", "operation", "lock"]) {
   const place = building("shop", [service("work", { visibility: hidden === "operation" ? "gm" : "public" })], { overtimeAllowed: true });
   const owner = holding([place], [person("staff", { visibility: hidden === "worker" ? "gm" : "public",
