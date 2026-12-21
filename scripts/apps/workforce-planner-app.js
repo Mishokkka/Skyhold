@@ -228,9 +228,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       unapplied: this.unapplied, canSave: canEdit && this.dirty && !this.unapplied && !error && !this.stale && !this.preview,
       canPropose: canEdit && !this.stale,
       canUndo: canEdit && this.history.length > 0, error, message: this.message,
-      ...this._draftChangesContext(model, visibleIds) };
+      ...this._draftChangesContext(model, visibleIds, holding) };
   }
-  _draftChangesContext(model, visibleIds) {
+  _draftChangesContext(model, visibleIds, liveHolding = model.holding) {
     const changes = this.draft.edited.filter((id) => visibleIds.has(id)).map((id) => ({
       name: model.people.find((row) => row.id === id)?.name || "Житель",
       before: this._allocationText(this.initial.allocations[id], model),
@@ -241,8 +241,16 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       people: model.holding?.people?.list ?? this.base?.people?.list,
       isGM: this.permissions.isGM
     };
+    const effectiveVisibility = (kind, keyFor, row) => {
+      const key = keyFor(row);
+      const liveRows = liveHolding?.workforcePlan?.[kind] ?? [];
+      const current = liveRows.find((entry) => keyFor(entry) === key);
+      const original = (this.base?.workforcePlan?.[kind] ?? []).some((entry) => keyFor(entry) === key);
+      if (current || original) return current?.visibility ?? (current ? "public" : "gm");
+      return row?.visibility ?? "public";
+    };
     const visibleLocks = (rows) => new Map((rows ?? [])
-      .filter((row) => isWorkforcePlanRowVisible(row, visibilityScope))
+      .filter((row) => isWorkforcePlanRowVisible({ ...row, visibility: effectiveVisibility("locks", workforceLockKey, row) }, visibilityScope))
       .map((row) => [workforceLockKey(row), row]));
     const beforeLocks = visibleLocks(this.initial.plan?.locks);
     const afterLocks = visibleLocks(this.draft.plan?.locks);
@@ -258,7 +266,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       });
     }
     const visibleGoals = (rows) => new Map((rows ?? [])
-      .filter((row) => isWorkforcePlanRowVisible(row, visibilityScope))
+      .filter((row) => isWorkforcePlanRowVisible({ ...row, visibility: effectiveVisibility("productionGoals", workforceProductionGoalKey, row) }, visibilityScope))
       .map((row) => [workforceProductionGoalKey(row), Number(row.preparedUnits || 0)]));
     const beforeGoals = visibleGoals(this.initial.plan?.productionGoals);
     const afterGoals = visibleGoals(this.draft.plan?.productionGoals);

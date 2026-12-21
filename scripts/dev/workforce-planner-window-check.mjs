@@ -342,7 +342,7 @@ try {
         assert.equal(cleanApp.rendered, false);
         assert.equal(viewReads, readsBeforeCleanClose, "closing a clean planner must not read world data");
 
-        // UX-04: lock-only draft shows lock summary instead of "(0 жителей)"
+        // UX-04: lock-only draft shows lock summary instead of "(0 жителей)" and respects live GM visibility
         holding.visibility = "public";
         holding.gm.playersCanEditBuildings = true;
         const lockApp = await openPlanner();
@@ -352,6 +352,10 @@ try {
         assert.equal(lockContext.changes.length, 0);
         assert.equal(lockContext.lockChanges.length, 1);
         assert.equal(lockContext.changesSummary, "закрепления: 1");
+        holding.workforcePlan = { version: 2, locks: [{ personId: "worker-0", sourceId: "wood", functionId: "craft:logs", visibility: "gm" }], productionGoals: [] };
+        const hiddenLockContext = await lockApp._prepareContext({});
+        assert.equal(hiddenLockContext.lockChanges.length, 0, "live GM-hidden lock must not remain in player draft summary");
+        holding.workforcePlan = { version: 2, locks: [], productionGoals: [] };
         await lockApp.close({});
 
         // PR #39 audit regression: reopening planner without returnTo clears any stale returnTo callback

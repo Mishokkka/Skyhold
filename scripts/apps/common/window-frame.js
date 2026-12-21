@@ -118,7 +118,8 @@ export function WindowFrameMixin(Base) {
       if (width !== null && width !== frame.width) next.width = width;
       if (height !== null && height !== frame.height) next.height = height;
       if (!Object.keys(next).length) return false;
-      this.setPosition(next);
+      super.setPosition(next);
+      this._queueWindowFrameSync();
       return true;
     }
 

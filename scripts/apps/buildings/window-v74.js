@@ -1,4 +1,5 @@
 import { WindowFrameMixin } from "../common/window-frame.js";
+import { canReadWorkTarget } from "../../data/access-guard.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { foundryDialogV2 } from "../../integrations/foundry-runtime.js";
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
@@ -92,14 +93,46 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
       const focusedInside = Boolean(active && app.element?.contains(active));
       const editingControl = focusedInside && /^(INPUT|TEXTAREA|SELECT)$/.test(String(active?.tagName ?? ""));
       const hasDrafts = Boolean(app.drafts?.size);
-      if (skipFocused && (hasDrafts || editingControl)) {
-        if (!app.notice?.canRetry) {
-          app.notice = { tone: "warning", message: "Данные поселения обновились. Проверьте введённые поля перед сохранением." };
-        }
+      if (!skipFocused || (!hasDrafts && !editingControl)) {
+        app.render({ focus: false });
         continue;
       }
-      app.render({ focus: false });
+      const handleDeferred = (live) => {
+        if (!app.rendered || app.client.busy) return;
+        if (!app._hasReadableSubject(live)) {
+          app.drafts?.clear?.();
+          app.render({ focus: false });
+          return;
+        }
+        if (live?.revision !== undefined && app.snapshot?.revision !== undefined && live.revision === app.snapshot.revision) return;
+        if (!app.notice?.canRetry) {
+          app.notice = { tone: "warning", message: "Данные поселения обновились. Проверьте введённые поля перед сохранением." };
+          app._renderNoticeElement();
+        }
+      };
+      const state = app.ports?.readState?.({ holdingId: app.holdingId });
+      if (state && typeof state.then === "function") state.then(handleDeferred).catch(() => {});
+      else handleDeferred(state);
     }
+  }
+
+  _hasReadableSubject(snapshot) {
+    if (!snapshot?.holding) return false;
+    if (this.buildingId === undefined) return true;
+    const exists = (snapshot.holding.buildings?.list ?? []).some((row) => String(row.id) === String(this.buildingId));
+    return exists && canReadWorkTarget(snapshot.holding, { sourceId: this.buildingId }, snapshot.user);
+  }
+
+  _renderNoticeElement() {
+    const noticeNode = this.element?.querySelector?.(".fbls-v74-notice");
+    if (!noticeNode || !this.notice?.message) return;
+    noticeNode.className = `fbls-v74-notice fbls-callout is-${this.notice.tone || "warning"}`;
+    let paragraph = noticeNode.querySelector?.("p");
+    if (!paragraph && noticeNode.ownerDocument?.createElement) {
+      paragraph = noticeNode.ownerDocument.createElement("p");
+      noticeNode.prepend?.(paragraph);
+    }
+    if (paragraph) paragraph.textContent = this.notice.message;
   }
 
   constructor({ holdingId, ports, returnTo }, options) {
