@@ -48,21 +48,33 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
     return this.render();
   }
 
-  onPlan({ currentTarget }) {
+  async onPlan({ currentTarget }) {
     if (!this.passport?.canPlan) return;
     const templateId = this.templateId;
-    return this.runBuildingCommand({ type: "construction", action: "plan", args: { templateId } }, currentTarget, {
+    const result = await this.runBuildingCommand({ type: "construction", action: "plan", args: { templateId } }, currentTarget, {
       onCommitted: ({ buildingId }) => {
         this.project = { id: buildingId, templateId };
         this.ports.refreshBuildings?.();
       }
     });
+    const buildingId = result?.buildingId ?? this.project?.id;
+    if (result?.ok && buildingId) {
+      const returnTarget = this.element?.querySelector('[data-action="v74-plan"], [data-action="v74-back"]') ?? currentTarget;
+      await this.ports.openBuilding?.({
+        holdingId: this.holdingId,
+        buildingId,
+        standard: true,
+        returnTo: this.returnAfter(returnTarget, () => { this.project = null; })
+      });
+    }
+    return result;
   }
 
   onProject({ currentTarget }) {
     if (!this.passport?.projectId) return;
+    const returnTarget = this.element?.querySelector('[data-action="v74-plan"], [data-action="v74-back"]') ?? currentTarget;
     return this.ports.openBuilding?.({ holdingId: this.holdingId, buildingId: this.passport.projectId, standard: true,
-      returnTo: this.returnAfter(currentTarget, () => { this.project = null; }) });
+      returnTo: this.returnAfter(returnTarget, () => { this.project = null; }) });
   }
 
   onUnique({ currentTarget }) {

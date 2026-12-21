@@ -8,6 +8,7 @@ import { canReadConstructionCrew } from "../../../data/access-guard.js";
 import { buildingCompositionStatus } from "../../../engines/workers/building-qualification.js";
 import { developmentLabels, upkeep } from "./readiness-v74.js";
 import { financeObligationBlockers } from "../../../engines/economy/finance-obligations.js";
+import { buildingBaseUpkeepMonthlyCopper } from "../../../engines/production/finance.js";
 import { buildingProductionStatus, canonicalFunctionProviders, describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 
@@ -240,7 +241,22 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const minimum = targets.reduce((sum, row) => sum + (row.minQd || 0), 0);
   const assigned = targets.reduce((sum, row) => sum + row.allocatedQd, 0);
   const laborText = assigned + " / " + (limit ?? (minimum ? "мин. " + minimum : "∞")) + " QD";
-  const cost = upkeep(Number(building.baseUpkeepMonthlyCopper || 0) + Number(building.operatingUpkeepMonthlyCopper || 0));
+  const storageView = user?.isGM ? holding : {
+    ...holding,
+    storage: {
+      ...holding.storage,
+      resources: (holding.storage?.resources ?? []).filter((row) => row?.visibility !== "gm"),
+      items: (holding.storage?.items ?? []).filter((row) => row?.visibility !== "gm")
+    }
+  };
+  const operationUpkeepMonthly = rawTargets.reduce((sum, target) => {
+    if (!target.available || target.finance?.upkeepScope !== "operation") return sum;
+    if ((allocated.get(target.functionId) ?? 0) <= 0) return sum;
+    if (target.operationId && !operations.has(target.functionId)) return sum;
+    return sum + Math.max(0, Number(target.finance.operatingUpkeepCopper) || 0) * 3;
+  }, 0);
+  const cost = upkeep(buildingBaseUpkeepMonthlyCopper(storageView, building)
+    + Number(building.operatingUpkeepMonthlyCopper || 0) + operationUpkeepMonthly);
   const block = financeObligationBlockers({ finance: holding.finance }).buildings[buildingId];
   const debt = Object.entries(block?.operatingByFunction ?? {}).reduce((sum, [id, row]) =>
     sum + (id === "operation" || targets.some((target) => target.functionId === id) ? row.debtCopper : 0), block?.baseDebtCopper ?? 0);

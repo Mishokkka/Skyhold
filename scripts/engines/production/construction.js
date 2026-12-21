@@ -80,16 +80,18 @@ export function prepareConstructionCrewV74(holding, crewId, { blockedWorkerIds =
   return { ...crew, members, leader, leaderReady, count: members.length, dice: Math.max(0, Math.trunc(modifier.overrideDice ?? dice + modifier.value)) };
 }
 
+export function constructionResourceMatchesGroup(row, group) {
+  const definition = resourceDef(storageResourceId(row));
+  return row.noAutoConsume !== true && definition?.noAutoConsume !== true && resourceMatchesMaterialGroup(row, group, definition);
+}
+
 const storagePlanning = {
   safeNumber: toNumber,
   normalizeRoomId: normalizeStorageRoomId,
   isMoneyResource: (resourceId, id, name) => isStorageMoneyResource({ resourceId, id, name }),
   storageResourceMatches: (row, cost) => storageResourceId(row) === storageResourceId(cost)
     && (storageResourceId(cost) !== "custom" || labelKey(row.name) === labelKey(cost.name)),
-  resourceMatchesGroup(row, group) {
-    const definition = resourceDef(storageResourceId(row));
-    return row.noAutoConsume !== true && definition?.noAutoConsume !== true && resourceMatchesMaterialGroup(row, group, definition);
-  },
+  resourceMatchesGroup: constructionResourceMatchesGroup,
   resourceBatches: (row, holding) => availableResourceBatchInventory(row, holding, { compact: false })
     .filter((lot) => storageExpiresInQd(holding, row, lot.ageQd) > 0)
 };

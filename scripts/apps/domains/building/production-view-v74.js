@@ -32,19 +32,35 @@ export function batchView(holding, user, op, batch, index) {
 function herdReport({ holding, user, lastReport }, buildingId, target) {
   if (!lastReport || !target) return [];
   const totals = new Map();
-  const record = (row, loss) => {
+  const visibleRoom = (roomId) => user.isGM || !roomId || roomId === "outdoors"
+    || holding.buildings.list.some((room) => room.id === roomId && isAvailableProductionStorageRoom(holding, room, user));
+  const recordOutput = (row) => {
     if (row.sourceId !== buildingId || row.functionId !== target.functionId || !canReadWorkTarget(holding, row, user)) return;
-    if (!user.isGM && row.roomId && row.roomId !== "outdoors" && !holding.buildings.list.some((room) =>
-      room.id === row.roomId && isAvailableProductionStorageRoom(holding, room, user))) return;
-    const item = totals.get(row.resourceId) ?? { label: resourceLabel(row.resourceId), produced: 0, spoiled: 0 };
-    if (loss) item.spoiled += Math.abs(row.qty || row.meta?.spoiledQty || 0);
-    else item.produced += row.qty;
+    if (!visibleRoom(row.roomId)) return;
+    const item = totals.get(row.resourceId) ?? { label: resourceLabel(row.resourceId), produced: 0, spoiled: 0, storageSpoiled: 0 };
+    item.produced += row.qty;
     totals.set(row.resourceId, item);
   };
   const period = lastReport.production?.periods?.at(-1) ?? lastReport.production;
-  for (const row of period?.outputs ?? []) record(row, false);
-  for (const row of lastReport.ledger ?? []) if (row.status === "expired") record(row, true);
-  return [...totals.values()].map((item) => ({ ...item, net: item.produced - item.spoiled }));
+  for (const row of period?.outputs ?? []) recordOutput(row);
+  for (const row of lastReport.ledger ?? []) {
+    if (row.status !== "expired" || !visibleRoom(row.roomId)) continue;
+    const qty = Math.abs(row.qty || row.meta?.spoiledQty || 0);
+    if (!qty) continue;
+    if (row.sourceId || row.functionId) {
+      if (row.sourceId !== buildingId || row.functionId !== target.functionId || !canReadWorkTarget(holding, row, user)) continue;
+      const item = totals.get(row.resourceId) ?? { label: resourceLabel(row.resourceId), produced: 0, spoiled: 0, storageSpoiled: 0 };
+      item.spoiled += qty;
+      totals.set(row.resourceId, item);
+    } else if (totals.has(row.resourceId)) {
+      totals.get(row.resourceId).storageSpoiled += qty;
+    }
+  }
+  return [...totals.values()].map((item) => ({
+    ...item,
+    hasAttributedSpoilage: item.spoiled > 0,
+    net: item.spoiled > 0 ? item.produced - item.spoiled : null
+  }));
 }
 
 export function productionDetails(snapshot, building, op, target) {

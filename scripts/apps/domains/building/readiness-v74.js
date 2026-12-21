@@ -6,11 +6,11 @@ import { buildingProductionStatus } from "../../../engines/production/building-q
 
 const developmentKeys = ["food", "technology", "culture", "war"];
 
-export function constructionContext(holding) {
+export function constructionContext(holding, { includeGmModifiers = true } = {}) {
   const operational = holding.buildings.list.filter((building) => buildingProductionStatus(holding, building).operational);
   const has = (id) => operational.some((building) => [building.id, building.templateId, building.name].includes(id));
   const seen = new Set();
-  const totals = Object.fromEntries(developmentKeys.map((key) => [key, toNumber(holding.gm?.modifiers?.[key])]));
+  const totals = Object.fromEntries(developmentKeys.map((key) => [key, includeGmModifiers ? toNumber(holding.gm?.modifiers?.[key]) : 0]));
   for (const building of operational) {
     if (!developmentKeys.some((key) => toNumber(building.bonuses?.[key]))) continue;
     const key = String(building.templateId || building.name || building.id).toLowerCase();
@@ -35,12 +35,10 @@ export function readableTemplate(template, user) {
   return user?.isGM || (template.visibility !== "gm" && template.gmOnly !== true);
 }
 
-export function visibleConstructionContext({ holding, user, catalog }) {
+export function visibleConstructionContext({ holding, user }) {
   if (user?.isGM) return constructionContext(holding);
-  const hidden = new Set((catalog?.buildings ?? []).filter((row) => !readableTemplate(row, user)).map((row) => row.id));
-  const list = (holding.buildings?.list ?? []).filter((row) => !hidden.has(row.templateId)
-    && canReadWorkTarget(holding, { sourceId: row.id }, user));
-  return constructionContext({ ...holding, buildings: { ...holding.buildings, list } });
+  const list = (holding.buildings?.list ?? []).filter((row) => canReadWorkTarget(holding, { sourceId: row.id }, user));
+  return constructionContext({ ...holding, buildings: { ...holding.buildings, list } }, { includeGmModifiers: false });
 }
 
 export const developmentLabels = { food: "Пища", technology: "Технологии", culture: "Культура", war: "Война" };
@@ -72,5 +70,6 @@ export function readiness(snapshot, template) {
   if (buildingRequiresConstructionCenter(template)) all.add(CONSTRUCTION_CENTER_TEMPLATE_ID);
   const groups = [{ title: "Все", rows: rows([...all]) }, { title: "Один из", rows: rows(template.requiredAnyBuildingIds) }];
   const visibleGroups = groups.filter((group) => group.rows.length);
-  return { development, groups: visibleGroups, hasRequirements: Boolean(development.length || visibleGroups.length), ready: prerequisitesMet(context, template) };
+  return { development, groups: visibleGroups, hasRequirements: Boolean(development.length || visibleGroups.length),
+    ready: prerequisitesMet(context, template) };
 }

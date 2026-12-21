@@ -765,7 +765,11 @@ for (const user of [player, gm]) {
 
 {
   const test = harness(gm);
-  const app = new TemplateBrowserV74({ holdingId: initialHolding.id, ports: { ...test, confirm: () => true } });
+  const openedProjects = [];
+  const app = new TemplateBrowserV74({
+    holdingId: initialHolding.id,
+    ports: { ...test, confirm: () => true, openBuilding: (args) => { openedProjects.push(args); } }
+  });
   await app.render();
   assert.match(app.html, /Создать чертёж/);
   await app.onCreate({ currentTarget: {} });
@@ -780,7 +784,11 @@ for (const user of [player, gm]) {
   await app.onPlan({ currentTarget: {} });
   assert.match(app.html, /Проект создан · без бригады · материалы ещё не списаны/);
   assert.match(app.html, /Открыть проект/);
-  assert.ok(test.readState().holding.buildings.list.some((row) => row.templateId === id && row.lifecycle === "planned"));
+  const plannedRow = test.readState().holding.buildings.list.find((row) => row.templateId === id && row.lifecycle === "planned");
+  assert.ok(plannedRow);
+  assert.equal(openedProjects.length, 1, "UX-05: onPlan automatically opens the newly created project window");
+  assert.equal(openedProjects[0].buildingId, plannedRow.id);
+  assert.equal(openedProjects[0].standard, true);
   await app.onUnlock({ currentTarget: { dataset: { unlocked: "false" } } });
   assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).unlocked, false);
   assert.equal(app.passport.canPlan, false);
@@ -1002,6 +1010,90 @@ for (const user of [player, gm]) {
   assert.match(releasePreview, /Взрослых животных — 3/);
   assert.match(releasePreview, /Молодняк будет потерян — 2 голов/);
   assert.doesNotMatch(releasePreview, /Стадо покинет владение/);
+
+  // Step 6A CodeRabbit PR #60 regressions:
+  // 1. Arch #1 & #2: player readiness hides holding.gm.modifiers, and allows a public instance of a GM-hidden template without leaking its name.
+  const crSnap = harness(player).readState();
+  crSnap.holding.gm.modifiers = { food: 25, technology: 0, culture: 0, war: 0 };
+  const crPlan = crSnap.catalog.buildings[0];
+  crPlan.requiredBuildingIds = [hiddenPlan.id];
+  crPlan.requirements = { food: 20 };
+  crSnap.holding.buildings.list.push(shell("pub-of-hidden", { templateId: hiddenPlan.id, visibility: "public", bonuses: { food: 20 } }));
+  const crPlayerPass = describeBlueprintPassportV74(crSnap, crPlan.id);
+  assert.equal(crPlayerPass.requirements.development[0].current, 20, "player readiness excludes holding.gm.modifiers");
+  assert.equal(crPlayerPass.canPlan, true, "public instance of GM-hidden template satisfies player readiness");
+  assert.doesNotMatch(JSON.stringify(crPlayerPass), /secret-plan|PRIVATE-PLAN/);
+  const crGmPass = describeBlueprintPassportV74({ ...crSnap, user: gm }, crPlan.id);
+  assert.equal(crGmPass.requirements.development[0].current, 45, "GM readiness includes holding.gm.modifiers");
+
+  // 2. Card upkeep includes active visible operation upkeep and occupied excavated crypt (excluding hidden GM operations).
+  const upkeepHolding = structuredClone(initialHolding);
+  const crypt = shell("crypt-1", { templateId: "laputa-excavated-crypt", name: "Склеп", baseUpkeepMonthlyCopper: 0, operatingUpkeepMonthlyCopper: 0 });
+  const opBld = shell("op-upkeep", {
+    name: "Цех с расходами",
+    baseUpkeepMonthlyCopper: 0,
+    operatingUpkeepMonthlyCopper: 0,
+    production: {
+      version: 2,
+      operations: [
+        { id: "vis", kind: "service", enabled: true, visibility: "public", minQd: 4, revenueMode: "none", finance: { upkeepScope: "operation", dailyRateCopper: 2, operatingUpkeepCopper: 7 } },
+        { id: "hid", kind: "service", enabled: true, visibility: "gm", minQd: 4, revenueMode: "none", finance: { upkeepScope: "operation", dailyRateCopper: 2, operatingUpkeepCopper: 11 } }
+      ]
+    }
+  });
+  upkeepHolding.buildings.list.push(crypt, opBld);
+  upkeepHolding.people.list = [{
+    id: "u-worker", name: "Мастер", visibility: "public",
+    workAllocations: [
+      { id: "ua1", sourceId: opBld.id, functionId: "service:vis", normalQd: 4, overtimeQd: 0 },
+      { id: "ua2", sourceId: opBld.id, functionId: "service:hid", normalQd: 4, overtimeQd: 0 }
+    ]
+  }];
+  const upkeepSnap = harness(player, upkeepHolding).readState();
+  assert.equal(describeBuildingsTabV74(upkeepSnap).cards.find((c) => c.buildingId === "crypt-1").cost, "0 ММ/дес.");
+  upkeepHolding.storage.resources.push({ id: "cr-stock", resourceId: "timber", name: "Древесина", qty: 5, roomId: "crypt-1", visibility: "public" });
+  const occupiedCards = describeBuildingsTabV74(harness(player, upkeepHolding).readState()).cards;
+  assert.equal(occupiedCards.find((c) => c.buildingId === "crypt-1").cost, "6 ММ/дес.");
+  assert.equal(occupiedCards.find((c) => c.buildingId === "op-upkeep").cost, "7 ММ/дес.");
+  assert.equal(describeBuildingsTabV74(harness(gm, upkeepHolding).readState()).cards.find((c) => c.buildingId === "op-upkeep").cost, "18 ММ/дес.");
+
+  // 3. Construction view excludes noAutoConsume materials for group requirements but keeps them for explicit resourceId.
+  const matHolding = structuredClone(initialHolding);
+  matHolding.buildings.list.push(shell("proj-mat", {
+    name: "Стены", lifecycle: "planned", buildTarget: 2, buildProgress: 0,
+    materialCosts: [
+      { id: "c-grp", resourceGroup: "masonry", qty: 4 },
+      { id: "c-exp", resourceId: "marble", qty: 4 }
+    ]
+  }));
+  matHolding.storage.resources = [
+    { id: "m-1", resourceId: "marble", name: "Мрамор", qty: 6, roomId: "outdoors", noAutoConsume: true, visibility: "public" },
+    { id: "m-2", resourceId: "stone", name: "Камень", qty: 1, roomId: "outdoors", visibility: "public" }
+  ];
+  const matWin = describeBuildingWindowV74(harness(player, matHolding).readState(), "proj-mat", "construction");
+  assert.equal(matWin.construction.costs[0].stock, 1, "group requirement excludes noAutoConsume marble");
+  assert.equal(matWin.construction.costs[0].short, true);
+  assert.equal(matWin.construction.costs[1].stock, 6, "explicit resourceId still counts marble");
+  assert.equal(matWin.construction.costs[1].short, false);
+
+  // 4. Herd report does not show fake -0 spoilage when storage expiration is unattributed.
+  const herdHolding = structuredClone(initialHolding);
+  const pen = shell("pen-cr", {
+    name: "Хлев",
+    production: { version: 2, operations: [{ id: "herd", kind: "livestock", enabled: true, speciesId: "goats", herd: { adults: 2, breedingMales: 1 } }] }
+  });
+  herdHolding.buildings.list.push(pen);
+  const herdSnap = {
+    ...harness(player, herdHolding).readState(),
+    lastReport: {
+      production: { outputs: [{ sourceId: "pen-cr", functionId: "livestock:herd", resourceId: "milk", qty: 10, roomId: "outdoors" }] },
+      ledger: [{ status: "expired", resourceId: "milk", qty: -3, roomId: "outdoors" }]
+    }
+  };
+  const herdHtml = render("building-window", describeBuildingWindowV74(herdSnap, "pen-cr", "production"));
+  assert.match(herdHtml, /произведено \+10/);
+  assert.match(herdHtml, /порча на складе −3/);
+  assert.doesNotMatch(herdHtml, /испортилось −0/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

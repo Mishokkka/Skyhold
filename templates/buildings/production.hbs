@@ -23,7 +23,7 @@
         {{#if herdSummary}}
           <p>{{herdSummary}}</p><p>{{feeding}}</p>
           <div class="fbls-cluster"><span class="fbls-chip">Молоко: {{#if milk}}да{{else}}нет{{/if}}</span><span class="fbls-chip">Яйца: {{#if eggs}}да{{else}}нет{{/if}}</span></div>
-          {{#each results}}<p>{{label}} · произведено +{{produced}} / испортилось −{{spoiled}} / итог {{net}}</p>{{/each}}
+          {{#each results}}<p>{{label}} · произведено +{{produced}}{{#if hasAttributedSpoilage}} / испортилось −{{spoiled}} / итог {{net}}{{else if storageSpoiled}} · порча на складе −{{storageSpoiled}} (по владению){{/if}}</p>{{/each}}
         {{/if}}
         {{#each herdForms}}
           <form class="fbls-toolbar" data-v74-form="{{formKey}}" data-operation-id="{{operationId}}" data-v74-submit="{{action}}">
