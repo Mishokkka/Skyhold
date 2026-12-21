@@ -26,7 +26,19 @@ export function ingredient(row) {
 
 export function operationFields(raw, kind) {
   if (raw?.kind !== kind) throw new TypeError(`Invalid ${kind} kind`);
-  return { ...structuredClone(raw), id: text(raw.id, `${kind}.id`),
+  const fields = normalizedOperationCopy(raw, kind);
+  return { ...fields, id: text(raw.id, `${kind}.id`),
     enabled: choice(raw.enabled ?? true, [true, false], "enabled"),
     visibility: choice(raw.visibility ?? "public", ["public", "gm"], "visibility") };
+}
+
+export function normalizedOperationCopy(raw, kind) {
+  const fields = structuredClone(raw);
+  if (Object.hasOwn(fields, "moraleYieldRemainder")) {
+    const entries = Object.entries(fields.moraleYieldRemainder ?? {}).filter(([key, units]) =>
+      key && !["__proto__", "constructor", "prototype"].includes(key) && Number.isSafeInteger(units) && units !== 0 && Math.abs(units) < 100);
+    if (kind !== "service" && entries.length) fields.moraleYieldRemainder = Object.fromEntries(entries);
+    else delete fields.moraleYieldRemainder;
+  }
+  return fields;
 }

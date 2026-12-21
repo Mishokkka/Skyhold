@@ -2,7 +2,6 @@
 import { createHolding } from "../../../data/holding-factory.js";
 import { SkyholdData } from "../../../data/store.js";
 import { daysOffConflictSummary } from "../../../data/labor-budget.js";
-import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { findReadableHoldingEntry, readableHeaderHolding } from "../../../data/access-guard.js";
 import { normalizeBelief } from "../../../generators/resident-rules.js";
 import { SkyholdCrewEditor } from "../../editors/crew-editor.js";
@@ -151,23 +150,9 @@ async _onShowMoraleHelp(event) {
     return;
   }
 
-  const rawMorale = this._calculateMorale(holding);
-  const state = this._moraleState(rawMorale);
+  const summary = this._moraleSummary(holding);
+  const { rawMorale, state } = summary;
   const control = this._controlSummary(holding, rawMorale);
-  const housingIndex = this._residentHousingIndex(holding);
-  const residents = (holding.people?.list ?? [])
-    .filter((person) => isResidentInPopulation(person, holding))
-    .map((person) => {
-      const morale = this._calculatePersonMorale(person, holding, { housingIndex });
-      return {
-        name: person?.name || "Житель",
-        total: morale.total,
-        breakdown: morale.breakdown?.slice?.(1) ?? []
-      };
-    });
-  const buildingSummary = this._buildingMoraleSummary(holding);
-  const peopleMorale = residents.reduce((sum, row) => sum + this._safeNumber(row.total, 0), 0);
-  const otherMorale = rawMorale - peopleMorale - buildingSummary.total;
   const { renderMoraleDialog } = await import("../morale-dialog-presentation.js");
   const levels = [
     this._moraleState(-31),
@@ -176,22 +161,18 @@ async _onShowMoraleHelp(event) {
     this._moraleState(5),
     this._moraleState(20),
     this._moraleState(31)
-  ].map((row) => ({ ...row, current: row.css === state.css }));
+  ].map((row) => ({ ...row, current: summary.sources.population > 0 && row.css === state.css }));
   const content = renderMoraleDialog({
     holdingName: holding.name || "Поселение",
     rawMorale,
     state,
     control,
     levels,
-    sources: {
-      people: peopleMorale,
-      population: residents.length,
-      buildings: buildingSummary.total,
-      specialAndGm: otherMorale
-    },
+    sources: summary.sources,
+    yieldPercent: summary.sources.population ? this._moraleState(holding.gm?.moraleSnapshot?.rawMorale ?? 0).yieldPercent : 0,
     isGm: Boolean(globalThis.game?.user?.isGM),
-    residents,
-    buildings: buildingSummary.sources
+    residents: summary.residents,
+    buildings: summary.buildings
   });
   await foundryDialogV2().wait({
     classes: ["fbl-skyhold", "fbl-skyhold-morale-dialog"],

@@ -1,3 +1,7 @@
+export function rationMorale(tier) {
+  return tier === "enhanced" ? 2 : tier === "sparse" ? -10 : tier === "hunger" ? -20 : 0;
+}
+
 export const FOOD_RATION_TIERS = Object.freeze([5, 10, 15]);
 
 export function normalizeFoodRationUnits(value, fallback = 10) {
@@ -40,7 +44,6 @@ export function resolveFoodRation({ residents = 0, days = 0, residentDays = null
   const selectedTarget = targets[selected];
   const consumeTarget = Math.min(stock, selectedTarget);
   const achievedUnits = selectedTarget > 0 ? selected * consumeTarget / selectedTarget : selected;
-  const moraleModifier = Math.round(Math.max(-2, Math.min(1, (achievedUnits - 10) / 5)) * 100) / 100;
   const minimumShortfall = Math.max(0, minimumTarget - stock);
   const hungryResidentDays = multiplier === 1
     ? Math.min(Math.ceil(exactResidentDays), minimumShortfall * 2)
@@ -53,7 +56,7 @@ export function resolveFoodRation({ residents = 0, days = 0, residentDays = null
     minimumTarget,
     consumeTarget,
     achievedUnits,
-    moraleModifier,
+    moraleModifier: rationMorale(effectiveTier),
     effectiveTier,
     fallback: consumeTarget < selectedTarget,
     hungryResidentDays

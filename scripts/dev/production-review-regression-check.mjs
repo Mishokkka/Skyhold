@@ -184,7 +184,7 @@ export async function checkProductionReview() {
     }
     await runV74(innHall, { operationId: "inn-hall" });
     innHall.gm.calendaria.lastQd = 40;
-    assert.equal(app._buildingMoraleSummary(innHall).total, 15, "Confirmed service:inn-host QD supplies inn hall morale");
+    assert.equal(app._buildingMoraleSummary(innHall).total, 6, "Confirmed service:inn-host QD supplies inn hall morale");
     innHall.buildings.list[0].lifecycle = "disabled";
     assert.equal(app._buildingMoraleSummary(innHall).total, 0, "Disabled inn cannot retain its previous social activity");
     innHall.buildings.list[0].lifecycle = "active";

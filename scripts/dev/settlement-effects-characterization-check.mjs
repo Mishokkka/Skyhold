@@ -1,3 +1,4 @@
+import { effectiveMoraleCaps, moraleState } from "../engines/settlement/morale-scale.js";
 import assert from "node:assert/strict";
 import { checkBuildingSocialEffects } from "./building-social-effects-check.mjs";
 import { confirmSocialWork } from "./social-effects-fixtures.mjs";
@@ -75,6 +76,29 @@ export function checkSettlementEffectsCharacterization() {
   checkBuildingSocialEffects();
   checkBuildingPrerequisitePhases();
   const harness = moraleHarness();
+  for (const [raw, percent] of [[-30, -30], [-29, -20], [-15, -20], [-14, -10], [-1, -10], [0, 0], [14, 0], [15, 10], [29, 10], [30, 15]]) {
+    assert.equal(moraleState(raw).yieldPercent, percent);
+  }
+  assert.deepEqual(effectiveMoraleCaps(), { leisureCap: 12, servicesCap: 10, leisureKindDefaultMax: 6 });
+  assert.deepEqual(effectiveMoraleCaps({ leisureCap: "", servicesCap: null, leisureKindDefaultMax: 0 }),
+    { leisureCap: 12, servicesCap: 10, leisureKindDefaultMax: 0 });
+  assert.deepEqual(effectiveMoraleCaps({ leisureCap: -2, servicesCap: 0, leisureKindDefaultMax: 3.9 }, { servicesCap: 2 }),
+    { leisureCap: 0, servicesCap: 2, leisureKindDefaultMax: 3 });
+  const village = { people: { list: [{ id: "dead", dead: true }, { id: "away", shipAssignment: { shipId: "ship", away: true } }] }, buildings: { list: [] },
+    gm: { moraleSnapshot: { ration: { modifier: 9 }, residents: { active: { ration: { value: 9 }, work: { value: 0 } } } } } };
+  const app = { ...harness, _housingMorale: () => ({ value: 0 }), _traitMoraleModifier: () => ({ value: 0 }) };
+  assert.equal(app._moraleSummary(village).state.label, "Нет населения");
+  const active = { id: "active", moraleBase: 1 };
+  village.people.list.push(active);
+  assert.equal(app._calculatePersonMorale(active, village).total, 10);
+  assert.equal(app._calculateMorale(village), 19, "food contributes once outside the personal mean");
+  village.gm.moraleSnapshot.ration.modifier = 0;
+  for (const sign of [-1, 1]) {
+    active.moraleBase = sign * 0.05;
+    assert.equal(app._calculateMorale(village), sign);
+    active.moraleBase = sign * 5;
+    assert.equal(app._calculateMorale(village), sign * 30);
+  }
   const worker = person("split-worker");
   const splitHolding = {
     people: { list: [worker] },
@@ -104,6 +128,9 @@ export function checkSettlementEffectsCharacterization() {
   confirmSocialWork(oneBathHolding, bathA, bathWorkersA);
   const oneBath = harness._buildingMoraleSummary(oneBathHolding);
   assert.equal(oneBath.total, 2, "a +3 service covering 100 of 150 residents rounds to +2");
+  oneBathHolding.gm.moraleCaps = { servicesCap: 0 };
+  assert.equal(harness._buildingMoraleSummary(oneBathHolding).total, 0);
+  delete oneBathHolding.gm.moraleCaps;
   const bathB = canonicalBuilding("bathhouse", "bath-b", { assignedWorkerIds: bathWorkersB });
   const twoBathHolding = { ...oneBathHolding, buildings: { list: [well, bathA, bathB] } };
   confirmSocialWork(twoBathHolding, bathB, bathWorkersB);
@@ -172,7 +199,7 @@ export function checkSettlementEffectsCharacterization() {
           schema: 99,
           operationId: "op",
           periodKey: "period",
-          ration: { tier: "enhanced", modifier: 99, diversityBonus: 99 },
+          ration: { tier: "enhanced", modifier: 99, diversityBonus: 99, fullySupplied: true },
           residents: {
             living: { ration: { tier: "hunger", value: -99 }, work: { value: 99, pay: 99, overtime: 99, conditions: 99, totalQd: 20, reason: "ok" } },
             dead: { ration: { tier: "enhanced", value: 1 }, work: { value: 1 } },
@@ -183,10 +210,14 @@ export function checkSettlementEffectsCharacterization() {
     }]
   });
   const snapshot = normalized.holdings[0].gm.moraleSnapshot;
+  assert.deepEqual(normalized.holdings[0].gm.moraleCaps, effectiveMoraleCaps());
+  normalized.holdings[0].gm.moraleCaps = { leisureCap: 0, servicesCap: 0, leisureKindDefaultMax: 0 };
+  assert.deepEqual(normalizeSkyholdData(normalized).holdings[0].gm.moraleCaps, normalized.holdings[0].gm.moraleCaps);
   assert.equal(snapshot.schema, 1);
-  assert.equal(snapshot.ration.modifier, 3, "enhanced rations plus the approved diversity bonus allow a total of +3");
-  assert.equal(snapshot.ration.diversityBonus, 2, "the diversity component remains bounded separately");
-  assert.equal(snapshot.residents.living.ration.value, -2);
+  assert.equal(snapshot.ration.modifier, 9, "enhanced rations plus the approved diversity bonus allow a total of +9");
+  assert.equal(snapshot.ration.diversityBonus, 7, "the diversity component remains bounded separately");
+  assert.equal(snapshot.ration.fullySupplied, true);
+  assert.equal(snapshot.residents.living.ration.value, -20);
   assert.equal(snapshot.residents.living.work.value, 3);
   assert.equal(snapshot.residents.living.work.pay, 2);
   assert.equal(snapshot.residents.living.work.overtime, 0);

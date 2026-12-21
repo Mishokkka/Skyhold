@@ -1,3 +1,4 @@
+import { constructionMoraleModifier } from "../settlement/morale-scale.js";
 import { advanceBuildingProject, buildingOperationalState } from "../../core/building-state.js";
 import { rollD6Pool, splitList } from "../../core/helpers.js";
 import { resourceMatchesMaterialGroup } from "../../core/material-groups.js";
@@ -75,7 +76,8 @@ export function prepareConstructionCrewV74(holding, crewId, { blockedWorkerIds =
   const leaderDice = leaderReady ? contribution(leader) + constructionLeaderCoordinationBonus(leader, members.length) * rules.coordination : 0;
   const dice = members.reduce((sum, person) => sum + contribution(person), leaderDice)
     + toNumber(holding.gm?.efficiencyModifiers?.constructionCrew);
-  return { ...crew, members, leader, leaderReady, count: members.length, dice: Math.max(0, Math.trunc(dice)) };
+  const modifier = constructionMoraleModifier(holding.gm?.moraleSnapshot?.rawMorale ?? 0, dice);
+  return { ...crew, members, leader, leaderReady, count: members.length, dice: Math.max(0, Math.trunc(modifier.overrideDice ?? dice + modifier.value)) };
 }
 
 const storagePlanning = {

@@ -1,3 +1,4 @@
+import { constructionMoraleModifier } from "../../engines/settlement/morale-scale.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { canReadConstructionCrew, canReadWorkTarget } from "../../data/access-guard.js";
 import { constructionContributionDetail, normalizeConstructionDiceRules } from "../../engines/workers/construction-dice.js";
@@ -375,14 +376,6 @@ _constructionContributionDetail(person, suitableTypes = [], rules = {}) {
 },
 
 _constructionMoraleModifier(holding, rawDice = 0) {
-  const morale = this._calculateMorale(holding);
-  const state = this._moraleState(morale);
-  const base = Math.max(0, this._safeNumber(rawDice, 0));
-  if (state.label === "Бунты") return { value: Math.ceil(base / 2) - base - 3, overrideDice: Math.max(0, Math.ceil(base / 2) - 3), reason: "Бунты: стройбригада /2, затем -3" };
-  if (state.label === "Недовольство") return { value: Math.ceil(base / 2) - base - 2, overrideDice: Math.max(0, Math.ceil(base / 2) - 2), reason: "Недовольство: стройбригада /2, затем -2" };
-  if (state.label === "Апатия") return { value: Math.ceil(base / 2) - base, overrideDice: Math.ceil(base / 2), reason: "Апатия: стройбригада /2" };
-  if (state.label === "Надежда") return { value: 1, reason: "Надежда: +1" };
-  if (state.label === "Дом") return { value: 2, reason: "Дом: +2" };
-  return { value: 0, reason: "Довольство: 0" };
+  return constructionMoraleModifier(holding.gm?.moraleSnapshot?.rawMorale ?? 0, rawDice);
 }
 };

@@ -1,4 +1,4 @@
-import { isPublicSpecialNote, specialMoraleModifier } from "../../core/special-effects.js";
+import { isPublicSpecialNote } from "../../core/special-effects.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
 import { selectionSummary } from "../common/selection-summary.js";
@@ -11,16 +11,10 @@ import { buildingOperationalState } from "../../core/building-state.js";
 import { resourceLabel } from "../../core/resources.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { canEnrollDefenseResident, defenseArmamentInUse, DEFENSE_ARMAMENT_IDS, DEFENSE_ARMAMENT_IN_USE } from "./defense-operation-domain.js";
-import {
-  buildingConfirmedHarmActive,
-  buildingConfirmedLeisureCapacity,
-  buildingConfirmedServiceCapacity,
-  buildingConfirmedSocialStatus,
-  buildingHousingComfort,
-  scaleIntegerBuildingEffect
-} from "../../engines/economy/building-service.js";
+import { buildingHousingComfort } from "../../engines/economy/building-service.js";
+import { buildingMoraleSummary, settlementMorale } from "../../engines/settlement/morale.js";
+import { moraleState } from "../../engines/settlement/morale-scale.js";
 import { settlementControlSummary } from "../../engines/settlement/control.js";
-import { politicsRuntimeEffects } from "../../engines/politics/runtime-effects.js";
 import { isResidentAway, residentShipAssignment, shipForResident, isResidentRestingOnShip, isResidentInPopulation } from "../../data/resident-presence.js";
 import {
   COMMANDER_MIN_WITS,
@@ -1006,139 +1000,23 @@ _housingOccupants(holding, building, housingIndex = null) {
 },
 
 _calculateMorale(holding) {
-  if (!holding) return 0;
-
-  const people = holding.people?.list ?? [];
-  const special = holding.special?.list ?? [];
-  const housingIndex = this._residentHousingIndex(holding);
-
-  const peopleMorale = people.reduce((sum, row) => sum + this._calculatePersonMorale(row, holding, { housingIndex }).total, 0);
-
-  const buildingMorale = this._buildingMoraleSummary(holding).total;
-
-  const specialMorale = special.reduce((sum, row) => sum + specialMoraleModifier(row), 0);
-
-  const gmMorale = this._gmSettlementModifiers?.(holding)?.morale ?? this._safeNumber(holding?.gm?.modifiers?.morale, 0);
-  return peopleMorale + buildingMorale + specialMorale + gmMorale + (politicsRuntimeEffects(holding)?.morale ?? 0);
+  return holding ? this._moraleSummary(holding).rawMorale : 0;
 },
 
-_buildingMoraleSummary(holding) {
-  const population = (holding?.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding)).length;
-  const operationalBuildings = (holding?.buildings?.list ?? []).filter((building) => this._buildingStatus(building).value === "built");
-  const groups = new Map();
-  const negative = [];
-  const leisureGroups = new Map();
-  for (const [index, building] of operationalBuildings.entries()) {
-    const leisure = building?.service?.leisure;
-    const hasLeisure = leisure && typeof leisure === "object" && String(leisure.kind ?? "").trim();
-    const raw = hasLeisure ? this._safeNumber(leisure.capacity, 0) : this._safeNumber(building?.moraleDelta, 0);
-    if (!raw) continue;
-    if (raw < 0) {
-      if (buildingConfirmedHarmActive(holding, building)) negative.push({ building, raw, value: raw });
-      continue;
-    }
-    if (hasLeisure) {
-      const capacity = buildingConfirmedLeisureCapacity(holding, building);
-      if (capacity <= 0) continue;
-      const kind = String(leisure.kind).trim().toLocaleLowerCase("ru");
-      if (!leisureGroups.has(kind)) leisureGroups.set(kind, []);
-      leisureGroups.get(kind).push({ building, raw, capacity, index, kind });
-      continue;
-    }
-    const status = buildingConfirmedSocialStatus(holding, building);
-    if (!status.active) continue;
-    const templateId = String(building?.templateId ?? "").trim().toLocaleLowerCase("ru");
-    const key = templateId ? `template:${templateId}` : `instance:${String(building?.id ?? index)}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ building, raw, factor: status.laborFactor ?? 1, index });
-  }
-
-  let total = negative.reduce((sum, row) => sum + row.value, 0);
-  const sources = negative.map((row) => ({
-    id: String(row.building?.id ?? ""),
-    name: row.building?.name || "Здание",
-    raw: row.raw,
-    value: row.value,
-    repeated: false,
-    coverage: 1,
-    negative: true
-  }));
-  for (const rows of groups.values()) {
-    rows.sort((left, right) => String(left.building?.id ?? left.index).localeCompare(String(right.building?.id ?? right.index)));
-    const first = rows[0];
-    const serviceRows = rows.filter((row) => row.building?.service && typeof row.building.service === "object");
-    let coverage = 1;
-    let capacity = 0;
-    let coverageTarget = population;
-    if (serviceRows.length) {
-      const coverageKind = String(first.building?.service?.coverageKind ?? "population");
-      capacity = serviceRows.reduce((sum, row) => sum + buildingConfirmedServiceCapacity(holding, row.building), 0);
-      if (["buildings", "target-buildings"].includes(coverageKind)) {
-        const validIds = new Set(operationalBuildings.flatMap((building) => [String(building?.id ?? ""), String(building?.templateId ?? "")]).filter(Boolean));
-        const covered = new Set(serviceRows.flatMap((row) => row.building?.service?.coveredBuildingIds ?? []).map(String).filter((id) => validIds.has(id)));
-        coverageTarget = Math.max(1, operationalBuildings.length);
-        capacity = Math.min(capacity, covered.size);
-      }
-      coverage = coverageTarget > 0 ? Math.min(1, capacity / coverageTarget) : 1;
-    }
-    const value = scaleIntegerBuildingEffect(first.raw, serviceRows.length ? coverage : first.factor);
-    total += value;
-    sources.push({
-      id: String(first.building?.id ?? ""),
-      name: first.building?.name || "Здание",
-      raw: first.raw,
-      value,
-      repeated: false,
-      coverage,
-      capacity,
-      coverageTarget,
-      negative: false
+_moraleSummary(holding) {
+  const housingIndex = this._residentHousingIndex(holding);
+  const residents = (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding))
+    .map((person) => {
+      const morale = this._calculatePersonMorale(person, holding, { housingIndex, excludeRation: true });
+      return { name: person.name || "Житель", total: morale.total, breakdown: morale.breakdown.slice(1) };
     });
-    for (const row of rows.slice(1)) {
-      const repeatAllowed = row.building?.repeatSettlementEffects === true;
-      const repeatValue = repeatAllowed ? scaleIntegerBuildingEffect(row.raw, row.factor) : 0;
-      total += repeatValue;
-      sources.push({
-        id: String(row.building?.id ?? ""),
-        name: row.building?.name || "Здание",
-        raw: row.raw,
-        value: repeatValue,
-        repeated: true,
-        repeatAllowed,
-        coverage: 0,
-        negative: false
-      });
-    }
-  }
+  const gm = this._gmSettlementModifiers?.(holding)?.morale ?? this._safeNumber(holding.gm?.modifiers?.morale, 0);
+  return settlementMorale(holding, residents, this._buildingMoraleSummary(holding, residents.length), gm);
+},
 
-  const diversityFactors = [1, 0.75, 0.5];
-  for (const rows of leisureGroups.values()) {
-    rows.sort((left, right) => right.capacity - left.capacity
-      || String(left.building?.id ?? left.index).localeCompare(String(right.building?.id ?? right.index)));
-    for (const [index, row] of rows.entries()) {
-      const rank = index + 1;
-      const diversityFactor = diversityFactors[index] ?? 0.25;
-      const value = Math.floor(row.capacity * diversityFactor);
-      total += value;
-      sources.push({
-        id: String(row.building?.id ?? ""),
-        name: row.building?.name || "Здание",
-        raw: row.raw,
-        value,
-        repeated: rank > 1,
-        repeatAllowed: true,
-        coverage: 1,
-        capacity: row.capacity,
-        coverageTarget: row.capacity,
-        negative: false,
-        leisure: true,
-        leisureKind: row.kind,
-        diversityFactor,
-        rank
-      });
-    }
-  }
-  return { total, population, sources };
+_buildingMoraleSummary(holding, population = (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding)).length) {
+  const built = (holding.buildings?.list ?? []).filter((building) => this._buildingStatus(building).value === "built");
+  return buildingMoraleSummary(holding, built, population);
 },
 
 _controlSummary(holding, rawMorale = null) {
@@ -1177,12 +1055,12 @@ _calculatePersonMorale(person, holding = null, options = {}) {
   const home = homeManual + homeAuto.value;
   const manual = this._safeNumber(person?.moraleManual, 0);
   const traits = this._traitMoraleModifier(person);
-  const total = base + ration.value + work + home + traits.value + manual;
+  const total = base + (options.excludeRation ? 0 : ration.value) + work + home + traits.value + manual;
 
   const breakdown = [
     `Итог: ${total}`,
     `База: ${base}`,
-    `Питание: ${ration.value > 0 ? "+" : ""}${ration.value} (${ration.reason})`,
+    ...(options.excludeRation ? [] : [`Питание: ${ration.value > 0 ? "+" : ""}${ration.value} (${ration.reason})`]),
     `Работа: ${work}${workReason ? ` (${workReason})` : ""}`,
     `Жилье: ${home}${homeAuto.reason ? ` (${homeAuto.reason})` : ""}`
   ];
@@ -1209,32 +1087,5 @@ _parseTraits(value) {
     .filter(Boolean);
 },
 
-_moraleState(value) {
-  const morale = Number(value ?? 0);
-  if (!Number.isFinite(morale)) {
-    return { value: "?", label: "Неизвестно", range: "", notes: "Значение довольства не распознано." };
-  }
-
-  if (morale < -30) {
-    return { value: morale, label: "Бунты", range: "<-30", icon: "fa-solid fa-face-angry", css: "riot", notes: "В конце десятника возможны уход жителей или бунт. Строительство: -3." };
-  }
-
-  if (morale <= -15) {
-    return { value: morale, label: "Недовольство", range: "-30 до -15", icon: "fa-solid fa-face-frown", css: "bad", notes: "Возможны уход жителей или кражи. Репутация и защищенность снижены. Строительство: -2. Уменьшите эффективность всех производящих зданий дополнительно на 0.3." };
-  }
-
-  if (morale < 0) {
-    return { value: morale, label: "Апатия", range: "-14 до -1", icon: "fa-solid fa-face-meh", css: "low", notes: "Уменьшите защищенность и репутацию на 1. Уменьшите эффективность Стройбригад наполовину (округляя вверх). Уменьшите эффективность всех производящих зданий на 0.2." };
-  }
-
-  if (morale <= 15) {
-    return { value: morale, label: "Без штрафов и бонусов", range: "0 до 15", icon: "fa-solid fa-face-smile", css: "neutral", notes: "Точка равновесия поселения." };
-  }
-
-  if (morale <= 30) {
-    return { value: morale, label: "Надежда", range: "16 до 30", icon: "fa-solid fa-face-grin-stars", css: "hope", notes: "+1к8 раз за партию, +1 к найму, репутация и защищенность выше. Строительство: +1. Увеличьте эффективность всех производящих зданий на 0.2." };
-  }
-
-  return { value: morale, label: "Дом", range: ">30", icon: "fa-solid fa-face-laugh-beam", css: "home", notes: "Переброс строительства, снижение оплаты жителей, усиленная репутация и защищенность. Строительство: +2." };
-}
+_moraleState: moraleState
 };

@@ -48,7 +48,7 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
   // Real QD scheduling cannot spend milling output before that QD completes.
   const initialMoney = 1000000, initialFlour = population * 10, initialGrain = population * 150 - initialFlour;
   let h = mergeHoldingDefaults({ id: "scenario-village", name: "Сценарий", overview: { reputation: 0 },
-    people: { list: Array.from({ length: population }, (_, i) => ({ id: "p" + i, name: "Житель " + i, age: 30,
+    people: { list: Array.from({ length: population }, (_, i) => ({ id: "p" + i, name: "Житель " + i, age: 30, moraleBase: 1,
       attributes: { strength: 3, agility: 3, wits: 3, empathy: 3 }, workAllocations: [] })) },
     buildings: { list: [] }, storage: { moneyCopper: initialMoney, resources: [{ id: "seed-stock", resourceId: "grain", qty: initialGrain,
       roomId: "barn0", batches: [{ id: "initial-grain", qty: initialGrain, ageQd: 0 }] },
@@ -68,6 +68,10 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
   add("grain-field", Math.ceil(population / 3.5));
   add("mill", Math.ceil(population / 12)); add("bakery", Math.ceil(population / 12));
   add("barn", Math.ceil(population / 10)); add("common-house", Math.ceil(population / 10)); add("well");
+  const homes = h.buildings.list.filter((building) => building.templateId === "common-house")
+    .flatMap((building) => Array(building.housing.capacity).fill(building.id));
+  assert.ok(homes.length >= population);
+  h.people.list.forEach((resident, index) => { resident.home = homes[index]; });
   add("lumbermill");
   if (population >= 50) { add("quarry"); add("bathhouse"); add("meeting-house"); }
   h = mergeHoldingDefaults(h);

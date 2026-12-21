@@ -1,3 +1,4 @@
+import { normalizedOperationCopy } from "./operation-fields.js";
 import { progressUnits, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
 
@@ -113,7 +114,7 @@ export function normalizeCraftOperation(raw) {
   };
   const activeBatches = rows(raw.activeBatches ?? [], "activeBatches").map(normalizeBatch);
   if (new Set(activeBatches.map((batch) => batch.batchId)).size !== activeBatches.length) throw say("duplicate batchId");
-  const operation = { ...structuredClone(raw), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
+  const operation = { ...normalizedOperationCopy(raw, "craft"), id: text(raw.id, "id"), kind: "craft", enabled: flag(raw.enabled ?? true, "enabled"),
     useWorkerQualification: flag(raw.useWorkerQualification ?? true, "useWorkerQualification"),
     visibility, recipe, runLimit: raw.runLimit == null ? null : whole(raw.runLimit, "runLimit"),
     drainOnly: flag(raw.drainOnly ?? false, "drainOnly"), activeBatches, preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId) };

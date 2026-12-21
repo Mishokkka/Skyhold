@@ -344,7 +344,7 @@ export async function checkEconomyCharacterization() {
       dietTypes: ["grain", "protein", "dairy"],
       effectiveUnits: 10,
       rationModifier: 0,
-      diversityBonus: 2,
+      diversityBonus: 7,
       nutritionDeficitDays: 0,
       hungerLevel: 0,
       hungerFactor: 1

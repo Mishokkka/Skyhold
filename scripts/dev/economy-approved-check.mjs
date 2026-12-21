@@ -25,14 +25,14 @@ export function checkApprovedEconomy() {
   const almostFull = resolveFoodRation({ residents: 20, days: 10, available: 199 });
   assert.equal(almostFull.consumeTarget, 199);
   assert.equal(almostFull.achievedUnits, 9.95);
-  assert.equal(almostFull.moraleModifier, -0.01);
+  assert.equal(almostFull.moraleModifier, -10);
   let nutrition = nutritionBalance({ days: 10, effectiveUnits: 5 });
   assert.equal(nutrition.chronicHungerLevel, 0, "one sparse tenday is emergency use");
   nutrition = nutritionBalance({ days: 10, effectiveUnits: 5, deficitDays: nutrition.deficitDays });
   assert.equal(nutrition.chronicHungerLevel, 1, "repeated sparse meals cannot be sustained indefinitely");
   assert.equal(nutritionBalance({ days: 10, effectiveUnits: 10, deficitDays: nutrition.deficitDays }).chronicHungerLevel, 0);
   assert.equal(nutritionBalance({ effectiveUnits: 10, eaten: 100, foodGroups: { grain: 99, fruit: 1 } }).diversityBonus, 0);
-  assert.equal(nutritionBalance({ effectiveUnits: 10, eaten: 100, foodGroups: { grain: 60, protein: 20, fruit: 20 } }).diversityBonus, 2);
+  assert.equal(nutritionBalance({ effectiveUnits: 10, eaten: 100, foodGroups: { grain: 60, protein: 20, fruit: 20 } }).diversityBonus, 7);
   assert.equal(nutritionBalance({ effectiveUnits: 5, eaten: 100, foodGroups: { grain: 60, protein: 20, fruit: 20 } }).diversityBonus, 0);
   assert.equal(sellerQualification({ attributes: { wits: 3, empathy: 3 } }).efficiency, 1);
   assert.ok(sellerQualification({ attributes: { wits: 5, empathy: 5 }, traits: ["Бережливый", "Грамотный"] }).efficiency >= 2);

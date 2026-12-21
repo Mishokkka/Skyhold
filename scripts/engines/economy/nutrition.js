@@ -7,6 +7,6 @@ export function nutritionBalance({ deficitDays = 0, days = 0, effectiveUnits = 1
   const nextDeficitDays = Math.round(Math.min(55, Math.max(0, deficit)) * 1000) / 1000;
   const chronicHungerLevel = Math.min(10, Math.max(0, Math.ceil((nextDeficitDays - 5) / 5)));
   const substantialGroups = Object.values(foodGroups).filter((qty) => eaten > 0 && qty / eaten >= 0.2).length;
-  const diversityBonus = units >= 10 ? Math.min(2, Math.max(0, substantialGroups - 1)) : 0;
+  const diversityBonus = units < 10 || substantialGroups < 2 ? 0 : substantialGroups === 2 ? 3 : 7;
   return { deficitDays: nextDeficitDays, chronicHungerLevel, substantialGroups, diversityBonus };
 }

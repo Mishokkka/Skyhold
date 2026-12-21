@@ -22,7 +22,7 @@ export function checkBuildingSocialEffects() {
     functions: { culture: true }, workersMax: 4, activation: { minWorkers: 1, minOperationalQd: 4 },
     service: { leisure: { kind, capacity, qdPerCapacity: 1, minWorkers: 1 } } });
   const holding = { people: { list: people }, buildings: { list: [] }, finance: {}, gm: { calendaria: { lastQd: 40 } } };
-  for (const [count, expected] of [[1, 15], [2, 26], [4, 36], [10, 54]]) {
+  for (const [count, expected] of [[1, 1.5], [2, 2.625], [4, 3.75], [10, 6]]) {
     holding.buildings.list = Array.from({ length: count }, (_, i) => venue(`venue${i}`));
     for (const [i, b] of holding.buildings.list.entries()) confirmSocialWork(holding, b, [people[i].id]);
     const before = structuredClone(holding);
@@ -34,10 +34,19 @@ export function checkBuildingSocialEffects() {
     assert.equal(app._buildingMoraleSummary(holding).total, expected, "Card order cannot change the total");
     holding.buildings.list.reverse();
     assert.deepEqual(holding, before, "Social calculations are read-only");
+    if (count === 2) {
+      holding.buildings.list[1].service.leisure.maxBonus = 8;
+      assert.equal(app._buildingMoraleSummary(holding).total, 3.5, "Highest active kind maximum applies to pooled seats");
+    }
   }
   holding.buildings.list = [venue("a", "drinking", 15), venue("b", "gathering", 10), venue("c", "games", 20), venue("d", "performance", 30)];
   for (const [i, b] of holding.buildings.list.entries()) confirmSocialWork(holding, b, [people[2 * i].id, people[2 * i + 1].id]);
-  assert.equal(app._buildingMoraleSummary(holding).total, 75, "Leisure can exceed the population of 60");
+  assert.equal(app._buildingMoraleSummary(holding).total, 7.5, "Each kind scales independently against 60 residents");
+  holding.gm = { ...holding.gm, moraleCaps: { leisureCap: 4 } };
+  assert.equal(app._buildingMoraleSummary(holding).leisure, 4);
+  holding.gm.moraleCaps = { leisureCap: 0 };
+  assert.equal(app._buildingMoraleSummary(holding).leisure, 0);
+  delete holding.gm.moraleCaps;
   const building = holding.buildings.list[0];
   delete building.serviceState;
   assert.equal(buildingConfirmedLeisureCapacity(holding, building), 0, "Assignments are only a forecast");
@@ -71,7 +80,7 @@ export function checkBuildingSocialEffects() {
   assert.equal(buildingConfirmedSocialStatus(holding, noStaff).active, true, "Passive infrastructure with capacityQd 0 stays active when operational");
   const inactive = venue("first-but-closed");
   holding.buildings.list = [inactive, building];
-  assert.equal(app._buildingMoraleSummary(holding).total, 15, "Inactive venues never occupy repeat ranks");
+  assert.equal(app._buildingMoraleSummary(holding).total, 1.5, "Inactive venues never occupy repeat ranks");
   const industry = { ...venue("factory"), moraleDelta: -2, service: undefined };
   confirmSocialWork(holding, industry, [people[2].id]);
   const industry2 = structuredClone(industry); industry2.id = "factory2";
@@ -125,5 +134,5 @@ export function checkBuildingSocialEffects() {
   assert.deepEqual(mixed.serviceState.activeWorkerIdsByFunction["service:culture"], ["host"]);
   assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.host["service:culture"], 10);
   assert.equal(mixed.serviceState.workedQdByWorkerAndFunction.cook, undefined, "craft work must not leak into serviceState");
-  return { leisure: [15, 26, 36, 54], diverse: 75, confirmedWork: true };
+  return { leisure: [1.5, 2.625, 3.75, 6], diverse: 7.5, confirmedWork: true };
 }
