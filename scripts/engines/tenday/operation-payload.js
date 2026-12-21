@@ -81,7 +81,7 @@ export function hydrateTendayOperation(operation = {}, { holdingId = "", holding
       ships: compactRows(changes.ships),
       politics: compactRows(changes.politics)
     },
-    events: { periods: Math.max(1, Math.floor((Number(payload.qd) || 40) / 40)), entries: [], events: compactRows(payload.events) },
+    events: { periods: Math.max(1, Math.floor((Number(payload.qd) || 40) / 40)), entries: compactRows(payload.events?.entries), events: compactRows(payload.events) },
     dueEvents: compactRows(payload.dueEvents)
   };
 }
@@ -128,7 +128,14 @@ export function buildTendayOperationPayload(prepared = {}) {
         truncated: Boolean(report?.ledgerTruncated || (report?.ledgerCount ?? ledger.length) > (report.production ? 600 : 300)) },
       ledgerTotals: copyValue(report?.ledgerTotals ?? economyLedgerTotals(ledger))
     },
-    events: compactTendayRows(prepared?.events?.events, 40),
+    events: {
+      ...compactTendayRows(prepared?.events?.events, 40),
+      entries: (prepared.events?.entries ?? []).filter((entry) => entry.control).map(({ index, control }) => ({
+        index, control: control.crime ? { crime: control.crime, unrest: control.unrest,
+          crimeDice: control.crimeDice, unrestDice: control.unrestDice }
+          : { rolls: control.rolls, successes: control.successes, crimeDeficit: control.crimeDeficit }
+      }))
+    },
     dueEvents: compactTendayRows(prepared?.dueEvents, 40)
   };
 }

@@ -19,7 +19,7 @@ const baseContext = {
     unrestOnlyControl: 1,
     orderRequirement: 4,
     disorderMorale: -5,
-    institutionalCeiling: -5
+    institutionalProtection: 3, unrestDice: 0, unrestRiskPercent: 0
   },
   sources: { people: -12, population: 20, food: 9, leisure: 3, services: 2, harm: -10, politics: -1, specialAndGm: 1 },
   levels: [
@@ -40,8 +40,12 @@ export function checkMoraleDialogPresentation() {
   assert.match(playerHtml, /Люди/, "dialog must show the resident aggregate");
   for (const label of ["Еда", "Досуг", "Службы", "Вред", "Политика", "Выпуск по прошлому десятнику"]) assert.ok(playerHtml.includes(label));
   assert.match(playerHtml, /Особое \/ ГМ/, "dialog must show the remaining aggregate without exposing its sources");
-  assert.match(playerHtml, /Сырое довольство/, "dialog must distinguish raw morale from disorder morale");
-  assert.match(playerHtml, /Для беспорядков/, "dialog must display the controlled disorder value");
+  assert.doesNotMatch(playerHtml, /Сырое довольство|Потолок подавления/);
+  assert.match(playerHtml, /Довольство <b>-8<\/b>/);
+  assert.match(playerHtml, /Для проверки <b>-5<\/b>/);
+  assert.match(playerHtml, /Беспорядки: <b>Нет риска/);
+  assert.match(renderMoraleDialog({ rawMorale: 0 }), /Беспорядки не ожидаются/);
+  assert.match(renderMoraleDialog({ rawMorale: -30, sources: { population: 10 } }), /остаётся минимум 1к6/);
   assert.match(playerHtml, /is-current/, "dialog must mark the active threshold");
   assert.doesNotMatch(playerHtml, /Ада|Таверна|Баня|Только ГМ/, "player view must not expose source details");
 

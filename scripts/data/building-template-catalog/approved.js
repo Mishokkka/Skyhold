@@ -4402,8 +4402,9 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     },
     "blockReasons": [],
     "control": {
-      "generalFlat": 2,
-      "maximum": 2
+      "generalFlat": 1,
+      "unrestOnlyFlat": 1,
+      "maximum": 1
     },
     "upgradesFromTemplateIds": [],
     "repeatSettlementEffects": false,
@@ -18041,6 +18042,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "control": {
       "unrestOnlyFlat": 1,
       "maximum": 1,
+      "ceiling": -10,
       "capacity": 200
     },
     "upgradesFromTemplateIds": [],

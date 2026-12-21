@@ -8,7 +8,7 @@ import { resolveStorageRow } from "../../../engines/storage/row-identity.js";
 import { clone, makeId } from "../../../data/utils.js";
 import { escapeHtml, rollD6Pool } from "../../../core/helpers.js";
 import { normalizeEventRegionOptions, normalizeRandomEventTables, rollRandomEventTable } from "../../../data/random-events.js";
-import { controlIncidentSeverity } from "../../../engines/settlement/control.js";
+import { controlIncidentSeverity, settlementControlSummary } from "../../../engines/settlement/control.js";
 import { createHoldingChatMessage, foundryChatSpeaker } from "../../../integrations/foundry-runtime.js";
 
 function rollD100() {
@@ -46,7 +46,7 @@ function eventChatOptions(results = []) {
   return { gmOnly: list.some((result) => isGmOnlyEvent(result)) };
 }
 
-function eventResultHtml(result = null, { gmDetails = false } = {}) {
+export function eventResultHtml(result = null, { gmDetails = false } = {}) {
   const row = result?.row;
   if (!row) return "<p>В таблице нет активных событий.</p>";
   const title = String(row.title ?? "Событие").trim() || "Событие";
@@ -108,52 +108,34 @@ function buildReputationEventRoll(app, holding, options = {}) {
   return { reputation, rolls, successes, external };
 }
 
-function buildControlIncidentRoll(app, holding) {
-  const control = app?._controlSummary?.(holding) ?? {
-    orderRequirement: 0,
-    generalControl: 0,
-    unrestOnlyControl: 0,
-    crimeDeficit: 0,
-    unrestDeficit: 0,
-    rawMorale: app?._calculateMorale?.(holding) ?? 0,
-    disorderMorale: app?._calculateMorale?.(holding) ?? 0,
-    institutionalCeiling: null
-  };
-  const rolls = rollD6Pool(Math.max(0, Number(control.crimeDeficit) || 0));
-  const successes = rolls.filter((roll) => roll >= 6).length;
-  const severity = controlIncidentSeverity(control);
-  const copy = {
-    theft: {
-      title: "Кража или нарушение порядка",
-      text: "Недостаток общего Контроля дал кому-то возможность украсть припасы, нарушить запрет или проверить слабое место охраны.",
-      gmText: "Выберите уместную малую потерю, подозреваемого либо след для расследования. Это не автоматическое списание ресурса."
-    },
-    sabotage: {
-      title: "Саботаж",
-      text: "Недовольство и слабая охрана превратили мелкое нарушение в умышленную порчу, срыв работы или опасную провокацию.",
-      gmText: "Выберите одну функцию, запас или стройку под угрозой и дайте игрокам возможность расследовать происшествие до применения последствий."
-    },
-    riot: {
-      title: "Беспорядки",
-      text: "Накопившееся недовольство вырвалось наружу: толпа, драка, отказ подчиняться или открытый бунт требуют немедленного решения.",
-      gmText: "Определите участников и требования. Контроль подавляет проявление, но не изменяет сырое довольство и не устраняет его причины."
+const CONTROL_INCIDENTS = {
+  theft: ["Кража или нарушение порядка", "Кто-то воспользовался слабой охраной, чтобы нарушить запрет или украсть припасы.", "Выберите подозреваемого и след для расследования. Потери не списываются автоматически."],
+  protest: ["Протест или локальный конфликт", "Жители требуют выслушать их жалобы.", "Определите требования жителей и предложите переговоры."],
+  sabotage: ["Саботаж", "Жители срывают работы или намеренно портят имущество.", "Выберите одну функцию, запас или стройку под угрозой."],
+  riot: ["Открытый бунт", "Толпа отказывается подчиняться и требует немедленного решения.", "Определите участников, их требования и условия прекращения бунта."]
+};
+
+export function buildControlIncidentRoll(app, holding, roll = rollD6Pool) {
+  const control = app?._controlSummary?.(holding)
+    ?? settlementControlSummary(holding, { rawMorale: app?._calculateMorale?.(holding) ?? 0 });
+  const incidents = [];
+  function check(dice, id) {
+    const rolls = roll(dice);
+    const successes = rolls.filter((value) => value === 6).length;
+    if (successes) {
+      const [title, description, gmText] = CONTROL_INCIDENTS[id];
+      const scale = successes === 1 ? "локальное" : successes === 2 ? "организованное или крупное" : "масштабное";
+      incidents.push({
+        tableId: "control", tableTitle: "Контроль поселения", roll: 6, totalWeight: dice,
+        row: { id: `control-${id}`, title, text: `${description} Событие: ${scale} (шестёрок: ${successes}).`,
+          gmText, visibility: "public", effects: [] }
+      });
     }
-  }[severity.id];
-  const incidents = Array.from({ length: successes }, (_, index) => ({
-    tableId: "control",
-    tableTitle: "Контроль поселения",
-    roll: 6,
-    totalWeight: Math.max(1, rolls.length),
-    row: {
-      id: `control-${severity.id}-${index + 1}`,
-      title: copy.title,
-      text: copy.text,
-      gmText: copy.gmText,
-      visibility: "public",
-      effects: []
-    }
-  }));
-  return { ...control, rolls, successes, severity, incidents };
+    return { rolls, successes };
+  }
+  const crime = check(control.crimeDice, "theft");
+  const unrest = check(control.unrestDice, controlIncidentSeverity(control).id);
+  return { ...control, crime, unrest, incidents };
 }
 
 function tendayEventResults(entries = []) {
@@ -235,7 +217,7 @@ export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOpt
     eventId: `tenday:${bundleId}`,
     tableId: "tenday",
     title,
-    result: entries.map((entry) => `#${entry.index}: общее ${entry.general ? `${entry.general.roll}/${entry.general.totalWeight}` : "нет"}; репутация ${entry.reputation.successes}/${entry.reputation.reputation}; Контроль ${entry.control.successes}/${entry.control.crimeDeficit}`).join(" | "),
+    result: entries.map((entry) => `#${entry.index}: общее ${entry.general ? `${entry.general.roll}/${entry.general.totalWeight}` : "нет"}; репутация ${entry.reputation.successes}/${entry.reputation.reputation}; преступность ${entry.control.crime.successes}/${entry.control.crimeDice}; беспорядки ${entry.control.unrest.successes}/${entry.control.unrestDice}`).join(" | "),
     entry: events.map((event) => event.title).filter(Boolean).join("; ") || "Активных событий нет.",
     effects: clone(effects),
     hasEffects,

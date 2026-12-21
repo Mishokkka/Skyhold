@@ -19,20 +19,40 @@
       {{#unless available}}<p class="fbls-muted">Политика приостановлена. Административные записи доступны ГМу; игровые эффекты и новые решения курса отключены.</p>{{/unless}}
       {{#if panels.control}}
         <div class="fbls-politics-panel">
-<header class="fbls-card-header"><div class="fbls-section-heading"><span class="fbls-eyebrow fbls-politics-eyebrow">ПОРЯДОК И БЕЗОПАСНОСТЬ</span><h2 class="fbls-heading-section">Контроль поселения</h2></div><span class="fbls-chip fbls-politics-state fbls-politics-term {{#if control.covered}}is-covered{{else}}is-deficit{{/if}}" tabindex="0" data-fbls-tooltip="Норматив охраны выполнен, если общий Контроль не меньше одного пункта на каждые начатые 10 жителей.">{{#if control.covered}}Норматив выполнен{{else}}Есть недостаток{{/if}}</span></header>
+          <header class="fbls-card-header"><h2 class="fbls-heading-section">Контроль поселения</h2><span class="fbls-chip">Жителей: {{control.population}}</span></header>
           <div class="fbls-politics-metrics">
-            <article><small class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Сумма общего Контроля от действующих источников. После косой черты — требование: один пункт на каждые начатые 10 жителей.">Общий Контроль</small><strong>{{control.generalControl}} / {{control.orderRequirement}}</strong><span>Норматив: 1 на 10 жителей</span></article>
-            <article><small class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Разница между нормативом охраны и общим Контролем, если Контроля не хватает. На завершении десятника каждый недостающий пункт даёт кость риска преступления.">Недостаток охраны</small><strong>{{control.crimeDeficit}}к6</strong><span>За завершённый десятник</span></article>
-            <article><small class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Специальный Контроль, который добавляется к общему только при расчёте беспорядков. В норматив охраны он не входит.">Против беспорядков</small><strong>+{{control.unrestOnlyControl}}</strong><span>Дополнительно к общему Контролю</span></article>
-            <article><small class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Мощности действующих учреждений должны покрывать всё население. Только тогда Контроль может смягчить отрицательное довольство до указанного предела; без полного охвата предел не действует.">Охват учреждений</small><strong>{{control.institutionalCeilingText}}</strong><span>Потолок подавления беспорядков</span></article>
+            <article>
+              <b class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Нужен один пункт охраны на каждые начатые 10 жителей. Каждый недостающий пункт даёт одну кость преступности."><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ОХРАНА</b>
+              <strong>{{control.generalControl}} из {{control.orderRequirement}}</strong>
+              <progress max="1" value="{{control.guardRatio}}" aria-label="Выполнение норматива охраны"></progress>
+              <span>{{control.guardStatus}}</span><b>Преступность: {{control.crimeRisk}}</b>
+            </article>
+            <article>
+              <b class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Каждого жителя защищает только самое сильное доступное учреждение. Частичный охват тоже помогает."><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> ЗАЩИТА ОТ БЕСПОРЯДКОВ</b>
+              <strong>Охвачено {{control.institutionalCoverage}} из {{control.population}}</strong>
+              <progress max="1" value="{{control.coverageRatio}}" aria-label="Охват жителей учреждениями"></progress>
+              <span>Защита +{{control.institutionalProtection}}</span><b>Беспорядки: {{control.unrestRisk}}</b>
+            </article>
           </div>
+          <details class="fbls-politics-card">
+            <summary>Как посчитано</summary>
+            <p>Охрана: {{control.generalControl}} · норматив: {{control.orderRequirement}} (1 на 10 жителей с округлением вверх). Резерв не снимает беспорядки.</p>
+            <div class="fbls-politics-sources">
+              {{#each control.sources}}<div class="fbls-politics-source"><strong>{{name}}</strong><span>Охрана +{{general}}</span><span>Против беспорядков +{{unrestOnly}}</span>
+                {{#if tier}}<span>{{tier}} · использовано {{usedCoverage}} из {{effectiveCapacity}} · {{usedCoverage}} × {{tierProtection}}</span>{{/if}}</div>{{else}}<p>Действующих источников Контроля пока нет.</p>{{/each}}
+            </div>
+            {{#if control.politicsSource}}<p>Политика: охрана {{control.politicsSource.general}} · против беспорядков {{control.politicsSource.unrest}}</p>{{/if}}
+            <p>Защита — сумма вкладов от IV до I, делённая на население и округлённая. Довольство {{control.rawMorale}} → защита +{{control.institutionalProtection}} → для проверки {{control.disorderMorale}}.</p>
+            <p>При отрицательном довольстве каждые начатые 5 пунктов ниже нуля после защиты дают кость. Давление: {{control.unrestPressure}} · специальный Контроль: {{control.unrestOnlyControl}} · итог: {{control.unrestDice}}к6.</p>
+            <p>При довольстве −30 и ниже остаётся минимум 1к6, если есть жители. Риск — шанс хотя бы одной шестёрки за десятник.</p>
+          </details>
           <section class="fbls-politics-card fbls-stack">
             <h3 class="fbls-heading-section">Должности и служба охраны</h3>
             <p>Назначайте свободных жителей как на обычную работу. Занятого жителя сначала освободите от прежнего назначения. Штат учреждений и фактическая служба учитываются общим расчётом Контроля.</p>
             {{#if control.permissionReason}}<p>{{control.permissionReason}}</p>{{/if}}
             <article class="fbls-control-office">
               <div class="fbls-stack"><h4 class="fbls-heading-section">Шериф без учреждения</h4><strong>{{control.sheriff.names}}</strong><span class="fbls-chip">{{#if control.sheriff.active}}Действует{{else}}Не действует{{/if}}</span></div>
-              <div class="fbls-stack"><span>Общий Контроль +1 · охват 10 жителей · предел −10</span><small>Учитывается один шериф. Отсутствие, ранение или блокировка зарплаты отключают его вклад.</small>{{#if control.sheriff.multiple}}<small>Найдено несколько назначений. Сохранение выбранного шерифа освобождает остальных.</small>{{/if}}</div>
+              <div class="fbls-stack"><span>Общий Контроль +1 · охват 10 жителей · I ступень (+5)</span><small>Учитывается один шериф. Отсутствие, ранение или блокировка зарплаты отключают его вклад.</small>{{#if control.sheriff.multiple}}<small>Найдено несколько назначений. Сохранение выбранного шерифа освобождает остальных.</small>{{/if}}</div>
               {{#if control.canAssign}}<form data-control-assignment="sheriff" class="fbls-control-assignment-form">
                 <label class="fbls-field">Назначить жителя<select class="fbls-control" name="residentId" aria-label="Житель на должность шерифа"><option value="" {{#if control.sheriff.empty}}selected{{/if}}>Не назначен</option>{{#each control.sheriff.options}}<option value="{{id}}" {{#if selected}}selected{{/if}} {{#if disabled}}disabled{{/if}}>{{name}}</option>{{/each}}</select></label>
                 <button type="button" class="primary fbls-button fbls-button-role" data-control-save title="Сохранить назначение шерифа">Сохранить</button>
@@ -42,7 +62,8 @@
               {{#each control.jobs}}<article class="fbls-control-job fbls-stack">
                 <header class="fbls-card-header"><h4 class="fbls-heading-section">{{name}}</h4><span class="fbls-chip">{{count}} · {{allocatedQd}} QD</span></header>
                 <small>{{role}} · порог {{qd}} QD за десятник · {{stateLabel}}{{#if admission}}. Допуск: {{admission}}{{/if}}</small>
-                {{#if hasCapacityLimit}}<p>Резерв: {{buildingUsedQd}} / {{capacityQd}} QD</p>{{/if}}
+                {{#if staffing}}<p>{{staffing}}</p>{{/if}}
+            {{#if hasCapacityLimit}}<p>Резерв: {{buildingUsedQd}} / {{capacityQd}} QD</p>{{/if}}
                 {{#if capacityFull}}<p>Лимит труда здания заполнен.</p>{{/if}}
                 {{#if hasWorkers}}<ul class="fbls-control-roster">{{#each workers}}<li><span>{{name}}{{#if functionName}} · {{functionName}}{{/if}}</span>{{#if canRemove}}<form data-control-assignment="remove" data-building-id="{{../id}}"><input type="hidden" name="residentId" value="{{id}}"><input type="hidden" name="functionId" value="{{functionId}}"><button type="button" class="fbls-button fbls-button-role" data-control-save title="Освободить {{name}} от работы в учреждении"><i class="fa-solid fa-user-minus" aria-hidden="true"></i><span>Снять</span></button></form>{{/if}}</li>{{/each}}</ul>{{else}}<p>Сотрудники не назначены.</p>{{/if}}
                 {{#if canAdd}}<form data-control-assignment="add" data-building-id="{{id}}" class="fbls-control-assignment-form">
@@ -53,26 +74,11 @@
               </article>{{/each}}
             </div>{{else}}<p>Учреждений с рабочими местами Контроля пока нет. Их прогрессия и эффекты показаны ниже.</p>{{/if}}
           </section>
-          <section class="fbls-politics-card">
-            <h3 class="fbls-heading-section">Довольство и беспорядки</h3>
-            <div class="fbls-politics-facts"><span class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Исходное довольство жителей до защитного эффекта Контроля. Сам Контроль это значение не повышает.">Сырое довольство <b>{{control.rawMorale}}</b></span><span class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Довольство, используемое для определения тяжести беспорядков. Может стать выше исходного только при полном охвате населения учреждениями.">Для проверки беспорядков <b>{{control.disorderMorale}}</b></span><span class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Разница между нормативом и суммой общего и специального Контроля. Показывает, сколько Контроля не хватает именно против беспорядков.">Недостаток против беспорядков <b>{{control.unrestDeficit}}</b></span></div>
-            <p>Контроль влияет на риск беспорядков, но не повышает сырое довольство. Смягчение действует при полном институциональном охвате населения.</p>
-          </section>
-          <section class="fbls-politics-card">
-            <h3 class="fbls-heading-section fbls-politics-term" tabindex="0" data-fbls-tooltip="Учитываются действующие здания и назначенный шериф. Вклад здания зависит от его работы, персонала и состояния.">Источники Контроля</h3>
-            {{#if control.hasSources}}
-              <div class="fbls-politics-sources">
-                {{#each control.sources}}
-                  <div class="fbls-politics-source"><strong>{{name}}</strong><span class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Вклад этого источника в общий Контроль и норматив охраны.">Общий {{general}}</span><span class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Дополнительный вклад этого источника только в защиту от беспорядков.">Беспорядки +{{unrestOnly}}</span><span class="fbls-politics-term" tabindex="0" data-fbls-tooltip="Сколько жителей может охватить источник. Для общего смягчения беспорядков учреждения должны охватить всех жителей.">Охват {{capacity}}</span></div>
-                {{/each}}
-              </div>
-            {{else}}
-              <p>Доступных для просмотра источников Контроля нет.</p>
-            {{/if}}
-          </section>
+          <details class="fbls-politics-card">
+            <summary>Развитие учреждений · I +5 → II +10 → III +15 → IV +20</summary>
           {{#each control.buildingGroups}}{{#if rows}}<section class="fbls-politics-card fbls-stack">
             <h3 class="fbls-heading-section">{{label}}</h3>
-            {{#if chain}}<p>Пост шерифа → Караульный дом → Участок охраны → Суд. Следующая ступень требует указанных зданий и развития; эффекты имеющихся учреждений складываются. Предел подавления действует только при полном охвате населения.</p>{{/if}}
+            {{#if chain}}<p>Пост шерифа → Караульный дом → Участок охраны → Суд. Один работник охраны обеспечивает охват до 10 жителей.</p>{{/if}}
             <div class="fbls-control-buildings {{#if chain}}is-chain{{/if}}">
               {{#each rows}}<article class="fbls-control-building fbls-stack">
                 <header class="fbls-card-header"><h4 class="fbls-heading-section">{{name}}</h4><span class="fbls-chip {{#if present}}is-present{{else}}is-missing{{/if}}">{{statusLabel}}</span></header>
@@ -85,6 +91,7 @@
               </article>{{/each}}
             </div>
           </section>{{/if}}{{/each}}
+          </details>
         </div>
       {{/if}}
 

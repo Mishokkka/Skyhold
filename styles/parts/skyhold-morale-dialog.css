@@ -196,47 +196,6 @@
   background: var(--fbls-accent);
 }
 
-.fbl-skyhold-morale-dialog .fbls-morale-control {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: var(--fbls-gap-md);
-  align-items: center;
-}
-
-.fbl-skyhold-morale-dialog .fbls-morale-control > article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.12rem var(--fbls-gap-sm);
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--fbls-border);
-  border-radius: var(--fbls-radius-md);
-  background: var(--fbls-surface-2);
-}
-
-.fbl-skyhold-morale-dialog .fbls-morale-control > article.is-adjusted {
-  border-color: var(--fbls-success);
-  background: var(--fbls-success-soft);
-}
-
-.fbl-skyhold-morale-dialog .fbls-morale-control article small,
-.fbl-skyhold-morale-dialog .fbls-morale-control article span {
-  color: var(--fbls-muted);
-  font-size: var(--fbls-type-compact-sm);
-}
-
-.fbl-skyhold-morale-dialog .fbls-morale-control article span {
-  grid-column: 1 / -1;
-}
-
-.fbl-skyhold-morale-dialog .fbls-morale-control article strong {
-  color: var(--fbls-text-strong);
-  font-size: 1.1rem;
-}
-
-.fbl-skyhold-morale-dialog .fbls-morale-control > i {
-  color: var(--fbls-muted);
-}
-
 .fbl-skyhold-morale-dialog .fbls-morale-control__facts {
   display: flex;
   flex-wrap: wrap;

@@ -6,7 +6,7 @@ import { SkyholdData } from "../data/store.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { stableDataHash } from "../data/storage-commit.js";
 import { addCalendariaQd, timestampForCalendariaDate } from "../integrations/calendaria-bridge.js";
-import { combineTendayReports } from "../engines/tenday/sequential.js";
+import { combineTendayReports, prepareSequentialTendays } from "../engines/tenday/sequential.js";
 import { createEconomyHarness, makeHolding } from "./economy-characterization-check.mjs";
 import { BANK_PRESETS } from "../data/banks.js";
 
@@ -128,6 +128,14 @@ async function checkBatches() {
     const data = dataFor(holding);
     const before = stableDataHash(data);
     const app = owner(harness);
+    const first = await prepare(app, data, 40, "initial");
+    const next = await prepareSequentialTendays({ data: { ...data, holdings: [first.preparedHolding] },
+      holdingId: holding.id, qd: 120, operationId: "next", prepareSingle: async (args) => {
+        const step = await prepare(app, args.data, 40, args.operationId);
+        return { ...step, warnings: [{ text: "проверка" }] };
+      } });
+    assert.deepEqual(next.warnings.map((row) => row.text), [2, 3, 4].map((period) =>
+      `Десятник №${period} · шаг ${period - 1} из 3: проверка`));
     const batch = await prepare(app, data, 120, "batch");
     assert.equal(batch.ok, true, label);
     assert.equal(stableDataHash(data), before, "preparation must not mutate source data");

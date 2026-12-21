@@ -8,7 +8,7 @@ import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-
 import { isResidentPresent } from "../../data/resident-presence.js";
 import { buildingServiceBlockReasons } from "../../engines/economy/building-service.js";
 import { describeBuildingWorkTargets, workThreshold } from "../../engines/production/work-targets.js";
-import { controlServiceFunctionId } from "../../engines/settlement/control.js";
+import { controlServiceFunctionId, controlTier } from "../../engines/settlement/control.js";
 
 const CHAIN_IDS = ["sheriff-post", "guard-house", "guard-precinct", "court"];
 const DEVELOPMENT_LABELS = { food: "Пища", technology: "Технологии", culture: "Культура", war: "Война" };
@@ -30,9 +30,8 @@ export function controlEffectText(control = {}) {
   if (whole(control.unrestOnlyPerWorker)) parts.push(`Против беспорядков +${whole(control.unrestOnlyPerWorker)} за работающего сотрудника`);
   if (whole(control.maximum)) parts.push(`максимум ${whole(control.maximum)}`);
   if (whole(control.capacity)) parts.push(`охват ${whole(control.capacity)} жителей`);
-  if (control.ceiling !== null && control.ceiling !== undefined && Number.isFinite(Number(control.ceiling))) {
-    parts.push(`предел подавления ${control.ceiling}`);
-  }
+  const institution = controlTier(control.ceiling);
+  if (institution) parts.push(`${institution.tier} ступень (+${institution.tierProtection})`);
   return parts.join(" · ") || "Числовой эффект Контроля не задан";
 }
 
@@ -111,7 +110,11 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       }).map((person) => ({ id: person.id, name: person.name || "Житель" }));
       const capacityQd = buildingLaborCapacityQd(building);
       const buildingUsedQd = reservedQd.get(buildingId) ?? 0;
-      return { id: building.id, name: building.name || "Здание", role: building.workerRole || "Сотрудник учреждения",
+      const source = sourcesById.get(buildingId);
+      const institution = controlTier(building.control.ceiling);
+      const staffing = building.control.generalPerWorker > 0 && institution
+        ? `${source?.workers ?? 0} из ${whole(building.workersMax)} работников · охват ${source?.effectiveCapacity ?? 0} из ${whole(building.control.capacity)} · ${institution.tier} ступень` : "";
+      return { id: building.id, staffing, name: building.name || "Здание", role: building.workerRole || "Сотрудник учреждения",
         workers, hasWorkers: workers.length > 0, capacityQd, buildingUsedQd, allocatedQd,
         hasCapacityLimit: capacityQd !== null,
         capacityFull: canAssign && state.operational && availableFunctions.length > 0
@@ -138,7 +141,7 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       const status = instanceControlFn ? buildingServiceBlockReasons(scopedHolding, building, instanceControlFn) : { active: false, reasons: [] };
       const source = sourcesById.get(String(building.id));
       return { id: building.id, name: building.name || template.name, stateLabel: state.label, active: Boolean(source),
-        actualEffects: source ? `Общий ${source.general} · беспорядки +${source.unrestOnly} · охват ${source.capacity}${source.ceiling === null ? "" : ` · предел ${source.ceiling}`}` : "Сейчас Контроль не даёт",
+        actualEffects: source ? `Охрана +${source.general} · против беспорядков +${source.unrestOnly}${source.tier ? ` · охвачено ${source.usedCoverage} из ${source.effectiveCapacity}` : ""}` : "Сейчас Контроль не даёт",
         effects: controlEffectText(building.control), reasons: status.reasons.map((reason) => reason.text).join("; ") };
     });
     const required = (template.requiredBuildingIds ?? []).map(templateName);

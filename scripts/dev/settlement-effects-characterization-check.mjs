@@ -12,7 +12,8 @@ import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { clone } from "../data/utils.js";
-import { settlementControlSummary } from "../engines/settlement/control.js";
+import { setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { settlementControlSummary, controlIncidentSeverity, controlTier } from "../engines/settlement/control.js";
 
 function canonicalBuilding(templateId, id, extra = {}) {
   const template = clone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === templateId));
@@ -159,12 +160,55 @@ export function checkSettlementEffectsCharacterization() {
   assert.equal(controlled.orderRequirement, 3, "one point of general Control is required per ten residents, rounded up");
   assert.equal(controlled.generalControl, 3, "the standalone Sheriff and two staffed Post positions contribute general Control");
   assert.equal(controlled.crimeDeficit, 0);
-  assert.equal(controlled.institutionalCeiling, -10, "the Sheriff/Post tier reaches its ceiling only when pooled capacity covers everybody");
-  assert.equal(controlled.disorderMorale, -10, "Control suppresses expressed unrest only up to the institutional ceiling");
+  assert.equal(controlled.institutionalProtection, 5);
+  assert.equal(controlled.disorderMorale, -7);
+  assert.equal(controlled.unrestDice, 2, "full guard does not reduce unrest");
 
   const uncovered = settlementControlSummary({ people: { list: [...population, ...Array.from({ length: 20 }, (_value, index) => person(`extra-${index + 1}`))] }, buildings: { list: [sheriffPost] }, finance: {} }, { rawMorale: -12 });
-  assert.equal(uncovered.institutionalCeiling, null, "partial institutional coverage cannot impose a settlement-wide ceiling");
-  assert.equal(uncovered.disorderMorale, -12, "without full institutional coverage Control reduces the incident pool but cannot suppress settlement-wide discontent");
+  assert.equal(uncovered.institutionalCoverage, 30);
+  assert.equal(uncovered.institutionalProtection, 3);
+  assert.equal(uncovered.disorderMorale, -9);
+  assert.deepEqual([null, undefined, "", 0, -2, -3, -5, -6].map((value) => controlTier(value)?.tier ?? null),
+    [null, null, null, "IV", "III", "II", "II", "I"]);
+  const sample = (count, rawMorale, buildings = []) => settlementControlSummary({
+    people: { list: Array.from({ length: count }, (_, index) => person(`p-${index}`)) }, buildings: { list: buildings }
+  }, { rawMorale });
+  for (const [count, dice, risk] of [[0, 0, 0], [10, 1, 17], [11, 2, 31], [50, 5, 60], [51, 6, 67], [100, 10, 84], [101, 11, 87]]) {
+    const result = sample(count, -30);
+    assert.deepEqual([result.crimeDice, result.crimeRiskPercent], [dice, risk]);
+    assert.equal(result.unrestDice, count ? 6 : 0);
+  }
+  for (const [morale, dice, severity] of [[-30, 6, "riot"], [-29, 6, "sabotage"], [-15, 3, "sabotage"], [-14, 3, "protest"], [-1, 1, "protest"], [0, 0], [15, 0], [30, 0]]) {
+    const result = sample(10, morale);
+    assert.equal(result.unrestDice, dice);
+    if (severity) assert.equal(controlIncidentSeverity(result).id, severity);
+  }
+  const political = { people: { list: [person("speaker")] } };
+  setPoliticsRuntimeEffects(political, { control: 2, unrestControl: -2 });
+  const penalized = settlementControlSummary(political, { rawMorale: -1 });
+  assert.deepEqual([penalized.orderReserve, penalized.unrestDice], [1, 3]);
+  assert.equal(settlementControlSummary(political).unrestDice, 0);
+  assert.equal(settlementControlSummary(political, { rawMorale: -1, includePolitics: false }).unrestDice, 1);
+  const gallows = canonicalBuilding("gallows", "gallows");
+  const guard = sample(10, -1, [gallows]);
+  assert.deepEqual([guard.generalControl, guard.unrestOnlyControl, guard.unrestDice], [1, 1, 0]);
+  const flat = (id, ceiling, capacity) => canonicalBuilding("gallows", id, { control: { generalFlat: 12, unrestOnlyFlat: 5, ceiling, capacity } });
+  const mixed = sample(120, -30, [flat("low", -10, 200), flat("high", 0, 100), flat("none", null, 200)]);
+  assert.deepEqual(mixed.sources.map((row) => row.usedCoverage), [100, 20, 0]);
+  assert.deepEqual([mixed.institutionalProtection, mixed.crimeDice, mixed.unrestDice, mixed.unrestRiskPercent], [18, 0, 1, 17]);
+  assert.equal(sample(101, -30, [flat("high", 0, 100)]).institutionalProtection, 20);
+  const precinct = canonicalBuilding("guard-precinct", "sheriff-post-instance");
+  const thinHolding = { people: { list: [deputy, ...population.slice(3)] },
+    buildings: { list: [operationalDependency("guard-house"), operationalDependency("town-hall"), operationalDependency("construction-center"), precinct] } };
+  assert.equal(settlementControlSummary(thinHolding).institutionalCoverage, 0, "default precinct requires two guards");
+  precinct.workerProfile = sheriffPost.workerProfile;
+  assert.equal(settlementControlSummary(thinHolding).sources[0]?.effectiveCapacity, 10, "one eligible worker cannot protect all 120 residents");
+  const splitGuards = [1, 1, 1, 3, 8, 4].map((qd, index) => person(`split-guard-${index}`, {
+    background: index === 0 ? "солдат" : "",
+    workAllocations: [{ id: `sg-${index}`, sourceId: sheriffPost.id, functionId: "service:service", normalQd: qd, overtimeQd: 0 }]
+  }));
+  assert.equal(settlementControlSummary({ people: { list: splitGuards }, buildings: { list: [sheriffPost] }, finance: {} })
+    .sources[0]?.effectiveCapacity, 10, "floating-point sum of 18 QD across six workers keeps full 10-resident coverage");
 
   for (const row of population.slice(1, 7)) {
     row.attributes = { ...row.attributes, wits: 4 };
@@ -229,5 +273,5 @@ export function checkSettlementEffectsCharacterization() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkSettlementEffectsCharacterization();
-  console.log("FBL Skyhold settlement effects: QD-weighted work morale, pooled service coverage, negative repeats, Control ceilings and morale snapshots passed.");
+  console.log("FBL Skyhold settlement effects: QD-weighted work morale, pooled service coverage, negative repeats, weighted Control and morale snapshots passed.");
 }
