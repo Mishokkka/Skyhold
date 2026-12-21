@@ -1,3 +1,4 @@
+import { requestSkyholdAppRender } from "./registry.js";
 import { SkyholdData, requestBuildingOperation } from "../data/store.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { hydrateTendayOperation } from "../engines/tenday/operation-payload.js";
@@ -34,7 +35,7 @@ function readState({ holdingId }, data = SkyholdData.view()) {
     lastReport: latestBuildingTendayReport(holding, game.user) };
 }
 
-const ports = { readState, dispatch: requestBuildingOperation, openWorkforcePlanner, openUniqueBuilding };
+const ports = { readState, openBuilding, openTemplateBrowser, refreshBuildings: () => requestSkyholdAppRender({ deferForActiveWindow: false }), dispatch: requestBuildingOperation, openWorkforcePlanner, openUniqueBuilding };
 
 function findOpenWindow(Window, { holdingId, buildingId }) {
   for (const app of Window.instances ?? []) {
@@ -51,10 +52,12 @@ function showWindow(Window, options) {
   const existing = findOpenWindow(Window, options);
   if (existing) {
     if (options.returnTo !== undefined) existing.returnToParent = options.returnTo;
+    if (options.templateId) existing.showPassport(options.templateId);
     existing.render({ force: true, focus: true });
     return existing;
   }
   const app = new Window({ ...options, ports });
+  if (options.templateId) app.showPassport(options.templateId);
   Window.instances?.add(app);
   Promise.resolve(app.render({ force: true, focus: true })).catch((error) => {
     if (!app.rendered) Window.instances?.delete(app);
@@ -80,7 +83,8 @@ export async function prepareBuildingTab(owner, data, holdingId) {
   const snapshot = readState({ holdingId }, data);
   if (!snapshot.holding) return null;
   owner._buildingSnapshot = snapshot;
-  return { ...describeBuildingsTabV74(snapshot), notice: owner._buildingSessions?.get(holdingId)?.notice };
+  const session = owner._buildingSessions?.get(holdingId);
+  return { ...describeBuildingsTabV74(snapshot, session), notice: session?.notice };
 }
 
 export function mountBuildingTab(owner, root) {

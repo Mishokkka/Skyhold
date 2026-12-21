@@ -1,13 +1,12 @@
 import { startBuildingRepair } from "../../../core/building-state.js";
 import { canReadResident, canReadWorkTarget } from "../../../data/access-guard.js";
-import { CONSTRUCTION_CENTER_TEMPLATE_ID, buildingRequiresConstructionCenter } from "../../../data/building-development-tree.js";
+import { constructionContext, prerequisitesMet } from "../building/readiness-v74.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { canonicalSignatureV1 } from "../../../data/sha256.js";
 import { appendStorageLogEntries } from "../../../data/storage-log.js";
 import { toNumber } from "../../../data/utils.js";
 import { BUILDING_CATALOG_V74 } from "../../../data/v74/building-catalog.js";
 import { resourceLabel } from "../../../core/resources.js";
-import { buildingConstructionPrerequisitesMet } from "../../../engines/economy/building-service.js";
 import { applyConstructionCancellation, planConstructionCancellation } from "../../../engines/economy/construction-stages.js";
 import { buildingProductionStatus } from "../../../engines/production/building-queries.js";
 import { constructionDependenciesV74, constructionDebitLog } from "../../../engines/production/construction.js";
@@ -17,28 +16,6 @@ import { traitBadges } from "../../../generators/trait-definitions.js";
 import { confirmation, exactFields, reject, requireBuilding, requireTarget, unavailable } from "./contract.js";
 import { demolitionCommand } from "./demolition.js";
 
-const developmentKeys = ["food", "technology", "culture", "war"];
-
-function prerequisitesMet(holding, template) {
-  const operational = holding.buildings.list.filter((building) => buildingProductionStatus(holding, building).operational);
-  const has = (id) => operational.some((building) => [building.id, building.templateId, building.name].includes(id));
-  const required = (template.requiredBuildingIds ?? []).filter(Boolean);
-  const alternatives = (template.requiredAnyBuildingIds ?? []).filter(Boolean);
-  if (!required.every(has) || (alternatives.length && !alternatives.some(has))
-    || (buildingRequiresConstructionCenter(template) && !has(CONSTRUCTION_CENTER_TEMPLATE_ID))
-    || !buildingConstructionPrerequisitesMet(holding, template)) return false;
-  const seen = new Set();
-  const totals = Object.fromEntries(developmentKeys.map((key) => [key, toNumber(holding.gm?.modifiers?.[key])]));
-  for (const building of operational) {
-    if (!developmentKeys.some((key) => toNumber(building.bonuses?.[key]))) continue;
-    const key = String(building.templateId || building.name || building.id).toLowerCase();
-    if (seen.has(key) && building.repeatSettlementEffects !== true) continue;
-    seen.add(key);
-    for (const field of developmentKeys) totals[field] += toNumber(building.bonuses?.[field]);
-  }
-  return developmentKeys.every((key) => totals[key] >= toNumber(template.requirements?.[key]));
-}
-
 function planConstruction({ command, holding, draft, user }) {
   if (command.buildingId) reject("Для нового проекта выберите чертёж, а не здание.");
   const { templateId } = exactFields(command.args, ["templateId"]);
@@ -47,8 +24,8 @@ function planConstruction({ command, holding, draft, user }) {
   if (!template || template.unlocked === false || (!user.isGM && (template.visibility === "gm" || template.gmOnly === true))) unavailable();
   const visible = user.isGM ? holding : { ...holding, buildings: { ...holding.buildings,
     list: holding.buildings.list.filter((row) => canReadWorkTarget(holding, { sourceId: row.id }, user)) } };
-  const allowed = prerequisitesMet(holding, template);
-  if (!user.isGM && allowed !== prerequisitesMet(visible, template)) unavailable();
+  const allowed = prerequisitesMet(constructionContext(holding), template);
+  if (!user.isGM && allowed !== prerequisitesMet(constructionContext(visible), template)) unavailable();
   if (!allowed) reject("Пока не выполнены требования чертежа.", COMMAND_ERROR.CONFLICT);
   const id = `b-${command.operationId}`;
   if (holding.buildings.list.some((row) => row.id === id)) reject("ID проекта уже использован.", COMMAND_ERROR.CONFLICT);

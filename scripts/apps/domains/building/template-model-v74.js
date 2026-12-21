@@ -10,12 +10,11 @@ import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 import { buildingField, choices, visibilityChoices } from "./edit-fields-v74.js";
 import { describeProductionSections, visibleBuildingProduction } from "./building-window-model-v74.js";
 
-const availableFilters = choices([["all", "Все"], ["available", "Доступно"], ["locked", "Закрыто"], ["built", "Построено"]]);
-const hiddenFilter = { value: "hidden", label: "Скрыто" };
+import { formatRecipeFlow } from "./production-view-v74.js";
+import { defenseText, prerequisitesMet, readableTemplate, readiness, upkeep, visibleConstructionContext } from "./readiness-v74.js";
 
-function readableTemplate(template, user) {
-  return user?.isGM || (template.visibility !== "gm" && template.gmOnly !== true);
-}
+const availableFilters = choices([["all", "Все"], ["available", "Доступен в каталоге"], ["ready", "Можно строить"], ["locked", "Закрыто"], ["built", "Построено"]]);
+const hiddenFilter = { value: "hidden", label: "Скрыто" };
 
 export function findVisibleBlueprint(snapshot, templateId) {
   const { catalog, holding, user } = snapshot;
@@ -27,6 +26,7 @@ export function describeTemplateBrowserV74(snapshot, { filter = "all", query = "
   const { holding, catalog, user } = snapshot;
   if (!canReadHolding(holding, user ?? {})) return { unavailable: true };
   const isGM = user?.isGM === true;
+  const context = visibleConstructionContext(snapshot);
   const built = new Set((holding.buildings?.list ?? []).filter((row) => row.lifecycle === "active"
     && canReadWorkTarget(holding, { sourceId: row.id, visibility: row.visibility }, user)).map((row) => row.templateId));
   const filters = isGM ? [...availableFilters, hiddenFilter] : availableFilters;
@@ -37,7 +37,9 @@ export function describeTemplateBrowserV74(snapshot, { filter = "all", query = "
     const hidden = template.visibility === "gm" || template.gmOnly === true;
     const unlocked = template.unlocked !== false;
     const completed = built.has(template.id);
-    const status = hidden ? "Скрыто" : completed ? "Построено" : unlocked ? "Доступно" : "Закрыто";
+    const ready = unlocked && prerequisitesMet(context, template);
+    const status = hidden ? "Скрыто" : completed ? "Построено" : !unlocked ? "Закрыто" : ready ? "Можно строить" : "Нужны условия";
+    if (active === "ready" && (!ready || hidden || completed)) return [];
     if (text && !template.name.toLocaleLowerCase("ru").includes(text)) return [];
     if ((active === "hidden" && !hidden) || (active === "built" && !completed)
       || (active === "locked" && unlocked)
@@ -70,13 +72,12 @@ function passportSummary(template, { catalog, user }) {
   add("Строительство", [template.buildTarget && `Объём: ${template.buildTarget}`,
     template.buildDifficulty != null && `Сложность: ${template.buildDifficulty}`,
     materials.length && `Материалы: ${materials.join(", ")}`]);
-  add("Содержание", [template.baseUpkeepMonthlyCopper && `Основное: ${formatCopperCurrency(template.baseUpkeepMonthlyCopper)} в месяц`,
-    template.operatingUpkeepMonthlyCopper && `Рабочее: ${formatCopperCurrency(template.operatingUpkeepMonthlyCopper)} в месяц`,
+  add("Содержание", [template.baseUpkeepMonthlyCopper && `Основное: ${upkeep(template.baseUpkeepMonthlyCopper)}`,
+    template.operatingUpkeepMonthlyCopper && `Рабочее: ${upkeep(template.operatingUpkeepMonthlyCopper)}`,
     template.wageDailyCopper && `Оплата труда: ${formatCopperCurrency(template.wageDailyCopper)} в день`]);
-  const requirements = developmentText(template.requirements);
   const bonuses = developmentText({ ...template.bonuses, reputation: template.reputation ?? template.bonuses?.reputation,
     morale: template.moraleDelta ?? template.bonuses?.morale, defense: template.defense?.base ?? template.bonuses?.defense }, true);
-  add("Развитие", [requirements && `Требования: ${requirements}`, bonuses && `Бонусы: ${bonuses}`]);
+  add("Развитие", [bonuses && `Бонусы: ${bonuses}`]);
 
   const normalizeWhitespace = (value) => String(value).trim().replace(/\s+/gu, " ");
   const hidden = new Set();
@@ -87,21 +88,9 @@ function passportSummary(template, { catalog, user }) {
       if (row?.name) hidden.add(normalizeWhitespace(row.name));
     }
   }
-  const prerequisites = (ids = []) => ids.filter(Boolean).map((id) => {
-    const plan = (catalog?.buildings ?? []).find((row) => row.id === id);
-    if (!user?.isGM && (!plan || !readableTemplate(plan, user))) {
-      hidden.add(normalizeWhitespace(id));
-      if (plan?.name) hidden.add(normalizeWhitespace(plan.name));
-      return "Особое требование (уточните у ГМа)";
-    }
-    const mode = template.prerequisiteModes?.[id];
-    const stage = mode === "construction" ? "при строительстве" : mode === "service" ? "работает служба" : "построено";
-    return `${plan?.name || id} (${stage})`;
-  }).join("; ");
-  const all = prerequisites(template.requiredBuildingIds);
-  const any = prerequisites(template.requiredAnyBuildingIds);
-  add("Предшественники", [all && `Все: ${all}`, any && `Один из: ${any}`,
-    template.requiresConstructionCenter && "Требуется строительный центр"]);
+  for (const id of [...(template.requiredBuildingIds ?? []), ...(template.requiredAnyBuildingIds ?? [])]) {
+    if (!user?.isGM && id && !catalog?.buildings?.some((row) => row.id === id)) hidden.add(normalizeWhitespace(id));
+  }
   const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const hiddenPatterns = [...hidden].filter(Boolean).map((token) =>
     new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegExp(token)}(?![\\p{L}\\p{N}_-])`, "iu"));
@@ -109,29 +98,17 @@ function passportSummary(template, { catalog, user }) {
     const normalized = normalizeWhitespace(text ?? "");
     return !hiddenPatterns.some((pattern) => pattern.test(normalized));
   };
-  const conditions = [template.siteRequirementsText, template.specialRequirements]
-    .filter((text) => text?.trim())
-    .map((text) => readableText(text) ? text : "Особое требование (уточните у ГМа)");
-  add("Условия места", [...new Set(conditions)]);
-  return { summary, description: readableText(template.description) ? template.description : "" };
+  const conditions = [template.siteCondition, template.siteRequirementsText, template.specialRequirements]
+    .filter((text) => typeof text === "string" && text.trim())
+    .map((text) => readableText(text) ? defenseText(text) : "Особое требование (уточните у ГМа)");
+  add("Условие места (решение ГМа)", [...new Set(conditions)]);
+  return { summary, description: readableText(template.description) ? defenseText(template.description) : "" };
 }
 
 const thresholdModeLabel = (mode) => mode === "fixed" ? "фиксированный" : "по календарю";
 const shellRoleLabels = Object.freeze({
   defense: "Оборона", storage: "Склад", housing: "Жильё", medical: "Лечение", culture: "Культура"
 });
-
-function formatRecipeFlow(recipe) {
-  if (!recipe) return "";
-  const fmt = (rows) => (rows ?? []).map((row) => {
-    const group = row.resourceGroup || row.resourceId?.match(/^group:(.+)$/)?.[1];
-    return `${row.qty} ${materialGroup(group)?.label || resourceLabel({ resourceId: row.resourceId, name: row.name })}`;
-  }).join(" + ");
-  const inputs = fmt([...(recipe.inputs ?? []), ...(recipe.fuel ?? [])]);
-  const outputs = fmt(recipe.outputs ?? []);
-  if (!outputs) return "";
-  return inputs ? `${inputs} → ${outputs}` : `→ ${outputs}`;
-}
 
 export function describeBlueprintPassportV74(snapshot, templateId) {
   const { holding, user } = snapshot;
@@ -142,13 +119,14 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
   const operations = visibleBuildingProduction(sample, shell, user);
   const options = { baseNormalQd: holdingNormalLaborQd(holding) };
   const laborCapacity = buildingLaborCapacityQd(shell, options);
-  const targets = new Map(describeBuildingWorkTargets(sample, shell, options).map((row) => [row.functionId, row]));
+  const targets = new Map(describeBuildingWorkTargets(sample, shell, options).filter((row) => canReadWorkTarget(sample, row, user)).map((row) => [row.functionId, row]));
   const isGM = user?.isGM === true;
   const uniqueKind = inferBuildingSpecialKind(template);
   const instance = uniqueKind && (holding.buildings?.list ?? []).find((row) => row.lifecycle === "active"
     && (row.templateId === templateId || inferBuildingSpecialKind(row) === uniqueKind)
     && canReadWorkTarget(holding, { sourceId: row.id, visibility: row.visibility }, user));
-  const canPlan = buildingFieldPolicy(holding, user)?.actions
+  const requirements = readiness(snapshot, template);
+  const showPlan = buildingFieldPolicy(holding, user)?.actions
     .some(({ type, actions }) => type === "construction" && actions.includes("plan")) && template.unlocked !== false;
   return {
     id: template.id, name: template.name, icon: template.icon || "fa-solid fa-drafting-compass",
@@ -156,17 +134,17 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
     sections: describeProductionSections(operations, (op) => {
       const { label, baseMinQd: minQd, thresholdMode, maxQd } = targets.get(productionOperationFunctionId(op));
       return { title: label === productionOperationFunctionId(op) ? "" : label,
-        work: maxQd == null ? `От ${minQd} QD` : `${minQd}–${maxQd} QD`,
+        work: !minQd && ["craft", "agriculture"].includes(op.kind) ? (maxQd == null ? "" : `До ${maxQd} QD`) : maxQd == null ? `От ${minQd} QD` : `${minQd}–${maxQd} QD`,
         detail: [minQd && `Базовый порог: ${minQd} QD (${thresholdModeLabel(thresholdMode)})`,
           op.kind === "craft" ? `Партия — ${op.recipe.workQdTotal} QD` : op.kind === "livestock" ? "Ежедневный уход" : "",
           op.kind === "craft" ? formatRecipeFlow(op.recipe) : "",
-          op.finance?.operatingUpkeepCopper && `Содержание: ${formatCopperCurrency(op.finance.operatingUpkeepCopper)} за десятник`,
+          op.finance?.operatingUpkeepCopper && `Содержание: ${op.finance.operatingUpkeepCopper} ММ/дес.`,
           op.finance?.dailyRateCopper && `Ставка: ${formatCopperCurrency(op.finance.dailyRateCopper)} в день`].filter(Boolean).join(" · ") };
     }),
     labor: [laborCapacity === null ? "Без общего предела труда" : `Предел труда — ${laborCapacity} QD`,
       ...[...targets.values()].filter((row) => !row.operationId && row.baseMinQd)
         .map((row) => `${shellRoleLabels[row.label] ?? row.label}: базовый порог ${row.baseMinQd} QD (${thresholdModeLabel(row.thresholdMode)})`)].join(" · "),
-    canPlan, isGM, uniqueKind, uniqueBuildingId: instance?.id,
+    requirements, showPlan, canPlan: Boolean(showPlan && requirements.ready), isGM, uniqueKind, uniqueBuildingId: instance?.id,
     unlockLabel: template.unlocked === false ? "Открыть чертёж" : "Закрыть чертёж",
     unlockNext: template.unlocked === false,
     visibility: buildingField("visibility", template.visibility ?? "public", { options: visibilityChoices })

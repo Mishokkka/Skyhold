@@ -3,7 +3,11 @@ import { WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js
 import { planProductionLabor } from "../../../engines/production/labor.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
-import { productionPreparationGoal } from "../../../data/labor-model.js";
+import { buildingLaborCapacityQd, productionPreparationGoal } from "../../../data/labor-model.js";
+import { canReadConstructionCrew } from "../../../data/access-guard.js";
+import { buildingCompositionStatus } from "../../../engines/workers/building-qualification.js";
+import { developmentLabels, upkeep } from "./readiness-v74.js";
+import { financeObligationBlockers } from "../../../engines/economy/finance-obligations.js";
 import { buildingProductionStatus, canonicalFunctionProviders, describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 
@@ -106,7 +110,8 @@ function cardActions(policy, state, building, holding, user) {
     if (type !== "construction") return true;
     if (action === "startRepair") return state.lifecycle === "active" && !state.repairActive && state.condition !== "intact";
     if (action === "cancel") return !state.repairActive && ["planned", "building"].includes(state.lifecycle);
-    return action === "roll" && Boolean(building.constructionCrewId)
+    return action === "roll" && Boolean(building.constructionCrewId) && (user.isGM || holding.constructionCrews?.some((crew) =>
+      crew.id === building.constructionCrewId && canReadConstructionCrew(holding, crew, user)))
       && (state.repairActive || ["planned", "building"].includes(state.lifecycle));
   }).map((action) => {
     const entry = { type, action };
@@ -114,9 +119,11 @@ function cardActions(policy, state, building, holding, user) {
     const crewId = building.constructionCrewId;
     const deps = constructionDependenciesV74(holding);
     const crew = deps.constructionCrew(holding, crewId);
-    if (!crew || [...crew.members, crew.leader].some((person) => person && !canReadResident(person, user))) return entry;
+    if (!crew || [...crew.members, crew.leader].some((person) => person && !canReadResident(person, user))) {
+      return { ...entry, disabledReason: "Выберите доступную бригаду" };
+    }
     const gate = deps.constructionAttemptGate({ holding, crewId, crew });
-    return gate.replay ? { ...entry, disabledReason: gate.message } : entry;
+    return !gate.ok || !crew.dice ? { ...entry, disabledReason: gate.message || "Бригада не допущена" } : entry;
   }));
 }
 
@@ -159,7 +166,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const rawTargets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
     .filter(visible);
   const personById = new Map((holding.people?.list ?? []).map((person) => [String(person?.id ?? ""), person]));
-  const allocated = new Map(), effective = new Map();
+  const allocated = new Map(), effective = new Map(), assignedPeople = new Map();
   for (const worker of (labor ?? buildingCardLabor(holding)).workers) {
     const person = personById.get(String(worker.id ?? ""));
     if (!person || !canReadResident(person, user ?? {})) continue;
@@ -167,6 +174,10 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       if (!visible(row)) continue;
       const id = row.functionId;
       const qd = row.normalQd + row.overtimeQd;
+      if (qd > 0) {
+        if (!assignedPeople.has(id)) assignedPeople.set(id, new Set());
+        assignedPeople.get(id).add(person);
+      }
       allocated.set(id, (allocated.get(id) ?? 0) + qd);
       effective.set(id, (effective.get(id) ?? 0) + qd * row.workUnitsPerQd);
     }
@@ -196,16 +207,47 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const missingQd = passiveStage ? 0 : Math.max(0, target.minQd - allocatedQd, Number(missingWork.toFixed(2)));
       const running = activeWork(operation);
       const scheduled = !running && target.available && (plannedUnits > 0 || allocatedQd > 0);
+      const deadline = nextDeadline(operation, currentQd, target.available && (running || scheduled));
+      const staff = building.activation?.anyWorkingFunction ? new Set([...assignedPeople.values()].flatMap((people) => [...people])) : assignedPeople.get(functionId);
+      const compositionMet = operation?.kind !== "service" || buildingCompositionStatus(building, [...(staff ?? [])], { excludeGroups: ["ЧУДОТВОРЕЦ"] }).met;
       return [{
         functionId, label: target.label === functionId ? labels[target.kind] ?? "Работа" : target.label || labels[target.kind],
+        thresholdMode: target.thresholdMode, available: target.available, compositionMet,
         minQd: target.minQd, plannedUnits, allocatedQd, worked: last ? Boolean(last.workQd || last.completed?.length
           || last.completedCount || last.harvestedQty || last.caredDays || last.ready && operation?.revenueMode !== "internal-demand") : null,
         workedQd: last?.workQd ?? null, hasLastResult: Boolean(last), missingQd,
         activity: activityLabel(operation, target, scheduled),
-        nextDeadline: nextDeadline(operation, currentQd, target.available && (running || scheduled)),
+        nextDeadline: deadline,
+        deadlineText: deadline && operation?.kind !== "craft" && operation?.phase !== "growing"
+          ? deadline.label + " · через " + Math.ceil(Math.max(0, deadline.qd - currentQd) / 4) + " дн." : "",
         idleReason: idleReason(target, operation, last, missingQd, allocatedQd), actions: targetActions(policy, operation, target)
       }];
     });
-  return { buildingId, name: building.name, status, badges, metricLabels, targets,
+  const project = state.repairActive || ["planned", "building"].includes(state.lifecycle);
+  const progress = (state.repairActive ? building.repair?.progress : building.buildProgress) ?? 0;
+  const total = (state.repairActive ? building.repair?.target : building.buildTarget) || 1;
+  const crew = project && holding.constructionCrews?.find((row) => row.id === building.constructionCrewId && canReadConstructionCrew(holding, row, user));
+  const statusLine = project ? [status.label, progress + "/" + total, crew?.name || "Без бригады"].join(" · ") : status.label;
+  const conditionLabel = { intact: "Целое", damaged: "Повреждено", heavilyDamaged: "Сильно повреждено", destroyed: "Разрушено" }[state.condition];
+  const lifecycleLabel = { active: "Построено", planned: "Проект", building: "Строится", disabled: "Остановлено", abandoned: "Заброшено" }[state.lifecycle];
+  const heroStatus = [...new Set([lifecycleLabel, conditionLabel, state.mothballed && "На консервации", project && statusLine].filter(Boolean))].join(" · ");
+  const roles = ["Производство", "Доход", "Оборона", "Жильё", "Склад", "Культура"].filter((label) => badges.includes(label))
+    .map((label) => label === "Культура" ? "Культура / Досуг" : label);
+  const signed = (label, value) => value ? [label + (value > 0 ? " +" : " ") + value] : [];
+  const effects = Object.entries(developmentLabels).flatMap(([key, label]) => signed(label, building.bonuses?.[key]));
+  effects.push(...signed("Довольство", building.moraleDelta ?? building.bonuses?.morale), ...signed("Репутация", building.reputation ?? building.bonuses?.reputation));
+  const limit = buildingLaborCapacityQd(building, { baseNormalQd: holdingNormalLaborQd(holding) });
+  const minimum = targets.reduce((sum, row) => sum + (row.minQd || 0), 0);
+  const assigned = targets.reduce((sum, row) => sum + row.allocatedQd, 0);
+  const laborText = assigned + " / " + (limit ?? (minimum ? "мин. " + minimum : "∞")) + " QD";
+  const cost = upkeep(Number(building.baseUpkeepMonthlyCopper || 0) + Number(building.operatingUpkeepMonthlyCopper || 0));
+  const block = financeObligationBlockers({ finance: holding.finance }).buildings[buildingId];
+  const debt = Object.entries(block?.operatingByFunction ?? {}).reduce((sum, [id, row]) =>
+    sum + (id === "operation" || targets.some((target) => target.functionId === id) ? row.debtCopper : 0), block?.baseDebtCopper ?? 0);
+  const problem = reasons[state.blockedReason] || (debt ? "Долг: " + debt + " ММ" : targets.find((row) => row.idleReason)?.idleReason);
+  const states = { projects: project, active: state.operational, stopped: !state.operational && !project,
+    attention: Boolean(debt || (project ? !crew : problem)), hidden: building.visibility === "gm" };
+  return { buildingId, name: building.name, status, badges, metricLabels, targets, roles, effects, laborText, cost, debt,
+    project, progress, total, statusLine, heroStatus, problem, states, repair: state.repairActive, lifecycle: state.lifecycle, condition: state.condition,
     idleReason: reasons[state.blockedReason] ?? "", actions: cardActions(policy, state, building, holding, user) };
 }

@@ -1,0 +1,16 @@
+{{#if hasRequirements}}
+<section class="fbls-v74-card fbls-stack">
+  <h3>Требования · {{#if ready}}выполнены{{else}}нужны условия{{/if}}</h3>
+  {{#if development}}<div class="fbls-cluster">
+    {{#each development}}<span class="fbls-chip" title="{{#if met}}Выполнено{{else}}Не хватает{{/if}}">{{#if met}}✓{{else}}−{{/if}} {{label}}: {{current}} / {{required}}</span>{{/each}}
+  </div>{{/if}}
+  {{#each groups}}
+    <div class="fbls-cluster"><strong>{{title}}:</strong>
+      {{#each rows}}
+        <span>{{#unless private}}{{#if met}}✓{{else}}−{{/if}} {{/unless}}{{label}}{{#if stage}} ({{stage}}){{/if}}</span>
+        {{#if link}}<button type="button" class="fbls-button-role" data-action="v74-passport" data-id="{{link}}" title="Открыть чертёж: {{label}}" aria-label="Открыть чертёж: {{label}}">Чертёж</button>{{/if}}
+      {{/each}}
+    </div>
+  {{/each}}
+</section>
+{{/if}}

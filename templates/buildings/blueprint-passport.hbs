@@ -6,6 +6,12 @@
     <span class="fbls-chip">{{labor}}</span>
   </header>
   {{#if description}}<p>{{description}}</p>{{/if}}
+  {{> "modules/fbl-skyhold/templates/buildings/readiness.hbs" requirements}}
+  {{#if projectId}}
+    <div class="fbls-callout info">Проект создан · без бригады · материалы ещё не списаны
+      <button type="button" class="fbls-button-role" data-action="v74-project" title="Открыть проект">Открыть проект</button>
+    </div>
+  {{/if}}
   {{#if summary}}
     <dl class="fbls-v74-summary">
       {{#each summary}}
@@ -24,8 +30,8 @@
     <p class="fbls-empty-state">Производственных работ нет.</p>
   {{/each}}
   <div class="fbls-action-group">
-    {{#if canPlan}}<button type="button" class="fbls-button-role primary" data-action="v74-plan"
-      title="Запланировать стройку" {{#if notice.canRetry}}disabled{{/if}}>Запланировать стройку</button>{{/if}}
+    {{#if showPlan}}<button type="button" class="fbls-button-role primary" data-action="v74-plan"
+      title="{{#if canPlan}}Запланировать стройку{{else}}Не выполнены требования чертежа{{/if}}" {{#if notice.canRetry}}disabled{{else unless canPlan}}disabled{{/if}}>Запланировать стройку</button>{{/if}}
     {{#if uniqueBuildingId}}<button type="button" class="fbls-button-role" data-action="v74-template-unique" data-building-id="{{uniqueBuildingId}}"
       title="Открыть особое окно здания">Особое окно</button>{{/if}}
     {{#if isGM}}

@@ -20,7 +20,18 @@ export function presentBuildingActions(actions) {
   });
 }
 
-export function describeBuildingsTabV74({ holding, user, workTargets, lastReport }) {
+export function filterBuildingCards(cards, user, { query = "", filter = "all" } = {}) {
+  const options = { all: "Все", active: "Действующие", projects: "Стройки и ремонт", attention: "Требуют внимания", stopped: "Остановлены" };
+  if (user?.isGM) options.hidden = "Скрытые";
+  const selected = Object.hasOwn(options, filter) ? filter : "all";
+  const search = query.trim().toLocaleLowerCase("ru");
+  const filters = Object.entries(options).map(([value, label]) => ({ value, label, selected: selected === value }));
+  const rows = cards.map((card) => ({ ...card, filtered: (search && ![card.name, card.notes].some((text) => text?.toLocaleLowerCase("ru").includes(search)))
+    || (selected !== "all" && !card.states[selected]) }));
+  return { query, filters, cards: rows, empty: rows.every((row) => row.filtered) };
+}
+
+export function describeBuildingsTabV74({ holding, user, workTargets, lastReport }, session) {
   const labor = holding ? buildingCardLabor(holding) : null;
   const cards = (holding?.buildings?.list ?? []).flatMap((building) => {
     const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport, labor });
@@ -29,11 +40,11 @@ export function describeBuildingsTabV74({ holding, user, workTargets, lastReport
   });
   const canReorder = buildingFieldPolicy(holding, user)?.actions
     .some(({ type, actions }) => type === "instance-edit" && actions.includes("reorder"));
-  return { cards: cards.map((card, index) => {
-    const moveUp = canReorder && index > 0;
-    const moveDown = canReorder && index < cards.length - 1;
+  return filterBuildingCards(cards.map((card, position) => {
+    const moveUp = canReorder && position > 0;
+    const moveDown = canReorder && position < cards.length - 1;
     const targets = card.targets.map((target) => card.idleReason && target.idleReason === card.idleReason
       ? { ...target, idleReason: "" } : target);
     return { ...card, targets, moveUp, moveDown, hasActions: Boolean(card.actions.length || moveUp || moveDown) };
-  }) };
+  }), user, session);
 }

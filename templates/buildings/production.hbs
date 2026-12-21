@@ -1,16 +1,30 @@
+{{#if overtimeFields}}
+  <form class="fbls-toolbar" data-v74-form="overtime" data-v74-submit="overtime">
+    {{> "modules/fbl-skyhold/templates/buildings/fields.hbs" fields=overtimeFields}}
+    <button type="button" class="fbls-button-role" data-action="v74-submit" title="Сохранить сверхурочные" {{#if notice.canRetry}}disabled{{/if}}>Сохранить сверхурочные</button>
+  </form>
+{{/if}}
 {{#each sections}}
   <section class="fbls-stack">
     <h3 class="fbls-section-heading">{{title}}</h3>
     {{#each rows}}
       <article class="fbls-v74-card fbls-stack">
         <header class="fbls-card-header"><h4>{{title}}</h4></header>
+        {{#if recipe}}<p>{{recipe}}</p>{{/if}}
+        {{#if draining}}<p class="fbls-callout info">Новые партии не начнутся; текущие доделываются и выдерживаются; назначения жителей не снимаются.</p>{{/if}}
+        {{#if service}}<p>{{service}}</p>{{/if}}
         {{#with target}}
           {{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
           <button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
-            title="Открыть план труда" aria-label="План труда: {{label}}">План труда</button>
+            title="Открыть план работ" aria-label="План работ: {{label}}">План работ</button>
         {{/with}}
         {{#if phaseSummary}}<p>{{phaseSummary}}</p>{{/if}}
-        {{#if herdSummary}}<p>{{herdSummary}}</p>{{/if}}
+        {{#if field}}<p>{{field}}</p>{{/if}}
+        {{#if herdSummary}}
+          <p>{{herdSummary}}</p><p>{{feeding}}</p>
+          <div class="fbls-cluster"><span class="fbls-chip">Молоко: {{#if milk}}да{{else}}нет{{/if}}</span><span class="fbls-chip">Яйца: {{#if eggs}}да{{else}}нет{{/if}}</span></div>
+          {{#each results}}<p>{{label}} · произведено +{{produced}} / испортилось −{{spoiled}} / итог {{net}}</p>{{/each}}
+        {{/if}}
         {{#each herdForms}}
           <form class="fbls-toolbar" data-v74-form="{{formKey}}" data-operation-id="{{operationId}}" data-v74-submit="{{action}}">
             {{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}
@@ -33,8 +47,9 @@
           </form>
         {{/if}}
         {{#each batches}}
-          <div class="fbls-cluster">
+          <div class="fbls-v74-batch fbls-stack">
             <strong>{{label}}</strong><span>{{progress}}</span>
+            <p>Выпуск {{output}} · Склад: {{destination}}</p>
             {{#if canCancel}}
               <button type="button" class="fbls-button-role danger" data-action="v74-command" data-command-type="production"
                 data-command-action="cancelCraftBatch" data-operation-id="{{../id}}" data-batch-id="{{id}}"

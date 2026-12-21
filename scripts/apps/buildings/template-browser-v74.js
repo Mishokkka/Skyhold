@@ -4,7 +4,7 @@ import { BuildingWindowBaseV74, buildingTemplate, readBuildingForm } from "./win
 export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
   static DEFAULT_OPTIONS = { ...BuildingWindowBaseV74.DEFAULT_OPTIONS, window: { resizable: true, title: "Чертежи зданий", icon: "fa-solid fa-drafting-compass" } };
   static PARTS = { content: { template: buildingTemplate("template-browser") } };
-  actions = { "v74-back": "onBack", "v74-passport": "onPassport", "v74-plan": "onPlan", "v74-template-unique": "onUnique",
+  actions = { "v74-project": "onProject", "v74-back": "onBack", "v74-passport": "onPassport", "v74-plan": "onPlan", "v74-template-unique": "onUnique",
     "v74-edit-template": "onEdit", "v74-create-template": "onCreate", "v74-unlock": "onUnlock", "v74-delete-template": "onDelete" };
   page = "catalog";
   filter = "all";
@@ -19,13 +19,21 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
     if (this.page === "editor") return { ...context, editorView: true,
       editor: describeTemplateEditorV74(this.snapshot, this.templateId) };
     this.passport = describeBlueprintPassportV74(this.snapshot, this.templateId);
+    if (!this.passport.unavailable && this.project?.templateId === this.templateId
+      && this.snapshot.holding.buildings.list.some((row) => row.id === this.project.id && (this.snapshot.user.isGM || row.visibility !== "gm"))) {
+      this.passport.projectId = this.project.id;
+    }
     return { ...context, passport: this.passport };
   }
 
-  onPassport({ currentTarget }) {
-    this.catalogFocus = this.focusDescriptor(currentTarget);
-    this.templateId = currentTarget.dataset.id;
+  showPassport(templateId) {
+    this.templateId = templateId;
     this.page = "passport";
+  }
+
+  onPassport({ currentTarget }) {
+    if (this.page === "catalog") this.catalogFocus = this.focusDescriptor(currentTarget);
+    this.showPassport(currentTarget.dataset.id);
     return this.render();
   }
 
@@ -42,7 +50,19 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
 
   onPlan({ currentTarget }) {
     if (!this.passport?.canPlan) return;
-    return this.runBuildingCommand({ type: "construction", action: "plan", args: { templateId: this.templateId } }, currentTarget);
+    const templateId = this.templateId;
+    return this.runBuildingCommand({ type: "construction", action: "plan", args: { templateId } }, currentTarget, {
+      onCommitted: ({ buildingId }) => {
+        this.project = { id: buildingId, templateId };
+        this.ports.refreshBuildings?.();
+      }
+    });
+  }
+
+  onProject({ currentTarget }) {
+    if (!this.passport?.projectId) return;
+    return this.ports.openBuilding?.({ holdingId: this.holdingId, buildingId: this.passport.projectId, standard: true,
+      returnTo: this.returnAfter(currentTarget, () => { this.project = null; }) });
   }
 
   onUnique({ currentTarget }) {

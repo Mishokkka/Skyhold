@@ -46,6 +46,7 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
     template("buildings/building-window.hbs"),
     template("buildings/template-browser.hbs"),
     template("buildings/blueprint-passport.hbs"),
+    template("buildings/readiness.hbs"),
     template("buildings/template-editor.hbs"),
     template("buildings/fields.hbs"),
     template("buildings/metrics.hbs"),

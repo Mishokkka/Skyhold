@@ -81,3 +81,9 @@ fieldset.fbls-v74-field-grid {
 .fbls-v74-window [hidden] {
   display: none;
 }
+
+.fbls-v74-window .fbls-v74-hero { flex-wrap: wrap; gap: .5rem; }
+.fbls-v74-window .fbls-v74-hero h2 { flex: 1 1 12rem; margin: 0; overflow-wrap: anywhere; }
+.fbls-v74-window progress { width: 100%; }
+.fbls-v74-window .fbls-v74-batch { border-inline-start: .2rem solid var(--fbls-border); padding-inline-start: .65rem; }
+.fbls-v74-window .fbls-v74-batch p { margin: 0; }

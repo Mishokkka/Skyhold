@@ -4,7 +4,7 @@ import { BuildingWindowBaseV74, buildingControlCommand, buildingTemplate, readBu
 export class BuildingWindowV74 extends BuildingWindowBaseV74 {
   static DEFAULT_OPTIONS = { ...BuildingWindowBaseV74.DEFAULT_OPTIONS, window: { resizable: true, title: "Здание", icon: "fa-solid fa-house" } };
   static PARTS = { content: { template: buildingTemplate("building-window") } };
-  actions = { "v74-command": "onControlCommand", "v74-tab": "onTab", "v74-workforce": "onWorkforce", "v74-unique": "onUnique" };
+  actions = { "v74-passport": "onPassport", "v74-audio": "onAudio", "v74-command": "onControlCommand", "v74-tab": "onTab", "v74-workforce": "onWorkforce", "v74-unique": "onUnique" };
 
   constructor({ buildingId, ...context }, options) {
     super(context, options);
@@ -41,6 +41,12 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
     const formKey = form.dataset.v74Form;
     const kind = form.dataset.v74Submit;
     const operationId = form.dataset.operationId;
+    if (kind === "crew" || kind === "overtime") {
+      const field = kind === "crew" ? "constructionCrewId" : "overtimeAllowed";
+      const args = readBuildingForm(form, new Set([field]));
+      if (!Object.hasOwn(args, field)) return;
+      return this.runBuildingCommand({ type: "instance-edit", action: "patch", buildingId: this.buildingId, args }, button, { formKey });
+    }
     if (["settleLivestock", "transferLivestock", "releaseLivestock"].includes(kind)) {
       const { destination, ...args } = readBuildingForm(form);
       if (kind === "transferLivestock") [args.targetBuildingId, args.targetOperationId] = JSON.parse(destination);
@@ -70,6 +76,30 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
     const tab = this.tab;
     return this.ports.openWorkforcePlanner?.({ holdingId: this.holdingId, sourceId: this.buildingId, functionId,
       returnTo: this.returnAfter(currentTarget, () => { this.tab = tab; }) });
+  }
+
+  onPassport({ currentTarget }) {
+    return this.ports.openTemplateBrowser?.({ holdingId: this.holdingId, templateId: currentTarget.dataset.id,
+      returnTo: this.returnAfter(currentTarget, () => { this.tab = "construction"; }) });
+  }
+
+  async onAudio() {
+    if (!this.model.canAudio) return;
+    const { pickBuildingAudioTrack } = await import("../common/building-audio-track.js");
+    const current = () => this.snapshot?.holding?.buildings?.list?.find((row) => row.id === this.buildingId);
+    return pickBuildingAudioTrack({
+      _getMutableBuilding: () => ({ building: current() }),
+      _updateMutableBuilding: async (change) => {
+        const instance = current();
+        if (!instance || !this.model?.canAudio) throw new Error("Откройте редактор звука заново");
+        const building = structuredClone(instance);
+        if (!change({ building })) return false;
+        const { mode, src, playlistId, soundId, volume, loop } = building.audio ?? {};
+        const audio = { mode, src, playlistId, soundId, volume, loop };
+        const result = await this.runBuildingCommand({ type: "gm-building-modify", action: "patch", buildingId: this.buildingId, args: { audio } });
+        return Boolean(result?.ok);
+      }
+    });
   }
 
   onUnique({ currentTarget }) {

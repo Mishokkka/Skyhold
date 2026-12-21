@@ -3,10 +3,13 @@
   {{#if unavailable}}
     <p class="fbls-callout warning">Здание недоступно.</p>
   {{else}}
-    <header class="fbls-card-header">
+    <header class="fbls-card-header fbls-v74-hero">
       {{#if img}}<img class="fbls-v74-building-icon" src="{{img}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
       <h2>{{name}}</h2>
-      <span class="fbls-chip">{{card.status.label}}</span>
+      <span class="fbls-chip">{{card.heroStatus}}</span>
+      <span class="fbls-chip">{{card.laborText}}</span>
+      {{#each card.effects}}<span class="fbls-chip">{{this}}</span>{{/each}}
+      {{#if card.debt}}<span class="fbls-chip">Долг: {{card.debt}} ММ</span>{{/if}}
     </header>
     <nav class="fbls-toolbar" data-fbls-tablist="building" aria-label="Разделы здания">
       {{#each tabs}}
@@ -15,7 +18,28 @@
       {{/each}}
     </nav>
     <div class="fbls-v74-scroll fbls-stack" data-v74-scroll data-fbls-tab-panel="building">
-      {{#if overview}}
+      {{#if construction}}
+        {{#if card.project}}
+          <label class="fbls-stack">{{card.status.label}} · этапы: {{card.progress}} / {{card.total}}
+            <progress value="{{card.progress}}" max="{{card.total}}" aria-label="Прогресс работ"></progress>
+          </label>
+        {{/if}}
+        {{#if construction.repair}}<p>Ремонт не требует списания материалов.</p>{{else}}
+          <h3>Смета · {{#if isGM}}все склады{{else}}доступные склады{{/if}}</h3>
+          {{#if construction.prepaid}}<p>Материалы внесены заранее.</p>{{/if}}
+          {{#if construction.costs}}
+            <table><thead><tr><th>Материал</th><th>Всего</th><th>Ближайший этап</th><th>В наличии</th></tr></thead>
+              <tbody>{{#each construction.costs}}<tr><td>{{label}}</td><td>{{total}}</td><td>{{next}}</td><td>{{stock}}{{#if short}} · не хватает{{/if}}</td></tr>{{/each}}</tbody>
+            </table>
+          {{else}}<p>Материалы не требуются.</p>{{/if}}
+        {{/if}}
+        {{> "modules/fbl-skyhold/templates/buildings/readiness.hbs" construction.requirements}}
+        {{#if repairHint}}<p>Начать ремонт может только ГМ.</p>{{/if}}
+        <div class="fbls-action-group">{{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=constructionActions buildingId=card.buildingId blocked=notice.canRetry}}</div>
+      {{else if overview}}
+        <div class="fbls-cluster">{{#each card.roles}}<span class="fbls-chip">{{this}}</span>{{/each}}</div>
+        <p>Основное: {{baseCost}} · Рабочее: {{operatingCost}}</p>
+        {{#if canAudio}}<button type="button" class="fbls-button-role" data-action="v74-audio" title="Открыть редактор звука здания">Звук здания</button>{{/if}}
         {{#if description}}<p>{{description}}</p>{{/if}}
         {{#if notes}}<p>{{notes}}</p>{{/if}}
         {{#if card.idleReason}}<p class="fbls-callout info">{{card.idleReason}}</p>{{/if}}
@@ -24,12 +48,12 @@
             <h3>{{label}}</h3>
             {{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
             <button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
-              title="Открыть план труда" aria-label="План труда: {{label}}">План труда</button>
+              title="Открыть план работ" aria-label="План работ: {{label}}">План работ</button>
           </section>
         {{/each}}
         {{#if canDescribe}}
           <form class="fbls-stack" data-v74-form="instance" data-v74-submit="instance">
-            {{#each fields}}<div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}</div>{{/each}}
+            {{#each instanceGroups}}<div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}</div>{{/each}}
             <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить описание"
               {{#if notice.canRetry}}disabled{{/if}}>Сохранить описание</button></div>
           </form>
@@ -53,7 +77,7 @@
         {{> "modules/fbl-skyhold/templates/buildings/production.hbs"}}
       {{else if rules}}
         <form class="fbls-stack" data-v74-form="instance" data-v74-submit="instance">
-          {{#each fields}}
+          {{#each instanceGroups}}
             <fieldset class="fbls-v74-field-grid">
               <legend>{{title}}</legend>
               {{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}
@@ -61,6 +85,13 @@
           {{/each}}
           <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить правки здания"
             {{#if notice.canRetry}}disabled{{/if}}>Сохранить правки здания</button></div>
+        </form>
+      {{/if}}
+      {{#if showCrew}}
+        <form class="fbls-v74-card fbls-toolbar" data-v74-form="crew" data-v74-submit="crew">
+          {{> "modules/fbl-skyhold/templates/buildings/fields.hbs" fields=crewFields}}
+          <button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Назначить бригаду" {{#if notice.canRetry}}disabled{{/if}}>Назначить бригаду</button>
+          {{> "modules/fbl-skyhold/templates/buildings/command-controls.hbs" actions=roll buildingId=card.buildingId blocked=notice.canRetry}}
         </form>
       {{/if}}
     </div>
