@@ -1,8 +1,18 @@
 {{#each fields}}
+  {{#if resource}}
+    <div class="fbls-field fbls-selection-field"><span>{{label}}</span>
+      <button type="button" class="fbls-button-role" data-action="v74-resource" data-path="{{path}}" data-selected-id="{{value}}"
+        title="Выбрать ресурс" data-fbls-tooltip="Выбрать ресурс из каталога"><i class="fa-solid fa-box" aria-hidden="true"></i>
+        {{#if resourceName}}{{resourceName}}{{else}}Выбрать ресурс{{/if}}</button>
+      {{#if groups}}<select class="fbls-control" name="{{path}}" data-v74-type="string" data-v74-group="true" aria-label="Группа материалов">
+        <option value="">Выбрать группу</option>{{#each ../groupsList}}<option value="{{id}}">{{label}}</option>{{/each}}
+      </select>{{/if}}
+    </div>
+  {{else}}
   <label class="fbls-field{{#if multiline}} fbls-field-wide{{/if}}" {{#if hidden}}hidden{{/if}}>
     <span>{{label}}</span>
     {{#if select}}
-      <select class="fbls-control" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" {{#if disabled}}disabled{{/if}}>
+      <select class="fbls-control" name="{{path}}" data-v74-type="{{type}}" aria-label="{{label}}" {{#if multiple}}multiple size="5"{{/if}} {{#if disabled}}disabled{{/if}}>
         {{#each options}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
       </select>
     {{else if checkbox}}
@@ -15,4 +25,5 @@
     {{/if}}
     {{#if hint}}<small>{{hint}}</small>{{/if}}
   </label>
+  {{/if}}
 {{/each}}

@@ -8,6 +8,7 @@ import { buildingLaborCapacityQd } from "../../../data/labor-model.js";
 import { describeBuildingWorkTargets } from "../../../engines/production/work-targets.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 import { buildingField, choices, visibilityChoices } from "./edit-fields-v74.js";
+import { editorTabs, nativeEditor } from "./native-editor.js";
 import { describeProductionSections, visibleBuildingProduction } from "./building-window-model-v74.js";
 
 import { formatRecipeFlow } from "./production-view-v74.js";
@@ -151,14 +152,12 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
   };
 }
 
-export function describeTemplateEditorV74(snapshot, templateId) {
+export function describeTemplateEditorV74(snapshot, templateId, tab = "overview", draft) {
   if (!snapshot.user?.isGM || !canReadHolding(snapshot.holding, snapshot.user)) return { unavailable: true };
   const template = templateId ? findVisibleBlueprint(snapshot, templateId) : null;
   if (templateId && !template) return { unavailable: true };
-  const { id, name, description, unlocked, visibility, ...mechanics } = template ?? { production: { version: 2, operations: [] } };
-  return { id, formKey: `template:${templateId ?? "new"}`, creating: !templateId, fields: [
-    ...(templateId ? [] : [buildingField("id", "", { label: "ID чертежа" })]),
-    buildingField("name", name), buildingField("description", description),
-    buildingField("mechanics", mechanics, { kind: "record", label: "Параметры чертежа (JSON)" })
-  ] };
+  const source = template ?? { production: { version: 2, operations: [] } };
+  const tabs = [["overview", "Основное"], ["construction", "Строительство"], ["production", "Производство"], ...editorTabs(snapshot, source)];
+  return { id: templateId, creating: !templateId, tabs: tabs.map(([id, label]) => ({ id, label, selected: id === tab })),
+    native: nativeEditor(snapshot, source, tab, draft, true) };
 }

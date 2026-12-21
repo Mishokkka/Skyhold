@@ -45,8 +45,8 @@ export function checkBuildingCatalogCharacterization() {
   assert.equal(greenhouse.activation.requiresMeaningfulResult, true);
   assert.match(greenhouse.activationConditionText, /содержательный результат.*Минимального порога QD нет/);
   const world = normalizeSkyholdData();
-  assert.equal(world.meta.schemaVersion, 74);
-  assert.equal(world.meta.templateCatalogVersion, 21);
+  assert.equal(world.meta.schemaVersion, 75);
+  assert.equal(world.meta.templateCatalogVersion, 22);
   for (const route of ["templates/parts/skyhold-tab-gm.hbs", "scripts/apps/skyhold-app.js",
     "scripts/apps/domains/child-window-domain.js", "scripts/apps/lazy-apps.js", "scripts/apps/domains/events/building-events.js"]) {
     const source = readFileSync(new URL(`../../${route}`, import.meta.url), "utf8");
@@ -74,5 +74,5 @@ export function checkBuildingCatalogCharacterization() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkBuildingCatalogCharacterization();
-  console.log("FBL Skyhold catalog v21: normal loading, Laputa import and no legacy Preview/Apply route.");
+  console.log("FBL Skyhold catalog v22: normal loading, Laputa import and no legacy Preview/Apply route.");
 }

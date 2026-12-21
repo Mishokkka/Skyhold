@@ -10,7 +10,7 @@
 |---|---|
 | Хозяйство и десятник | [Экономика](economy-contract.md), [окно десятника](tenday-window-contract.md) |
 | Люди и труд | [Труд, штат, типажи и планировщик](labor-contract.md) |
-| Здания и службы | [Каталог зданий v21](building-catalog.md), [довольство, Репутация и службы](building-social-contract.md) |
+| Здания и службы | [Каталог зданий v22](building-catalog.md), [довольство, Репутация и службы](building-social-contract.md) |
 | Производство | [Операции v74, партии, выдержка и возврат сырья](production-contract.md) |
 | Ресурсы и цены | [Каталог ресурсов v5](economy-resource-catalog.md), [единицы и калибровка](resource-pricing.md) |
 | Рынок и маршруты | [Внешний рынок и параллельные маршруты](external-market-contract.md) |
@@ -46,7 +46,7 @@
 |---|---|
 | Планы и дизайн-контракт зданий v74 (`buildings-v74-design-contract.md`, `buildings-v74-stage3-plan.md`, `4f36155`) | [Производство](production-contract.md), [Политика](politics-v1-contract.md), [формат и восстановление](migrations.md), [общая матрица](manual-foundry-smoke-matrix.md) |
 | Аудиты PR #14–#15 (`documentation-audit-2026-11-10.md`, `independent-audit-2026-11-10.md`, `final-audit-2026-11-11.md`, `pr15-independent-audit-2026-11-12.md`) | [Общая матрица](manual-foundry-smoke-matrix.md) и регрессионные проверки `scripts/dev/` |
-| Утверждённый баланс и дерево v14/v15 (`building-development-approved.md`, `building-development-tree-proposal.md`, `building-preparation-revision-2026-09-05.md`) | [Каталог зданий v21](building-catalog.md), фикстура `scripts/dev/fixtures/building-approved-development.mjs` и `npm run development:check` |
+| Утверждённый баланс и дерево v14/v15 (`building-development-approved.md`, `building-development-tree-proposal.md`, `building-preparation-revision-2026-09-05.md`) | [Каталог зданий v22](building-catalog.md), фикстура `scripts/dev/fixtures/building-approved-development.mjs` и `npm run development:check` |
 | Нормы ТО и кадров v15 (`building-maintenance-proposal.md`, `building-worker-affinity-proposal.md`) | [Труд и штат](labor-contract.md), [экономика](economy-contract.md), `building-development-reachability-check.mjs` и `npm run development:workers:check` |
 | Дамп маршрутов (`building-development-reachability.md`) | Проверка и отчёт по запросу: `node scripts/dev/building-development-reachability-check.mjs --route <id>` |
 | Разрозненные транспортные, рыночные и viewer-планы (`transport-*.md`, `parallel-market-routes-contract.md`, `public-viewer-implementation-plan.md`) | [Перевозки](transport-contract.md), [внешний рынок](external-market-contract.md), [карта и регионы](route-network-smoke.md), [реестр механик](mechanics-expansion-roadmap.md) |

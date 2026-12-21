@@ -1,4 +1,4 @@
-# Каталог зданий v21
+# Каталог зданий v22
 
 Автогенерируемый справочник встроенного каталога (126 шаблонов: 124 дерева и 2 сюжетных). Источник — `scripts/data/building-templates.js`. Обновление: `node scripts/dev/build-building-catalog-reference.mjs` (сверка: `--check`). Маршрут открытия конкретного здания: `node scripts/dev/building-development-reachability-check.mjs --route <id>`. Сохранённые миры не меняются автоматически — см. [переходы](migrations.md).
 

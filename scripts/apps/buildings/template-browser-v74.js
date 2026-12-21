@@ -1,23 +1,30 @@
 import { describeBlueprintPassportV74, describeTemplateBrowserV74, describeTemplateEditorV74 } from "../domains/building/template-model-v74.js";
 import { BuildingWindowBaseV74, buildingTemplate, readBuildingForm } from "./window-v74.js";
+import { nativePatch } from "../domains/building/native-draft.js";
 
 export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
   static DEFAULT_OPTIONS = { ...BuildingWindowBaseV74.DEFAULT_OPTIONS, window: { resizable: true, title: "Чертежи зданий", icon: "fa-solid fa-drafting-compass" } };
   static PARTS = { content: { template: buildingTemplate("template-browser") } };
   actions = { "v74-project": "onProject", "v74-back": "onBack", "v74-passport": "onPassport", "v74-plan": "onPlan", "v74-template-unique": "onUnique",
-    "v74-edit-template": "onEdit", "v74-create-template": "onCreate", "v74-unlock": "onUnlock", "v74-delete-template": "onDelete" };
+    "v74-tab": "onTab", "v74-edit-template": "onEdit", "v74-create-template": "onCreate", "v74-unlock": "onUnlock", "v74-delete-template": "onDelete" };
   page = "catalog";
   filter = "all";
   query = "";
 
-  get viewKey() { return this.page === "catalog" ? this.page : `${this.page}:${this.templateId ?? ""}`; }
+  get viewKey() { return this.page === "catalog" ? this.page : `${this.page}:${this.templateId ?? ""}${this.page === "editor" ? `:${this.tab}` : ""}`; }
+
+  onTab({ currentTarget }) {
+    this.pendingFocus = this.focusDescriptor(currentTarget);
+    this.tab = currentTarget.dataset.fblsTabValue;
+    return this.render();
+  }
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     if (this.page === "catalog") return { ...context, catalogView: true,
       ...describeTemplateBrowserV74(this.snapshot, { filter: this.filter, query: this.query }) };
     if (this.page === "editor") return { ...context, editorView: true,
-      editor: describeTemplateEditorV74(this.snapshot, this.templateId) };
+      editor: describeTemplateEditorV74(this.snapshot, this.templateId, this.tab, this.drafts.get(`template:${this.templateId ?? "new"}`)) };
     this.passport = describeBlueprintPassportV74(this.snapshot, this.templateId);
     if (!this.passport.unavailable && this.project?.templateId === this.templateId
       && this.snapshot.holding.buildings.list.some((row) => row.id === this.project.id && (this.snapshot.user.isGM || row.visibility !== "gm"))) {
@@ -88,6 +95,7 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
   onEdit({ currentTarget }) {
     if (!this.passport?.isGM) return;
     this.editorFocus = this.focusDescriptor(currentTarget);
+    this.tab = "overview";
     this.page = "editor";
     return this.render();
   }
@@ -96,6 +104,7 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
     if (!this.snapshot.user?.isGM) return;
     this.catalogFocus = this.focusDescriptor(currentTarget);
     this.templateId = undefined;
+    this.tab = "overview";
     this.page = "editor";
     return this.render();
   }
@@ -132,13 +141,8 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
       return this.catalogCommand("toggleUnlock", { templateId: this.templateId, visibility }, button, { formKey });
     }
     const templateId = this.templateId;
-    const allowed = templateId ? new Set(this.drafts.get(formKey)?.keys()) : null;
-    const { mechanics, ...fields } = readBuildingForm(form, allowed);
-    if (mechanics !== undefined && (!mechanics || Array.isArray(mechanics) || typeof mechanics !== "object")) {
-      throw new TypeError("Invalid blueprint parameters");
-    }
-    if (!mechanics && !Object.keys(fields).length) return;
-    const template = { ...mechanics, ...fields };
+    const template = nativePatch(this.drafts.get(formKey), true, !templateId);
+    if (!Object.keys(template).length) return;
     if (templateId && Object.hasOwn(template, "id")) throw new TypeError("Blueprint identity is fixed");
     return this.catalogCommand(templateId ? "patch" : "create", templateId ? { templateId, patch: template } : { template }, button,
       { formKey, onCommitted: (receipt) => { this.templateId = receipt.templateId; this.page = "passport"; this.pendingFocus = this.editorFocus; } });

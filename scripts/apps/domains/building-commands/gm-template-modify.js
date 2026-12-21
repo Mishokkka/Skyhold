@@ -1,6 +1,7 @@
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { validateBuildingContentPackV74 } from "../../../data/v74/content-pack-validator.js";
 import { confirmation, exactFields, reject, unavailable } from "./contract.js";
+import { validateLeisure } from "./building-shell-patch.js";
 
 function record(value) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype) reject("Ожидались поля чертежа.");
@@ -8,6 +9,14 @@ function record(value) {
 }
 
 function validatedTemplate(template, catalog) {
+  if (template.service?.leisure != null) {
+    validateLeisure(template.service.leisure);
+    if (template.service.leisure.maxBonus === null) {
+      const leisure = { ...template.service.leisure };
+      delete leisure.maxBonus;
+      template = { ...template, service: { ...template.service, leisure } };
+    }
+  }
   if ((template.unlocked !== undefined && typeof template.unlocked !== "boolean")
     || (template.visibility !== undefined && !["public", "gm"].includes(template.visibility))) {
     reject("Недопустимый доступ к чертежу.");

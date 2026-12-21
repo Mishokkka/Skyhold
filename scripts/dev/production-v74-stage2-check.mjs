@@ -241,8 +241,22 @@ function assignFixtureCrew(owner, building) {
   building.constructionCrewId = "crew";
 }
 
-assert.equal(SKYHOLD_SCHEMA_VERSION, 74);
-assert.equal(TEMPLATE_CATALOG_VERSION, 21);
+assert.equal(SKYHOLD_SCHEMA_VERSION, 75);
+{
+  const owner = holding([], [], [stock("stone", 1), stock("bricks", 1)]);
+  const payment = reserveProductionInputs(owner, { inputs: [{ resourceId: "group:masonry", qty: 1 }], fuel: [{ resourceId: "stone", qty: 1 }] });
+  assert.equal(payment.receipt.refundableInputs[0].resourceId, "bricks");
+  assert.equal(payment.receipt.fuelConsumedOnStart[0].resourceId, "stone");
+  assert.equal(reserveProductionInputs(owner, { inputs: [{ resourceId: "group:masonry", qty: 3 }], fuel: [] }), null);
+  const protectedOwner = holding([], [], [stock("marble", 5), stock("rare-wood", 5)]);
+  assert.equal(reserveProductionInputs(protectedOwner, { inputs: [{ resourceId: "group:masonry", qty: 1 }], fuel: [] }), null,
+    "craft group inputs must not auto-consume noAutoConsume marble");
+  assert.equal(reserveProductionInputs(protectedOwner, { inputs: [{ resourceId: "group:timber", qty: 1 }], fuel: [] }), null,
+    "craft group inputs must not auto-consume noAutoConsume rare-wood");
+  assert.ok(reserveProductionInputs(protectedOwner, { inputs: [{ resourceId: "marble", qty: 1 }], fuel: [] }),
+    "explicit resourceId craft input may still consume marble");
+}
+assert.equal(TEMPLATE_CATALOG_VERSION, 22);
 assert.throws(() => assertSupportedWorldData({ meta: { schemaVersion: 73, templateCatalogVersion: 20, sharedMarkets: { enabled: true } },
   holdings: [], catalog: {} }), { code: "unsupported-world-data" });
 assert.equal(BUILDING_CATALOG_V74.length, 126);

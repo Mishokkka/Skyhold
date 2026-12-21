@@ -202,7 +202,7 @@ function buildScenarioData({ moneyCopper = 500 } = {}) {
       workAllocations: [{ id: "a3", sourceId: "public-hall", functionId: "service:black-ops", normalQd: 4, overtimeQd: 0 }]
     }
   ];
-  return { meta: { revision: 1, schemaVersion: 74, templateCatalogVersion: 21, sharedMarkets: { enabled: true } }, holdings: [base], catalog: { resources: [], eventRegions: [] } };
+  return { meta: { revision: 1, schemaVersion: 75, templateCatalogVersion: 22, sharedMarkets: { enabled: true } }, holdings: [base], catalog: { resources: [], eventRegions: [] } };
 }
 
 try {

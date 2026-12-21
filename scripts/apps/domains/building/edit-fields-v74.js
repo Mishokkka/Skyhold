@@ -12,8 +12,8 @@ const labels = Object.freeze({
   "activation.thresholdMode": "Режим порога службы",
   repeatSettlementEffects: "Повторять эффекты поселения", lifecycle: "Состояние", condition: "Повреждения",
   buildProgress: "Ход строительства", buildTarget: "Объём строительства", buildDifficulty: "Сложность строительства",
-  materialCosts: "Материалы", baseUpkeepMonthlyCopper: "Основное содержание, медь в месяц",
-  operatingUpkeepMonthlyCopper: "Рабочее содержание, медь в месяц", wageDailyCopper: "Оплата труда, медь в день",
+  materialCosts: "Материалы", baseUpkeepMonthlyCopper: "Основное содержание, ММ/дес.",
+  operatingUpkeepMonthlyCopper: "Рабочее содержание, ММ/дес.", wageDailyCopper: "Оплата труда, медь в день",
   requiredBuildingIds: "Обязательные постройки", requiredAnyBuildingIds: "Достаточно одной из построек",
   prerequisiteModes: "Когда нужны постройки", workerProfile: "Требования к работникам",
   workerAdmissionOverrideIds: "Работники с особым допуском", operations: "Состав работ",
@@ -32,8 +32,7 @@ const labels = Object.freeze({
   "requirements.food": "Требование: Еда", "requirements.technology": "Требование: Технологии",
   "requirements.culture": "Требование: Культура", "requirements.war": "Требование: Война",
   "functions.production": "Функция: Производство", "functions.income": "Функция: Доход", "functions.defense": "Функция: Оборона",
-  "functions.housing": "Функция: Жильё", "functions.storage": "Функция: Склад", "functions.culture": "Функция: Культура",
-  "functions.medical": "Функция: Лечение",
+  "functions.housing": "Жильё", "functions.storage": "Склад", "functions.culture": "Культура / Досуг",
   "activation.minWorkers": "Минимум работников", "activation.minOperationalQd": "Минимум труда для работы, QD",
   "activation.requiresMeaningfulResult": "Требуется значимый результат", "activation.anyWorkingFunction": "Достаточно любой рабочей функции",
   "activation.harmWhileOperational": "Вред при работе",
@@ -60,42 +59,26 @@ const fieldChoices = {
   feedingMode: choices([["seasonal", "По сезону"], ["stored", "Из запасов"]]),
   feedPriority: choices([["adults", "Взрослые"], ["young", "Молодняк"]])
 };
-const jsonFields = new Set(["operations", "contents", "materialCosts", "prerequisiteModes", "workerProfile"]);
-const listFields = new Set(["requiredBuildingIds", "requiredAnyBuildingIds", "workerAdmissionOverrideIds"]);
 const booleanFields = new Set(["overtimeAllowed", "repeatSettlementEffects", "enabled", "autoSow", "useWorkerQualification"]);
 const wholeFields = new Set(["buildProgress", "buildTarget", "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper",
   "wageDailyCopper", "orders.slaughterQty", "orders.shearQty", "orders.slaughterBreedingMales"]);
-const jsonArrays = new Set(["operations", "contents", "materialCosts"]);
-const numericTypes = ["integer", "whole", "nullableWhole", "number", "nonnegative", "positive", "capacityMultiplier"];
+const numericTypes = ["integer", "whole", "nullableWhole", "nullableNonnegative", "number", "nonnegative", "positive", "capacityMultiplier", "tenday"];
 
 export function buildingField(path, value, { kind, options = fieldChoices[path], label = labels[path] ?? path, disabled = false, hint = "" } = {}) {
-  const type = kind ?? (jsonFields.has(path) ? "record" : listFields.has(path) ? "idList"
-    : booleanFields.has(path) ? "boolean" : path === "buildDifficulty" ? "integer" : wholeFields.has(path) ? "whole" : "string");
+  const type = kind ?? (booleanFields.has(path) ? "boolean" : path === "buildDifficulty" ? "integer" : wholeFields.has(path) ? "whole" : "string");
   const number = numericTypes.includes(type);
-  const json = type === "record";
-  const multiline = json || type === "idList" || ["notes", "description"].includes(path);
+  const multiline = ["notes", "description", "housing.notes"].includes(path);
   const selected = options?.some((choice) => choice.value === value);
   return {
     path, label, disabled, hint, type, multiline, checkbox: type === "boolean", checkboxValue: value === true,
     inputType: number ? "number" : "text",
     step: ["whole", "integer", "nullableWhole"].includes(type) ? "1" : "any",
     numeric: number, minZero: number && !["number", "integer"].includes(type),
-    value: json ? JSON.stringify(value ?? (jsonArrays.has(path) ? [] : {}), null, 2)
-      : type === "idList" ? (value ?? []).join("\n") : value ?? "",
+    value: value ?? "",
     select: Boolean(options), options: options?.map((row, index) => ({ ...row, selected: selected ? value === row.value : index === 0 }))
   };
 }
 
-const gmGroups = {
-  public: { title: "Описание и доступ", fields: ["name", "notes", "description", "icon", "img", "visibility", "audioTrack", "audio"] },
-  project: { title: "Строительство и ремонт", fields: ["lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty",
-    "materialCosts", "constructionCrewId", "repair"] },
-  finance: { title: "Финансы", fields: ["baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper"] },
-  work: { title: "Работа и допуск", fields: ["labor", "overtimeAllowed", "operations", "activation", "workerProfile", "workerAdmissionOverrideIds"] },
-  site: { title: "Склад, жильё, лечение и оборона", fields: ["storage", "housing", "medical", "defense", "contents"] },
-  effects: { title: "Функции и требования", fields: ["bonuses", "requirements", "requiredBuildingIds", "requiredAnyBuildingIds",
-    "prerequisiteModes", "functions", "repeatSettlementEffects", "special"] }
-};
 
 function crewOptions(holding, building, user) {
   const crews = (holding?.constructionCrews ?? []).filter((crew) => crew?.id && canReadConstructionCrew(holding, crew, user));
@@ -107,43 +90,39 @@ function crewOptions(holding, building, user) {
 }
 
 export function describeInstanceFields(building, policy, { holding, user } = {}) {
-  const gm = Boolean(policy?.gmInstance);
   const allowed = policy?.gmInstance ?? policy?.instance ?? [];
   const fields = allowed.flatMap((field) => {
-    if (!gm && field === "operations") return [];
-    if (policy.gmSections?.[field]) return Object.entries(policy.gmSections[field]).map(([key, kind]) => {
+    if (field === "constructionCrewId") return [buildingField(field, building[field], { options: crewOptions(holding, building, user) })];
+    if (policy.gmSections?.[field]) return Object.entries(policy.gmSections[field]).flatMap(([key, kind]) => {
       const path = `${field}.${key}`;
-      const value = building[field]?.[key] ?? (kind === "thresholdMode" ? "calendar" : undefined);
-      const inactiveNote = (field === "storage" && !building.functions?.storage) || (field === "housing" && !building.functions?.housing)
-        ? "Для сохранения включите соответствующую функцию здания." : "";
+      if (["record", "leisure", "idList"].includes(kind) || path === "functions.medical") return [];
       const baseHint = key === "capacity" ? "0 = безлимит" : kind === "nullableWhole" ? "Пустое поле оставляет труд без общего предела." : "";
-      const hint = [baseHint, inactiveNote].filter(Boolean).join(" ");
-      return buildingField(path, value, { kind, hint });
+      const inactive = ["storage", "housing"].includes(field) && !building.functions?.[field];
+      const hint = [baseHint, inactive && "Для сохранения включите соответствующую функцию здания."].filter(Boolean).join(" ");
+      return [buildingField(path, building[field]?.[key], { kind, hint })];
     });
-    if (field === "constructionCrewId") {
-      return [buildingField(field, building.constructionCrewId ?? "", { options: crewOptions(holding, building, user) })];
+    if (["operations", "contents", "materialCosts", "workerProfile", "prerequisiteModes", "requiredBuildingIds",
+      "requiredAnyBuildingIds", "workerAdmissionOverrideIds"].includes(field)) return [];
+    if (field.endsWith("MonthlyCopper")) {
+      const raw = building[field];
+      const display = raw === "" ? "" : Number(((raw ?? 0) / 3).toFixed(2));
+      return [buildingField(field, display, { kind: "tenday" })];
     }
-    return [buildingField(field, field === "operations" ? building.production.operations : building[field])];
+    return [buildingField(field, building[field])];
   });
-  if (!gm) return [{ fields }];
-  const groups = Object.values(gmGroups).map(({ title, fields: keys }) => ({ title,
-    fields: fields.filter(({ path }) => keys.includes(path.split(".")[0])) }));
-  const grouped = new Set(groups.flatMap(({ fields }) => fields.map(({ path }) => path)));
-  const other = fields.filter(({ path }) => !grouped.has(path));
-  if (other.length) groups.push({ title: "Дополнительные поля", fields: other });
-  return groups;
+  return [{ fields }];
 }
 
 export function parseBuildingFields(entries) {
   const patch = {};
   for (const { path, type, value } of entries) {
     let parsed = type === "optionalThresholdMode" && value === "" ? null : value;
-    if (type === "record") parsed = JSON.parse(value);
-    if (type === "idList") parsed = value.split(/[,\n]+/).map((id) => id.trim()).filter(Boolean);
     if (numericTypes.includes(type)) {
-      if (value === "" && type !== "nullableWhole") throw new TypeError("Заполните числовое поле.");
+      const nullable = type === "nullableWhole" || type === "nullableNonnegative";
+      if (value === "" && !nullable) throw new TypeError("Заполните числовое поле.");
       parsed = value === "" ? null : Number(value);
       if (parsed !== null && !Number.isFinite(parsed)) throw new TypeError("Укажите число.");
+      if (type === "tenday") parsed = Math.round(parsed * 3);
     }
     const [field, key] = path.split(".");
     if (key) (patch[field] ??= {})[key] = parsed;

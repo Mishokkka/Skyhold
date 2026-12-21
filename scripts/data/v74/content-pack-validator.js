@@ -1,4 +1,5 @@
 import { allResourceDefs } from "../../core/resources.js";
+import { MATERIAL_GROUPS } from "../../core/material-groups.js";
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 import { BUILDING_CATALOG_V74, LEGACY_BUILDING_FIELDS } from "./building-catalog.js";
 
@@ -35,8 +36,11 @@ function referencedResourceIds(production) {
   const refs = [];
   for (const op of production?.operations ?? []) {
     if (op.kind === "craft") {
-      for (const row of [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? []), ...(op.recipe?.outputs ?? [])]) {
-        refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
+      for (const recipe of [op.recipe, ...(op.allowedRecipes ?? [])]) {
+        for (const row of [...(recipe.inputs ?? []), ...(recipe.fuel ?? [])]) {
+          if (!MATERIAL_GROUPS.some(({ id }) => row.resourceId === `group:${id}`)) refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
+        }
+        for (const row of recipe.outputs ?? []) refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
       }
     } else if (op.kind === "agriculture") {
       for (const crop of op.crops ?? []) {
