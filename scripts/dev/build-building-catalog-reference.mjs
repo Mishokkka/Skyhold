@@ -1,3 +1,4 @@
+import { controlTier } from "../engines/settlement/control.js";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resourceLabel } from "../core/resources.js";
@@ -45,7 +46,8 @@ function formatControl(control) {
   if (control.generalFlat) parts.push(`общий +${control.generalFlat}`);
   if (control.generalPerWorker) parts.push(`+${control.generalPerWorker}/раб.`);
   if (control.unrestOnlyFlat) parts.push(`от беспорядков +${control.unrestOnlyFlat}`);
-  if (control.ceiling) parts.push(`потолок ${control.ceiling}`);
+  const institution = controlTier(control.ceiling);
+  if (institution) parts.push(`${institution.tier} ступень (+${institution.tierProtection})`);
   if (control.maximum) parts.push(`макс. ${control.maximum}`);
   if (control.capacity) parts.push(`охват ${control.capacity}`);
   return parts.join("; ");

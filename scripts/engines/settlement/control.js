@@ -2,7 +2,6 @@ import { financeWorkerBlockState } from "../economy/finance-obligations.js";
 import {
   buildingActiveWorkerSummary,
   buildingServiceBlockReasons,
-  buildingServiceEffectFactor,
   buildingServiceFunctionId
 } from "../economy/building-service.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
@@ -62,6 +61,19 @@ export function controlServiceFunctionId(building = {}) {
   return building?.functions?.defense === true ? "defense" : buildingServiceFunctionId(building);
 }
 
+export function controlTier(ceiling) {
+  const value = Number(ceiling);
+  if (!text(ceiling) || !Number.isFinite(value)) return null;
+  if (value >= 0) return { tier: "IV", tierProtection: 20 };
+  if (value >= -2) return { tier: "III", tierProtection: 15 };
+  if (value >= -5) return { tier: "II", tierProtection: 10 };
+  return { tier: "I", tierProtection: 5 };
+}
+
+function riskPercent(dice) {
+  return dice > 0 ? Math.round((1 - (5 / 6) ** dice) * 100) : 0;
+}
+
 /**
  * Control is derived state. It is deliberately never persisted as a settlement
  * total: workers, debts, maintenance and population can all change it.
@@ -79,8 +91,8 @@ export function settlementControlSummary(holding = {}, { rawMorale = 0, includeP
       name: sheriff.name || "Шериф",
       general: 1,
       unrestOnly: 0,
-      ceiling: -10,
-      capacity: 10,
+      ...controlTier(-10),
+      effectiveCapacity: 10,
       sourceKind: "appointment"
     });
     generalControl += 1;
@@ -93,23 +105,23 @@ export function settlementControlSummary(holding = {}, { rawMorale = 0, includeP
     if (!controlFn) continue;
     const status = buildingServiceBlockReasons(holding, building, controlFn);
     if (!status.active) continue;
-    const factor = buildingServiceEffectFactor(holding, building, status.functionId);
     const workforce = buildingActiveWorkerSummary(holding, building, status.functionId);
     const general = controlValue(control, workforce, "general", status.active ? 1 : 0, status.laborFactor);
     const unrestOnly = controlValue(control, workforce, "unrestOnly", status.active ? 1 : 0, status.laborFactor);
-    if (!general && !unrestOnly) continue;
+    const institution = controlTier(control.ceiling);
     const rawCapacity = whole(control.capacity);
-    const capacity = rawCapacity > 0 ? Math.floor(rawCapacity * factor) : 0;
-    const ceilingNumber = Number(control.ceiling);
-    const ceiling = Number.isFinite(ceilingNumber) ? Math.max(-1000, Math.min(0, Math.floor(ceilingNumber))) : null;
+    const effectiveCapacity = control.generalPerWorker > 0
+      ? Math.min(rawCapacity, Math.floor(10 * workforce.equivalentWorkers)) : rawCapacity;
+    if (!general && !unrestOnly && !(institution && effectiveCapacity)) continue;
     sources.push({
       id: text(building.id),
       templateId: text(building.templateId),
       name: building.name || "Здание",
       general,
       unrestOnly,
-      ceiling,
-      capacity,
+      tier: institution?.tier ?? null,
+      tierProtection: institution?.tierProtection ?? 0,
+      effectiveCapacity,
       sourceKind: "building",
       workers: workforce.count,
       qd: workforce.qd
@@ -121,53 +133,39 @@ export function settlementControlSummary(holding = {}, { rawMorale = 0, includeP
   const politics = includePolitics ? politicsRuntimeEffects(holding) : null;
   if (politics?.control || politics?.unrestControl) {
     sources.push({ id: "politics", name: "Политика", general: politics.control ?? 0,
-      unrestOnly: politics.unrestControl ?? 0, ceiling: null, capacity: 0, sourceKind: "politics" });
+      unrestOnly: politics.unrestControl ?? 0, tier: null, tierProtection: 0, effectiveCapacity: 0, sourceKind: "politics" });
     generalControl = Math.max(0, generalControl + (politics.control ?? 0));
     unrestOnlyControl += politics.unrestControl ?? 0;
   }
 
-  // A stronger institution also supplies every weaker institutional ceiling.
-  // The ceiling is settlement-wide only when the pooled capacity of this tier
-  // and all stronger tiers covers the complete living population.
-  let institutionalCeiling = null;
-  const ceilingCoverage = [];
-  for (const candidate of [-10, -5, -2, 0]) {
-    const capacity = sources.reduce((sum, source) => (
-      source.ceiling !== null && source.ceiling >= candidate ? sum + whole(source.capacity) : sum
-    ), 0);
-    const covered = population <= 0 || capacity >= population;
-    ceilingCoverage.push({ ceiling: candidate, capacity, population, covered });
-    if (covered) institutionalCeiling = candidate;
+  let remaining = population;
+  let protectionSum = 0;
+  sources.sort((left, right) => right.tierProtection - left.tierProtection);
+  for (const source of sources) {
+    source.usedCoverage = source.tier ? Math.min(remaining, source.effectiveCapacity) : 0;
+    protectionSum += source.usedCoverage * source.tierProtection;
+    remaining -= source.usedCoverage;
   }
-
-  const numericRawMorale = Number.isFinite(Number(rawMorale)) ? Number(rawMorale) : 0;
-  const disorderControl = Math.max(0, generalControl + unrestOnlyControl);
-  const disorderMorale = institutionalCeiling === null || numericRawMorale >= institutionalCeiling
-    ? numericRawMorale
-    : Math.min(institutionalCeiling, numericRawMorale + disorderControl);
+  const institutionalProtection = population ? Math.round(protectionSum / population) : 0;
+  const morale = Number.isFinite(Number(rawMorale)) ? Number(rawMorale) : 0;
+  const disorderMorale = morale >= 0 ? morale : Math.min(0, morale + institutionalProtection);
   const orderRequirement = Math.ceil(population / 10);
   const crimeDeficit = Math.max(0, orderRequirement - generalControl);
-  const unrestDeficit = Math.max(0, orderRequirement - disorderControl);
-
+  const unrestPressure = population && morale < 0 ? Math.ceil(Math.max(0, -disorderMorale) / 5) : 0;
+  const unrestDeficit = population ? Math.max(0, unrestPressure - unrestOnlyControl) : 0;
+  const unrestDice = !population || morale >= 0 ? 0 : morale <= -30 ? Math.max(1, unrestDeficit) : unrestDeficit;
   return {
-    population,
-    orderRequirement,
-    generalControl,
-    unrestOnlyControl,
-    disorderControl,
-    crimeDeficit,
-    unrestDeficit,
-    rawMorale: numericRawMorale,
-    disorderMorale,
-    institutionalCeiling,
-    ceilingCoverage,
-    sources
+    population, orderRequirement, generalControl, unrestOnlyControl,
+    orderReserve: Math.max(0, generalControl - orderRequirement),
+    crimeDeficit, crimeDice: crimeDeficit, crimeRiskPercent: riskPercent(crimeDeficit),
+    rawMorale: morale, disorderMorale, institutionalProtection, institutionalCoverage: population - remaining,
+    unrestPressure, unrestDeficit, unrestDice, unrestRiskPercent: riskPercent(unrestDice), sources
   };
 }
 
 export function controlIncidentSeverity(control = {}) {
-  const morale = Number(control?.disorderMorale ?? control?.rawMorale ?? 0);
-  if (morale < -30) return { level: 2, id: "riot", label: "бунт" };
+  const morale = Number(control.disorderMorale ?? control.rawMorale ?? 0);
+  if (control.rawMorale <= -30 && morale <= -25) return { level: 2, id: "riot", label: "открытый бунт" };
   if (morale <= -15) return { level: 1, id: "sabotage", label: "саботаж" };
-  return { level: 0, id: "theft", label: "кража или мелкое нарушение" };
+  return { level: 0, id: "protest", label: "протест или локальный конфликт" };
 }

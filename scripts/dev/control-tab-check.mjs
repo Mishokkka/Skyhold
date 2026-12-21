@@ -87,7 +87,7 @@ export async function checkControlTab() {
     assert.deepEqual(context.chain.map((row) => row.id), ["sheriff-post", "guard-house", "guard-precinct", "court"]);
     assert.equal(context.chain[0].present, true);
     assert.equal(context.chain[1].present, false);
-    assert.match(context.chain[1].effects, /максимум 6.*охват 60.*−?[-]5/);
+    assert.match(context.chain[1].effects, /максимум 6.*охват 60.*II ступень \(\+10\)/);
     assert.match(context.chain[1].prerequisites, /Пост шерифа/);
     assert.match(context.chain[0].instances[0].reasons, /QD|работников|труда/i);
     assert.equal(context.jobs[0].candidates.some((row) => ["child", "away"].includes(row.id)), false);

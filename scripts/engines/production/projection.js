@@ -33,15 +33,28 @@ function warningLabel(reason) {
     (_, code) => `Уход за стадом остановлен: ${WARNING_LABELS[code] ?? "работа недоступна"}.`);
 }
 
-export function tendayWorkAttention(report) {
-  return (report.production?.operations ?? []).flatMap((row) => {
-    const reasons = row.warnings?.length ? row.warnings : [row.blockedReason].filter(Boolean);
-    const readyWork = Boolean(row.ready && row.ready.revenueMode !== "internal-demand");
-    if (!(row.plannedQd > 0) || (!reasons.length && (row.workQd > 0 || readyWork || row.completed?.length || row.harvestedQty))) return [];
-    const name = [row.buildingName, row.label].filter(Boolean).join(" — ");
-    const fallback = row.ready?.revenueMode === "internal-demand" ? "нет продаж по внутреннему спросу" : "назначенный труд не использован";
-    const reason = [...new Set(reasons.map(warningLabel))].join("; ") || fallback;
-    return [`${name}: назначено ${row.plannedQd} QD — ${reason}`];
+export function tendayWorkAttention(report, beforePeriod = 0) {
+  const periods = report.production?.periods ?? [report.production];
+  const groups = new Map();
+  periods.forEach((period, index) => {
+    for (const row of period?.operations ?? []) {
+      const reasons = row.warnings?.length ? row.warnings : [row.blockedReason].filter(Boolean);
+      const readyWork = Boolean(row.ready && row.ready.revenueMode !== "internal-demand");
+      if (!(row.plannedQd > 0) || (!reasons.length && (row.workQd > 0 || readyWork || row.completed?.length || row.harvestedQty))) continue;
+      const name = [row.buildingName, row.label].filter(Boolean).join(" — ");
+      const fallback = row.ready?.revenueMode === "internal-demand" ? "нет продаж по внутреннему спросу" : "назначенный труд не использован";
+      const reason = [...new Set(reasons.map(warningLabel))].join("; ") || fallback;
+      const message = `${name}: назначено ${row.plannedQd} QD — ${reason}`;
+      const key = JSON.stringify([row.sourceId, row.buildingId, row.functionId, row.operationId, reasons, message]);
+      if (!groups.has(key)) groups.set(key, { message, numbers: new Set() });
+      groups.get(key).numbers.add(`№${beforePeriod + index + 1}`);
+    }
+  });
+  return [...groups.values()].map(({ message, numbers }) => {
+    if (periods.length < 2) return message;
+    const labels = [...numbers];
+    const last = labels.pop();
+    return `${message} · в ${labels.length ? `десятниках ${labels.join(", ")} и ` : "десятнике "}${last}`;
   });
 }
 

@@ -99,5 +99,5 @@ export async function prepareSequentialTendays({ prepareSingle, holdingId, qd, d
     clock: { ...last.clock, before: first.clock.before, beforePeriod: first.clock.beforePeriod, delta: qd },
     events: { ...last.events, periods: count, events, entries, effects, hasEffects,
       title: `События ${count} десятников`, warnings: periods.flatMap((period) => period.events?.warnings ?? []) },
-    warnings: periods.flatMap((period, index) => (period.warnings ?? []).map((warning) => ({ ...warning, text: `Десятник ${index + 1}: ${warning.text}` }))) };
+    warnings: periods.flatMap((period, index) => (period.warnings ?? []).map((warning) => ({ ...warning, text: `Десятник №${period.clock.beforePeriod + 1} · шаг ${index + 1} из ${count}: ${warning.text}` }))) };
 }

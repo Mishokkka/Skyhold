@@ -114,7 +114,7 @@ const BUILTIN_ROWS = [
   row("decree:festival", "decree", "Общинный праздник", { morale: 3 }, { copper: 200, duration: 1, foodPerResident: 2 }),
   row("decree:patrol-surge", "decree", "Усиленные патрули", { control: 2 }, { copper: 400, duration: 3, requires: ["guard"] }),
   row("decree:construction-drive", "decree", "Строительный аврал", { constructionPercent: 10 }, { copper: 300, influence: 1, duration: 2, requires: ["project"] }),
-  row("decree:public-trial", "decree", "Публичное разбирательство", { reputation: 1, control: 1 }, { copper: 200, influence: 1, duration: 1, requires: ["trialInstitution"] }),
+  row("decree:public-trial", "decree", "Публичное разбирательство", { reputation: 1, control: 1, unrestControl: 1 }, { copper: 200, influence: 1, duration: 1, requires: ["trialInstitution"] }),
   row("decree:intel-support", "decree", "Сведения", {}, { copper: 300, influence: 1, duration: 3, requires: ["network"] }),
   ...ARCHETYPES.flatMap((type) => [
     row(`perk:${type.id}`, "perk", `${type.label}: перк`, type.perk, { archetypeId: type.id, requires: type.perkRequires ?? [] }),

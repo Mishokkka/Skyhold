@@ -51,8 +51,10 @@ function decisionSummary(row) {
   return parts.join(" · ") || row.summary || "Без прямого числового эффекта";
 }
 
-function ceilingText(value) {
-  return value === null || value === undefined ? "Нет полного охвата" : String(value);
+const signed = (value) => `${value >= 0 ? "+" : ""}${value}`;
+
+function controlRisk(dice, percent) {
+  return dice ? `${dice}к6 · ${percent}%` : "Нет риска";
 }
 
 export class SkyholdPoliticsApp extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
@@ -178,7 +180,9 @@ export class SkyholdPoliticsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
     const controlHolding = publicControlHolding(holding, viewUser);
     const control = manager?._controlSummary?.(controlHolding, rawMorale)
       ?? settlementControlSummary(controlHolding, { rawMorale });
+    const politicsSource = control.sources.find((source) => source.sourceKind === "politics");
     const sources = control.sources.filter((source) => {
+      if (source.sourceKind === "politics") return false;
       if (viewUser?.isGM) return true;
       const owner = source.sourceKind === "building" ? holding.buildings?.list?.find((row) => String(row.id) === String(source.id))
         : source.sourceKind === "appointment" ? holding.people?.list?.find((row) => `sheriff:${row.id}` === source.id) : null;
@@ -265,10 +269,13 @@ export class SkyholdPoliticsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
       control: {
         ...control,
         ...prepareControlContext(holding, data.catalog?.buildings ?? [], control, manager, { user: viewUser }),
-        institutionalCeilingText: ceilingText(control.institutionalCeiling),
         sources,
-        hasSources: sources.length > 0,
-        covered: control.crimeDeficit === 0
+        politicsSource: politicsSource && { general: signed(politicsSource.general), unrest: signed(politicsSource.unrestOnly) },
+        guardRatio: control.orderRequirement ? Math.min(1, control.generalControl / control.orderRequirement) : 0,
+        coverageRatio: control.population ? control.institutionalCoverage / control.population : 0,
+        guardStatus: control.crimeDeficit ? `Не хватает ${control.crimeDeficit}` : control.orderReserve ? `Резерв +${control.orderReserve}` : "Достаточно",
+        crimeRisk: controlRisk(control.crimeDice, control.crimeRiskPercent),
+        unrestRisk: controlRisk(control.unrestDice, control.unrestRiskPercent)
       }
     };
   }

@@ -113,6 +113,22 @@ function economySections(report = {}, owner = null) {
     .filter((section) => section.rows.length > 0);
 }
 
+export function controlCheckRows(control, completed) {
+  if (!control) return [];
+  const pools = control.crime || control.unrest
+    ? [["Преступность", control.crime, control.crimeDice, control.crimeRiskPercent],
+      ["Беспорядки", control.unrest, control.unrestDice, control.unrestRiskPercent]]
+    : [["Контроль", control, control.crimeDeficit]];
+  return pools.map(([label, pool, dice, percent]) => {
+    if (!completed) return { label, text: dice ? `${dice}к6${percent == null ? "" : ` · ${percent}%`}` : "Проверка не требуется" };
+    const rolls = pool?.rolls ?? [];
+    if (!rolls.length && !dice) return { label, text: "Проверка не требуется" };
+    const result = `шестёрок: ${pool?.successes ?? 0}`;
+    return { label, text: `${rolls.length && rolls.length <= 6 ? rolls.join(", ") : `${dice}к6`} → ${result}`,
+      details: rolls.length > 6 ? rolls.join(", ") : "" };
+  });
+}
+
 export function tendayStepLabel(prepared, index = 1) {
   const step = Math.max(1, Number(index) || 1);
   const count = Math.max(1, Math.round(Number(prepared?.events?.periods ?? (Number(prepared?.qd || 40) / 40)) || 1));
@@ -382,7 +398,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const eventPlans = (isGM ? prepared?.events?.entries ?? [] : []).map((entry) => ({
       stepLabel: tendayStepLabel(prepared, entry.index),
       reputationDice: Math.max(0, finiteNumber(entry?.reputation?.reputation, 0)),
-      controlDice: Math.max(0, finiteNumber(entry?.control?.crimeDeficit, 0)),
+      checks: controlCheckRows(entry.control, phase === "result" || phase === "history"),
       generalAvailable: Boolean(entry?.general)
     }));
     const liveDecisions = new Map((currentHolding?.gm?.lastRoll?.events ?? []).map((event) => [String(event?.decisionId ?? ""), event]));
@@ -414,11 +430,11 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         canApplyDecision: phase === "result" && hasEffects && effectStatus === "pending" && Boolean(liveDecision),
         canScheduleDecision: phase === "result" && hasEffects && effectStatus === "pending" && Boolean(liveDecision),
         effects: (event.effects ?? []).filter((effect) => Math.abs(finiteNumber(effect?.amount, 0)) > 0.0001).map((effect) => ({ text: eventEffectText(effect, owner) })),
-        rollText: event.roll && event.totalWeight ? `${event.roll}/${event.totalWeight}` : "—"
+        rollText: event.kind === "control" ? "Инцидент" : event.roll && event.totalWeight ? `${event.roll}/${event.totalWeight}` : "—"
       };
     });
     const attention = prepared && isGM ? attentionRows(prepared) : [];
-    const workAttention = isGM ? tendayWorkAttention(report) : [];
+    const workAttention = isGM ? tendayWorkAttention(report, Number(prepared?.clock?.beforePeriod) || 0) : [];
     const status = resultStatus(prepared, phase);
     const sections = economySections(report, owner);
     const moneyDelta = finiteNumber(changeSet?.money?.delta, 0);

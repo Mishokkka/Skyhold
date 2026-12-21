@@ -184,6 +184,12 @@
             {{/if}}
 
             {{#if showEventResults}}
+              {{#each eventPlans}}
+                <div class="fbls-tenday-plan-row">
+                  <strong>{{stepLabel}}</strong>
+                  {{#each checks}}<div><span>{{label}}: {{text}}</span>{{#if details}}<details><summary>Кости</summary>{{details}}</details>{{/if}}</div>{{/each}}
+                </div>
+              {{/each}}
               {{#if eventResults.length}}
                 <div class="fbls-tenday-event-results">
                   {{#each eventResults}}
@@ -211,7 +217,9 @@
                 <header><i class="fa-solid fa-lock"></i><div><h2>Исходы зафиксированы, но пока скрыты</h2><p>Они сохранятся вместе с результатом периода и станут видны после проведения.</p></div></header>
                 <div class="fbls-tenday-event-list">
                   {{#each eventPlans}}
-                    <div class="fbls-tenday-plan-row"><strong>{{stepLabel}}</strong><span>Общее событие: {{#if generalAvailable}}1 проверка{{else}}нет активной записи{{/if}}</span><span>Репутация: {{reputationDice}}к6</span></div>
+                    <div class="fbls-tenday-plan-row"><strong>{{stepLabel}}</strong><span>Общее событие: {{#if generalAvailable}}1 проверка{{else}}нет активной записи{{/if}}</span><span>Репутация: {{reputationDice}}к6</span>
+                      {{#each checks}}<span>{{label}}: {{text}}</span>{{/each}}
+                    </div>
                   {{/each}}
                 </div>
               </article>

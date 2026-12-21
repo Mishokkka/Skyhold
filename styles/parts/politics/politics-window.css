@@ -53,17 +53,13 @@
 .fbl-skyhold-politics .fbls-politics-history-empty { padding: 3rem 1rem; }
 .fbl-skyhold-politics .fbls-politics-history-empty > i { color: var(--fbls-accent); font-size: 2rem; }
 .fbl-skyhold-politics .fbls-politics-history-empty h3 { margin: 0; }
-.fbl-skyhold-politics .fbls-politics-state { font-size: var(--fbls-type-compact-md); font-weight: 700; }
-.fbl-skyhold-politics .fbls-politics-state.is-covered { color: var(--fbls-success); background: var(--fbls-success-soft); }
-.fbl-skyhold-politics .fbls-politics-state.is-deficit { color: var(--fbls-danger); background: var(--fbls-danger-soft); }
-.fbl-skyhold-politics .fbls-politics-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.fbl-skyhold-politics .fbls-politics-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.fbl-skyhold-politics .fbls-politics-metrics progress { width: 100%; accent-color: var(--fbls-info); }
+.fbl-skyhold-politics details.fbls-politics-card > summary { cursor: pointer; color: var(--fbls-text-strong); }
 .fbl-skyhold-politics .fbls-politics-metrics article { display: grid; gap: 0.3rem; padding: 0.75rem; border: 1px solid var(--fbls-border); border-radius: var(--fbls-radius-md); background: var(--fbls-surface-1); }
 .fbl-skyhold-politics .fbls-politics-metrics small { color: var(--fbls-muted); }
 .fbl-skyhold-politics .fbls-politics-metrics strong { color: var(--fbls-text-strong); font-size: 1.45rem; }
 .fbl-skyhold-politics .fbls-politics-metrics article > span { color: var(--fbls-muted); font-size: var(--fbls-type-compact-sm); }
-.fbl-skyhold-politics .fbls-politics-facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; margin-bottom: 0.6rem; }
-.fbl-skyhold-politics .fbls-politics-facts span { color: var(--fbls-muted); }
-.fbl-skyhold-politics .fbls-politics-facts b { color: var(--fbls-text-strong); }
 .fbl-skyhold-politics .fbls-politics-sources { display: grid; gap: 0.32rem; }
 .fbl-skyhold-politics .fbls-politics-source { display: grid; grid-template-columns: minmax(8rem, 1fr) repeat(3, auto); gap: 0.7rem; padding: 0.5rem 0.6rem; border-radius: var(--fbls-radius-sm); background: var(--fbls-surface-2); }
 .fbl-skyhold-politics .fbls-politics-source span { color: var(--fbls-muted); }
@@ -86,7 +82,7 @@
 @container fbls-politics (max-width: 780px) {
   .fbl-skyhold-politics .fbls-control-office, .fbl-skyhold-politics .fbls-control-jobs, .fbl-skyhold-politics .fbls-control-buildings { grid-template-columns: 1fr; }
   .fbl-skyhold-politics .fbls-politics-course-layout { grid-template-columns: 1fr; }
-  .fbl-skyhold-politics .fbls-politics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fbl-skyhold-politics .fbls-politics-metrics { grid-template-columns: 1fr; }
   .fbl-skyhold-politics .fbls-politics-directive { grid-template-columns: 1fr; gap: 0.3rem; }
   .fbl-skyhold-politics .fbls-politics-grid, .fbl-skyhold-politics .fbls-politics-decrees { grid-template-columns: 1fr; }
   .fbl-skyhold-politics .fbls-politics-source { grid-template-columns: repeat(2, minmax(0, 1fr)); }

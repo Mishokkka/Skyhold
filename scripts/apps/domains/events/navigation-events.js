@@ -155,12 +155,12 @@ async _onShowMoraleHelp(event) {
   const control = this._controlSummary(holding, rawMorale);
   const { renderMoraleDialog } = await import("../morale-dialog-presentation.js");
   const levels = [
-    this._moraleState(-31),
+    this._moraleState(-30),
     this._moraleState(-20),
     this._moraleState(-5),
     this._moraleState(5),
     this._moraleState(20),
-    this._moraleState(31)
+    this._moraleState(30)
   ].map((row) => ({ ...row, current: summary.sources.population > 0 && row.css === state.css }));
   const isGm = Boolean(globalThis.game?.user?.isGM);
   const content = renderMoraleDialog({

@@ -75,10 +75,18 @@ export function renderMoraleDialog(context = {}) {
   const state = context.state ?? {};
   const control = context.control ?? {};
   const sources = context.sources ?? {};
-  const ceiling = control.institutionalCeiling === null || control.institutionalCeiling === undefined
-    ? "Нет полного охвата"
-    : signed(control.institutionalCeiling);
-  const controlChanged = number(control.disorderMorale, rawMorale) !== rawMorale;
+  const special = number(control.unrestOnlyControl);
+  const dice = number(control.unrestDice);
+  const risk = dice ? `${dice}к6 · ${number(control.unrestRiskPercent)}%` : "Нет риска";
+  const specialText = special ? `Специальный Контроль ${special < 0 ? "добавляет" : "снимает"} ${Math.abs(special)}к6 · ` : "";
+  const unrest = rawMorale >= 0 ? "<p>Беспорядки не ожидаются</p>" : `
+      <div class="fbls-morale-control__facts">
+        <span>Довольство <b>${rawMorale}</b></span> → <span>Защита <b>+${number(control.institutionalProtection)}</b></span> →
+        <span>Для проверки <b>${number(control.disorderMorale, rawMorale)}</b></span>
+      </div>
+      <p>${specialText}Беспорядки: <b>${risk}</b></p>
+      ${rawMorale <= -30 && sources.population ? "<strong>Бунты: остаётся минимум 1к6</strong>" : ""}
+      <p class="fbls-morale-control__note">Контроль сдерживает выступления, но не делает жителей счастливее и не возвращает выпуск.</p>`;
 
   const sourceCards = [
     summaryCard({ icon: "fa-solid fa-people-group", label: "Люди", value: sources.people, note: `${number(sources.population, 0)} чел. · среднее × 10` }),
@@ -119,19 +127,9 @@ export function renderMoraleDialog(context = {}) {
       </div>
     </section>
 
-    <section class="fbls-morale-section" aria-label="Довольство и контроль">
-      <header><span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Довольство и Контроль</span><small>Контроль влияет только на риск беспорядков</small></header>
-      <div class="fbls-morale-control">
-        <article><small>Сырое довольство</small><strong>${escapeHtml(String(rawMorale))}</strong><span>Определяет обычные эффекты уровня</span></article>
-        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-        <article class="${controlChanged ? "is-adjusted" : ""}"><small>Для беспорядков</small><strong>${escapeHtml(String(number(control.disorderMorale, rawMorale)))}</strong><span>${controlChanged ? "Смягчено институтами" : "Без изменения"}</span></article>
-      </div>
-      <div class="fbls-morale-control__facts">
-        <span><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Общий Контроль <b>${escapeHtml(String(number(control.generalControl, 0)))}/${escapeHtml(String(number(control.orderRequirement, 0)))}</b></span>
-        <span><i class="fa-solid fa-people-roof" aria-hidden="true"></i> Против беспорядков <b>+${escapeHtml(String(number(control.unrestOnlyControl, 0)))}</b></span>
-        <span><i class="fa-solid fa-arrow-up-right-dots" aria-hidden="true"></i> Потолок <b>${escapeHtml(ceiling)}</b></span>
-      </div>
-      <p class="fbls-morale-control__note">Контроль не добавляет довольство и не меняет его обычные бонусы или штрафы. Он может повысить только значение для проверки беспорядков, если учреждения охватывают всё население.</p>
+    <section class="fbls-morale-section" aria-label="Проверка беспорядков">
+      <header><span><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Проверка беспорядков</span></header>
+      ${unrest}
     </section>
 
     <section class="fbls-morale-section" aria-label="Шкала довольства">

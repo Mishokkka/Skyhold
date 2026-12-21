@@ -32,7 +32,7 @@ export function checkBuildingCatalogTechnical() {
   const holding = { buildings: { list: [house] }, people: { list: [person] } };
   assert.equal(buildingServiceBlockReasons(holding, house).active, true);
   assert.equal(settlementControlSummary(holding).generalControl, 1);
-  assert.equal(settlementControlSummary(holding).institutionalCeiling, null);
+  assert.equal(settlementControlSummary(holding).sources[0].tier, null);
   person.workAllocations[0].normalQd = 17;
   assert.equal(buildingServiceBlockReasons(holding, house).active, false);
   assert.equal(settlementControlSummary(holding).generalControl, 0);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { prepareTendayRandomEvents } from "../apps/domains/events/gm-events.js";
+import { prepareTendayRandomEvents, buildControlIncidentRoll, eventResultHtml } from "../apps/domains/events/gm-events.js";
 import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { normalizeLastEventRoll } from "../data/event-automation.js";
@@ -211,6 +211,18 @@ function checkSequentialEventCooldown() {
     _calculateMorale: () => 0,
     _reputationSummary: () => ({ total: 0 })
   };
+  const calls = [];
+  const control = buildControlIncidentRoll({ _calculateMorale: () => -30 }, { people: {
+    list: Array.from({ length: 31 }, (_, index) => ({ id: `resident-${index}` }))
+  } }, (count) => { calls.push(count); return Array(count).fill(6); });
+  assert.deepEqual(calls, [4, 6]);
+  assert.deepEqual(control.incidents.map(({ row }) => row.id), ["control-theft", "control-riot"]);
+  for (const incident of control.incidents) {
+    assert.deepEqual(incident.row.effects, []);
+    assert.match(incident.row.text, /масштабное/);
+    assert.ok(!eventResultHtml(incident).includes(incident.row.gmText));
+    assert.ok(eventResultHtml(incident, { gmDetails: true }).includes(incident.row.gmText));
+  }
   const result = prepareTendayRandomEvents(app, holding, { periods: 2, operationId: "operation-1" });
   assert.equal(result.events.length, 1, "the first event must enter history before the next tenday is rolled");
   assert.equal(result.warnings.length, 1, "the next tenday must report that cooldown left no eligible event");
