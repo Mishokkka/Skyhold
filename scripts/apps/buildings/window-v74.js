@@ -1,5 +1,5 @@
 import { WindowFrameMixin } from "../common/window-frame.js";
-import { canReadWorkTarget } from "../../data/access-guard.js";
+import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../data/access-guard.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { foundryDialogV2 } from "../../integrations/foundry-runtime.js";
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
@@ -104,6 +104,10 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
           app.render({ focus: false });
           return;
         }
+        if (app._visibilitySignature(live) !== app._visibilitySignature(app.snapshot)) {
+          app.render({ focus: false });
+          return;
+        }
         if (live?.revision !== undefined && app.snapshot?.revision !== undefined && live.revision === app.snapshot.revision) return;
         if (!app.notice?.canRetry) {
           app.notice = { tone: "warning", message: "Данные поселения обновились. Проверьте введённые поля перед сохранением." };
@@ -121,6 +125,18 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     if (this.buildingId === undefined) return true;
     const exists = (snapshot.holding.buildings?.list ?? []).some((row) => String(row.id) === String(this.buildingId));
     return exists && canReadWorkTarget(snapshot.holding, { sourceId: this.buildingId }, snapshot.user);
+  }
+
+  _visibilitySignature(snapshot) {
+    if (!this._hasReadableSubject(snapshot)) return "";
+    const role = snapshot?.user?.isGM ? "gm" : "player";
+    if (this.buildingId === undefined) return role;
+    const building = (snapshot.holding.buildings?.list ?? []).find((row) => String(row.id) === String(this.buildingId));
+    const ops = buildingProductionOperations(building)
+      .filter((op) => canReadWorkTarget(snapshot.holding, { sourceId: this.buildingId, functionId: productionOperationFunctionId(op) }, snapshot.user))
+      .map((op) => String(op.id ?? ""))
+      .join(",");
+    return `${role}|${ops}`;
   }
 
   _renderNoticeElement() {

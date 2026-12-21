@@ -18,7 +18,7 @@ const PUBLIC_CONFLICT_MESSAGES = new Set([
 ]);
 
 function failureMessage(error, user) {
-  if (error.code === COMMAND_ERROR.CONFLICT && PUBLIC_CONFLICT_MESSAGES.has(error.message)) return error.message;
+  if ((error.code === COMMAND_ERROR.CONFLICT || error.code === COMMAND_ERROR.INVALID) && PUBLIC_CONFLICT_MESSAGES.has(error.message)) return error.message;
   if (error.code === COMMAND_ERROR.CONFLICT) return (user?.isGM && error.message) || conflictMessage;
   if (error.code === COMMAND_ERROR.FORBIDDEN) return "Действие недоступно. Обновите окно или обратитесь к ГМу.";
   if (user?.isGM && error.code === COMMAND_ERROR.INVALID && error.message) return error.message;
