@@ -7,7 +7,9 @@ import { renderMoraleDialog } from "../apps/domains/morale-dialog-presentation.j
 const baseContext = {
   holdingName: "Лапута <небо>",
   rawMorale: -8,
+  yieldPercent: -20,
   state: {
+    yieldPercent: -10,
     label: "Апатия",
     range: "-14 до -1",
     css: "low",
@@ -38,7 +40,25 @@ export function checkMoraleDialogPresentation() {
   assert.match(playerHtml, /Лапута &lt;небо&gt;/, "holding name must be escaped");
   assert.match(playerHtml, /Из чего складывается/, "dialog must explain the active total");
   assert.match(playerHtml, /Люди/, "dialog must show the resident aggregate");
-  for (const label of ["Еда", "Досуг", "Службы", "Вред", "Политика", "Выпуск по прошлому десятнику"]) assert.ok(playerHtml.includes(label));
+  for (const label of ["Еда", "Досуг", "Службы", "Вред", "Политика", "Выпуск при текущем уровне (прогноз)"]) assert.ok(playerHtml.includes(label));
+  assert.match(playerHtml, /<strong>-10%<\/strong>/);
+  assert.match(playerHtml, /В расчёте десятника применяется итог прошлого десятника/);
+  assert.doesNotMatch(playerHtml, /Выпуск по прошлому десятнику|-20%|moraleSnapshot/);
+  for (const isGm of [true, false]) {
+    const empty = renderMoraleDialog({ ...baseContext, isGm, rawMorale: 0, sources: { population: 0 } });
+    assert.match(empty, /<strong>0%<\/strong>/);
+    assert.doesNotMatch(empty, /-10%|-20%/);
+  }
+  const unrest = (unrestOnlyControl, disorderMorale, unrestDice, rawMorale = -8) => renderMoraleDialog({
+    ...baseContext, rawMorale, control: { unrestOnlyControl, disorderMorale, unrestDice }
+  });
+  assert.match(unrest(1, 0, 0), /Специальный Контроль \(до 1к6\) не потребовался/);
+  assert.match(unrest(1, -5, 0), /Специальный Контроль снимает 1к6/);
+  assert.match(unrest(3, -5, 0), /снимает 1 из 3к6/);
+  assert.match(unrest(2, -10, 1, -30), /снимает 1 из 2к6 \(при Бунтах остаётся минимум 1\)/);
+  assert.match(unrest(1, -10, 1, -30), /снимает 1к6 · /);
+  assert.match(unrest(-1, -5, 2), /Специальный Контроль добавляет 1к6/);
+  assert.doesNotMatch(unrest(0, -5, 1), /Специальный Контроль/);
   assert.match(playerHtml, /Особое \/ ГМ/, "dialog must show the remaining aggregate without exposing its sources");
   assert.doesNotMatch(playerHtml, /Сырое довольство|Потолок подавления/);
   assert.match(playerHtml, /Довольство <b>-8<\/b>/);
@@ -50,6 +70,8 @@ export function checkMoraleDialogPresentation() {
   assert.doesNotMatch(playerHtml, /Ада|Таверна|Баня|Только ГМ/, "player view must not expose source details");
 
   const gmHtml = renderMoraleDialog({ ...baseContext, isGm: true });
+  assert.match(gmHtml, /Выпуск по прошлому десятнику[^]*?<strong>-20%<\/strong>/);
+  assert.match(gmHtml, /При текущем уровне \(прогноз\): -10%/);
   assert.match(gmHtml, /Только ГМ/, "GM view must identify private source details");
   assert.match(gmHtml, /Ада &lt;script&gt;/, "GM resident names must be escaped");
   assert.match(gmHtml, /Повторный эффект не учитывается/, "ignored repeated building effects must be explicit");
