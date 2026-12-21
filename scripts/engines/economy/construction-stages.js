@@ -27,7 +27,7 @@ function cloneRow(row = {}) {
   const normalized = {
     resourceId: text(row.resourceId ?? row.id),
     resourceGroup: text(row.resourceGroup),
-    name: text(row.name ?? row.label ?? row.resourceId ?? row.resourceGroup) || "Материал",
+    name: text(row.name) || text(row.label) || text(row.resourceId) || text(row.resourceGroup) || "Материал",
     qty: wholeCost(row.qty)
   };
   if (row.roomId !== undefined || row.storageRoomId !== undefined) {

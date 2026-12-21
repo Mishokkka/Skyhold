@@ -59,6 +59,7 @@ function uniqueBuildingView(holding, building, basePath, templates, manager, { i
       .filter(row => medicalFunctions.has(row.functionId) && canReadWorkTarget(holding, row, { isGM }));
     if (!allocations.length || !person.id) return [];
     const { normalQd, overtimeQd } = workAllocationTotals(allocations);
+    if (normalQd + overtimeQd <= 0) return [];
     return [{ id: person.id, name: person.name ?? "Житель", normalQd, overtimeQd,
       qdLine: `${normalQd} QD${overtimeQd ? ` + ${overtimeQd} OT` : ""}` }];
   });
@@ -109,6 +110,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
       buildingIndex,
       hasBuilding: Boolean(building),
       canEdit,
+      canOpenWorkforcePlanner: permissions.canEditBuildings,
       isGM: permissions.isGM,
       pendingWorkforceCommand: this._matchingPendingWorkforceCommand(holding, building),
       pendingWorkforceBusy: Boolean(this._pendingWorkforceBusy)

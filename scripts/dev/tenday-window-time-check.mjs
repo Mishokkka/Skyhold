@@ -16,7 +16,30 @@ globalThis.Hooks = {
   off(name, id) { assert.equal(hooks.get(id)?.name, name); hooks.delete(id); }
 };
 const emit = (name) => { for (const hook of hooks.values()) if (hook.name === name) hook.callback(); };
-const { SkyholdTendayApp } = await import("../apps/tenday-app.js");
+const { SkyholdTendayApp, tendayStepLabel } = await import("../apps/tenday-app.js");
+const { tendayWorkAttention, tendayProductionReportRows } = await import("../engines/production/projection.js");
+assert.equal(tendayStepLabel({ clock: { beforePeriod: 1 }, qd: 40 }), "Десятник №2");
+assert.equal(tendayStepLabel({ clock: { beforePeriod: 3 }, qd: 120 }, 2), "Десятник №5 · шаг 2 из 3");
+const clinic = { buildingName: "Лазарет", label: "Лекарь", plannedQd: 18, workQd: 0, warnings: ["composition-missing"] };
+const demandIdle = { buildingName: "Лавка", label: "Торговля", plannedQd: 12, workQd: 0, warnings: [], ready: { revenueMode: "internal-demand" } };
+const demandSold = { ...demandIdle, workQd: 12 };
+const output = { sourceId: "mill", functionId: "craft:logs", resourceId: "wood", qty: 2 };
+const production = { operations: [clinic, { ...clinic, plannedQd: 0 }, { ...clinic, workQd: 18, warnings: [] }, demandIdle, demandSold],
+  outputs: [...Array(6).fill(output), { ...output, functionId: "craft:other" }, { ...output, sourceId: "other" }] };
+assert.deepEqual(tendayWorkAttention({ production }), [
+  "Лазарет — Лекарь: назначено 18 QD — Не выполнен обязательный состав специалистов",
+  "Лавка — Торговля: назначено 12 QD — нет продаж по внутреннему спросу"
+]);
+const grouped = tendayProductionReportRows({ production }, { groupOutputs: true }).produced;
+assert.equal(grouped.length, 3);
+assert.match(grouped[0].text, /\+12 \(6 партий\)/);
+assert.equal(grouped[0].details.length, 6);
+assert.equal(typeof grouped[1], "string");
+assert.equal(tendayProductionReportRows({ production }).produced.length, 8);
+for (const code of ["disabled", "noCapacity", "composition-missing", "consumables", "insufficientWork", "unfunded", "prerequisites"]) {
+  const report = { production: { operations: [{ ...clinic, warnings: [code] }] } };
+  assert.doesNotMatch([...tendayWorkAttention(report), ...tendayProductionReportRows(report).skipped].join(" "), new RegExp(code));
+}
 const data = { holdings: [{ id: "village", gm: { food: { rationUnitsPerResident: 10 } } }] };
 SkyholdData.view = () => data;
 let current = true, calculations = 0, renders = 0;

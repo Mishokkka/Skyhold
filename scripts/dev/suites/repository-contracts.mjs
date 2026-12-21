@@ -190,7 +190,7 @@ function checkEconomyEngineBoundaries() {
     assertNoEngineGlobals(engine, `economy ${name} engine must not access Foundry or DOM globals`);
     const expectedImports = {
       "production cycle v74": [
-        "../../core/resource-batches.js", "../../data/access-guard.js", "../../data/labor-model.js",
+        "../../core/resource-batches.js", "../../data/access-guard.js", "../../data/labor-budget.js", "./work-targets.js",
         "./agriculture.js", "./craft.js", "./labor.js", "./livestock.js", "./service.js"
       ],
       "construction": ["../politics/runtime-effects.js"],
@@ -295,9 +295,11 @@ function checkStorageEngineBoundaries() {
   ]) {
     assertNoEngineGlobals(engine, `storage ${name} engine must not access application or UI globals`);
     // Placing an aged batch uses the same simulation clock and material deadline as storage close.
+    const livestockMove = name === "move" || name === "batch move";
+    if (livestockMove) assert.match(engine, /^import \{ isLiveLivestockResource \} from "\.\.\/\.\.\/core\/resources\.js";$/m);
     const expectedImports = name === "placement"
       ? ["../../core/resource-batches.js", "../../core/resources.js", "./specialization.js"]
-      : [];
+      : livestockMove ? ["../../core/resources.js"] : [];
     const imports = [...engine.matchAll(/^\s*import\s+[^;]+?from\s+["']([^"']+)["']/gm)].map((match) => match[1]);
     assert.deepEqual(imports, expectedImports, `storage ${name} engine may only import its declared domain helpers`);
     assert.doesNotMatch(engine, /\bimport\s*\(/, `storage ${name} engine must not hide dynamic runtime dependencies`);

@@ -126,7 +126,7 @@ test("ten- and nine-day budgets, children, and a pure days-off conflict preview"
   const before = structuredClone(home);
   assert.equal(daysOffConflictSummary(home, 0).hasConflicts, false);
   assert.deepEqual(daysOffConflictSummary(home, 1, options), { daysOff: 1, hasConflicts: true, conflicts: [
-    { personId: "resident", name: "Тихон", normalQd: 18, overtimeQd: 9, maxNormalQd: 16, maxOvertimeQd: 8, budgetMaxOvertimeQd: 8 }
+    { personId: "resident", name: "Тихон", normalQd: 18, overtimeQd: 9, overtimeDisabled: false, maxNormalQd: 16, maxOvertimeQd: 8, budgetMaxOvertimeQd: 8 }
   ] });
   assert.deepEqual(home, before);
 });
@@ -134,7 +134,7 @@ test("ten- and nine-day budgets, children, and a pure days-off conflict preview"
 test("days-off preview reports the effective overtime cap when assigned normal QD is low", () => {
   const home = holding(resident({ workAllocations: [allocation("mill", 2, 2)] }));
   assert.deepEqual(daysOffConflictSummary(home, 1, options), { daysOff: 1, hasConflicts: true, conflicts: [
-    { personId: "resident", name: "Тихон", normalQd: 2, overtimeQd: 2, maxNormalQd: 16, maxOvertimeQd: 1, budgetMaxOvertimeQd: 8 }
+    { personId: "resident", name: "Тихон", normalQd: 2, overtimeQd: 2, overtimeDisabled: false, maxNormalQd: 16, maxOvertimeQd: 1, budgetMaxOvertimeQd: 8 }
   ] });
 });
 

@@ -65,7 +65,7 @@
 .fbl-skyhold .fbls-workforce-candidates td { padding: 3px 2px; vertical-align: middle; border-bottom: 1px solid var(--fbls-border); }
 .fbls-workforce-choice-col { width: 32px; }
 .fbls-workforce-qd-col { width: 48px; }
-.fbls-workforce-actions-col { width: 70px; }
+.fbls-workforce-actions-col { width: 96px; }
 .fbl-skyhold .fbls-workforce-candidates .fbls-control { width: 100%; font-variant-numeric: tabular-nums; }
 .fbls-workforce-candidates .fbls-action-group { gap: 2px; flex-wrap: nowrap; }
 .fbls-workforce-candidates .fbls-action-group .fbls-button { width: 32px; padding-inline: 0; }
@@ -76,6 +76,10 @@
 .fbls-workforce-bulk { flex: 0 0 auto; padding-top: 6px; border-top: 1px solid var(--fbls-border-strong); }
 .fbls-workforce-selection { padding: 3px 5px; background: var(--fbls-surface-2); }
 .fbls-workforce .fbls-workforce-warning { color: var(--fbls-warning); }
+.fbls-workforce .fbls-workforce-apply-label { display: none; font-size: var(--fbls-type-compact-xs); white-space: nowrap; }
+.fbls-workforce .is-pending .fbls-workforce-apply-label { display: inline; }
+.fbls-workforce .is-pending [data-action="workforce-assign"] { width: auto; padding-inline: 6px; gap: 4px; outline: 2px solid var(--fbls-accent); outline-offset: 1px; background: var(--fbls-surface-3); color: var(--fbls-accent); }
+.fbls-workforce-candidates tr.is-pending [data-action="workforce-all-free"] { display: none; }
 .fbls-workforce-preview { flex: 0 1 190px; min-height: 70px; overflow: auto; border: 1px solid var(--fbls-border-strong); padding: 6px; background: var(--fbls-surface-2); }
 .fbls-workforce-footer { flex: 0 0 auto; gap: 4px; padding-top: 5px; border-top: 1px solid var(--fbls-border-strong); }
 .fbls-workforce-paging > :last-child { margin-inline-start: auto; }

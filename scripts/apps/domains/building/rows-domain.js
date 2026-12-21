@@ -55,7 +55,7 @@ _medicalCapacityForBuilding(holding, building, _workerContext = null) {
   const publicCapacity = Math.min(maxPatients, publicRawCapacity);
   return {
     assigned, visibleAssigned, efficiency: total, publicEfficiency, perEfficiency, maxPatients,
-    rawCapacity, publicRawCapacity, capacity, publicCapacity, built, active: status.active,
+    rawCapacity, publicRawCapacity, capacity, publicCapacity, built, active: status.active, publicActive: publicStatus.active,
     blockReasons: status.reasons ?? [], publicBlockReasons: publicStatus.reasons ?? []
   };
 },
@@ -90,6 +90,7 @@ _medicalBuildingSummary(holding, building, _workerEfficiency = null, assignments
   const efficiency = Math.max(0, this._safeNumber(isGM ? own.efficiency : (own.publicEfficiency ?? own.efficiency), 0));
   const assigned = Math.max(0, this._safeNumber(options.plannedDoctors ?? (isGM ? own.assigned : own.visibleAssigned), 0));
   const capacity = isGM ? own.capacity : (own.publicCapacity ?? own.capacity);
+  const activeDoctors = (isGM ? own.active : own.publicActive) ? Math.min(assigned, isGM ? own.assigned : own.visibleAssigned) : 0;
   const rawCapacity = isGM ? (own.rawCapacity ?? capacity) : (own.publicRawCapacity ?? capacity);
   const shownPatients = own.patients ?? [];
   const visibleOverflow = own.overflow ?? [];
@@ -110,7 +111,8 @@ _medicalBuildingSummary(holding, building, _workerEfficiency = null, assignments
     : (capacity ? "Свободные койки есть, пациентов нет." : (blockText || (assigned ? "Эффективности врачей не хватает для палат." : "Без врачей лазарет не работает.")));
   return {
     enabled: true,
-    doctors: assigned,
+    doctors: activeDoctors, plannedDoctors: assigned, showDoctorGap: activeDoctors < assigned,
+    doctorGapReason: blockText || "Не все назначенные работники могут оказывать медицинскую помощь.",
     inactiveReason: assigned ? `Служба не работает: ${blockText || "недостаточно эффективности для одной койки"}.` : "Врачи не назначены.",
     doctorEfficiency: efficiency,
     doctorEfficiencyText: this._formatNumber ? this._formatNumber(efficiency) : String(Math.round(efficiency * 100) / 100),
