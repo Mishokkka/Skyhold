@@ -1,4 +1,4 @@
-import { effectiveMoraleCaps, moraleState } from "../engines/settlement/morale-scale.js";
+import { constructionMoraleModifier, effectiveMoraleCaps, moraleState } from "../engines/settlement/morale-scale.js";
 import assert from "node:assert/strict";
 import { checkBuildingSocialEffects } from "./building-social-effects-check.mjs";
 import { confirmSocialWork } from "./social-effects-fixtures.mjs";
@@ -80,6 +80,10 @@ export function checkSettlementEffectsCharacterization() {
   for (const [raw, percent] of [[-30, -30], [-29, -20], [-15, -20], [-14, -10], [-1, -10], [0, 0], [14, 0], [15, 10], [29, 10], [30, 15]]) {
     assert.equal(moraleState(raw).yieldPercent, percent);
   }
+  assert.equal(constructionMoraleModifier(30, 0).overrideDice, 0, "positive morale cannot invent construction dice for a zero-dice crew");
+  assert.equal(constructionMoraleModifier(15, 0).overrideDice, 0, "Hope cannot invent construction dice for a zero-dice crew");
+  assert.equal(constructionMoraleModifier(30, 4).value, 2, "Home still grants +2 dice to a crew with base dice");
+  assert.equal(constructionMoraleModifier(-30, 4).overrideDice, 0, "Riot halves and subtracts 3 down to zero");
   assert.deepEqual(effectiveMoraleCaps(), { leisureCap: 12, servicesCap: 10, leisureKindDefaultMax: 6 });
   assert.deepEqual(effectiveMoraleCaps({ leisureCap: "", servicesCap: null, leisureKindDefaultMax: 0 }),
     { leisureCap: 12, servicesCap: 10, leisureKindDefaultMax: 0 });
@@ -139,7 +143,16 @@ export function checkSettlementEffectsCharacterization() {
   const twoBath = harness._buildingMoraleSummary(twoBathHolding);
   assert.equal(twoBath.total, 3, "a repeated service adds capacity but not a second fixed +3 bonus");
   assert.equal(twoBath.sources.find((row) => row.id === "bath-b")?.value, 0);
+  assert.equal(twoBath.sources.find((row) => row.id === "bath-b")?.coverage, 0, "ignored repeated service keeps coverage at 0");
   assert.equal(twoBath.sources.find((row) => row.id === "bath-a")?.capacity, 200);
+  const bathRepeatB = canonicalBuilding("bathhouse", "bath-b", { assignedWorkerIds: bathWorkersB, repeatSettlementEffects: true });
+  const twoAllowedBathHolding = { ...oneBathHolding, buildings: { list: [well, bathA, bathRepeatB] } };
+  confirmSocialWork(twoAllowedBathHolding, bathRepeatB, bathWorkersB);
+  const twoAllowedBath = harness._buildingMoraleSummary(twoAllowedBathHolding);
+  const allowedRepeatSource = twoAllowedBath.sources.find((row) => row.id === "bath-b");
+  assert.equal(allowedRepeatSource?.coverage, 1, "repeatAllowed service retains its actual coverage");
+  assert.equal(allowedRepeatSource?.capacity, 200);
+  assert.equal(allowedRepeatSource?.coverageTarget, 150);
 
   const unpleasant = [
     canonicalBuilding("gallows", "gallows-a", { moraleDelta: -2 }),

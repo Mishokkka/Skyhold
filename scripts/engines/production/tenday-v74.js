@@ -188,8 +188,7 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
       }
       report.treasury.spent = report.finance.paidCopper;
       report.treasury.deficit = report.finance.outstandingCopper ?? report.finance.allocation?.remainingDebtCopper ?? 0;
-      report.treasury.periodDeficit = (report.finance.currentObligations ?? [])
-        .reduce((sum, row) => sum + Math.max(0, Math.floor(Number(row?.outstandingCopper) || 0)), 0);
+      report.treasury.periodDeficit = report.finance.currentOutstandingCopper ?? 0;
       const funded = (target) => !report.finance.skippedTargets.has(productionTargetKey(target))
         && !report.finance.skippedBuildings.has(String(target.sourceId))
         && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,

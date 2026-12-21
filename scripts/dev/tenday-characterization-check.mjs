@@ -223,6 +223,26 @@ function checkSequentialEventCooldown() {
     assert.ok(!eventResultHtml(incident).includes(incident.row.gmText));
     assert.ok(eventResultHtml(incident, { gmDetails: true }).includes(incident.row.gmText));
   }
+  const settled = { crimeDice: 1, unrestDice: 0, orderRequirement: 2, generalControl: 1, unrestOnlyControl: 1, rawMorale: -5, disorderMorale: -5 };
+  const settledCalls = [];
+  const settledControl = buildControlIncidentRoll({
+    _controlSummary: () => { throw new Error("must not recompute control when settled snapshot is passed"); }
+  }, { people: { list: Array.from({ length: 31 }, (_, index) => ({ id: `resident-${index}` })) } },
+  (count) => { settledCalls.push(count); return Array(count).fill(1); }, { control: settled });
+  assert.deepEqual(settledCalls, [1, 0], "buildControlIncidentRoll must use the passed settled control snapshot");
+  assert.equal(settledControl.crimeDice, 1);
+  assert.equal(settledControl.unrestDice, 0);
+  const singleEmpty = prepareTendayRandomEvents({
+    _safeNumber: (v, f = 0) => Number.isFinite(Number(v)) ? Number(v) : f,
+    _controlSummary: () => { throw new Error("must not recompute control for single settled tenday"); },
+    _calculateMorale: () => { throw new Error("must not recompute morale when settled morale is passed"); },
+    _reputationSummary: () => ({ total: 0 })
+  }, { gm: { eventTables: { general: { version: 999, rows: [] }, external: { version: 999, rows: [] } } } },
+  { periods: 1, operationId: "settled-single", control: settled, morale: -5 });
+  assert.deepEqual(singleEmpty.warnings, ["В общей таблице нет активных событий."]);
+  assert.equal(singleEmpty.entries[0].control.crimeDice, 1);
+  assert.equal(singleEmpty.entries[0].control.unrestDice, 0);
+
   const result = prepareTendayRandomEvents(app, holding, { periods: 2, operationId: "operation-1" });
   assert.equal(result.events.length, 1, "the first event must enter history before the next tenday is rolled");
   assert.equal(result.warnings.length, 1, "the next tenday must report that cooldown left no eligible event");

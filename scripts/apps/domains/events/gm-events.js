@@ -15,10 +15,10 @@ function rollD100() {
   return Math.floor(Math.random() * 100) + 1;
 }
 
-function eventHoldingContext(app, holding = {}, { regionOptions = null } = {}) {
+function eventHoldingContext(app, holding = {}, { regionOptions = null, morale = null } = {}) {
   return {
     ...holding,
-    __eventMorale: app._calculateMorale?.(holding) ?? 0,
+    __eventMorale: morale !== null && morale !== undefined && Number.isFinite(Number(morale)) ? Number(morale) : (app._calculateMorale?.(holding) ?? 0),
     __eventReputation: app._reputationSummary?.(holding)?.total ?? 0,
     __eventRegionOptions: normalizeEventRegionOptions(regionOptions ?? app._contextData?.catalog?.eventRegions)
   };
@@ -115,8 +115,8 @@ const CONTROL_INCIDENTS = {
   riot: ["Открытый бунт", "Толпа отказывается подчиняться и требует немедленного решения.", "Определите участников, их требования и условия прекращения бунта."]
 };
 
-export function buildControlIncidentRoll(app, holding, roll = rollD6Pool) {
-  const control = app?._controlSummary?.(holding)
+export function buildControlIncidentRoll(app, holding, roll = rollD6Pool, { control: settledControl = null } = {}) {
+  const control = settledControl ?? app?._controlSummary?.(holding)
     ?? settlementControlSummary(holding, { rawMorale: app?._calculateMorale?.(holding) ?? 0 });
   const incidents = [];
   function check(dice, id) {
@@ -167,18 +167,18 @@ function tendayEventSnapshot(result = null, { period = 1, kind = "general", newc
   };
 }
 
-export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOptions = null, operationId = "" } = {}) {
+export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOptions = null, operationId = "", control = null, morale = null } = {}) {
   const periodCount = Math.max(1, Math.floor(app?._safeNumber?.(periods, 1) ?? 1));
   const entries = [];
   const warnings = [];
   for (let index = 0; index < periodCount; index += 1) {
-    const general = rollEventForHolding(app, holding, "general", { regionOptions });
-    const reputation = buildReputationEventRoll(app, holding, { regionOptions });
-    const control = buildControlIncidentRoll(app, holding);
-    if (!general) warnings.push(`Десятник ${index + 1}: в общей таблице нет активных событий.`);
-    const periodResults = [general, ...reputation.external.map((item) => item.event), ...control.incidents].filter((result) => result?.row);
+    const general = rollEventForHolding(app, holding, "general", { regionOptions, morale: periodCount === 1 ? morale : null });
+    const reputation = buildReputationEventRoll(app, holding, { regionOptions, morale: periodCount === 1 ? morale : null });
+    const periodControl = buildControlIncidentRoll(app, holding, rollD6Pool, { control: periodCount === 1 ? control : null });
+    if (!general) warnings.push(periodCount > 1 ? `Десятник ${index + 1}: в общей таблице нет активных событий.` : "В общей таблице нет активных событий.");
+    const periodResults = [general, ...reputation.external.map((item) => item.event), ...periodControl.incidents].filter((result) => result?.row);
     appendEventHistory(holding, periodResults);
-    entries.push({ index: index + 1, general, reputation, control });
+    entries.push({ index: index + 1, general, reputation, control: periodControl });
   }
 
   const title = periodCount > 1 ? `События ${periodCount} десятников` : "События десятника";

@@ -119,7 +119,9 @@ export async function prepareSingleTenday(input, deps) {
     ? deps.prepareEvents(previewHolding, {
       periods: eventPeriods,
       operationId,
-      regionOptions: data?.catalog?.eventRegions
+      regionOptions: data?.catalog?.eventRegions,
+      control: eventPeriods === 1 ? (rawReport?.morale?.control ?? null) : null,
+      morale: eventPeriods === 1 && Number.isFinite(Number(rawReport?.morale?.rawMorale)) ? Number(rawReport.morale.rawMorale) : null
     })
     : { periods: eventPeriods, entries: [], events: [], warnings: ["Модуль событий недоступен."] };
   if ((events.events?.length ?? 0) > 40) {
