@@ -8,6 +8,7 @@ import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../comm
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
 import { ensureSkyholdTemplateGroup } from "../template-preload.js";
 import { parseBuildingFields } from "../domains/building/edit-fields-v74.js";
+import { clearNativeEditedRoot, nativeInput, updateNativeDraft } from "../domains/building/native-draft.js";
 import { describeBuildingPreview } from "../domains/building/preview-model-v74.js";
 import { createBuildingCommandClient } from "./command-client.js";
 
@@ -197,7 +198,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
       this.setPosition({ width, height });
     } else this._bindWindowFrameSync(root);
     const controller = bindDelegatedActions(this, root, {
-      "v74-retry": "onRetry", "v74-submit": "onSubmitButton", ...this.actions
+      "v74-retry": "onRetry", "v74-submit": "onSubmitButton", "v74-row": "onNativeRow", "v74-resource": "onNativeResource", ...this.actions
     });
     if (!controller) return;
     bindTabNavigation(this, root, { signal: controller.signal });
@@ -227,10 +228,66 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     } else this._applicationFocusReturn = null;
   }
 
+  changeNative(form, path, change) {
+    if (!change || !this.snapshot.user?.isGM) return;
+    const key = form.dataset.v74Form;
+    const source = this.buildingId ? this.snapshot.holding.buildings.list.find((row) => row.id === this.buildingId)
+      : this.snapshot.catalog.buildings.find((row) => row.id === this.templateId) ?? {};
+    if (!this.drafts.has(key)) this.drafts.set(key, new Map());
+    updateNativeDraft(source, this.drafts.get(key), path, change);
+  }
+
+  onNativeRow({ currentTarget }) {
+    const { path, add } = currentTarget.dataset;
+    const form = currentTarget.form ?? currentTarget.closest?.("[data-v74-form]");
+    this.changeNative(form, path, { add, remove: !add });
+    if (add) {
+      this.pendingFocus = this.focusDescriptor(currentTarget);
+    } else {
+      const parts = String(path ?? "").split(".");
+      const removedIndex = Number(parts.pop());
+      const listPath = parts.join(".");
+      const draft = this.drafts.get(form?.dataset?.v74Form);
+      let list = draft?.get(parts[0]);
+      for (const part of parts.slice(1)) list = list?.[part];
+      const len = Array.isArray(list) ? list.length : 0;
+      const fallbackPath = !Array.isArray(list) && listPath.startsWith("workerProfile.admission.clauses.")
+        ? "workerProfile.admission.clauses" : listPath;
+      const selector = len > 0
+        ? `[data-action="v74-row"][data-path="${escape(`${listPath}.${Math.min(removedIndex, len - 1)}`)}"]`
+        : `[data-action="v74-row"][data-path="${escape(fallbackPath)}"][data-add]`;
+      this.pendingFocus = { selector, explicitReturn: true };
+    }
+    return this.render();
+  }
+
+  async onNativeResource({ currentTarget }) {
+    if (!this.snapshot.user?.isGM) return;
+    const { path, selectedId } = currentTarget.dataset;
+    const form = currentTarget.form ?? currentTarget.closest?.("[data-v74-form]");
+    const { SkyholdResourceCatalogEditor } = await import("../editors/resource-catalog-editor.js");
+    return SkyholdResourceCatalogEditor.pick({ selectedId, onSelect: (resource) => {
+      if (!currentTarget.isConnected) throw new TypeError("Откройте выбор ресурса ещё раз.");
+      this.changeNative(form, path, { resource });
+      const focus = this.focusDescriptor(currentTarget);
+      this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
+      return this.render();
+    } });
+  }
+
   onFieldInput(event) {
     const control = event.target;
     const form = control.closest?.("[data-v74-form]");
     if (!form || !control.dataset.v74Type) return;
+    if (form.dataset.v74Native) {
+      if (event.type === "input" && control.tagName === "SELECT") return;
+      this.changeNative(form, control.name, nativeInput(control));
+      if (event.type === "change" && (control.dataset.v74Group || /^(requiredBuildingIds|requiredAnyBuildingIds|operations\.\d+\.(kind|revenueMode))$/.test(control.name))) {
+        this.pendingFocus = this.focusDescriptor(control);
+        return this.render();
+      }
+      return;
+    }
     const key = form.dataset.v74Form;
     if (!this.drafts.has(key)) this.drafts.set(key, new Map());
     this.drafts.get(key).set(control.name, readControl(control));
@@ -239,6 +296,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
 
   restoreDrafts(root) {
     for (const form of root.querySelectorAll("[data-v74-form]")) {
+      if (form.dataset.v74Native) continue;
       const draft = this.drafts.get(form.dataset.v74Form);
       for (const control of form.elements) {
         if (!control.dataset.v74Type || !draft?.has(control.name)) continue;
@@ -290,7 +348,10 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     }, { button, onCommitted: (receipt) => {
       if (submitted) {
         const draft = this.drafts.get(formKey);
-        for (const [path, value] of submitted) if (draft?.get(path) === value) draft.delete(path);
+        for (const [path, value] of submitted) if (draft?.get(path) === value) {
+          draft.delete(path);
+          clearNativeEditedRoot(draft, path);
+        }
         if (!draft?.size) this.drafts.delete(formKey);
       }
       onCommitted?.(receipt);
@@ -311,6 +372,11 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     const form = target.closest?.("[data-v74-form]");
     if (form && target.name) focus.selector = `[data-v74-form="${escape(form.dataset.v74Form)}"] [name="${escape(target.name)}"]`;
     else if (target.dataset?.fblsTabValue) focus.selector = `[data-fbls-tab-value="${escape(target.dataset.fblsTabValue)}"]`;
+    else if (target.dataset?.action === "v74-resource" && target.dataset?.path) {
+      focus.selector = `[data-action="v74-resource"][data-path="${escape(target.dataset.path)}"]`;
+    } else if (target.dataset?.action === "v74-row" && target.dataset?.path && target.dataset?.add) {
+      focus.selector = `[data-action="v74-row"][data-path="${escape(target.dataset.path)}"][data-add="${escape(target.dataset.add)}"]`;
+    }
     return focus;
   }
 

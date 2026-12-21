@@ -15,6 +15,12 @@ export const MATERIAL_GROUPS = [
     resourceIds: ["stone", "bricks"]
   },
   {
+    id: "timber",
+    label: "Строительная древесина",
+    aliases: ["строительная древесина", "timber"],
+    resourceIds: ["wood", "rare-wood"]
+  },
+  {
     id: "ferrous",
     label: "Чёрные металлы",
     aliases: ["железо или сталь", "черные металлы", "чёрные металлы", "ferrous"],

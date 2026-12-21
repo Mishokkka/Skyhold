@@ -1,10 +1,10 @@
 {{#if unavailable}}
   <p class="fbls-callout warning">Правка чертежа недоступна.</p>
 {{else}}
-  <form class="fbls-stack" data-v74-form="{{formKey}}" data-v74-submit="template">
-    <h2>{{#if creating}}Новый чертёж{{else}}Правка чертежа{{/if}}</h2>
-    <div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}</div>
-    <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить чертёж"
-      {{#if notice.canRetry}}disabled{{/if}}>Сохранить чертёж</button></div>
-  </form>
+  <h2>{{#if creating}}Новый чертёж{{else}}Правка чертежа{{/if}}</h2>
+  <nav class="fbls-toolbar" data-fbls-tablist="blueprint" aria-label="Параметры чертежа">
+    {{#each tabs}}<button type="button" class="fbls-subnav-tab {{#if selected}}active{{/if}}" data-action="v74-tab" data-fbls-tab-value="{{id}}"
+      aria-selected="{{#if selected}}true{{else}}false{{/if}}" title="{{label}}">{{label}}</button>{{/each}}
+  </nav>
+  <section data-fbls-tab-panel="blueprint">{{> "modules/fbl-skyhold/templates/buildings/native-editor.hbs" native notice=notice}}</section>
 {{/if}}

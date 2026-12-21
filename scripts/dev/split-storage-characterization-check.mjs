@@ -144,12 +144,12 @@ async function checkUnsupportedWorldData(current) {
   const empty = settingsHarness({ meta: {}, holdings: [], catalog: {} }, { legacy: {} });
   const fresh = createSkyholdSplitStorage({ settings: empty.settings });
   const world = fresh.getData();
-  assert.equal(world.meta.schemaVersion, 74);
-  assert.equal(world.meta.templateCatalogVersion, 21);
+  assert.equal(world.meta.schemaVersion, 75);
+  assert.equal(world.meta.templateCatalogVersion, 22);
   assert.deepEqual(empty.writes, [], "Reading a fresh world must not write settings");
   await fresh.persistData(world);
-  assert.equal(empty.values.get(SETTING_META).schemaVersion, 74);
-  assert.equal(empty.values.get(SETTING_META).templateCatalogVersion, 21);
+  assert.equal(empty.values.get(SETTING_META).schemaVersion, 75);
+  assert.equal(empty.values.get(SETTING_META).templateCatalogVersion, 22);
   cached.values.set(SETTING_META, oldSchema.meta);
   assert.throws(() => storage.getData(), { code: UNSUPPORTED_WORLD_DATA }, "An old format must invalidate an otherwise matching cache token");
   await assert.rejects(() => storage.persistData(current), { code: UNSUPPORTED_WORLD_DATA });

@@ -13,7 +13,7 @@ function craftMarginCopper(op, building) {
 }
 
 export function checkProductionCapacityCatalog() {
-  assert.equal(TEMPLATE_CATALOG_VERSION, 21);
+  assert.equal(TEMPLATE_CATALOG_VERSION, 22);
   const expected = [
     ["cheesery", "aged-cheese", 48, 18, 30, [["milk", 2], ["fuel-solid", 1 / 8]], 1.375],
     ["brewery", "alcohol-brewed-cheap-weak", 24, 9, 10, [["grain", 3], ["hops", 1], ["fuel-solid", 1 / 8]], 3.375],

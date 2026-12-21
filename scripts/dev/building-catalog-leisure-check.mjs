@@ -8,7 +8,7 @@ import { buildingConfirmedLeisureCapacity } from "../engines/economy/building-se
 export function checkBuildingCatalogLeisure() {
   const rows = DEFAULT_BUILDING_TEMPLATES;
   const byId = new Map(rows.map((row) => [row.id, row]));
-  assert.equal(TEMPLATE_CATALOG_VERSION, 21);
+  assert.equal(TEMPLATE_CATALOG_VERSION, 22);
   assert.equal(rows.length, 126);
   assert.equal(byId.size, 126);
   assert.ok(rows.every((row) => row.templateVersion === TEMPLATE_CATALOG_VERSION));

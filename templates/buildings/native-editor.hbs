@@ -1,0 +1,11 @@
+{{#each summary}}<p>{{this}}</p>{{/each}}
+{{#if blocks}}
+  <form class="fbls-stack" data-v74-native="true" data-v74-form="{{formKey}}" data-v74-submit="{{#if blueprint}}template{{else}}instance{{/if}}">
+    {{#each blocks}}{{> "modules/fbl-skyhold/templates/buildings/editor-block.hbs" groupsList=../materialGroups}}{{/each}}
+    <div class="fbls-action-group">
+      {{#if audioButton}}<button type="button" class="fbls-button-role" data-action="v74-audio" title="Открыть редактор звука здания">Звук здания</button>{{/if}}
+      <button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить изменения всех вкладок" {{#if notice.canRetry}}disabled{{/if}}>
+        {{#if blueprint}}Сохранить чертёж{{else}}Сохранить правки здания{{/if}}</button>
+    </div>
+  </form>
+{{/if}}

@@ -1,4 +1,5 @@
 import { describeBuildingWindowV74 } from "../domains/building/building-window-model-v74.js";
+import { nativePatch } from "../domains/building/native-draft.js";
 import { BuildingWindowBaseV74, buildingControlCommand, buildingTemplate, readBuildingForm } from "./window-v74.js";
 
 export class BuildingWindowV74 extends BuildingWindowBaseV74 {
@@ -16,7 +17,7 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    this.model = describeBuildingWindowV74(this.snapshot, this.buildingId, this.tab);
+    this.model = describeBuildingWindowV74(this.snapshot, this.buildingId, this.tab, this.drafts.get("native-instance"));
     this.tab = this.model.tab ?? this.tab;
     return { ...context, ...this.model, herdDiscard: this.herdDiscard, herdRelease: this.herdRelease };
   }
@@ -58,7 +59,9 @@ export class BuildingWindowV74 extends BuildingWindowBaseV74 {
       return this.runBuildingCommand({ type: "production", action: "setCraftMode", buildingId: this.buildingId,
         args: { operationId, mode, ...(mode === "runLimit" ? { runLimit } : {}) } }, button, { formKey });
     }
-    const patch = readBuildingForm(form, new Set(this.drafts.get(formKey)?.keys()));
+    if (form.dataset.v74Native && !this.snapshot.user?.isGM) return;
+    const patch = form.dataset.v74Native ? nativePatch(this.drafts.get(formKey), false)
+      : readBuildingForm(form, new Set(this.drafts.get(formKey)?.keys()));
     if (!Object.keys(patch).length) return;
     const command = kind === "configure" ? { type: "production", action: "configure", args: { operationId, patch } }
       : { type: this.model.editType, action: "patch", args: patch };

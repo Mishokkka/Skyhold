@@ -19,12 +19,20 @@ function record(value, field) {
   return value;
 }
 
+export function validateLeisure(value) {
+  return section(value, { functionId: "linkedFunction", kind: "string", capacity: "whole", qdPerCapacity: "positive",
+    minWorkers: "whole", maxBonus: "nullableNonnegative" });
+}
+
 const fieldTypes = {
+  leisure: validateLeisure,
+  linkedFunction: (value) => choice(value, ["culture", "income", "production", "defense", "storage"], "functionId"),
   string, boolean, whole, text, nonnegative, positive, capacityMultiplier, idList, record, number: finite,
   optionalThresholdMode: (value) => choice(value, [null, "calendar", "fixed"], "thresholdMode"),
   thresholdMode: (value) => choice(value, ["calendar", "fixed"], "thresholdMode"),
   condition: (value) => choice(value, BUILDING_CONDITIONS, "condition"),
-  nullableWhole: (value, field) => value === null ? null : whole(value, field)
+  nullableWhole: (value, field) => value === null ? null : whole(value, field),
+  nullableNonnegative: (value, field) => value === null ? null : nonnegative(value, field)
 };
 
 function section(value, fields) {
@@ -67,6 +75,13 @@ export function buildingShellPatch(building, args, sections) {
         const kind = String(nextSpecial.kind ?? "").trim();
         patch.special = kind ? { ...nextSpecial, kind } : null;
       }
+    }
+    else if (field === "service") {
+      const { leisure } = section(value, sections.service);
+      if (!leisure) invalid(field);
+      const nextLeisure = { ...building.service?.leisure, ...leisure };
+      if (nextLeisure.maxBonus === null) delete nextLeisure.maxBonus;
+      patch.service = { ...building.service, leisure: nextLeisure };
     }
     else if (Object.hasOwn(sections, field)) patch[field] = { ...building[field], ...section(value, sections[field]) };
   }

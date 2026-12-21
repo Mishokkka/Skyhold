@@ -7,10 +7,11 @@ const gmInstance = Object.freeze([
   "lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty", "materialCosts", "repair",
   "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper", "bonuses", "requirements",
   "requiredBuildingIds", "requiredAnyBuildingIds", "prerequisiteModes", "defense", "storage", "housing",
-  "functions", "activation", "workerProfile", "workerAdmissionOverrideIds", "special", "labor"
+  "functions", "activation", "workerProfile", "workerAdmissionOverrideIds", "special", "labor", "service"
 ]);
 const development = Object.freeze({ food: "number", technology: "number", culture: "number", war: "number" });
 const gmSections = Object.freeze({
+  service: Object.freeze({ leisure: "leisure" }),
   bonuses: development,
   requirements: development,
   repair: Object.freeze({ active: "boolean", fromCondition: "condition", progress: "whole", target: "whole", startedAt: "string" }),

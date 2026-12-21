@@ -1,6 +1,6 @@
 # Производство: операции и партии
 
-Схема v74, [каталог v21](building-catalog.md). У здания один блок `production = { version: 2, operations }`. Нормализатор `scripts/engines/production/operations.js` проверяет типы и уникальность ID операций внутри здания. [План труда](labor-contract.md) адресует функцию парой `sourceId` и `functionId`.
+Схема v75, [каталог v22](building-catalog.md). У здания один блок `production = { version: 2, operations }`. Нормализатор `scripts/engines/production/operations.js` проверяет типы и уникальность ID операций внутри здания. [План труда](labor-contract.md) адресует функцию парой `sourceId` и `functionId`.
 
 ## Один десятник
 

@@ -1,0 +1,11 @@
+<fieldset class="fbls-stack fbls-v74-editor-block">
+  {{#if title}}<legend>{{title}}</legend>{{/if}}
+  {{#if fields}}<div class="fbls-v74-field-grid">{{> "modules/fbl-skyhold/templates/buildings/fields.hbs" groupsList=groupsList}}</div>{{/if}}
+  {{#each rows}}{{> "modules/fbl-skyhold/templates/buildings/editor-block.hbs" groupsList=../groupsList}}{{/each}}
+  <div class="fbls-action-group">
+    {{#each add}}<button type="button" class="fbls-button-role" data-action="v74-row" data-path="{{path}}" data-add="{{kind}}" title="{{label}}">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> {{label}}</button>{{/each}}
+    {{#if remove}}<button type="button" class="fbls-button-role" data-action="v74-row" data-path="{{remove}}" title="Удалить строку">
+      <i class="fa-solid fa-trash" aria-hidden="true"></i> Удалить</button>{{/if}}
+  </div>
+</fieldset>

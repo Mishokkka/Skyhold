@@ -75,18 +75,8 @@
         {{/if}}
       {{else if production}}
         {{> "modules/fbl-skyhold/templates/buildings/production.hbs"}}
-      {{else if rules}}
-        <form class="fbls-stack" data-v74-form="instance" data-v74-submit="instance">
-          {{#each instanceGroups}}
-            <fieldset class="fbls-v74-field-grid">
-              <legend>{{title}}</legend>
-              {{> "modules/fbl-skyhold/templates/buildings/fields.hbs"}}
-            </fieldset>
-          {{/each}}
-          <div class="fbls-action-group"><button type="button" class="fbls-button-role primary" data-action="v74-submit" title="Сохранить правки здания"
-            {{#if notice.canRetry}}disabled{{/if}}>Сохранить правки здания</button></div>
-        </form>
       {{/if}}
+      {{#if native}}{{> "modules/fbl-skyhold/templates/buildings/native-editor.hbs" native notice=notice}}{{/if}}
       {{#if showCrew}}
         <form class="fbls-v74-card fbls-toolbar" data-v74-form="crew" data-v74-submit="crew">
           {{> "modules/fbl-skyhold/templates/buildings/fields.hbs" fields=crewFields}}

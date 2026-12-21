@@ -1,1 +1,1 @@
-export const TEMPLATE_CATALOG_VERSION = 21;
+export const TEMPLATE_CATALOG_VERSION = 22;

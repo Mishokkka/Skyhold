@@ -11,6 +11,7 @@ import { constructionView } from "./construction-view-v74.js";
 import { defenseText, upkeep } from "./readiness-v74.js";
 import { describeBuildingCardV74 } from "./card-model-v74.js";
 import { buildingField, choices, describeInstanceFields } from "./edit-fields-v74.js";
+import { editorTabs, nativeEditor } from "./native-editor.js";
 import { presentBuildingActions } from "./tab-model-v74.js";
 
 export const PRODUCTION_SECTIONS = Object.freeze({
@@ -141,7 +142,7 @@ function productionRow(snapshot, building, operation, policy, target, bundleQd) 
   };
 }
 
-export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview") {
+export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview", draft) {
   const { holding, user, workTargets, lastReport, bundleQd = 80 } = snapshot;
   const building = holding?.buildings?.list?.find((row) => row.id === buildingId);
   const card = describeBuildingCardV74(holding, building, user, { workTargets, lastReport });
@@ -152,7 +153,7 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
   const allowedTabs = [["overview", "Основное"]];
   if (user.isGM || card.project || card.lifecycle !== "active" || card.condition !== "intact") allowedTabs.push(["construction", "Строительство"]);
   allowedTabs.push(["production", "Производство"]);
-  if (policy?.gmInstance) allowedTabs.push(["rules", "Настройки ГМа"]);
+  allowedTabs.push(...editorTabs(snapshot, building));
   const selected = allowedTabs.some(([id]) => id === tab) ? tab : "overview";
   const fields = describeInstanceFields(building, policy, { holding, user });
   const separate = (path) => fields.flatMap((group) => group.fields).filter((field) => field.path === path);
@@ -171,6 +172,7 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
     overview: selected === "overview", production: selected === "production", rules: selected === "rules",
     sections: describeProductionSections(operations, (op) =>
       productionRow(snapshot, building, op, policy, targets.get(productionOperationFunctionId(op)), bundleQd)),
+    native: nativeEditor(snapshot, building, selected, draft),
     fields, editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
     repairHint: !user?.isGM && building.lifecycle === "active" && building.condition !== "intact" && !building.repair?.active,
     canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind: inferBuildingSpecialKind(building),

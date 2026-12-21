@@ -13,6 +13,7 @@ import { describeBuildingCardV74 } from "../apps/domains/building/card-model-v74
 import { planBuildingDemolitionV74 } from "../engines/production/demolition.js";
 import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
 import { parseBuildingFields } from "../apps/domains/building/edit-fields-v74.js";
+import { updateNativeDraft, nativePatch } from "../apps/domains/building/native-draft.js";
 import { describeBuildingPreview } from "../apps/domains/building/preview-model-v74.js";
 import { describeBuildingsTabV74 } from "../apps/domains/building/tab-model-v74.js";
 import { describeBlueprintPassportV74, describeTemplateBrowserV74, describeTemplateEditorV74 } from "../apps/domains/building/template-model-v74.js";
@@ -422,7 +423,9 @@ for (const user of [player, gm]) {
   const controls = model.fields.flatMap(({ fields }) => fields);
   const expected = (policy.gmInstance ?? policy.instance.filter((field) => field !== "operations")).flatMap((field) =>
     policy.gmSections?.[field] ? Object.keys(policy.gmSections[field]).map((key) => `${field}.${key}`) : [field]);
-  assert.deepEqual(paths(controls), expected.sort());
+  const structured = ["functions.medical", "special.data", "contents", "materialCosts", "operations", "workerProfile", "workerAdmissionOverrideIds",
+    "requiredBuildingIds", "requiredAnyBuildingIds", "prerequisiteModes", "storage.profileResourceIds", "storage.profileCategoryTags", "storage.profileMarketTags", "service.leisure"];
+  assert.deepEqual(paths(controls), expected.filter((key) => !structured.includes(key)).sort());
   const html = render("building-window", model);
   const project = test.readState();
   project.holding = structuredClone(project.holding);
@@ -430,11 +433,24 @@ for (const user of [player, gm]) {
   const construction = render("building-window", describeBuildingWindowV74(project, shop.id, "construction"));
   const productionTab = render("building-window", describeBuildingWindowV74(test.readState(), shop.id, "production"));
   assert.doesNotMatch(html, /name="(?:constructionCrewId|overtimeAllowed)"/);
-  for (const path of expected) {
-    const section = path === "constructionCrewId" ? construction : path === "overtimeAllowed" ? productionTab : html;
+  const panels = model.tabs.map(({ id }) => render("building-window", describeBuildingWindowV74(test.readState(), shop.id, id))).join("");
+  assert.doesNotMatch(panels, /data-v74-type="record"|name="functions.medical"|name="special.data"/);
+  for (const path of paths(controls)) {
+    const section = path === "constructionCrewId" ? construction : path === "overtimeAllowed" ? productionTab : panels;
     assert.ok(section.includes(`name="${path}"`), path);
   }
-  if (user.isGM) assert.equal((html.replaceAll("&#x3D;", "=").match(/0 = безлимит/g) ?? []).length, 2);
+  if (user.isGM) {
+    assert.equal((panels.replaceAll("&#x3D;", "=").match(/0 = безлимит/g) ?? []).length, 2);
+    assert.equal((panels.match(/name="functions\./g) ?? []).length, 6);
+    for (const key of ["requiredBuildingIds", "requiredAnyBuildingIds", "workerProfile.admission.hard", "workerAdmissionOverrideIds",
+      "storage.profileResourceIds", "storage.profileCategoryTags", "storage.profileMarketTags", "service.leisure.maxBonus", "operations.0.useWorkerQualification"]) {
+      assert.ok(panels.includes(`name="${key}"`), key);
+    }
+    for (const key of ["materialCosts", "contents", "operations"]) assert.ok(panels.includes(`data-path="${key}"`));
+  } else {
+    assert.match(panels, /Работники[\s\S]*Допуск:/);
+    assert.doesNotMatch(panels, /workerAdmissionOverrideIds|workerProfile\.|data-v74-native|PRIVATE-/);
+  }
   const fixtures = {
     name: "Новое название", icon: "fa-solid fa-hammer", img: "", notes: "Заметки", description: "Описание",
     visibility: "public", lifecycle: "active", condition: "intact", "repair.fromCondition": "intact", "activation.thresholdMode": "calendar", "defense.thresholdMode": "",
@@ -775,12 +791,32 @@ for (const user of [player, gm]) {
   await app.onCreate({ currentTarget: {} });
   assert.match(app.html, /Новый чертёж/);
   const id = "fresh";
-  const values = { id, name: "Новый чертёж", description: "Описание", mechanics: JSON.stringify({ production: { version: 2, operations: [] } }) };
-  const form = { dataset: { v74Form: "template:new", v74Submit: "template" }, elements: Object.entries(values).map(([name, value]) =>
-    ({ name, value, dataset: { v74Type: name === "mechanics" ? "record" : "string" } })) };
+  const values = { id, name: "Новый чертёж", description: "Описание" };
+  const form = { dataset: { v74Form: "template:new", v74Submit: "template", v74Native: "true" } };
+  for (const [name, value] of Object.entries(values)) app.changeNative(form, name, { value });
+  app.changeNative(form, "service.leisure.maxBonus", { value: 4 });
+  app.changeNative(form, "housing.capacity", { value: 12 });
+  app.changeNative(form, "defense.base", { value: 2 });
+  app.changeNative(form, "storage.capacity", { value: 15 });
+  for (const { id: tab } of describeTemplateEditorV74(test.readState()).tabs) {
+    const html = render("template-editor", describeTemplateEditorV74(test.readState(), undefined, tab, app.drafts.get("template:new")));
+    assert.doesNotMatch(html, /data-v74-type="record"|mechanics|JSON/);
+  }
   assert.ok((await app.submitBuildingForm(form, {}))?.ok);
   assert.match(app.html, /Править чертёж/);
   assert.equal(app.templateId, id);
+  const saved = test.readState().catalog.buildings.find((row) => row.id === id);
+  assert.deepEqual([saved.service.leisure.maxBonus, saved.housing.capacity, saved.defense.base, saved.storage.capacity], [4, 12, 2, 15]);
+  const draft = new Map();
+  updateNativeDraft(saved, draft, "operations", { add: "craft" });
+  updateNativeDraft(saved, draft, "operations.0.recipe.inputs", { add: "resource" });
+  updateNativeDraft(saved, draft, "operations.0.recipe.inputs.0.resourceId", { resource: { id: "group:timber" } });
+  updateNativeDraft(saved, draft, "operations.0.recipe.outputs.0.resourceId", { resource: { id: "stone" } });
+  updateNativeDraft(saved, draft, "operations.0.useWorkerQualification", { value: false });
+  const editor = render("template-editor", describeTemplateEditorV74(test.readState(), id, "production", draft));
+  assert.match(editor, /data-action="v74-resource"/);
+  assert.match(editor, /value="masonry"/);
+  assert.equal(nativePatch(draft, true).production.operations[0].recipe.inputs[0].resourceId, "group:timber");
   await app.onPlan({ currentTarget: {} });
   assert.match(app.html, /Проект создан · без бригады · материалы ещё не списаны/);
   assert.match(app.html, /Открыть проект/);
@@ -797,11 +833,13 @@ for (const user of [player, gm]) {
   await app.submitBuildingForm(visibility, {});
   assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).visibility, "gm");
   await app.onEdit({ currentTarget: {} });
-  const rename = { dataset: { v74Form: `template:${id}`, v74Submit: "template" } };
+  const rename = { dataset: { v74Form: `template:${id}`, v74Submit: "template", v74Native: "true" } };
+  app.drafts.set(rename.dataset.v74Form, draft);
   rename.elements = [{ name: "name", value: "Правленый чертёж", dataset: { v74Type: "string" }, closest: () => rename }];
   app.onFieldInput({ target: rename.elements[0] });
   await app.submitBuildingForm(rename, {});
   assert.equal(app.passport.name, "Правленый чертёж");
+  assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).production.operations[0].useWorkerQualification, false);
   await app.onDelete({ currentTarget: {} });
   assert.equal(test.readState().catalog.buildings.some((row) => row.id === id), false);
 
@@ -1094,6 +1132,70 @@ for (const user of [player, gm]) {
   assert.match(herdHtml, /произведено \+10/);
   assert.match(herdHtml, /порча на складе −3/);
   assert.doesNotMatch(herdHtml, /испортилось −0/);
+
+  // Step 6B auditor regressions:
+  // 1. nativePatch strips non-policy section keys (labor.version, bonuses.morale, audio.track) so gm-building-modify succeeds on real buildings.
+  const patchHolding = structuredClone(initialHolding);
+  patchHolding.buildings.list[0].labor = { version: 2, capacityQd: 100 };
+  patchHolding.buildings.list[0].bonuses = { food: 1, technology: 0, culture: 0, war: 0, morale: 2 };
+  patchHolding.buildings.list[0].audio = { mode: "file", track: "a.ogg", src: "a.ogg", playlistId: "", soundId: "", volume: 0.5, loop: true };
+  patchHolding.buildings.list[0].service = { leisure: { functionId: "culture", kind: "hospitality", capacity: 15, qdPerCapacity: 1, maxBonus: 6 } };
+  const gmPatchTest = harness(gm, patchHolding);
+  const gmWin = new BuildingWindowV74({ holdingId: patchHolding.id, buildingId: shop.id, ports: { ...gmPatchTest, confirm: () => true } });
+  await gmWin.render();
+  const nativeForm = { dataset: { v74Form: "native-instance", v74Submit: "instance", v74Native: "true" } };
+  gmWin.changeNative(nativeForm, "labor.capacityQd", { value: 120 });
+  gmWin.changeNative(nativeForm, "bonuses.food", { value: 3 });
+  gmWin.changeNative(nativeForm, "audio.volume", { value: 0.8 });
+  gmWin.changeNative(nativeForm, "service.leisure.maxBonus", { value: null });
+  const savedInstance = await gmWin.submitBuildingForm(nativeForm, {});
+  assert.ok(savedInstance?.ok, "native building patch must sanitize extra section keys and clear nullable maxBonus");
+  const updatedShop = gmPatchTest.readState().holding.buildings.list[0];
+  assert.equal(updatedShop.labor.capacityQd, 120);
+  assert.equal(updatedShop.bonuses.food, 3);
+  assert.equal(updatedShop.audio.volume, 0.8);
+  assert.equal(Object.hasOwn(updatedShop.service.leisure, "maxBonus"), false);
+
+  // 2. Line editor uses world seasons (Зарость/Ухудно) and localized Russian resource labels.
+  const prodHtml = render("building-window", describeBuildingWindowV74(gmPatchTest.readState(), shop.id, "production"));
+  assert.match(prodHtml, /Зарость I/);
+  assert.doesNotMatch(prodHtml, /<option value="spring"[^>]*>Весна<\/option>/);
+
+  // 3. CodeRabbit PR #61 regressions:
+  // 3a. Sparse section patch preserves concurrent sibling edits (e.g. service.leisure.maxBonus edited elsewhere while editing kind).
+  const sparseDraft = new Map();
+  const leisureSource = { id: "inn-s", service: { leisure: { functionId: "culture", kind: "hospitality", capacity: 15, qdPerCapacity: 1, maxBonus: 6 } } };
+  updateNativeDraft(leisureSource, sparseDraft, "service.leisure.kind", { value: "music" });
+  assert.deepEqual(nativePatch(sparseDraft, false), { service: { leisure: { kind: "music" } } },
+    "sparse nativePatch emits only edited leisure subfield");
+
+  // 3b. Selecting suitableSelectors/optimalSelectors initializes workerProfile.production so workerProductionQualification applies type bonus.
+  const { workerProductionQualification } = await import("../engines/workers/building-qualification.js");
+  const wpDraft = new Map();
+  updateNativeDraft({ id: "custom-wp", name: "Свой цех" }, wpDraft, "workerProfile.suitableSelectors", { value: ["СИЛ"] });
+  assert.ok(wpDraft.get("workerProfile").production, "production section initialized on selector edit");
+  const qual = workerProductionQualification({ id: "custom-wp", workerProfile: wpDraft.get("workerProfile") },
+    { attributes: { strength: 5, agility: 2, wits: 2, empathy: 2 } });
+  assert.equal(qual.typeUnits, 2500, "suitable selector applies +25% bonus");
+
+  // 3c. Deleting the only rule of clause 0 removes the empty clause so draft and rendered model keep identical clause indices.
+  const clauseSource = { id: "cl-b", workerProfile: { admission: { hard: true, text: "", clauses: [[{ attribute: "strength", minimum: 3 }], [{ attribute: "wits", minimum: 4 }]] }, composition: [] } };
+  const clauseDraft = new Map();
+  updateNativeDraft(clauseSource, clauseDraft, "workerProfile.admission.clauses.0.0", { remove: true });
+  assert.equal(clauseDraft.get("workerProfile").admission.clauses.length, 1);
+  assert.equal(clauseDraft.get("workerProfile").admission.clauses[0][0].attribute, "wits");
+
+  // 3d. validateBuildingContentPackV74 returns structured error (not uncaught TypeError) on allowedRecipes: [null].
+  const { validateBuildingContentPackV74 } = await import("../data/v74/content-pack-validator.js");
+  const badPack = validateBuildingContentPackV74({
+    schema: "fbl-skyhold.content-pack", formatVersion: 1, id: "bad-alt-recipe",
+    content: { buildings: [{ id: "b-bad", name: "Брак", production: { version: 2, operations: [{
+      id: "c1", kind: "craft", recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "stone", qty: 1 }], workQdTotal: 4 },
+      allowedRecipes: [null]
+    }] } }] }
+  });
+  assert.equal(badPack.ok, false);
+  assert.match(badPack.errors[0], /Здание 1 \(b-bad\).*некорректный альтернативный рецепт/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

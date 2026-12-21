@@ -2,7 +2,8 @@ import { applyMoraleYield } from "./morale-yield.js";
 import { workBudget, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { availableResourceBatchInventory, resourceBatchAgeDelayQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
-import { storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
+import { resourceDef, storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
+import { resourceMatchesMaterialGroup } from "../../core/material-groups.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
 import { politicsRuntimeEffects, politicsProductionOutcome, politicsProductionBonus } from "../politics/runtime-effects.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
@@ -29,13 +30,18 @@ function captureRowMeta(row) {
 export function reserveProductionInputs(holding, recipe, excludedLotIds = new Set(), expiresIn = storageExpiresInQd) {
   excludedLotIds = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const required = new Set([...recipe.inputs, ...recipe.fuel].map((row) => row.resourceId));
+  const grouped = (demand) => demand.resourceId.startsWith("group:");
+  const groups = [...required].filter((id) => id.startsWith("group:"));
   const candidates = (holding.storage?.resources ?? []).flatMap((row) => {
     const resourceId = storageResourceId(row);
-    if (!required.has(resourceId)) return [];
+    const definition = resourceDef(resourceId);
+    const matches = row.noAutoConsume !== true && definition?.noAutoConsume !== true
+      ? groups.filter((id) => resourceMatchesMaterialGroup(row, id.slice(6), definition)) : [];
+    if (!required.has(resourceId) && !matches.length) return [];
     return availableResourceBatchInventory(row, holding, { compact: false })
       .filter((lot) => !excludedLotIds.has(lot.id))
       .filter((lot) => expiresIn(holding, row, lot.ageQd) > 0)
-      .map((lot) => ({ row, lot, resourceId, available: lot.qty }));
+      .map((lot) => ({ row, lot, resourceId, matches, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
   const reserve = (demands) => {
@@ -43,7 +49,7 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     for (const demand of demands) {
       let remaining = demand.qty;
       for (const candidate of candidates) {
-        if (candidate.resourceId !== demand.resourceId || !candidate.available) continue;
+        if (!candidate.available || (candidate.resourceId !== demand.resourceId && !candidate.matches.includes(demand.resourceId))) continue;
         if (demand.resourceId === "custom" && customResourceName(candidate.row.name) !== customResourceName(demand.name)) continue;
         const qty = Math.min(remaining, candidate.available);
         const { row, lot, resourceId } = candidate;
@@ -64,9 +70,17 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     }
     return receipt;
   };
-  const refundableInputs = reserve(recipe.inputs);
-  const fuelConsumedOnStart = refundableInputs && reserve(recipe.fuel);
+  const exact = (row) => !grouped(row);
+  const refundableInputs = reserve(groups.length ? recipe.inputs.filter(exact) : recipe.inputs);
+  const fuelConsumedOnStart = refundableInputs && reserve(groups.length ? recipe.fuel.filter(exact) : recipe.fuel);
   if (!fuelConsumedOnStart) return null;
+  if (groups.length) {
+    const inputs = reserve(recipe.inputs.filter(grouped));
+    const fuel = inputs && reserve(recipe.fuel.filter(grouped));
+    if (!fuel) return null;
+    refundableInputs.push(...inputs);
+    fuelConsumedOnStart.push(...fuel);
+  }
   return { receipt: inputReceipt({ refundableInputs, fuelConsumedOnStart }), debits };
 }
 

@@ -1,4 +1,5 @@
 import { allResourceDefs } from "../../core/resources.js";
+import { MATERIAL_GROUPS } from "../../core/material-groups.js";
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 import { BUILDING_CATALOG_V74, LEGACY_BUILDING_FIELDS } from "./building-catalog.js";
 
@@ -35,8 +36,11 @@ function referencedResourceIds(production) {
   const refs = [];
   for (const op of production?.operations ?? []) {
     if (op.kind === "craft") {
-      for (const row of [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? []), ...(op.recipe?.outputs ?? [])]) {
-        refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
+      for (const recipe of [op.recipe, ...(op.allowedRecipes ?? [])]) {
+        for (const row of [...(recipe.inputs ?? []), ...(recipe.fuel ?? [])]) {
+          if (!MATERIAL_GROUPS.some(({ id }) => row.resourceId === `group:${id}`)) refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
+        }
+        for (const row of recipe.outputs ?? []) refs.push({ resourceId: row.resourceId, field: `operation ${op.id}` });
       }
     } else if (op.kind === "agriculture") {
       for (const crop of op.crops ?? []) {
@@ -74,7 +78,17 @@ export function validateBuildingContentPackV74(pack, { knownTemplateIds, knownRe
       for (const field of REF_FIELDS) {
         if (row[field] !== undefined && (!Array.isArray(row[field]) || !row[field].every(identifier))) throw new TypeError(`неверное поле ${field}`);
       }
-      buildings.push({ ...structuredClone(row), production: normalizeBuildingProduction(row) });
+      const production = normalizeBuildingProduction(row);
+      for (const op of production.operations) {
+        if (op.kind !== "craft") continue;
+        if (op.allowedRecipes !== undefined && !Array.isArray(op.allowedRecipes)) {
+          throw new TypeError(`операция ${op.id}: allowedRecipes должен быть списком`);
+        }
+        for (const recipe of op.allowedRecipes ?? []) {
+          if (!object(recipe)) throw new TypeError(`операция ${op.id}: некорректный альтернативный рецепт`);
+        }
+      }
+      buildings.push({ ...structuredClone(row), production });
     } catch (error) {
       errors.push(`${position}: ${error.message}.`);
     }
