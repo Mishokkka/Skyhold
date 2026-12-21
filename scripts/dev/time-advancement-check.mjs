@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
+import { EconomyEventDomain, tendayPeriodRange } from "../apps/domains/events/economy-events.js";
+import { prepareTendayRandomEvents } from "../apps/domains/events/gm-events.js";
+import { settlementControlSummary } from "../engines/settlement/control.js";
 import { SkyholdData } from "../data/store.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { stableDataHash } from "../data/storage-commit.js";
@@ -384,6 +386,68 @@ function checkReportFlows() {
   const finance = combineTendayReports(debtPeriods).finance;
   assert.equal(finance.obligations.length, 3, "a carried obligation is represented once, alongside both periods");
   assert.equal(finance.obligations.find((row) => row.id === "old-debt").outstandingCopper, 0, "the latest settlement of carried debt wins");
+  assert.deepEqual(tendayPeriodRange({ qd: 80, clock: { beforePeriod: 1, afterPeriod: 3 } }), { plural: true, label: "№2–3" });
+  assert.deepEqual(tendayPeriodRange({ qd: 40, clock: { beforePeriod: 0, afterPeriod: 1 } }), { plural: false, label: "№1" });
+  const workCombined = combineTendayReports([
+    { clock: { beforePeriod: 1 }, report: { work: ["Рост"], ledger: [] } },
+    { clock: { beforePeriod: 2 }, report: { work: ["Уборка"], ledger: [] } }
+  ]);
+  assert.deepEqual(workCombined.work, ["Десятник №2: Рост", "Десятник №3: Уборка"]);
+}
+
+async function checkSettledDecreeControlRoll() {
+  delete globalThis.CALENDARIA;
+  const holding = makeHolding();
+  holding.id = "settled-decree-control";
+  holding.gm.politicsIgnoreInstitutionRequirement = true;
+  holding.gm.politicsCultureThreshold = 0;
+  holding.gm.modifiers = { ...holding.gm.modifiers, morale: -5 };
+  holding.politics = {
+    stage: "selfRule",
+    activeDecrees: [{ decreeId: "public-trial", issuedPeriodIndex: 1, expiresPeriodIndex: 2 }]
+  };
+  holding.buildings.list = [{
+    id: "hall",
+    templateId: "meeting-house",
+    name: "Дом собраний",
+    lifecycle: "active",
+    condition: "intact",
+    constructionStatus: "built",
+    built: true,
+    activation: { minOperationalQd: 0 },
+    functions: { culture: true },
+    control: { generalFlat: 1 },
+    bonuses: { culture: 16 }
+  }];
+  holding.people.list = Array.from({ length: 21 }, (_, index) => ({
+    id: `citizen-${index + 1}`,
+    name: `Citizen ${index + 1}`,
+    age: 30,
+    ageGroup: "Вз",
+    moraleBase: -1
+  }));
+  const app = owner({
+    _recordTendayMoraleSnapshot: (_h, _report, financeContext, meta) => ({
+      schema: 1,
+      operationId: meta.operationId,
+      periodKey: financeContext.periodIdentity.periodKey,
+      ration: { tier: "normal", modifier: 0, diversityBonus: 0, fullySupplied: true },
+      residents: {}
+    }),
+    _calculateMorale: () => -5,
+    _controlSummary: (ownerHolding, rawMorale) => settlementControlSummary(ownerHolding, { rawMorale: rawMorale ?? -5 }),
+    _prepareTendayRandomEvents(ownerHolding, options) {
+      return prepareTendayRandomEvents(this, ownerHolding, options);
+    }
+  });
+  const prepared = await prepare(app, dataFor(holding), 40, "settled-decree");
+  assert.equal(prepared.ok, true, prepared.message);
+  assert.equal(prepared.preparedHolding.politics.activeDecrees.length, 0, "1-tenday public-trial decree must expire at period end");
+  assert.equal(prepared.report.morale.control.generalControl, 2, "settled snapshot must retain meeting-house (+1) and public-trial (+1)");
+  assert.equal(prepared.report.morale.control.unrestOnlyControl, 1, "settled snapshot must retain public-trial unrest control");
+  const rolledControl = prepared.events.entries[0]?.control;
+  assert.equal(rolledControl?.crimeDice, 1, "crime roll must use settled period control (3 - 2 = 1), not expired post-finish state");
+  assert.equal(rolledControl?.unrestDice, 0, "unrest roll must use settled period control (pressure 1 - 1 = 0), not expired post-finish state");
 }
 
 export async function checkTimeAdvancement() {
@@ -402,6 +466,7 @@ export async function checkTimeAdvancement() {
     await checkFailedBatch();
     await checkApply();
     checkReportFlows();
+    await checkSettledDecreeControlRoll();
   } finally {
     for (const [key, { exists, value }] of globals) if (exists) globalThis[key] = value; else delete globalThis[key];
   }

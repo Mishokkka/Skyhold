@@ -80,7 +80,13 @@ const edibleBatchInventory = (row, holding, options) => availableResourceBatchIn
   .filter((lot) => storageExpiresInQd(holding, row, lot.ageQd) > 0);
 const edibleRowQuantity = (row, holding) => edibleBatchInventory(row, holding).reduce((sum, lot) => sum + lot.qty, 0);
 
-const foodDependencies = { safeNumber: toNumber, storageResourceId, resourceDef, resourceLabel, formatNumber: String,
+const formatTendayNumber = (value = 0) => {
+  const numeric = toNumber(value);
+  if (!Number.isFinite(numeric)) return "0";
+  return Number.isInteger(numeric) ? String(numeric) : String(Number(numeric.toFixed(2)));
+};
+
+const foodDependencies = { safeNumber: toNumber, storageResourceId, resourceDef, resourceLabel, formatNumber: formatTendayNumber,
   normalizeFoodRationUnits, resolveFoodRation, foodRationTierLabel, isResourceBatchPeriodActive, syncResourceRowBatches,
   availableResourceRowQuantity: edibleRowQuantity, availableResourceBatchInventory: edibleBatchInventory,
   takeResourceBatchById, applySettlementHunger, hungerPenaltyFactor, normalizeHungerLevel };
@@ -182,6 +188,7 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
       }
       report.treasury.spent = report.finance.paidCopper;
       report.treasury.deficit = report.finance.outstandingCopper ?? report.finance.allocation?.remainingDebtCopper ?? 0;
+      report.treasury.periodDeficit = report.finance.currentOutstandingCopper ?? 0;
       const funded = (target) => !report.finance.skippedTargets.has(productionTargetKey(target))
         && !report.finance.skippedBuildings.has(String(target.sourceId))
         && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,

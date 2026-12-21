@@ -246,6 +246,7 @@ export async function checkControlTab() {
     explicit.holdings[0].workforcePlan = { version: 2, locks: [{ personId: "alice", sourceId: "post", functionId: "defense" }], productionGoals: [] };
     const explicitContext = prepareControlContext(explicit.holdings[0], data.catalog.buildings, {}, manager);
     assert.equal(explicitContext.jobs[0].workers[0].canRemove, true);
+    assert.equal(explicitContext.jobs[0].workerCount, 1, "workerCount avoids colliding with Handlebars count helper");
     globalThis.game.user = player;
     const lockedStore = memoryStore(explicit, { player: true });
     assert.equal((await executeControlWorkOperation({ ...hardOperation, action: "remove", residentId: "alice" },
@@ -273,6 +274,8 @@ export async function checkControlTab() {
     const template = readFileSync(path.join(root, "templates/politics-app.hbs"), "utf8");
     for (const action of ["sheriff", "add", "remove"]) assert.ok(template.includes(`data-control-assignment="${action}"`));
     assert.ok(template.includes("control.buildingGroups"));
+    assert.ok(template.includes("{{workerCount}} сотр."), "job header must use workerCount, not bare {{count}}");
+    assert.ok(!template.includes("{{count}}"), "politics-app.hbs must not use bare {{count}} helper collision");
     // Exercise the actual window coordinator without a running Foundry world.
     const hadFoundry = Object.hasOwn(globalThis, "foundry");
     const hadFormData = Object.hasOwn(globalThis, "FormData");

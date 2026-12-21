@@ -170,8 +170,8 @@ async _onShowMoraleHelp(event) {
     control,
     levels,
     sources: summary.sources,
-    yieldPercent: summary.sources.population
-      ? (isGm ? this._moraleState(holding.gm?.moraleSnapshot?.rawMorale ?? 0).yieldPercent : state.yieldPercent)
+    yieldPercent: isGm && summary.sources.population
+      ? this._moraleState(holding.gm?.moraleSnapshot?.rawMorale ?? 0).yieldPercent
       : 0,
     isGm,
     residents: summary.residents,

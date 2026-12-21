@@ -107,7 +107,8 @@ export function buildingMoraleSummary(holding, operationalBuildings, population,
         value: repeatValue,
         repeated: true,
         repeatAllowed,
-        coverage: 0,
+        coverage: repeatAllowed ? (serviceRows.length ? coverage : row.factor) : 0,
+        ...(repeatAllowed && serviceRows.length ? { capacity, coverageTarget } : {}),
         negative: false
       });
     }

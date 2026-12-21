@@ -21,7 +21,12 @@ export function combineTendayReports(periods, dependencies = {}) {
     periods: productionPeriods
   };
   for (const key of ARRAYS) combined[key] = reports.flatMap((report) => report[key] ?? []);
-  combined.work = reports.flatMap((report, index) => (report.work ?? []).map((row) => `Десятник ${index + 1}: ${row}`));
+  combined.work = periods.flatMap((period, index) => {
+    const periodNumber = Number.isFinite(Number(period?.clock?.beforePeriod))
+      ? Number(period.clock.beforePeriod) + 1
+      : index + 1;
+    return (period.report?.work ?? []).map((row) => `Десятник №${periodNumber}: ${row}`);
+  });
   for (const [domain, keys] of Object.entries(SUMS)) {
     if (!reports.some((report) => report[domain])) continue;
     combined[domain] ??= {};

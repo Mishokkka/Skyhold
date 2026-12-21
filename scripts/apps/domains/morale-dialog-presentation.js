@@ -78,7 +78,24 @@ export function renderMoraleDialog(context = {}) {
   const special = number(control.unrestOnlyControl);
   const dice = number(control.unrestDice);
   const risk = dice ? `${dice}к6 · ${number(control.unrestRiskPercent)}%` : "Нет риска";
-  const specialText = special ? `Специальный Контроль ${special < 0 ? "добавляет" : "снимает"} ${Math.abs(special)}к6 · ` : "";
+  const pressure = number(control.unrestPressure, Math.ceil(Math.max(0, -number(control.disorderMorale, rawMorale)) / 5));
+  let specialText = "";
+  if (special < 0) specialText = `Специальный Контроль добавляет ${Math.abs(special)}к6 · `;
+  else if (special > 0 && pressure <= 0) specialText = `Специальный Контроль (до ${special}к6) не потребовался · `;
+  else if (special > 0) {
+    const removed = Math.max(0, pressure - dice);
+    const amount = removed < special ? `${removed} из ${special}` : special;
+    const limited = rawMorale <= -30 && sources.population && dice === 1 && pressure <= special;
+    specialText = `Специальный Контроль снимает ${amount}к6${limited ? " (при Бунтах остаётся минимум 1)" : ""} · `;
+  }
+  const forecast = signed(sources.population ? state.yieldPercent : 0);
+  const yieldText = context.isGm
+    ? `<span>Выпуск по прошлому десятнику (применится в расчёте)</span>
+       <strong>${signed(sources.population ? context.yieldPercent : 0)}%</strong>
+       <span>При текущем уровне (прогноз): ${forecast}%</span>`
+    : `<span>Выпуск при текущем уровне (прогноз)</span>
+       <strong>${forecast}%</strong>
+       <span>В расчёте десятника применяется итог прошлого десятника</span>`;
   const unrest = rawMorale >= 0 ? "<p>Беспорядки не ожидаются</p>" : `
       <div class="fbls-morale-control__facts">
         <span>Довольство <b>${rawMorale}</b></span> → <span>Защита <b>+${number(control.institutionalProtection)}</b></span> →
@@ -121,9 +138,7 @@ export function renderMoraleDialog(context = {}) {
       <header><span><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Из чего складывается</span><small>Сумма всех действующих источников</small></header>
       <div class="fbls-morale-sources">${sourceCards}</div>
       <div class="fbls-morale-equation">
-        <span>Выпуск по прошлому десятнику</span>
-        <strong>${escapeHtml(signed(context.yieldPercent))}%</strong>
-        <span>При текущем уровне: ${escapeHtml(signed(state.yieldPercent))}%</span>
+        ${yieldText}
       </div>
     </section>
 

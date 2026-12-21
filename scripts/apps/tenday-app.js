@@ -353,7 +353,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const report = isGM ? { ...rawReport } : {
       ...projectTendayReportV74(currentHolding, rawReport, game.user),
       work: (rawReport.work ?? []).filter((row) => {
-        const text = String(row).replace(/^Десятник \d+: /u, "");
+        const text = String(row).replace(/^Десятник №?\d+: /u, "");
         if (text.startsWith(SCHOOL_MILESTONE_REPORT_PREFIX)) return false;
         if (!canViewPolitics && (text.startsWith("Политика:") || text.includes(": Политика (") || text.includes(": возврат сырья — "))) return false;
         if (text.includes("создана подсказка для решения ГМа о кандидатах")) return false;
@@ -521,8 +521,10 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         moneyClass: moneyDelta > 0 ? "is-positive" : moneyDelta < 0 ? "is-negative" : "is-neutral",
         foodText: isGM ? `${finiteNumber(food.eaten, 0)} / ${finiteNumber(food.needed, 0)}` : "—",
         hungerText: !isGM ? "Доступно ГМу" : hungerLevel > 0
-          ? `Голод ${hungerLevel}/10 · ${Math.round(hungerFactor * 100)}%`
-          : "Все накормлены · 100%",
+          ? `Голод ${hungerLevel}/10 · спрос ${Math.round(hungerFactor * 100)}%`
+          : finiteNumber(food.needed, 0) > finiteNumber(food.eaten, 0)
+            ? `Все накормлены · до выбранного рациона −${finiteNumber(food.needed, 0) - finiteNumber(food.eaten, 0)}`
+            : "Все накормлены · 100%",
         constructionText: isGM ? `${finiteNumber(construction.attempts, 0)} попыток` : "—",
         constructionMeta: isGM ? `${finiteNumber(construction.completed, 0)} завершено` : "Доступно ГМу",
         eventsText: phase === "result" || phase === "history" ? `${eventCount} событий` : `${eventPlans.length} общих проверок`,

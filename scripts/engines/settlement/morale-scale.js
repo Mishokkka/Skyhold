@@ -45,6 +45,7 @@ export function moraleState(value, population) {
 export function constructionMoraleModifier(morale, rawDice = 0) {
   const state = moraleState(morale);
   const base = Math.max(0, Number(rawDice) || 0);
+  if (base <= 0) return { value: 0, overrideDice: 0, reason: "Довольство: 0" };
   if (state.label === "Бунты") return { value: Math.ceil(base / 2) - base - 3, overrideDice: Math.max(0, Math.ceil(base / 2) - 3), reason: "Бунты: стройбригада /2, затем -3" };
   if (state.label === "Недовольство") return { value: Math.ceil(base / 2) - base - 2, overrideDice: Math.max(0, Math.ceil(base / 2) - 2), reason: "Недовольство: стройбригада /2, затем -2" };
   if (state.label === "Апатия") return { value: Math.ceil(base / 2) - base, overrideDice: Math.ceil(base / 2), reason: "Апатия: стройбригада /2" };

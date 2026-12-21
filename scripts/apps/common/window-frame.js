@@ -28,6 +28,7 @@ export function WindowFrameMixin(Base) {
       try {
         return await super._onClose(options);
       } finally {
+        this._unbindWindowFrameSync();
         forgetProtectedSkyholdWindow(frame);
       }
     }
@@ -81,10 +82,13 @@ export function WindowFrameMixin(Base) {
       if (!frame) return;
 
       const sync = () => this._syncWindowFrameState();
+      const clamp = () => this._clampWindowFrameToViewport();
       this._windowFrameSyncHandler = sync;
+      this._windowFrameViewportResizeHandler = clamp;
       const header = frame.querySelector?.(".window-header") ?? frame;
       header.addEventListener?.("pointerdown", sync, true);
       header.addEventListener?.("mousedown", sync, true);
+      globalThis.window?.addEventListener?.("resize", clamp);
 
       if (typeof globalThis.ResizeObserver === "function") {
         this._windowFrameResizeObserver = new ResizeObserver(sync);
@@ -92,6 +96,31 @@ export function WindowFrameMixin(Base) {
       }
 
       sync();
+    }
+
+    _clampWindowFrameToViewport() {
+      if (!this.rendered || typeof this.setPosition !== "function") return false;
+      const viewportWidth = Number(globalThis.window?.innerWidth);
+      const viewportHeight = Number(globalThis.window?.innerHeight);
+      if (!Number.isFinite(viewportWidth) || !Number.isFinite(viewportHeight) || viewportWidth <= 0 || viewportHeight <= 0) return false;
+      const frame = this._captureWindowFrame();
+      if (!frame || frame.left === undefined || frame.top === undefined) return false;
+      const margin = 12;
+      const width = Number.isFinite(frame.width) ? Math.min(frame.width, Math.max(240, viewportWidth - margin * 2)) : null;
+      const height = Number.isFinite(frame.height) ? Math.min(frame.height, Math.max(180, viewportHeight - margin * 2)) : null;
+      const maxLeft = Math.max(margin, viewportWidth - (width ?? 240) - margin);
+      const maxTop = Math.max(margin, viewportHeight - (height ?? 180) - margin);
+      const left = Math.max(margin, Math.min(frame.left, maxLeft));
+      const top = Math.max(margin, Math.min(frame.top, maxTop));
+      const next = {};
+      if (left !== frame.left) next.left = left;
+      if (top !== frame.top) next.top = top;
+      if (width !== null && width !== frame.width) next.width = width;
+      if (height !== null && height !== frame.height) next.height = height;
+      if (!Object.keys(next).length) return false;
+      super.setPosition(next);
+      this._queueWindowFrameSync();
+      return true;
     }
 
     _unbindWindowFrameSync() {
@@ -102,9 +131,13 @@ export function WindowFrameMixin(Base) {
         header?.removeEventListener?.("pointerdown", sync, true);
         header?.removeEventListener?.("mousedown", sync, true);
       }
+      if (this._windowFrameViewportResizeHandler) {
+        globalThis.window?.removeEventListener?.("resize", this._windowFrameViewportResizeHandler);
+      }
       this._windowFrameResizeObserver?.disconnect?.();
       this._windowFrameResizeObserver = null;
       this._windowFrameSyncHandler = null;
+      this._windowFrameViewportResizeHandler = null;
     }
 
     _syncWindowFrameState() {

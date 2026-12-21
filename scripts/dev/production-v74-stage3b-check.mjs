@@ -241,12 +241,17 @@ for (const user of [gm, player]) {
   assert.deepEqual(notices, [{ tone: "warning", message: user.isGM ? reason : "Данные изменились. Проверьте обновлённые сведения и введённые поля." }]);
 }
 for (const user of [player, gm]) {
-  const notices = [];
-  const message = "Эта стройбригада уже делала строительный бросок в этом десятнике.";
-  const client = createBuildingCommandClient({ dispatch: () => ({ ok: false, code: COMMAND_ERROR.CONFLICT, message }),
-    refresh: () => {}, user: () => user, notify: (notice) => notices.push(notice) });
-  await client.run(intent("construction", "roll", { crewId: "crew" }, shop.id));
-  assert.deepEqual(notices, [{ tone: "warning", message }]);
+  for (const message of [
+    "Эта стройбригада уже делала строительный бросок в этом десятнике.",
+    "Пока не выполнены требования чертежа.",
+    "Бригада сейчас не может начать работы."
+  ]) {
+    const notices = [];
+    const client = createBuildingCommandClient({ dispatch: () => ({ ok: false, code: COMMAND_ERROR.CONFLICT, message }),
+      refresh: () => {}, user: () => user, notify: (notice) => notices.push(notice) });
+    await client.run(intent("construction", "roll", { crewId: "crew" }, shop.id));
+    assert.deepEqual(notices, [{ tone: "warning", message }]);
+  }
 }
 const shopIntent = (type, action, args = {}) => intent(type, action, args, shop.id);
 const paths = (fields) => fields.map(({ path }) => path).sort();
