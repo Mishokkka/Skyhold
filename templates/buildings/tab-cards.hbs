@@ -3,22 +3,26 @@
     <button type="button" class="fbls-button-role" data-action="v74-open-catalog" title="Открыть каталог чертежей">
       <i class="fa-solid fa-drafting-compass" aria-hidden="true"></i> Чертежи
     </button>
+    <input type="search" class="fbls-control" data-v74-query value="{{query}}" aria-label="Поиск по названию и заметкам" placeholder="Название или заметки">
+    <select class="fbls-control" data-v74-filter aria-label="Состояние здания">
+      {{#each filters}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+    </select>
   </div>
+  <p data-v74-empty {{#unless empty}}hidden{{/unless}}>Зданий не найдено.</p>
   {{> "modules/fbl-skyhold/templates/buildings/notice.hbs"}}
   <div class="fbls-v74-card-grid">
     {{#each cards}}
-      <article class="fbls-v74-card fbls-stack" data-v74-card="{{buildingId}}">
+      <article class="fbls-v74-card fbls-stack" data-v74-card="{{buildingId}}" {{#if filtered}}hidden{{/if}}>
         <header class="fbls-card-header">
           {{#if img}}<img data-fbls-persistent-image="building:{{buildingId}}" class="fbls-v74-building-icon" src="{{img}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}}
           <h3>{{name}}</h3>
           <button type="button" class="fbls-button-role" data-action="v74-open-building" data-building-id="{{buildingId}}" title="Открыть здание">Открыть</button>
         </header>
-        <div class="fbls-cluster">{{#each badges}}<span class="fbls-chip">{{this}}</span>{{/each}}</div>
-        {{#if notes}}<p>{{notes}}</p>{{/if}}
-        {{#if idleReason}}<p class="fbls-v74-idle">{{idleReason}}</p>{{/if}}
-        {{#each targets}}<section><h4>{{label}}</h4>{{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
-          <button type="button" class="fbls-button-role" data-action="v74-workforce" data-building-id="{{../buildingId}}" data-function-id="{{functionId}}" title="Открыть план работ: {{label}}">План работ</button>
-        </section>{{/each}}
+        <div class="fbls-v74-line" title="{{statusLine}}">{{statusLine}}</div>
+        <div class="fbls-cluster"><span class="fbls-chip">{{laborText}}</span>{{#each roles}}<span class="fbls-chip">{{this}}</span>{{/each}}</div>
+        <div class="fbls-cluster">{{#each effects}}<span class="fbls-chip">{{this}}</span>{{/each}}<span class="fbls-chip">{{cost}}</span></div>
+        {{#if problem}}<p class="fbls-v74-idle fbls-v74-line" title="Причина простоя">{{problem}}</p>{{/if}}
+        {{#with targets.[0]}}<button type="button" class="fbls-button-role" data-action="v74-workforce" data-building-id="{{../buildingId}}" data-function-id="{{functionId}}" title="Открыть план работ: {{label}}">План работ</button>{{/with}}
         {{#if hasActions}}<details>
           <summary>Действия со зданием</summary>
         <div class="fbls-action-group">

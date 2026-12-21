@@ -1,6 +1,6 @@
 .fbls-v74-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(17rem, 24%)), 1fr));
   align-items: start;
   gap: 0.75rem;
 }
@@ -98,3 +98,9 @@
 .fbls-v74-summary dd {
   margin: 0.2rem 0 0;
 }
+
+.fbls-v74-buildings [hidden] { display: none; }
+.fbls-v74-buildings .fbls-v74-card { min-width: 0; gap: .35rem; padding: .5rem; }
+.fbls-v74-buildings .fbls-chip { font-size: var(--fbls-type-compact-sm); }
+.fbls-v74-buildings .fbls-toolbar > .fbls-control { flex: 1 1 12rem; min-width: 0; }
+.fbls-v74-line, .fbls-v74-buildings h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }

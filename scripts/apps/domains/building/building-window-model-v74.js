@@ -6,6 +6,9 @@ import { livestockHeadcount } from "../../../engines/economy/livestock.js";
 import { livestockProfileForSpecies } from "../../../data/livestock.js";
 import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
+import { batchView, productionDetails } from "./production-view-v74.js";
+import { constructionView } from "./construction-view-v74.js";
+import { defenseText, upkeep } from "./readiness-v74.js";
 import { describeBuildingCardV74 } from "./card-model-v74.js";
 import { buildingField, choices, describeInstanceFields } from "./edit-fields-v74.js";
 import { presentBuildingActions } from "./tab-model-v74.js";
@@ -109,19 +112,21 @@ function herdControls(holding, op, user, actions) {
   return { herdSummary, herdForms };
 }
 
-function productionRow(holding, operation, user, policy, target, bundleQd) {
+function productionRow(snapshot, building, operation, policy, target, bundleQd) {
+  const { holding, user } = snapshot;
   const id = operation.id;
   const craft = operation.kind === "craft";
   const mode = craft && craftMode(operation);
   const modeUsesLimit = mode === "runLimit";
   const actionList = target?.actions ?? [];
   const handles = new Set(actionList.map(({ action }) => action));
-  const batches = craft ? operation.activeBatches.map((batch, index) => ({ id: batch.batchId, label: `Партия ${index + 1}`,
-    progress: `${formatQd(batch.workQdDone)} / ${batch.recipeSnapshot.workQdTotal} QD`, canCancel: handles.has("cancelCraftBatch") })) : [];
+  const batches = craft ? operation.activeBatches.map((batch, index) => ({
+    ...batchView(holding, user, operation, batch, index), canCancel: handles.has("cancelCraftBatch") })) : [];
   const harvestQd = target?.nextDeadline?.kind === "harvest"
     ? target.nextDeadline.qd - (holding.gm?.calendaria?.lastQd ?? 0) : null;
   return {
     id, title: target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
+    ...productionDetails(snapshot, building, operation, target),
     phaseSummary: agriculturePhaseSummary(operation),
     ...(operation.kind === "livestock" ? herdControls(holding, operation, user, presentBuildingActions(actionList)) : {}),
     fields: productionFields(holding, operation, user, policy), formKey: `settings:${id}`, modeKey: `mode:${id}`,
@@ -144,19 +149,32 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
   const policy = buildingFieldPolicy(holding, user);
   const operations = visibleBuildingProduction(holding, building, user);
   const targets = new Map(card.targets.map((target) => [target.functionId, target]));
-  const allowedTabs = [["overview", "Описание"], ["production", "Производство"]];
+  const allowedTabs = [["overview", "Основное"]];
+  if (user.isGM || card.project || card.lifecycle !== "active" || card.condition !== "intact") allowedTabs.push(["construction", "Строительство"]);
+  allowedTabs.push(["production", "Производство"]);
   if (policy?.gmInstance) allowedTabs.push(["rules", "Настройки ГМа"]);
   const selected = allowedTabs.some(([id]) => id === tab) ? tab : "overview";
+  const fields = describeInstanceFields(building, policy, { holding, user });
+  const separate = (path) => fields.flatMap((group) => group.fields).filter((field) => field.path === path);
+  const actions = presentBuildingActions(card.actions);
+  const roll = actions.filter((entry) => entry.action === "roll");
+  if (policy && card.project && !roll.length) roll.push({ label: "Бросок стройбригады", disabledReason: "Сначала назначьте бригаду" });
   return {
-    card, name: card.name, icon: building.icon || "fa-solid fa-house", img: building.img, notes: building.notes, description: building.description,
+    construction: selected === "construction" ? constructionView(snapshot, building, card) : null,
+    isGM: user.isGM, showCrew: Boolean(policy && card.project && ["overview", "construction"].includes(selected)),
+    crewFields: card.project ? separate("constructionCrewId") : [], overtimeFields: separate("overtimeAllowed"),
+    instanceGroups: fields.map((group) => ({ ...group, fields: group.fields.filter((field) => !["constructionCrewId", "overtimeAllowed"].includes(field.path)) })),
+    baseCost: upkeep(building.baseUpkeepMonthlyCopper), operatingCost: upkeep(building.operatingUpkeepMonthlyCopper),
+    canAudio: Boolean(policy?.gmInstance), roll, constructionActions: actions.filter((entry) => ["cancel", "startRepair"].includes(entry.action)),
+    card, name: card.name, icon: building.icon || "fa-solid fa-house", img: building.img, notes: building.notes, description: defenseText(building.description),
     tabs: allowedTabs.map(([id, label]) => ({ id, label, selected: selected === id })), tab: selected,
     overview: selected === "overview", production: selected === "production", rules: selected === "rules",
     sections: describeProductionSections(operations, (op) =>
-      productionRow(holding, op, user, policy, targets.get(productionOperationFunctionId(op)), bundleQd)),
-    fields: describeInstanceFields(building, policy, { holding, user }), editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
+      productionRow(snapshot, building, op, policy, targets.get(productionOperationFunctionId(op)), bundleQd)),
+    fields, editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
     repairHint: !user?.isGM && building.lifecycle === "active" && building.condition !== "intact" && !building.repair?.active,
     canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind: inferBuildingSpecialKind(building),
-    actions: presentBuildingActions(card.actions),
+    actions: actions.filter((entry) => entry.action !== "roll"),
     canDiscardHerd: operations.some((op) => op.kind === "livestock" && (op.herd.adults || op.herd.young.length)),
     crewId: card.actions.some(({ action }) => action === "roll") ? building.constructionCrewId : undefined
   };

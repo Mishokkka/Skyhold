@@ -1,5 +1,5 @@
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
-import { describeBuildingsTabV74 } from "../domains/building/tab-model-v74.js";
+import { describeBuildingsTabV74, filterBuildingCards } from "../domains/building/tab-model-v74.js";
 import { createBuildingCommandClient } from "./command-client.js";
 import { buildingControlCommand, confirmBuildingCommand, prepareBuildingAssets, rememberBuildingFocus, restoreBuildingFocus } from "./window-v74.js";
 
@@ -12,9 +12,11 @@ export async function bindBuildingsTabV74(owner, root, { snapshot, readState, di
   owner._buildingSessions ??= new Map();
   const session = owner._buildingSessions.get(holdingId) ?? {};
   owner._buildingSessions.set(holdingId, session);
-  const redraw = () => render({ ...describeBuildingsTabV74(snapshot), notice: session.notice });
+  let searchCards = null;
+  const redraw = () => render({ ...describeBuildingsTabV74(snapshot, session), notice: session.notice });
   const refresh = async () => {
     snapshot = await readState({ holdingId });
+    searchCards = null;
     await redraw();
     return snapshot.revision;
   };
@@ -64,15 +66,29 @@ export async function bindBuildingsTabV74(owner, root, { snapshot, readState, di
       if (!result) await redraw();
     }
   }, { controllerProperty });
+  const search = (event) => {
+    if (!event.target.matches?.("[data-v74-query], [data-v74-filter]")) return;
+    session.query = root.querySelector("[data-v74-query]")?.value ?? "";
+    session.filter = root.querySelector("[data-v74-filter]")?.value ?? "";
+    searchCards ??= describeBuildingsTabV74(snapshot).cards;
+    const ids = new Set(filterBuildingCards(searchCards, snapshot.user, session).cards.filter((card) => !card.filtered).map((card) => card.buildingId));
+    for (const card of root.querySelectorAll("[data-v74-card]")) card.hidden = !ids.has(card.dataset.v74Card);
+    const empty = root.querySelector("[data-v74-empty]");
+    if (empty) empty.hidden = ids.size > 0;
+  };
+  root.addEventListener("input", search);
+  root.addEventListener("change", search);
   const showMenu = (event) => {
     const menu = event.target.closest?.("[data-v74-card]")?.querySelector("details");
     if (!menu) return;
     event.preventDefault();
     menu.open = true;
-    menu.querySelector("summary").focus();
+    menu.querySelector("summary")?.focus();
   };
   root.addEventListener("contextmenu", showMenu);
   return () => {
+    root.removeEventListener?.("input", search);
+    root.removeEventListener?.("change", search);
     root.removeEventListener?.("contextmenu", showMenu);
     unbindDelegatedActions(owner, { controllerProperty });
   };

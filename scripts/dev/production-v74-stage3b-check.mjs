@@ -158,7 +158,10 @@ for (const [label, preset, qd] of [["Лапута", LAPUTA_IMPORT.holding, 80], 
     const tab = describeBuildingsTabV74(snapshot);
     assert.ok(tab.cards.length, label);
     const cards = render("tab-cards", tab);
-    assert.match(cards, /Цель выпуска|Пока нет/);
+    assert.match(cards, /data-v74-query/);
+    assert.match(cards, /data-v74-filter/);
+    assert.match(cards, /ММ\/дес\./);
+    assert.doesNotMatch(cards, /Цель выпуска/);
     const browser = describeTemplateBrowserV74(snapshot);
     if (user.isGM) assert.equal(browser.templates.length, 126);
     const browserHtml = render("template-browser", { ...browser, catalogView: true });
@@ -254,6 +257,46 @@ for (const user of [player, gm]) {
   }
 }
 const shopIntent = (type, action, args = {}) => intent(type, action, args, shop.id);
+
+{
+  const snapshot = harness().readState();
+  const plan = snapshot.catalog.buildings[0];
+  plan.requiredBuildingIds = [hiddenPlan.id];
+  plan.requirements = { food: 20 };
+  snapshot.holding.buildings.list.push(shell("hidden-provider", { templateId: hiddenPlan.id, visibility: "gm", bonuses: { food: 25 } }));
+  const passport = describeBlueprintPassportV74(snapshot, plan.id);
+  assert.equal(passport.canPlan, false);
+  assert.equal(passport.requirements.development[0].current, 0);
+  assert.doesNotMatch(JSON.stringify(passport), /secret-plan|PRIVATE-PLAN|hidden-provider/);
+  assert.match(render("blueprint-passport", passport), /data-action="v74-plan"[^>]+disabled/);
+  assert.equal(describeTemplateBrowserV74(snapshot, { filter: "ready" }).templates.length, 0);
+  const gmPassport = describeBlueprintPassportV74({ ...snapshot, user: gm }, plan.id);
+  assert.equal(gmPassport.canPlan, true);
+  assert.equal(gmPassport.requirements.development[0].current, 25);
+  const windowFor = (user, tab) => describeBuildingWindowV74({ ...snapshot, user }, shop.id, tab);
+  assert.equal(windowFor(player, "construction").tab, "overview");
+  assert.doesNotMatch(render("building-window", windowFor(gm, "construction")), /<progress/);
+  const building = snapshot.holding.buildings.list[0];
+  building.lifecycle = "planned";
+  const project = render("building-window", windowFor(player, "construction"));
+  assert.match(project, /<progress/);
+  assert.match(project, /data-v74-submit="crew"/);
+  building.lifecycle = "active";
+  const [craft, field] = building.production.operations;
+  const batch = craft.activeBatches[0];
+  const aging = structuredClone(batch);
+  aging.finishedAtQd = 0;
+  aging.recipeSnapshot.agingQd = 8;
+  craft.activeBatches.push(aging);
+  field.phase = "growing";
+  field.phaseProgressQd = field.crops[0].growingQd - 9;
+  const production = () => render("building-window", windowFor(player, "production"));
+  assert.match(production(), /Подготовка: 2 \/ /);
+  assert.match(production(), /Выдержка: готово через 2 дн. \(день 2\)/);
+  assert.match(production(), /созреет через 3 дн./);
+  snapshot.holding.gm.calendaria.lastQd = 8;
+  assert.match(production(), /Готово к выдаче на склад/);
+}
 const paths = (fields) => fields.map(({ path }) => path).sort();
 const send = (test, client, command, options) => client.run({ ...command, expectedRevision: test.readState().revision,
   holdingId: initialHolding.id }, options);
@@ -327,12 +370,14 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   const html = render("blueprint-passport", passport());
   assertPlayerHtml(html);
   assert.match(html, /Объём: 17.*Сложность: -1.*Камень × 6, Кладочные материалы × 2, Смесь × 3/);
-  assert.match(html, /Основное: 4 ММ в месяц.*Рабочее: 5 ММ в месяц.*Оплата труда: 2 ММ в день/);
-  assert.match(html, /Содержание: 7 ММ за десятник.*Ставка: 8 ММ в день/);
-  assert.match(html, /Требования: П 1, Т 2, К 3, В 4.*Бонусы: П \+3, Репутация \+1, Мораль -2, Оборона \+4/);
-  assert.match(html, /Все: Колодец \(построено\).*Особое требование.*Трактир \(работает служба\)/);
-  assert.match(html, /Один из: Особое требование.*Лесопилка \(при строительстве\).*Требуется строительный центр/);
-  assert.match(html, /Условия места.*На склоне.*У реки/);
+  assert.match(html, /Основное: 1\.33 ММ\/дес\..*Рабочее: 1\.67 ММ\/дес\..*Оплата труда: 2 ММ в день/);
+  assert.match(html, /Содержание: 7 ММ\/дес\..*Ставка: 8 ММ в день/);
+  assert.deepEqual(passport().requirements.development.map((row) => [row.label, row.required]),
+    [["Пища", 1], ["Технологии", 2], ["Культура", 3], ["Война", 4]]);
+  assert.match(html, /Бонусы: П \+3, Репутация \+1, Мораль -2, Оборона \+4/);
+  assert.match(html, /Все:.*Колодец \(построено\).*Особое требование.*Трактир \(работает служба\).*Строительный центр/s);
+  assert.match(html, /Один из:.*Особое требование.*Лесопилка \(при строительстве\)/s);
+  assert.match(html, /Условие места \(решение ГМа\).*На склоне.*У реки/);
   const secrets = /secret-plan|PRIVATE-PLAN|secret-any|Тайная башня|PRIVATE-OP/;
   assert.doesNotMatch(html, secrets);
   plan.specialRequirements = `${hiddenPlan.name}, ${hiddenAny.id}`;
@@ -346,7 +391,7 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   plan.description = "A spinning wheel";
   const filteredPassport = passport();
   assert.doesNotMatch(JSON.stringify(filteredPassport), /Секретный алтарь|secret-altar/);
-  assert.deepEqual(filteredPassport.summary.find(({ title }) => title === "Условия места")?.details,
+  assert.deepEqual(filteredPassport.summary.find(({ title }) => title === "Условие места (решение ГМа)")?.details,
     ["Особое требование (уточните у ГМа)", "У реки"],
     "hidden site requirement must show neutral placeholder alongside safe conditions");
   assert.equal(filteredPassport.description, "A spinning wheel", "substring inside a word must not falsely hide a public description");
@@ -355,7 +400,7 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   for (const separator of ["  ", "\n", "\u00A0"]) {
     plan.siteRequirementsText = plan.description = `Рядом: Тайная${separator}башня.`;
     const masked = passport();
-    assert.deepEqual(masked.summary.find(({ title }) => title === "Условия места")?.details,
+    assert.deepEqual(masked.summary.find(({ title }) => title === "Условие места (решение ГМа)")?.details,
       ["Особое требование (уточните у ГМа)", safe]);
     assert.equal(masked.description, "");
   }
@@ -363,8 +408,8 @@ const toEntry = (path, type, value) => ({ path, type, value: type === "record" ?
   assert.equal(passport().description, safe);
   snapshot.user = gm;
   const gmHtml = render("blueprint-passport", passport());
-  assert.match(gmHtml, /Все: Колодец.*PRIVATE-PLAN \(построено\)/);
-  assert.match(gmHtml, /Один из: Тайная башня \(построено\)/);
+  assert.match(gmHtml, /Все:.*Колодец.*PRIVATE-PLAN \(построено\)/s);
+  assert.match(gmHtml, /Один из:.*Тайная башня \(построено\)/s);
   assert.match(gmHtml, /PRIVATE-OP/);
 }
 
@@ -379,7 +424,16 @@ for (const user of [player, gm]) {
     policy.gmSections?.[field] ? Object.keys(policy.gmSections[field]).map((key) => `${field}.${key}`) : [field]);
   assert.deepEqual(paths(controls), expected.sort());
   const html = render("building-window", model);
-  for (const path of expected) assert.ok(html.includes(`name="${path}"`), path);
+  const project = test.readState();
+  project.holding = structuredClone(project.holding);
+  project.holding.buildings.list[0].lifecycle = "planned";
+  const construction = render("building-window", describeBuildingWindowV74(project, shop.id, "construction"));
+  const productionTab = render("building-window", describeBuildingWindowV74(test.readState(), shop.id, "production"));
+  assert.doesNotMatch(html, /name="(?:constructionCrewId|overtimeAllowed)"/);
+  for (const path of expected) {
+    const section = path === "constructionCrewId" ? construction : path === "overtimeAllowed" ? productionTab : html;
+    assert.ok(section.includes(`name="${path}"`), path);
+  }
   if (user.isGM) assert.equal((html.replaceAll("&#x3D;", "=").match(/0 = безлимит/g) ?? []).length, 2);
   const fixtures = {
     name: "Новое название", icon: "fa-solid fa-hammer", img: "", notes: "Заметки", description: "Описание",
@@ -615,6 +669,10 @@ for (const user of [player, gm]) {
     openWorkforcePlanner: (options) => { planner = options; }, confirm: () => true
   } });
   const focusEvents = [];
+  const crewCommand = await BuildingWindowV74.prototype.submitBuildingForm.call({ buildingId: shop.id,
+    runBuildingCommand: (command) => command }, { dataset: { v74Form: "crew", v74Submit: "crew" },
+    elements: [fields.notes, { name: "constructionCrewId", value: "crew-pub", dataset: { v74Type: "string" } }] }, {});
+  assert.deepEqual(crewCommand, { type: "instance-edit", action: "patch", buildingId: shop.id, args: { constructionCrewId: "crew-pub" } });
   let active;
   const scrolled = [];
   const scroll = { scrollTop: 0, getBoundingClientRect: () => ({ top: 10, bottom: 250 }) };
@@ -707,7 +765,11 @@ for (const user of [player, gm]) {
 
 {
   const test = harness(gm);
-  const app = new TemplateBrowserV74({ holdingId: initialHolding.id, ports: { ...test, confirm: () => true } });
+  const openedProjects = [];
+  const app = new TemplateBrowserV74({
+    holdingId: initialHolding.id,
+    ports: { ...test, confirm: () => true, openBuilding: (args) => { openedProjects.push(args); } }
+  });
   await app.render();
   assert.match(app.html, /Создать чертёж/);
   await app.onCreate({ currentTarget: {} });
@@ -720,7 +782,13 @@ for (const user of [player, gm]) {
   assert.match(app.html, /Править чертёж/);
   assert.equal(app.templateId, id);
   await app.onPlan({ currentTarget: {} });
-  assert.ok(test.readState().holding.buildings.list.some((row) => row.templateId === id && row.lifecycle === "planned"));
+  assert.match(app.html, /Проект создан · без бригады · материалы ещё не списаны/);
+  assert.match(app.html, /Открыть проект/);
+  const plannedRow = test.readState().holding.buildings.list.find((row) => row.templateId === id && row.lifecycle === "planned");
+  assert.ok(plannedRow);
+  assert.equal(openedProjects.length, 1, "UX-05: onPlan automatically opens the newly created project window");
+  assert.equal(openedProjects[0].buildingId, plannedRow.id);
+  assert.equal(openedProjects[0].standard, true);
   await app.onUnlock({ currentTarget: { dataset: { unlocked: "false" } } });
   assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).unlocked, false);
   assert.equal(app.passport.canPlan, false);
@@ -942,6 +1010,90 @@ for (const user of [player, gm]) {
   assert.match(releasePreview, /Взрослых животных — 3/);
   assert.match(releasePreview, /Молодняк будет потерян — 2 голов/);
   assert.doesNotMatch(releasePreview, /Стадо покинет владение/);
+
+  // Step 6A CodeRabbit PR #60 regressions:
+  // 1. Arch #1 & #2: player readiness hides holding.gm.modifiers, and allows a public instance of a GM-hidden template without leaking its name.
+  const crSnap = harness(player).readState();
+  crSnap.holding.gm.modifiers = { food: 25, technology: 0, culture: 0, war: 0 };
+  const crPlan = crSnap.catalog.buildings[0];
+  crPlan.requiredBuildingIds = [hiddenPlan.id];
+  crPlan.requirements = { food: 20 };
+  crSnap.holding.buildings.list.push(shell("pub-of-hidden", { templateId: hiddenPlan.id, visibility: "public", bonuses: { food: 20 } }));
+  const crPlayerPass = describeBlueprintPassportV74(crSnap, crPlan.id);
+  assert.equal(crPlayerPass.requirements.development[0].current, 20, "player readiness excludes holding.gm.modifiers");
+  assert.equal(crPlayerPass.canPlan, true, "public instance of GM-hidden template satisfies player readiness");
+  assert.doesNotMatch(JSON.stringify(crPlayerPass), /secret-plan|PRIVATE-PLAN/);
+  const crGmPass = describeBlueprintPassportV74({ ...crSnap, user: gm }, crPlan.id);
+  assert.equal(crGmPass.requirements.development[0].current, 45, "GM readiness includes holding.gm.modifiers");
+
+  // 2. Card upkeep includes active visible operation upkeep and occupied excavated crypt (excluding hidden GM operations).
+  const upkeepHolding = structuredClone(initialHolding);
+  const crypt = shell("crypt-1", { templateId: "laputa-excavated-crypt", name: "Склеп", baseUpkeepMonthlyCopper: 0, operatingUpkeepMonthlyCopper: 0 });
+  const opBld = shell("op-upkeep", {
+    name: "Цех с расходами",
+    baseUpkeepMonthlyCopper: 0,
+    operatingUpkeepMonthlyCopper: 0,
+    production: {
+      version: 2,
+      operations: [
+        { id: "vis", kind: "service", enabled: true, visibility: "public", minQd: 4, revenueMode: "none", finance: { upkeepScope: "operation", dailyRateCopper: 2, operatingUpkeepCopper: 7 } },
+        { id: "hid", kind: "service", enabled: true, visibility: "gm", minQd: 4, revenueMode: "none", finance: { upkeepScope: "operation", dailyRateCopper: 2, operatingUpkeepCopper: 11 } }
+      ]
+    }
+  });
+  upkeepHolding.buildings.list.push(crypt, opBld);
+  upkeepHolding.people.list = [{
+    id: "u-worker", name: "Мастер", visibility: "public",
+    workAllocations: [
+      { id: "ua1", sourceId: opBld.id, functionId: "service:vis", normalQd: 4, overtimeQd: 0 },
+      { id: "ua2", sourceId: opBld.id, functionId: "service:hid", normalQd: 4, overtimeQd: 0 }
+    ]
+  }];
+  const upkeepSnap = harness(player, upkeepHolding).readState();
+  assert.equal(describeBuildingsTabV74(upkeepSnap).cards.find((c) => c.buildingId === "crypt-1").cost, "0 ММ/дес.");
+  upkeepHolding.storage.resources.push({ id: "cr-stock", resourceId: "timber", name: "Древесина", qty: 5, roomId: "crypt-1", visibility: "public" });
+  const occupiedCards = describeBuildingsTabV74(harness(player, upkeepHolding).readState()).cards;
+  assert.equal(occupiedCards.find((c) => c.buildingId === "crypt-1").cost, "6 ММ/дес.");
+  assert.equal(occupiedCards.find((c) => c.buildingId === "op-upkeep").cost, "7 ММ/дес.");
+  assert.equal(describeBuildingsTabV74(harness(gm, upkeepHolding).readState()).cards.find((c) => c.buildingId === "op-upkeep").cost, "18 ММ/дес.");
+
+  // 3. Construction view excludes noAutoConsume materials for group requirements but keeps them for explicit resourceId.
+  const matHolding = structuredClone(initialHolding);
+  matHolding.buildings.list.push(shell("proj-mat", {
+    name: "Стены", lifecycle: "planned", buildTarget: 2, buildProgress: 0,
+    materialCosts: [
+      { id: "c-grp", resourceGroup: "masonry", qty: 4 },
+      { id: "c-exp", resourceId: "marble", qty: 4 }
+    ]
+  }));
+  matHolding.storage.resources = [
+    { id: "m-1", resourceId: "marble", name: "Мрамор", qty: 6, roomId: "outdoors", noAutoConsume: true, visibility: "public" },
+    { id: "m-2", resourceId: "stone", name: "Камень", qty: 1, roomId: "outdoors", visibility: "public" }
+  ];
+  const matWin = describeBuildingWindowV74(harness(player, matHolding).readState(), "proj-mat", "construction");
+  assert.equal(matWin.construction.costs[0].stock, 1, "group requirement excludes noAutoConsume marble");
+  assert.equal(matWin.construction.costs[0].short, true);
+  assert.equal(matWin.construction.costs[1].stock, 6, "explicit resourceId still counts marble");
+  assert.equal(matWin.construction.costs[1].short, false);
+
+  // 4. Herd report does not show fake -0 spoilage when storage expiration is unattributed.
+  const herdHolding = structuredClone(initialHolding);
+  const pen = shell("pen-cr", {
+    name: "Хлев",
+    production: { version: 2, operations: [{ id: "herd", kind: "livestock", enabled: true, speciesId: "goats", herd: { adults: 2, breedingMales: 1 } }] }
+  });
+  herdHolding.buildings.list.push(pen);
+  const herdSnap = {
+    ...harness(player, herdHolding).readState(),
+    lastReport: {
+      production: { outputs: [{ sourceId: "pen-cr", functionId: "livestock:herd", resourceId: "milk", qty: 10, roomId: "outdoors" }] },
+      ledger: [{ status: "expired", resourceId: "milk", qty: -3, roomId: "outdoors" }]
+    }
+  };
+  const herdHtml = render("building-window", describeBuildingWindowV74(herdSnap, "pen-cr", "production"));
+  assert.match(herdHtml, /произведено \+10/);
+  assert.match(herdHtml, /порча на складе −3/);
+  assert.doesNotMatch(herdHtml, /испортилось −0/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");
