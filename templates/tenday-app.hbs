@@ -117,6 +117,12 @@
 
             {{#if hasAttention}}
               <section class="fbls-tenday-attention" aria-label="Предупреждения десятника">
+                {{#if workAttention.length}}
+                  <article class="fbls-tenday-alert warning"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><div>
+                    <strong>Требует внимания: назначенные работы</strong>
+                    <ul>{{#each workAttention}}<li>{{this}}</li>{{/each}}</ul>
+                  </div></article>
+                {{/if}}
                 {{#each attention}}
                   <article class="fbls-tenday-alert {{severity}}"><i class="{{icon}}"></i><div><strong>{{title}}</strong><span>{{text}}</span>{{#if openTransport}}<button type="button" class="fbls-button" data-action="tenday-transport-open"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Открыть перевозки</button>{{/if}}</div></article>
                 {{/each}}
@@ -153,7 +159,7 @@
                   {{else}}
                     <article class="fbls-tenday-report-section {{#if warning}}is-warning{{/if}}">
                       <header><i class="{{icon}}"></i><h2>{{title}}</h2><span>{{rows.length}}</span></header>
-                      <ul>{{#each rows}}<li>{{text}}</li>{{/each}}</ul>
+                      <ul>{{#each rows}}<li>{{#if details}}<details><summary>{{text}}</summary><ul>{{#each details}}<li>{{this}}</li>{{/each}}</ul></details>{{else}}{{text}}{{/if}}</li>{{/each}}</ul>
                     </article>
                   {{/if}}
                 {{/each}}
@@ -182,7 +188,7 @@
                 <div class="fbls-tenday-event-results">
                   {{#each eventResults}}
                     <article class="fbls-tenday-event-card">
-                      <header><div><span>{{kindLabel}} · десятник {{period}}</span><h2>{{title}}</h2></div><div class="fbls-tenday-event-badges"><em>{{visibilityLabel}}</em><strong>{{rollText}}</strong></div></header>
+                      <header><div><span>{{kindLabel}} · {{stepLabel}}</span><h2>{{title}}</h2></div><div class="fbls-tenday-event-badges"><em>{{visibilityLabel}}</em><strong>{{rollText}}</strong></div></header>
                       <p>{{text}}</p>
                       {{#if hasGmText}}<div class="fbls-tenday-gm-note"><strong>GM</strong><span>{{gmText}}</span></div>{{/if}}
                       {{#if isExternal}}<div class="fbls-tenday-newcomer"><i class="fa-solid fa-user-plus"></i><span>Проверка нового жителя: {{newcomerText}} · d100 {{arrivalRoll}}</span></div>{{/if}}
@@ -205,7 +211,7 @@
                 <header><i class="fa-solid fa-lock"></i><div><h2>Исходы зафиксированы, но пока скрыты</h2><p>Они сохранятся вместе с результатом периода и станут видны после проведения.</p></div></header>
                 <div class="fbls-tenday-event-list">
                   {{#each eventPlans}}
-                    <div class="fbls-tenday-plan-row"><strong>Десятник {{index}}</strong><span>Общее событие: {{#if generalAvailable}}1 проверка{{else}}нет активной записи{{/if}}</span><span>Репутация: {{reputationDice}}к6</span></div>
+                    <div class="fbls-tenday-plan-row"><strong>{{stepLabel}}</strong><span>Общее событие: {{#if generalAvailable}}1 проверка{{else}}нет активной записи{{/if}}</span><span>Репутация: {{reputationDice}}к6</span></div>
                   {{/each}}
                 </div>
               </article>

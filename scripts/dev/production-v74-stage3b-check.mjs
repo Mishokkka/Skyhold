@@ -1,3 +1,4 @@
+import { constructionRefundName } from "../apps/domains/building-commands/construction.js";
 import { storageEffectiveShelfLifeQd } from "../engines/storage/specialization.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -116,6 +117,10 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   const cropsHtml = render("building-window", describeBuildingWindowV74(cropSnapshot, field.id, "production"));
   for (const [id, label] of [["grain", "Зерно"], ["plant-fiber", "Растительное волокно"], ["animal-feed", "Корм для животных"]]) {
     assert.match(cropsHtml, new RegExp(`<option value="${id}"[^>]*>${label}</option>`));
+  }
+  const catalog = [{ id: "stone", name: "Камень" }];
+  for (const name of ["", "stone", "Мрамор"]) {
+    assert.equal(constructionRefundName({ resourceId: "stone", name }, catalog), name === "Мрамор" ? name : "Камень");
   }
   const refund = describeBuildingPreview({ placements: [{ resourceId: "stone", qty: 22, roomLabel: "Кладовая" }] },
     { type: "construction", action: "cancel", args: {} });

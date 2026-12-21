@@ -94,6 +94,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       const task = model.taskMap.get(row.key);
       const reason = task ? workforceCandidate(model, person, task, this.service).reason : "Работа недоступна";
       return { ...row, functionName: task?.functionName, name: task?.name || row.label, reason,
+        pending: this.inputValues.has(`qd:${person.id}:${row.key}`) || this.inputValues.has(`ot:${person.id}:${row.key}`),
         value: this.inputValues.get(`qd:${person.id}:${row.key}`) ?? row.normalQd,
         overtimeValue: this.inputValues.get(`ot:${person.id}:${row.key}`) ?? row.overtimeQd,
         overtimeAllowed: task?.overtimeAllowed || row.overtimeQd > 0,
@@ -198,6 +199,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     this.candidatePage = Math.min(this.candidatePage, candidatePages - 1);
     candidates = candidates.slice(this.candidatePage * 8, this.candidatePage * 8 + 8).map((row) => ({ ...row, selected: this.selected.has(row.id),
       value: this.inputValues.get(`qd:${row.id}:${task.key}`) ?? row.existingNormal,
+      pending: this.inputValues.has(`qd:${row.id}:${task.key}`) || this.inputValues.has(`ot:${row.id}:${task.key}`),
       overtimeValue: this.inputValues.get(`ot:${row.id}:${task.key}`) ?? row.existingOvertime,
       canAssign: !row.reason && canEditNow && !awaitingSave }));
     const canEdit = canEditNow && !awaitingSave;
@@ -252,7 +254,16 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       if (kind === "selected") {
         if (field.checked) this.selected.add(field.dataset.personId); else this.selected.delete(field.dataset.personId);
       } else if (["qd", "ot", "production-goal"].includes(kind)) {
-        this.inputValues.set(kind === "production-goal" ? `${kind}:${this.targetKey}` : `${kind}:${field.dataset.personId}:${field.dataset.key || this.targetKey}`, Number(field.value));
+        if (kind === "production-goal") this.inputValues.set(`${kind}:${this.targetKey}`, Number(field.value));
+        else {
+          const id = field.dataset.personId, key = field.dataset.key || this.targetKey;
+          const row = this.draft.allocations[id]?.find((entry) => workforceKey(entry) === key);
+          const initial = kind === "qd" ? row?.normalQd : row?.overtimeQd;
+          const inputKey = `${kind}:${id}:${key}`;
+          if (Number(field.value) === (initial ?? 0)) this.inputValues.delete(inputKey);
+          else this.inputValues.set(inputKey, Number(field.value));
+          field.closest("tr, .fbls-workforce-candidate")?.classList?.toggle("is-pending", this.inputValues.has(`qd:${id}:${key}`) || this.inputValues.has(`ot:${id}:${key}`));
+        }
         if (event.type === "change") this.requestRender({ focus: false });
         return;
       } else if (["bulkQd", "personQd", "personOt"].includes(kind)) { this[kind] = Number(field.value); return; }

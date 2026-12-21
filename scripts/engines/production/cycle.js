@@ -20,6 +20,14 @@ function creditProductionWork(state, ids, used) {
 export function runProductionCycleV74(holding, { startQd, periodKey, targets, workers, excludedLotIds = new Set(), funded }, deps) {
   const workingDays = Math.max(1, Math.min(10, Math.floor(holdingNormalLaborQd(holding) / 2)));
   const schedule = buildProductionWorkSchedule(workers, { workingDays });
+  const planned = new Map();
+  for (const person of holding.people?.list ?? []) {
+    if (!person || person.dead || person.away) continue;
+    for (const row of person.workAllocations ?? []) {
+      const key = productionTargetKey(row);
+      planned.set(key, (planned.get(key) ?? 0) + Math.max(0, Number(row.normalQd ?? 0)) + Math.max(0, Number(row.overtimeQd ?? 0)));
+    }
+  }
   const rows = new Map((holding.buildings?.list ?? []).map((building) => [building.id, building]));
   const states = targets.map((target) => {
     const building = rows.get(target.sourceId);
@@ -175,7 +183,8 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
   }
   setResourceBatchPeriodStep(holding, null);
   const operations = states.map(({ target, workQd, workerIds, warnings, caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready }) => ({
-    ...target, workQd, workerIds: [...workerIds], warnings: [...warnings], caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready
+    ...target, plannedQd: planned.get(productionTargetKey(target)) ?? 0, buildingName: rows.get(target.sourceId)?.name,
+    workQd, workerIds: [...workerIds], warnings: [...warnings], caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready
   }));
   const services = operations.flatMap((row) => row.ready ? [row.ready] : []);
   return { outputs, inputs, operations, services, losses };

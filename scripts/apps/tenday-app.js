@@ -6,7 +6,7 @@ import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
 import { hydrateTendayOperation, SCHOOL_MILESTONE_REPORT_PREFIX } from "../engines/tenday/operation-payload.js";
-import { projectTendayReportV74, tendayProductionReportRows } from "../engines/production/projection.js";
+import { projectTendayReportV74, tendayProductionReportRows, tendayWorkAttention } from "../engines/production/projection.js";
 import { normalizeFoodRationUnits } from "../engines/economy/food-rations.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -14,7 +14,7 @@ const TABS = Object.freeze([
   { id: "summary", label: "Сводка", icon: "fa-solid fa-gauge-high" },
   { id: "economy", label: "Хозяйство", icon: "fa-solid fa-industry" },
   { id: "events", label: "События", icon: "fa-solid fa-dice" },
-  { id: "changes", label: "Точный diff", icon: "fa-solid fa-code-compare" }
+  { id: "changes", label: "Изменения", icon: "fa-solid fa-code-compare" }
 ]);
 
 function finiteNumber(value, fallback = 0) {
@@ -109,8 +109,17 @@ function economySections(report = {}, owner = null) {
     { key: "work", title: "Другие процессы", icon: "fa-solid fa-list-check", rows: report?.work ?? [] },
     { key: "skipped", title: "Не выполнено", icon: "fa-solid fa-triangle-exclamation", rows: report?.skipped ?? [], warning: true },
     { key: "formulas", title: "Броски и формулы", icon: "fa-solid fa-square-root-variable", rows: report?.formulas ?? [], technical: true }
-  ].map((section) => ({ ...section, rows: section.rows.map((text) => ({ text: String(text) })) }))
+  ].map((section) => ({ ...section, rows: section.rows.map((text) => Array.isArray(text?.details) ? text : { text: String(text) }) }))
     .filter((section) => section.rows.length > 0);
+}
+
+export function tendayStepLabel(prepared, index = 1) {
+  const step = Math.max(1, Number(index) || 1);
+  const count = Math.max(1, Math.round(Number(prepared?.events?.periods ?? (Number(prepared?.qd || 40) / 40)) || 1));
+  const before = Number.isFinite(Number(prepared?.clock?.beforePeriod))
+    ? Number(prepared.clock.beforePeriod)
+    : Math.max(0, Number(prepared?.clock?.afterPeriod ?? 1) - count);
+  return `Десятник №${before + step}${count > 1 ? ` · шаг ${step} из ${count}` : ""}`;
 }
 
 function attentionRows(prepared = {}) {
@@ -336,7 +345,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       })
     };
     if (report.production && (rawReport.production || !isGM)) {
-      for (const [key, rows] of Object.entries(tendayProductionReportRows(report))) report[key] = [...(report[key] ?? []), ...rows];
+      for (const [key, rows] of Object.entries(tendayProductionReportRows(report, { groupOutputs: true }))) report[key] = [...(report[key] ?? []), ...rows];
     }
     const rawChanges = prepared?.changeSet ?? {};
     const changeSet = isGM ? rawChanges : { clock: rawChanges.clock, date: rawChanges.date };
@@ -371,7 +380,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       { key: "ships", title: "Корабли", icon: "fa-solid fa-ship", rows: changes.ships, entities: true }
     ].filter((group) => group.rows.length > 0);
     const eventPlans = (isGM ? prepared?.events?.entries ?? [] : []).map((entry) => ({
-      index: entry.index,
+      stepLabel: tendayStepLabel(prepared, entry.index),
       reputationDice: Math.max(0, finiteNumber(entry?.reputation?.reputation, 0)),
       controlDice: Math.max(0, finiteNumber(entry?.control?.crimeDeficit, 0)),
       generalAvailable: Boolean(entry?.general)
@@ -387,9 +396,10 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         applied: { label: "Применено", css: "is-applied", icon: "fa-solid fa-check" },
         scheduled: { label: "Отложено", css: "is-scheduled", icon: "fa-solid fa-calendar-plus" },
         none: { label: "Без автоэффектов", css: "is-none", icon: "fa-solid fa-minus" }
-      }[effectStatus] ?? { label: effectStatus, css: "is-none", icon: "fa-solid fa-minus" };
+      }[effectStatus] ?? { label: "Статус неизвестен", css: "is-none", icon: "fa-solid fa-minus" };
       return {
         ...event,
+        stepLabel: tendayStepLabel(prepared, event.period),
         decisionId,
         effectStatus,
         decisionStatus,
@@ -408,6 +418,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       };
     });
     const attention = prepared && isGM ? attentionRows(prepared) : [];
+    const workAttention = isGM ? tendayWorkAttention(report) : [];
     const status = resultStatus(prepared, phase);
     const sections = economySections(report, owner);
     const moneyDelta = finiteNumber(changeSet?.money?.delta, 0);
@@ -464,7 +475,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         : (phase === "history" ? String(changeSet?.date?.afterText ?? changeSet?.date?.after ?? "") : ""),
       status,
       attention,
-      hasAttention: attention.length > 0,
+      workAttention,
+      hasAttention: attention.length > 0 || workAttention.length > 0,
       tabs: TABS.map((tab) => ({ ...tab, active: tab.id === this.activeTab })),
       activeSummary: this.activeTab === "summary",
       activeEconomy: this.activeTab === "economy",

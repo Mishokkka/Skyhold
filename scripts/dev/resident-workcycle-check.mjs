@@ -123,11 +123,16 @@ export function checkCapacityAndQualificationSources() {
     finance: { dailyRateCopper: 12, operatingUpkeepCopper: 0 }
   });
   const model = buildWorkforceModel(f.holding, createWorkforceDraft(f.holding, f.harness), f.harness, { isGM: true });
-  const candidate = workforceCandidate(model, model.people[0], model.taskMap.get("workshop::craft:main"), f.harness);
-  assert.equal(candidate.efficiencyText, "175%");
-  assert.equal(candidate.effectiveLabor, 1, "v74 production tasks plan physical 1:1 QD while displaying qualification separately");
-  assert.equal(candidate.effectiveLaborText, "1 эфф. QD / QD");
-  assert.equal(candidate.capacity.normalQd, 18);
+  const craft = f.building.production.operations.find((op) => op.id === "main");
+  for (const enabled of [true, false]) {
+    craft.useWorkerQualification = enabled;
+    const plan = buildWorkforceModel(f.holding, createWorkforceDraft(f.holding, f.harness), f.harness, { isGM: true });
+    const candidate = workforceCandidate(plan, plan.people[0], plan.taskMap.get("workshop::craft:main"), f.harness);
+    assert.equal(candidate.efficiencyText, enabled ? "175%" : "100%");
+    assert.equal(candidate.effectiveLabor, enabled ? 1.75 : 1);
+    assert.equal(candidate.effectiveLaborText, enabled ? "1,75 эфф. QD / QD" : "1 эфф. QD / QD");
+    assert.equal(candidate.capacity.normalQd, 18);
+  }
   const serviceCandidate = workforceCandidate(model, model.people[0], model.taskMap.get("workshop::service:culture"), f.harness);
   assert.equal(serviceCandidate.effectiveLabor, 1, "Production proficiency cannot manufacture institutional service hours");
 }

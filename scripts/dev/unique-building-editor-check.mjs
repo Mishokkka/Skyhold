@@ -170,6 +170,15 @@ try {
     assert.equal(building.laborPlannedQd, user.isGM ? 22 : 11);
     assert.deepEqual(building.plannedWorkerRows.map(row => row.id), user.isGM ? ["public-doctor", "gm-doctor"] : ["public-doctor"]);
     assert.match(html, /10 QD \+ 1 OT/);
+    assert.equal(building.medicalSummary.plannedDoctors, user.isGM ? 2 : 1);
+    const blockedSummary = getSkyholdManager()._medicalBuildingSummary(home, clinic, null, new Map([[clinic.id, {
+      assigned: 1, visibleAssigned: 1, active: false, publicActive: false, capacity: 0, publicCapacity: 0,
+      blockReasons: [{ text: "Нет врача" }], publicBlockReasons: [{ text: "Нет врача" }]
+    }]]), { isGM: user.isGM, plannedDoctors: 1 });
+    assert.equal(blockedSummary.doctors, 0);
+    const blockedHtml = medical({ ...context, building: { ...building, medicalSummary: blockedSummary, laborPlannedQd: 18 } });
+    assert.match(blockedHtml, /0 \/ 1 \(18 QD\)/);
+    assert.match(blockedHtml, /Нет врача/);
     assert.equal(building.medicalSummary.maxPatientsPath, `${building.basePath}.medical.maxPatients`);
     assert.equal(html.includes(`data-field="${building.medicalSummary.maxPatientsPath}"`), user.isGM);
     assert.equal(html.includes("Назначить врача в плане работ"), canEdit);

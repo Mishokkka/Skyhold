@@ -106,7 +106,8 @@ function makeExecutor(state) {
   const byId = new Map(detail.offers.map((row) => [row.id, row]));
 
   const p = byId.get("legacy-blank-profit");
-  const expectedGrainLabel = f.data.catalog.resources.find((row) => row.id === "grain")?.label ?? "Grain";
+  const grain = f.data.catalog.resources.find((row) => row.id === "grain");
+  const expectedGrainLabel = grain?.name || grain?.label || "Зерно";
   assert.equal(p.cargoTitle, expectedGrainLabel, "blank freight cargo.name resolves from catalog resource label");
   assert.equal(p.contract.cargo.name, expectedGrainLabel, "reprice fills blank cargo.name on returned copy for planner and confirmation dialogs");
   assert.equal(profitOffer.contract.cargo.name, "", "reprice does not mutate the saved offer object");

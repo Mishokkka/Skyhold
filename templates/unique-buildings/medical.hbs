@@ -28,7 +28,7 @@
       </header>
 
       <section class="fbls-unique-medical-stats">
-        <span><i class="fa-solid fa-user-doctor"></i><b>{{building.medicalSummary.doctors}} ({{building.laborPlannedQd}} QD)</b><em>врачи</em></span>
+        <span><i class="fa-solid fa-user-doctor"></i><b>{{building.medicalSummary.doctors}}{{#if building.medicalSummary.showDoctorGap}} / {{building.medicalSummary.plannedDoctors}}{{/if}} ({{building.laborPlannedQd}} QD)</b><em>{{#if building.medicalSummary.showDoctorGap}}действ. / назн.{{else}}врачи{{/if}}</em></span>
         <span><i class="fa-solid fa-heart-pulse"></i><b>{{building.medicalSummary.doctorEfficiencyText}}</b><em>эффективность</em></span>
         <span><i class="fa-solid fa-bed-pulse"></i><b>{{building.medicalSummary.used}}/{{building.medicalSummary.capacity}}</b><em>койки</em></span>
         <span class="{{#if building.medicalSummary.hasOverflow}}danger{{/if}}"><i class="fa-solid fa-triangle-exclamation"></i><b>{{building.medicalSummary.overflow}}</b><em>без места</em></span>
@@ -36,7 +36,8 @@
 
       <section class="fbls-unique-medical-grid">
         <section class="fbls-unique-medical-panel doctors">
-          <header class="fbls-card-header"><div><span class="eyebrow">Персонал</span><h3>Врачи</h3></div>{{#if canEdit}}<button type="button" class="fbls-button compact" data-action="open-unique-workforce-planner" title="Открыть план работ для лазарета" aria-label="Назначить врача в плане работ"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Назначить врача в плане работ</button>{{/if}}</header>
+          <header class="fbls-card-header"><div><span class="eyebrow">Персонал</span><h3>Врачи</h3></div>{{#if canOpenWorkforcePlanner}}<button type="button" class="fbls-button compact" data-action="open-unique-workforce-planner" title="Открыть план работ для лазарета" aria-label="Назначить врача в плане работ"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Назначить врача в плане работ</button>{{/if}}</header>
+          {{#if building.medicalSummary.showDoctorGap}}<p class="fbls-muted-text">{{building.medicalSummary.doctorGapReason}}</p>{{/if}}
           {{#if isGM}}
             <div class="fbls-unique-medical-settings-line">
               <label><span>Предел труда, QD</span><input type="number" min="0" step="1" data-building-labor-field="capacityQd" value="{{building.laborCapacityValue}}" placeholder="Без предела" /></label>

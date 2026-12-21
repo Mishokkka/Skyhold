@@ -16,23 +16,59 @@ const canReadRow = (holding, row, user) => canReadWorkTarget(holding, row, user)
   && roomVisible(holding, row, user);
 
 const WARNING_LABELS = {
+  disabled: "операция отключена", noCapacity: "нет доступных рабочих мест", insufficientCapacity: "лимит труда ниже минимума",
+  mothballed: "здание законсервировано", repairActive: "идёт ремонт", damaged: "здание повреждено",
+  destroyed: "здание разрушено", construction: "идёт строительство", planned: "здание ещё не построено",
+  season: "не сезон для посева", harvestLimit: "достигнут годовой предел урожаев", seeds: "не хватает семян",
   unfunded: "не оплачено содержание или труд", unavailable: "работа недоступна",
   "composition-missing": "Не выполнен обязательный состав специалистов",
   insufficientWork: "недостаточно рабочего времени", prerequisites: "не выполнены условия работы",
   consumables: "не хватает расходников", inputs: "не хватает сырья"
 };
 
-export function tendayProductionReportRows(report = {}) {
+function warningLabel(reason) {
+  if (Object.hasOwn(WARNING_LABELS, reason)) return WARNING_LABELS[reason];
+  if (!/[а-яё]/iu.test(reason)) return "работа недоступна";
+  return reason.replace(/Уход за стадом остановлен: ([a-zA-Z-]+)\./u,
+    (_, code) => `Уход за стадом остановлен: ${WARNING_LABELS[code] ?? "работа недоступна"}.`);
+}
+
+export function tendayWorkAttention(report) {
+  return (report.production?.operations ?? []).flatMap((row) => {
+    const reasons = row.warnings?.length ? row.warnings : [row.blockedReason].filter(Boolean);
+    if (!(row.plannedQd > 0) || (!reasons.length && (row.workQd > 0 || row.ready || row.completed?.length || row.harvestedQty))) return [];
+    const name = [row.buildingName, row.label].filter(Boolean).join(" — ");
+    const reason = [...new Set(reasons.map(warningLabel))].join("; ") || "назначенный труд не использован";
+    return [`${name}: назначено ${row.plannedQd} QD — ${reason}`];
+  });
+}
+
+export function tendayProductionReportRows(report = {}, { groupOutputs = false } = {}) {
   const operations = report.production?.operations ?? [];
   const labels = new Map(operations.map((row) => [JSON.stringify([row.sourceId, row.functionId]), row.label]));
   const label = (row) => labels.get(JSON.stringify([row.sourceId, row.functionId])) ?? row.source ?? "";
   const describe = (row, sign) => `${label(row) || "Хозяйство"}: ${resourceLabel(row)} ${sign}${Math.abs(row.qty)}.`;
   const ledger = report.ledger ?? [];
+  const outputs = report.production?.outputs ?? [];
+  const groups = new Map();
+  if (groupOutputs) for (const row of outputs) {
+    const key = JSON.stringify([row.sourceId, row.functionId, row.resourceId, resourceLabel(row)]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
   return {
-    produced: (report.production?.outputs ?? []).map((row) => describe(row, "+")),
+    produced: !groupOutputs ? outputs.map((row) => describe(row, "+")) : [...groups.values()].map((rows) => {
+      const first = rows[0];
+      if (rows.length === 1) return describe(first, "+");
+      const qty = rows.reduce((sum, row) => sum + Number(row.qty), 0);
+      const plural = new Intl.PluralRules("ru").select(rows.length);
+      const unit = plural === "one" ? "партия" : plural === "few" ? "партии" : "партий";
+      return { text: `${label(first) || "Хозяйство"}: ${resourceLabel(first)} +${qty} (${rows.length} ${unit})`,
+        details: rows.map((row) => describe(row, "+")) };
+    }),
     consumed: (report.production?.inputs ?? []).map((row) => describe(row, "−")),
     income: ledger.filter((row) => row.domain === "income" && row.qty > 0).map((row) => describe(row, "+")),
-    skipped: operations.flatMap((row) => (row.warnings ?? []).map((reason) => `${row.label}: ${WARNING_LABELS[reason] ?? reason}.`))
+    skipped: operations.flatMap((row) => (row.warnings ?? []).map((reason) => `${row.label}: ${warningLabel(reason)}.`))
   };
 }
 

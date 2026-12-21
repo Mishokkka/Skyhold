@@ -6,6 +6,7 @@ import { canonicalSignatureV1 } from "../../../data/sha256.js";
 import { appendStorageLogEntries } from "../../../data/storage-log.js";
 import { toNumber } from "../../../data/utils.js";
 import { BUILDING_CATALOG_V74 } from "../../../data/v74/building-catalog.js";
+import { resourceLabel } from "../../../core/resources.js";
 import { buildingConstructionPrerequisitesMet } from "../../../engines/economy/building-service.js";
 import { applyConstructionCancellation, planConstructionCancellation } from "../../../engines/economy/construction-stages.js";
 import { buildingProductionStatus } from "../../../engines/production/building-queries.js";
@@ -59,11 +60,19 @@ function planConstruction({ command, holding, draft, user }) {
   return { buildingId: id };
 }
 
+export function constructionRefundName(row, resources = []) {
+  const name = String(row.name ?? "").trim();
+  if (name && name !== row.resourceId) return row.name;
+  const entry = resources.find((resource) => resource.id === row.resourceId);
+  return entry?.name || entry?.label || resourceLabel(row.resourceId);
+}
+
 function cancelConstruction(context) {
   const { command, holding, building, user } = context;
   exactFields(command.args, []);
   const plan = planConstructionCancellation({ holding, building, operationId: command.operationId });
   if (!plan.ok || plan.replay) reject("Этот проект нельзя отменить.", COMMAND_ERROR.CONFLICT);
+  for (const row of plan.refund) row.name = constructionRefundName(row, context.draft?.catalog?.resources);
   const demolition = (options) => demolitionCommand({ ...context, command: { ...command, action: "demolish", args: {}, ...options } });
   const removal = demolition({ preview: true, token: undefined });
   if (removal.preview.requiresHerdDecision) reject("Сначала решите, что делать со стадом.");

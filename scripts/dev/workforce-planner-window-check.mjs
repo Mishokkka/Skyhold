@@ -226,6 +226,19 @@ try {
       const field = { dataset: { workforceField: "qd", personId: "worker-0", key: "wood::craft:logs" },
         type: "number", value: "8" };
       field.closest = () => field;
+      let highlighted = false;
+      field.classList = { toggle(name, active) { assert.equal(name, "is-pending"); highlighted = active; } };
+      for (const [kind, initial] of [["qd", "4"], ["ot", "0"]]) {
+        field.dataset.workforceField = kind;
+        for (const value of ["5", initial]) {
+          field.value = value;
+          app.handlers.get("input")({ target: field, type: "input" });
+          assert.equal(highlighted, value !== initial);
+          assert.equal(app.unapplied, highlighted);
+        }
+      }
+      field.dataset.workforceField = "qd";
+      field.value = "8";
       if (!isGM) {
         await app._action({ preventDefault() {} }, { dataset: { action: "workforce-tenday" } });
         assert.match(app.message, /Десятник проводит ГМ/);
