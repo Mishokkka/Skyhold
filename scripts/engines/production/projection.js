@@ -36,9 +36,11 @@ function warningLabel(reason) {
 export function tendayWorkAttention(report) {
   return (report.production?.operations ?? []).flatMap((row) => {
     const reasons = row.warnings?.length ? row.warnings : [row.blockedReason].filter(Boolean);
-    if (!(row.plannedQd > 0) || (!reasons.length && (row.workQd > 0 || row.ready || row.completed?.length || row.harvestedQty))) return [];
+    const readyWork = Boolean(row.ready && row.ready.revenueMode !== "internal-demand");
+    if (!(row.plannedQd > 0) || (!reasons.length && (row.workQd > 0 || readyWork || row.completed?.length || row.harvestedQty))) return [];
     const name = [row.buildingName, row.label].filter(Boolean).join(" — ");
-    const reason = [...new Set(reasons.map(warningLabel))].join("; ") || "назначенный труд не использован";
+    const fallback = row.ready?.revenueMode === "internal-demand" ? "нет продаж по внутреннему спросу" : "назначенный труд не использован";
+    const reason = [...new Set(reasons.map(warningLabel))].join("; ") || fallback;
     return [`${name}: назначено ${row.plannedQd} QD — ${reason}`];
   });
 }

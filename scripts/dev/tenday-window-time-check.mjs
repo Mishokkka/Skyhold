@@ -21,10 +21,15 @@ const { tendayWorkAttention, tendayProductionReportRows } = await import("../eng
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 1 }, qd: 40 }), "Десятник №2");
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 3 }, qd: 120 }, 2), "Десятник №5 · шаг 2 из 3");
 const clinic = { buildingName: "Лазарет", label: "Лекарь", plannedQd: 18, workQd: 0, warnings: ["composition-missing"] };
+const demandIdle = { buildingName: "Лавка", label: "Торговля", plannedQd: 12, workQd: 0, warnings: [], ready: { revenueMode: "internal-demand" } };
+const demandSold = { ...demandIdle, workQd: 12 };
 const output = { sourceId: "mill", functionId: "craft:logs", resourceId: "wood", qty: 2 };
-const production = { operations: [clinic, { ...clinic, plannedQd: 0 }, { ...clinic, workQd: 18, warnings: [] }],
+const production = { operations: [clinic, { ...clinic, plannedQd: 0 }, { ...clinic, workQd: 18, warnings: [] }, demandIdle, demandSold],
   outputs: [...Array(6).fill(output), { ...output, functionId: "craft:other" }, { ...output, sourceId: "other" }] };
-assert.deepEqual(tendayWorkAttention({ production }), ["Лазарет — Лекарь: назначено 18 QD — Не выполнен обязательный состав специалистов"]);
+assert.deepEqual(tendayWorkAttention({ production }), [
+  "Лазарет — Лекарь: назначено 18 QD — Не выполнен обязательный состав специалистов",
+  "Лавка — Торговля: назначено 12 QD — нет продаж по внутреннему спросу"
+]);
 const grouped = tendayProductionReportRows({ production }, { groupOutputs: true }).produced;
 assert.equal(grouped.length, 3);
 assert.match(grouped[0].text, /\+12 \(6 партий\)/);
