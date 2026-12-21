@@ -162,6 +162,7 @@ async _onShowMoraleHelp(event) {
     this._moraleState(20),
     this._moraleState(31)
   ].map((row) => ({ ...row, current: summary.sources.population > 0 && row.css === state.css }));
+  const isGm = Boolean(globalThis.game?.user?.isGM);
   const content = renderMoraleDialog({
     holdingName: holding.name || "Поселение",
     rawMorale,
@@ -169,8 +170,10 @@ async _onShowMoraleHelp(event) {
     control,
     levels,
     sources: summary.sources,
-    yieldPercent: summary.sources.population ? this._moraleState(holding.gm?.moraleSnapshot?.rawMorale ?? 0).yieldPercent : 0,
-    isGm: Boolean(globalThis.game?.user?.isGM),
+    yieldPercent: summary.sources.population
+      ? (isGm ? this._moraleState(holding.gm?.moraleSnapshot?.rawMorale ?? 0).yieldPercent : state.yieldPercent)
+      : 0,
+    isGm,
     residents: summary.residents,
     buildings: summary.buildings
   });

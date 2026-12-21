@@ -1004,6 +1004,7 @@ _calculateMorale(holding) {
 },
 
 _moraleSummary(holding) {
+  if (!holding) return settlementMorale({}, [], buildingMoraleSummary({}, [], 0), 0);
   const housingIndex = this._residentHousingIndex(holding);
   const residents = (holding.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding))
     .map((person) => {

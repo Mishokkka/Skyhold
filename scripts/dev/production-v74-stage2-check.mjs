@@ -462,7 +462,21 @@ for (const [rawMorale, expected, carry] of [[30, 12, 65], [-30, 8, -30], [undefi
   owner.buildings.list = [field];
   const step = stepAgricultureOperation(owner, field, op, { seasonId: "spring", workQd: 1 }, { storeOutput: storeProductionOutput });
   assert.deepEqual([step.harvestedQty, op.harvestedQty, qty(owner, "grain")], [11, 11, expected]);
-  assert.equal(normalizeAgricultureOperation(op).moraleYieldRemainder?.rye ?? 0, carry);
+  assert.equal(normalizeAgricultureOperation(op).moraleYieldRemainder?.["crop:rye"] ?? 0, carry);
+  if (rawMorale === 30) {
+    const protoOwner = holding([], [{ id: "active" }]);
+    protoOwner.gm.moraleSnapshot = { rawMorale: 30 };
+    const protoOp = normalizeAgricultureOperation(fieldOp({
+      crops: [{ ...crop, id: "__proto__", outputQty: 7, harvestWorkQd: 7, readyExpiryQd: 20 }], phase: "harvesting", harvestTotalQty: 7
+    }));
+    const protoField = solid("proto-field", [protoOp]);
+    protoOwner.buildings.list = [protoField];
+    for (let i = 0; i < 7; i++) {
+      stepAgricultureOperation(protoOwner, protoField, protoOp, { seasonId: "spring", workQd: 1 }, { storeOutput: storeProductionOutput });
+    }
+    assert.equal(qty(protoOwner, "grain"), 8, "prefixed crop remainder key survives special IDs such as __proto__");
+    assert.equal(normalizeAgricultureOperation(protoOp).moraleYieldRemainder?.["crop:__proto__"], 5);
+  }
   for (const [speciesId, product] of [["goats", "milk"], ["poultry", "eggs"]]) {
     const herd = normalizeLivestockOperation(livestock("herd", { speciesId, herd: { adults: 8 } }));
     const pen = solid("pen", [herd]);

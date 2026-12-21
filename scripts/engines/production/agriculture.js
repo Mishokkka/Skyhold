@@ -63,7 +63,7 @@ export function stepAgricultureOperation(holding, building, op, {
     result.harvestedQty = Math.max(0, Math.floor(grown * op.phaseWorkUnits / (crop.harvestWorkQd * WORK_UNITS_PER_QD)) - op.harvestedQty);
     if (result.harvestedQty) {
       const user = deps.user ?? { isGM: building.visibility === "gm" || op.visibility === "gm" };
-      result.outputQty = applyMoraleYield(holding, op, crop.id, result.harvestedQty);
+      result.outputQty = applyMoraleYield(holding, op, `crop:${crop.id}`, result.harvestedQty);
       if (result.outputQty) deps.storeOutput(holding, { resourceId: crop.resourceId, name: crop.name,
         roomId: productionOutputRoom(holding, op.preferredRoomId, { ...deps, user }) }, result.outputQty);
     }

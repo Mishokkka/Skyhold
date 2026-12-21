@@ -87,6 +87,7 @@ export function checkSettlementEffectsCharacterization() {
   const village = { people: { list: [{ id: "dead", dead: true }, { id: "away", shipAssignment: { shipId: "ship", away: true } }] }, buildings: { list: [] },
     gm: { moraleSnapshot: { ration: { modifier: 9 }, residents: { active: { ration: { value: 9 }, work: { value: 0 } } } } } };
   const app = { ...harness, _housingMorale: () => ({ value: 0 }), _traitMoraleModifier: () => ({ value: 0 }) };
+  assert.equal(app._moraleSummary(null).state.label, "Нет населения");
   assert.equal(app._moraleSummary(village).state.label, "Нет населения");
   const active = { id: "active", moraleBase: 1 };
   village.people.list.push(active);
