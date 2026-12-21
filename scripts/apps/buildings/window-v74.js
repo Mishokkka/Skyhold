@@ -8,7 +8,7 @@ import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../comm
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
 import { ensureSkyholdTemplateGroup } from "../template-preload.js";
 import { parseBuildingFields } from "../domains/building/edit-fields-v74.js";
-import { nativeInput, updateNativeDraft } from "../domains/building/native-draft.js";
+import { clearNativeEditedRoot, nativeInput, updateNativeDraft } from "../domains/building/native-draft.js";
 import { describeBuildingPreview } from "../domains/building/preview-model-v74.js";
 import { createBuildingCommandClient } from "./command-client.js";
 
@@ -239,8 +239,25 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
 
   onNativeRow({ currentTarget }) {
     const { path, add } = currentTarget.dataset;
-    this.changeNative(currentTarget.form ?? currentTarget.closest?.("[data-v74-form]"), path, { add, remove: !add });
-    this.pendingFocus = this.focusDescriptor(currentTarget);
+    const form = currentTarget.form ?? currentTarget.closest?.("[data-v74-form]");
+    this.changeNative(form, path, { add, remove: !add });
+    if (add) {
+      this.pendingFocus = this.focusDescriptor(currentTarget);
+    } else {
+      const parts = String(path ?? "").split(".");
+      const removedIndex = Number(parts.pop());
+      const listPath = parts.join(".");
+      const draft = this.drafts.get(form?.dataset?.v74Form);
+      let list = draft?.get(parts[0]);
+      for (const part of parts.slice(1)) list = list?.[part];
+      const len = Array.isArray(list) ? list.length : 0;
+      const fallbackPath = !Array.isArray(list) && listPath.startsWith("workerProfile.admission.clauses.")
+        ? "workerProfile.admission.clauses" : listPath;
+      const selector = len > 0
+        ? `[data-action="v74-row"][data-path="${escape(`${listPath}.${Math.min(removedIndex, len - 1)}`)}"]`
+        : `[data-action="v74-row"][data-path="${escape(fallbackPath)}"][data-add]`;
+      this.pendingFocus = { selector, explicitReturn: true };
+    }
     return this.render();
   }
 
@@ -252,7 +269,8 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     return SkyholdResourceCatalogEditor.pick({ selectedId, onSelect: (resource) => {
       if (!currentTarget.isConnected) throw new TypeError("Откройте выбор ресурса ещё раз.");
       this.changeNative(form, path, { resource });
-      this.pendingFocus = this.focusDescriptor(currentTarget);
+      const focus = this.focusDescriptor(currentTarget);
+      this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
       return this.render();
     } });
   }
@@ -330,7 +348,10 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     }, { button, onCommitted: (receipt) => {
       if (submitted) {
         const draft = this.drafts.get(formKey);
-        for (const [path, value] of submitted) if (draft?.get(path) === value) draft.delete(path);
+        for (const [path, value] of submitted) if (draft?.get(path) === value) {
+          draft.delete(path);
+          clearNativeEditedRoot(draft, path);
+        }
         if (!draft?.size) this.drafts.delete(formKey);
       }
       onCommitted?.(receipt);

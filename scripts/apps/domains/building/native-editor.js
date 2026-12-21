@@ -138,7 +138,9 @@ export function nativeEditor(snapshot, source, tab, draft, blueprint = false) {
     blocks.push(info, group("Роли здания", "functions"), group("Финансы", "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper"));
   } else if (tab === "construction") blocks.push(...constructionBlocks(building, catalog));
   else if (tab === "workers") {
-    building.workerProfile = normalizeBuildingWorkerProfile(building.workerProfile, building) ?? normalizeBuildingWorkerProfile({}, building);
+    if (!draft?.has("workerProfile")) {
+      building.workerProfile = normalizeBuildingWorkerProfile(building.workerProfile, building) ?? normalizeBuildingWorkerProfile({}, building);
+    }
     blocks.push(...workerBlocks(building, holding, blueprint));
   } else if (tab === "production") blocks.push(lineEditor(building.operations));
   else if (tab === "culture") blocks.push(leisureBlock(building));

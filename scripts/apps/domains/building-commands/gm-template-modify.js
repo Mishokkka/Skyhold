@@ -2,6 +2,7 @@ import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { validateBuildingContentPackV74 } from "../../../data/v74/content-pack-validator.js";
 import { confirmation, exactFields, reject, unavailable } from "./contract.js";
 import { validateLeisure } from "./building-shell-patch.js";
+import { BUILDING_FIELD_POLICY } from "./field-policy.js";
 
 function record(value) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype) reject("Ожидались поля чертежа.");
@@ -74,7 +75,16 @@ export function gmTemplateModifyCommand({ command, draft, user }) {
   if (action === "patch") {
     const patch = record(args.patch);
     if (Object.hasOwn(patch, "id")) reject("ID чертежа менять нельзя.");
-    rows[index] = validatedTemplate({ ...template, ...patch }, catalog);
+    const merged = { ...template, ...patch };
+    for (const key of Object.keys(BUILDING_FIELD_POLICY.gm.gmSections)) {
+      if (!Object.hasOwn(patch, key) || !patch[key] || typeof patch[key] !== "object" || Array.isArray(patch[key])) continue;
+      if (key === "service" && patch.service.leisure && typeof patch.service.leisure === "object") {
+        merged.service = { ...template.service, ...patch.service, leisure: { ...template.service?.leisure, ...patch.service.leisure } };
+      } else if (template[key] && typeof template[key] === "object" && !Array.isArray(template[key])) {
+        merged[key] = { ...template[key], ...patch[key] };
+      }
+    }
+    rows[index] = validatedTemplate(merged, catalog);
   } else {
     const { unlocked, visibility } = args;
     if (unlocked === undefined && visibility === undefined) reject("Укажите доступ к чертежу.");

@@ -78,7 +78,17 @@ export function validateBuildingContentPackV74(pack, { knownTemplateIds, knownRe
       for (const field of REF_FIELDS) {
         if (row[field] !== undefined && (!Array.isArray(row[field]) || !row[field].every(identifier))) throw new TypeError(`неверное поле ${field}`);
       }
-      buildings.push({ ...structuredClone(row), production: normalizeBuildingProduction(row) });
+      const production = normalizeBuildingProduction(row);
+      for (const op of production.operations) {
+        if (op.kind !== "craft") continue;
+        if (op.allowedRecipes !== undefined && !Array.isArray(op.allowedRecipes)) {
+          throw new TypeError(`операция ${op.id}: allowedRecipes должен быть списком`);
+        }
+        for (const recipe of op.allowedRecipes ?? []) {
+          if (!object(recipe)) throw new TypeError(`операция ${op.id}: некорректный альтернативный рецепт`);
+        }
+      }
+      buildings.push({ ...structuredClone(row), production });
     } catch (error) {
       errors.push(`${position}: ${error.message}.`);
     }

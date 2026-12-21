@@ -1160,6 +1160,42 @@ for (const user of [player, gm]) {
   const prodHtml = render("building-window", describeBuildingWindowV74(gmPatchTest.readState(), shop.id, "production"));
   assert.match(prodHtml, /Зарость I/);
   assert.doesNotMatch(prodHtml, /<option value="spring"[^>]*>Весна<\/option>/);
+
+  // 3. CodeRabbit PR #61 regressions:
+  // 3a. Sparse section patch preserves concurrent sibling edits (e.g. service.leisure.maxBonus edited elsewhere while editing kind).
+  const sparseDraft = new Map();
+  const leisureSource = { id: "inn-s", service: { leisure: { functionId: "culture", kind: "hospitality", capacity: 15, qdPerCapacity: 1, maxBonus: 6 } } };
+  updateNativeDraft(leisureSource, sparseDraft, "service.leisure.kind", { value: "music" });
+  assert.deepEqual(nativePatch(sparseDraft, false), { service: { leisure: { kind: "music" } } },
+    "sparse nativePatch emits only edited leisure subfield");
+
+  // 3b. Selecting suitableSelectors/optimalSelectors initializes workerProfile.production so workerProductionQualification applies type bonus.
+  const { workerProductionQualification } = await import("../engines/workers/building-qualification.js");
+  const wpDraft = new Map();
+  updateNativeDraft({ id: "custom-wp", name: "Свой цех" }, wpDraft, "workerProfile.suitableSelectors", { value: ["СИЛ"] });
+  assert.ok(wpDraft.get("workerProfile").production, "production section initialized on selector edit");
+  const qual = workerProductionQualification({ id: "custom-wp", workerProfile: wpDraft.get("workerProfile") },
+    { attributes: { strength: 5, agility: 2, wits: 2, empathy: 2 } });
+  assert.equal(qual.typeUnits, 2500, "suitable selector applies +25% bonus");
+
+  // 3c. Deleting the only rule of clause 0 removes the empty clause so draft and rendered model keep identical clause indices.
+  const clauseSource = { id: "cl-b", workerProfile: { admission: { hard: true, text: "", clauses: [[{ attribute: "strength", minimum: 3 }], [{ attribute: "wits", minimum: 4 }]] }, composition: [] } };
+  const clauseDraft = new Map();
+  updateNativeDraft(clauseSource, clauseDraft, "workerProfile.admission.clauses.0.0", { remove: true });
+  assert.equal(clauseDraft.get("workerProfile").admission.clauses.length, 1);
+  assert.equal(clauseDraft.get("workerProfile").admission.clauses[0][0].attribute, "wits");
+
+  // 3d. validateBuildingContentPackV74 returns structured error (not uncaught TypeError) on allowedRecipes: [null].
+  const { validateBuildingContentPackV74 } = await import("../data/v74/content-pack-validator.js");
+  const badPack = validateBuildingContentPackV74({
+    schema: "fbl-skyhold.content-pack", formatVersion: 1, id: "bad-alt-recipe",
+    content: { buildings: [{ id: "b-bad", name: "Брак", production: { version: 2, operations: [{
+      id: "c1", kind: "craft", recipe: { inputs: [], fuel: [], outputs: [{ resourceId: "stone", qty: 1 }], workQdTotal: 4 },
+      allowedRecipes: [null]
+    }] } }] }
+  });
+  assert.equal(badPack.ok, false);
+  assert.match(badPack.errors[0], /Здание 1 \(b-bad\).*некорректный альтернативный рецепт/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

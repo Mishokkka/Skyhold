@@ -9,6 +9,22 @@ import { parseBuildingFields } from "./edit-fields-v74.js";
 const LEISURE_KEYS = ["functionId", "kind", "capacity", "qdPerCapacity", "minWorkers", "maxBonus"];
 const MATERIAL_COST_KEYS = ["id", "resourceId", "resourceGroup", "name", "qty"];
 const CONTENT_KEYS = ["id", "name", "qty", "capacity", "notes"];
+const editedPathsByDraft = new WeakMap();
+
+function trackEditedPath(draft, path) {
+  let set = editedPathsByDraft.get(draft);
+  if (!set) {
+    set = new Set();
+    editedPathsByDraft.set(draft, set);
+  }
+  set.add(path);
+}
+
+export function clearNativeEditedRoot(draft, root) {
+  const set = draft ? editedPathsByDraft.get(draft) : null;
+  if (!set) return;
+  for (const path of set) if (path === root || path.startsWith(`${root}.`)) set.delete(path);
+}
 
 function pickDefined(source, keys) {
   if (!source || typeof source !== "object") return source;
@@ -58,8 +74,12 @@ export function updateNativeDraft(source, draft, path, { add, remove, resource, 
   if (add) {
     const rows = parent[key] ??= [];
     rows.push(newRow(add, rows));
-  } else if (remove) parent.splice(Number(key), 1);
-  else if (resource) {
+  } else if (remove) {
+    parent.splice(Number(key), 1);
+    if (root === "workerProfile" && parts[0] === "admission" && parts[1] === "clauses" && parts.length === 4 && parent.length === 0) {
+      record.workerProfile.admission.clauses.splice(Number(parts[2]), 1);
+    }
+  } else if (resource) {
     parent.resourceId = resource.id;
     if (!parts.includes("crops") || parts.includes("seeds")) parent.name = resource.label || resource.name || resource.id;
     if (root === "materialCosts") {
@@ -75,10 +95,14 @@ export function updateNativeDraft(source, draft, path, { add, remove, resource, 
     if (key === "maxQd" && value == null) delete parent[key];
     else parent[key] = value;
   }
+  if (root === "workerProfile" && ["suitableSelectors", "optimalSelectors"].includes(parts[0]) && !record.workerProfile.production) {
+    record.workerProfile.production = { backgroundGroups: [], positiveTraits: [], negativeTraits: [] };
+  }
   if (root === "operations" && parts[1] === "crops") {
     const op = record.operations[parts[0]];
     if (!op.crops.some(({ id }) => id === op.cropId)) op.cropId = op.crops[0]?.id;
   }
+  trackEditedPath(draft, path);
   draft.set(root, record[root]);
   if (root === "requiredBuildingIds" || root === "requiredAnyBuildingIds") {
     const ids = new Set([...(base("requiredBuildingIds") ?? []), ...(base("requiredAnyBuildingIds") ?? [])]);
@@ -104,20 +128,26 @@ export function nativeInput(control) {
 
 export function nativePatch(draft, blueprint, creating = false) {
   const patch = Object.fromEntries(draft ?? []);
+  const edited = draft ? editedPathsByDraft.get(draft) : null;
   if (blueprint && (creating || patch.operations)) {
     patch.production = { version: 2, operations: patch.operations ?? [] };
     delete patch.operations;
   }
-  if (!blueprint) {
-    const sections = BUILDING_FIELD_POLICY.gm.gmSections;
-    for (const [sectionKey, fields] of Object.entries(sections)) {
-      if (!Object.hasOwn(patch, sectionKey) || !patch[sectionKey] || typeof patch[sectionKey] !== "object") continue;
-      if (sectionKey === "service") {
-        patch.service = { leisure: pickDefined(patch.service.leisure, LEISURE_KEYS) };
-      } else {
-        patch[sectionKey] = pickDefined(patch[sectionKey], Object.keys(fields));
-      }
+  const sections = BUILDING_FIELD_POLICY.gm.gmSections;
+  for (const [sectionKey, fields] of Object.entries(sections)) {
+    if (!Object.hasOwn(patch, sectionKey) || !patch[sectionKey] || typeof patch[sectionKey] !== "object") continue;
+    if (sectionKey === "service") {
+      const editedLeisure = edited ? [...edited].filter((p) => p.startsWith("service.leisure.")).map((p) => p.slice("service.leisure.".length)) : null;
+      const keys = editedLeisure?.length ? LEISURE_KEYS.filter((k) => editedLeisure.includes(k)) : LEISURE_KEYS;
+      patch.service = { leisure: pickDefined(patch.service.leisure, keys) };
+    } else if (!blueprint || !creating) {
+      const editedKeys = edited ? [...edited].filter((p) => p.startsWith(`${sectionKey}.`)).map((p) => p.slice(sectionKey.length + 1)) : null;
+      const allowed = Object.keys(fields);
+      const keys = editedKeys?.length ? allowed.filter((k) => editedKeys.includes(k)) : allowed;
+      patch[sectionKey] = pickDefined(patch[sectionKey], keys);
     }
+  }
+  if (!blueprint) {
     if (Array.isArray(patch.materialCosts)) patch.materialCosts = patch.materialCosts.map((row) => pickDefined(row, MATERIAL_COST_KEYS));
     if (Array.isArray(patch.contents)) patch.contents = patch.contents.map((row) => pickDefined(row, CONTENT_KEYS));
   }
