@@ -111,7 +111,7 @@ export function settlementControlSummary(holding = {}, { rawMorale = 0, includeP
     const institution = controlTier(control.ceiling);
     const rawCapacity = whole(control.capacity);
     const effectiveCapacity = control.generalPerWorker > 0
-      ? Math.min(rawCapacity, Math.floor(10 * workforce.equivalentWorkers)) : rawCapacity;
+      ? Math.min(rawCapacity, Math.floor(10 * workforce.equivalentWorkers + 1e-9)) : rawCapacity;
     if (!general && !unrestOnly && !(institution && effectiveCapacity)) continue;
     sources.push({
       id: text(building.id),

@@ -203,6 +203,12 @@ export function checkSettlementEffectsCharacterization() {
   assert.equal(settlementControlSummary(thinHolding).institutionalCoverage, 0, "default precinct requires two guards");
   precinct.workerProfile = sheriffPost.workerProfile;
   assert.equal(settlementControlSummary(thinHolding).sources[0]?.effectiveCapacity, 10, "one eligible worker cannot protect all 120 residents");
+  const splitGuards = [1, 1, 1, 3, 8, 4].map((qd, index) => person(`split-guard-${index}`, {
+    background: index === 0 ? "солдат" : "",
+    workAllocations: [{ id: `sg-${index}`, sourceId: sheriffPost.id, functionId: "service:service", normalQd: qd, overtimeQd: 0 }]
+  }));
+  assert.equal(settlementControlSummary({ people: { list: splitGuards }, buildings: { list: [sheriffPost] }, finance: {} })
+    .sources[0]?.effectiveCapacity, 10, "floating-point sum of 18 QD across six workers keeps full 10-resident coverage");
 
   for (const row of population.slice(1, 7)) {
     row.attributes = { ...row.attributes, wits: 4 };
