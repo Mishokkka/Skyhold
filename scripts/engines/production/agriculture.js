@@ -1,3 +1,4 @@
+import { applyMoraleYield } from "./morale-yield.js";
 import { progressUnits, workBudget, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { AGRICULTURE_SEASONS } from "../../data/agriculture.js";
 import { buildingProductionStatus } from "./building-queries.js";
@@ -62,8 +63,9 @@ export function stepAgricultureOperation(holding, building, op, {
     result.harvestedQty = Math.max(0, Math.floor(grown * op.phaseWorkUnits / (crop.harvestWorkQd * WORK_UNITS_PER_QD)) - op.harvestedQty);
     if (result.harvestedQty) {
       const user = deps.user ?? { isGM: building.visibility === "gm" || op.visibility === "gm" };
-      deps.storeOutput(holding, { resourceId: crop.resourceId, name: crop.name,
-        roomId: productionOutputRoom(holding, op.preferredRoomId, { ...deps, user }) }, result.harvestedQty);
+      result.outputQty = applyMoraleYield(holding, op, `crop:${crop.id}`, result.harvestedQty);
+      if (result.outputQty) deps.storeOutput(holding, { resourceId: crop.resourceId, name: crop.name,
+        roomId: productionOutputRoom(holding, op.preferredRoomId, { ...deps, user }) }, result.outputQty);
     }
     op.harvestedQty += result.harvestedQty;
     if (op.phaseWorkUnits >= crop.harvestWorkQd * WORK_UNITS_PER_QD) {

@@ -8,7 +8,7 @@ function number(value, fallback = 0) {
 }
 
 function signed(value) {
-  const total = number(value, 0);
+  const total = Number(number(value, 0).toFixed(2));
   return `${total > 0 ? "+" : ""}${total}`;
 }
 
@@ -33,7 +33,7 @@ function renderThreshold(row = {}) {
       ${row.current ? "<span>Сейчас</span>" : ""}
     </div>
     <b>${escapeHtml(row.range || "—")}</b>
-    <p>${escapeHtml(row.notes || "—")}</p>
+    <p>${escapeHtml(row.notes || "—")} Выпуск: ${signed(row.yieldPercent)}%.</p>
   </article>`;
 }
 
@@ -44,7 +44,7 @@ function renderGmDetails(residents = [], buildings = []) {
   </li>`).join("");
   const buildingRows = buildings.map((row) => {
     let note = "Учтено полностью";
-    if (row.leisure) note = `Досуг: мощность ${number(row.capacity)} × ${Math.round(number(row.diversityFactor, 1) * 100)}% = ${signed(row.value)}; заведение №${number(row.rank, 1)} своего вида`;
+    if (row.leisure) note = `Досуг: мощность ${number(row.capacity)} × ${Math.round(number(row.diversityFactor, 1) * 100)}% = ${Number((number(row.capacity) * number(row.diversityFactor, 1)).toFixed(2))} мест; заведение №${number(row.rank, 1)} своего вида`;
     else if (row.repeated && !row.repeatAllowed) note = "Повторный эффект не учитывается";
     else if (row.repeated) note = row.raw === row.value
       ? "Повторный эффект разрешён"
@@ -81,9 +81,13 @@ export function renderMoraleDialog(context = {}) {
   const controlChanged = number(control.disorderMorale, rawMorale) !== rawMorale;
 
   const sourceCards = [
-    summaryCard({ icon: "fa-solid fa-people-group", label: "Жители", value: sources.people, note: `${number(sources.population, 0)} чел.` }),
-    summaryCard({ icon: "fa-solid fa-building", label: "Здания", value: sources.buildings, note: "действующие эффекты" }),
-    summaryCard({ icon: "fa-solid fa-wand-magic-sparkles", label: "Прочие поправки", value: sources.specialAndGm, note: "особые и ручные эффекты" })
+    summaryCard({ icon: "fa-solid fa-people-group", label: "Люди", value: sources.people, note: `${number(sources.population, 0)} чел. · среднее × 10` }),
+    summaryCard({ icon: "fa-solid fa-utensils", label: "Еда", value: sources.food, note: "рацион и разнообразие до +9" }),
+    summaryCard({ icon: "fa-solid fa-music", label: "Досуг", value: sources.leisure, note: `потолок ${number(sources.caps?.leisureCap, 12)}` }),
+    summaryCard({ icon: "fa-solid fa-building", label: "Службы", value: sources.services, note: `потолок ${number(sources.caps?.servicesCap, 10)}` }),
+    summaryCard({ icon: "fa-solid fa-skull", label: "Вред", value: sources.harm, note: "без потолка" }),
+    summaryCard({ icon: "fa-solid fa-crown", label: "Политика", value: sources.politics, note: "действующие эффекты" }),
+    summaryCard({ icon: "fa-solid fa-wand-magic-sparkles", label: "Особое / ГМ", value: sources.specialAndGm, note: "особые и ручные эффекты" })
   ].join("");
 
   const levels = (context.levels ?? []).map(renderThreshold).join("");
@@ -109,10 +113,9 @@ export function renderMoraleDialog(context = {}) {
       <header><span><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Из чего складывается</span><small>Сумма всех действующих источников</small></header>
       <div class="fbls-morale-sources">${sourceCards}</div>
       <div class="fbls-morale-equation">
-        <span>${escapeHtml(signed(sources.people))}</span><i class="fa-solid fa-plus" aria-hidden="true"></i>
-        <span>${escapeHtml(signed(sources.buildings))}</span><i class="fa-solid fa-plus" aria-hidden="true"></i>
-        <span>${escapeHtml(signed(sources.specialAndGm))}</span><i class="fa-solid fa-equals" aria-hidden="true"></i>
-        <strong>${escapeHtml(String(rawMorale))}</strong>
+        <span>Выпуск по прошлому десятнику</span>
+        <strong>${escapeHtml(signed(context.yieldPercent))}%</strong>
+        <span>При текущем уровне: ${escapeHtml(signed(state.yieldPercent))}%</span>
       </div>
     </section>
 

@@ -6261,7 +6261,15 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       "autoReceive": true
     },
     "reputation": 1,
-    "moraleDelta": 15,
+    "moraleDelta": 0,
+    "service": {
+      "leisure": {
+        "kind": "hospitality",
+        "capacity": 15,
+        "functionId": "culture",
+        "qdPerCapacity": 1
+      }
+    },
     "workerMoraleDelta": 0,
     "upkeep": 3,
     "effect": "Готовая пища, гостевые места и услуги посетителям",
@@ -6274,7 +6282,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "developmentStage": 2,
     "requiresConstructionCenter": false,
     "siteRequirementsText": "",
-    "activationConditionText": "36 QD работы в Зале за десятник дают поселению +15 довольства.",
+    "activationConditionText": "36 QD работы в Зале за десятник открывают 15 мест досуга (гостеприимство).",
     "activation": {
       "thresholdMode": "calendar",
       "minWorkers": 0,

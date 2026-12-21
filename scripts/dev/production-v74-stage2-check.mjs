@@ -447,6 +447,57 @@ for (const useWorkerQualification of [true, false]) {
 const crop = { id: "rye", resourceId: "grain", outputQty: 4, seeds: [{ resourceId: "grain", qty: 1 }],
   sowingSeasons: ["spring"], sowingWorkQd: 1, growingQd: 2, harvestWorkQd: 2, expiryRule: "qd", readyExpiryQd: 3 };
 const fieldOp = (extra = {}) => ({ id: "crop", kind: "agriculture", crops: [crop], autoSow: true, ...extra });
+for (const [rawMorale, expected, carry] of [[30, 12, 65], [-30, 8, -30], [undefined, 11, 0]]) {
+  const owner = holding([], [{ id: "active" }]);
+  owner.gm.modifiers = { morale: -30 };
+  if (rawMorale !== undefined) owner.gm.moraleSnapshot = { rawMorale };
+  const line = craft("line", "wood", [], { outputs: [{ resourceId: "wood", qty: 11 }] });
+  const workshop = solid("shop", [line]);
+  owner.buildings.list = [workshop];
+  const result = stepCraftOperation(owner, workshop, line, { currentQd: 1, workQd: 1 }, { storeOutput: storeProductionOutput });
+  assert.equal(qty(owner, "wood"), expected);
+  assert.equal(normalizeCraftOperation(result.operation).moraleYieldRemainder?.wood ?? 0, carry);
+  const op = normalizeAgricultureOperation(fieldOp({ crops: [{ ...crop, outputQty: 22 }], phase: "harvesting", harvestTotalQty: 22 }));
+  const field = solid("field", [op]);
+  owner.buildings.list = [field];
+  const step = stepAgricultureOperation(owner, field, op, { seasonId: "spring", workQd: 1 }, { storeOutput: storeProductionOutput });
+  assert.deepEqual([step.harvestedQty, op.harvestedQty, qty(owner, "grain")], [11, 11, expected]);
+  assert.equal(normalizeAgricultureOperation(op).moraleYieldRemainder?.["crop:rye"] ?? 0, carry);
+  if (rawMorale === 30) {
+    const protoOwner = holding([], [{ id: "active" }]);
+    protoOwner.gm.moraleSnapshot = { rawMorale: 30 };
+    const protoOp = normalizeAgricultureOperation(fieldOp({
+      crops: [{ ...crop, id: "__proto__", outputQty: 7, harvestWorkQd: 7, readyExpiryQd: 20 }], phase: "harvesting", harvestTotalQty: 7
+    }));
+    const protoField = solid("proto-field", [protoOp]);
+    protoOwner.buildings.list = [protoField];
+    for (let i = 0; i < 7; i++) {
+      stepAgricultureOperation(protoOwner, protoField, protoOp, { seasonId: "spring", workQd: 1 }, { storeOutput: storeProductionOutput });
+    }
+    assert.equal(qty(protoOwner, "grain"), 8, "prefixed crop remainder key survives special IDs such as __proto__");
+    assert.equal(normalizeAgricultureOperation(protoOp).moraleYieldRemainder?.["crop:__proto__"], 5);
+  }
+  for (const [speciesId, product] of [["goats", "milk"], ["poultry", "eggs"]]) {
+    const herd = normalizeLivestockOperation(livestock("herd", { speciesId, herd: { adults: 8 } }));
+    const pen = solid("pen", [herd]);
+    const farm = holding([pen], owner.people.list, [stock("animal-feed", 200)]);
+    farm.gm = owner.gm;
+    const control = structuredClone(farm);
+    control.gm = {};
+    const tick = (target) => stepLivestockOperation(target, target.buildings.list[0], target.buildings.list[0].production.operations[0],
+      { seasonId: "winter", workQd: 4, careQd: 4 }, { storeOutput: storeProductionOutput });
+    for (let day = 0; day < 10; day++) {
+      const base = tick(control), adjusted = tick(farm);
+      assert.deepEqual([adjusted.feeding, adjusted.stateAfter, adjusted.workQdUsed], [base.feeding, base.stateAfter, base.workQdUsed]);
+    }
+    const base = qty(control, product);
+    assert.ok(base >= 7, product);
+    const units = base * (rawMorale === 30 ? 15 : rawMorale ?? 0);
+    assert.equal(qty(farm, product), base + Math.trunc(units / 100));
+    assert.equal(normalizeLivestockOperation(herd).moraleYieldRemainder?.[product] ?? 0, units % 100 || 0);
+  }
+}
+
 for (const useWorkerQualification of [true, false]) {
   const field = solid("field");
   const owner = holding([field], [], [stock("grain", 1)]);

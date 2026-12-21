@@ -62,12 +62,10 @@ export async function checkConstructionDiceRules() {
     _workerType: (person) => person.workerType || "Разнорабочий",
     _attributeSummary: () => "",
     _traitBadges: (text = "") => text.split(",").map((name) => ({ name: name.trim() })),
-    _workerTypeMatchesCriterion: (type, criterion) => type.toLowerCase() === criterion,
-    _calculateMorale: () => 0,
-    _moraleState: () => ({ label: "Апатия" })
+    _workerTypeMatchesCriterion: (type, criterion) => type.toLowerCase() === criterion
   };
   const holding = {
-    id: "rules", visibility: "public", gm: { playersCanEditBuildings: true, constructionDiceRules: { base: 2, suitable: 3, coordination: 4 }, efficiencyModifiers: { constructionCrew: 1 } },
+    id: "rules", visibility: "public", gm: { moraleSnapshot: { rawMorale: -1 }, playersCanEditBuildings: true, constructionDiceRules: { base: 2, suitable: 3, coordination: 4 }, efficiencyModifiers: { constructionCrew: 1 } },
     people: { list: [
       { id: "leader", name: "Лидер", workerType: "Умелец", attributes: { wits: 4, empathy: 4 }, traitsText: "Лидер" },
       { id: "one", workerType: "Умелец" }, { id: "two" }

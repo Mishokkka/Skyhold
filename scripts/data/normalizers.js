@@ -1,3 +1,5 @@
+import { effectiveMoraleCaps } from "../engines/settlement/morale-scale.js";
+import { rationMorale } from "../engines/economy/food-rations.js";
 import { DEFAULT_SKYHOLD_DATA } from "./defaults/default-skyhold-data.js";
 import { BASE_HOLDING, HOLDING_TYPES } from "./schema/base-holding.js";
 import { SKYHOLD_SCHEMA_VERSION } from "./schema-version.js";
@@ -76,8 +78,8 @@ function normalizeMoraleSnapshot(value, people = []) {
     const work = isPlainObject(row.work) ? row.work : {};
     residents[id] = {
       ration: {
-        value: Math.max(-2, Math.min(3, toNumber(ration.value, tier === "enhanced" ? 1 : tier === "sparse" ? -1 : tier === "hunger" ? -2 : 0))),
-        diversityBonus: Math.max(0, Math.min(2, toNumber(ration.diversityBonus, 0))),
+        value: Math.max(-20, Math.min(9, toNumber(ration.value, rationMorale(tier)))),
+        diversityBonus: Math.max(0, Math.min(7, toNumber(ration.diversityBonus, 0))),
         tier
       },
       work: {
@@ -100,8 +102,9 @@ function normalizeMoraleSnapshot(value, people = []) {
     createdAt: String(value.createdAt ?? ""),
     ration: {
       tier: rootTier,
-      modifier: Math.max(-2, Math.min(3, toNumber(ration.modifier, rootTier === "enhanced" ? 1 : rootTier === "sparse" ? -1 : rootTier === "hunger" ? -2 : 0))),
-      diversityBonus: Math.max(0, Math.min(2, toNumber(ration.diversityBonus, 0))),
+      fullySupplied: ration.fullySupplied === true,
+      modifier: Math.max(-20, Math.min(9, toNumber(ration.modifier, rationMorale(rootTier)))),
+      diversityBonus: Math.max(0, Math.min(7, toNumber(ration.diversityBonus, 0))),
       effectiveUnits: Math.max(0, Math.min(15, toNumber(ration.effectiveUnits, 10)))
     },
     residents
@@ -558,6 +561,7 @@ export function mergeHoldingDefaults(holding) {
   merged.gm.eventSchedule = normalizeEventSchedule(holding?.gm?.eventSchedule);
   merged.gm.eventArchive = normalizeEventArchive(holding?.gm?.eventArchive);
   merged.gm.lastRoll = normalizeLastEventRoll(holding?.gm?.lastRoll ?? merged.gm.lastRoll);
+  merged.gm.moraleCaps = effectiveMoraleCaps(merged.gm.moraleCaps);
   merged.gm.moraleSnapshot = normalizeMoraleSnapshot(holding?.gm?.moraleSnapshot ?? merged.gm.moraleSnapshot, merged.people.list);
   merged.gm.eventTagThresholds = normalizeEventTagThresholds(holding?.gm?.eventTagThresholds ?? merged.gm.eventTagThresholds);
   if (!isPlainObject(merged.gm.modifiers)) merged.gm.modifiers = {};

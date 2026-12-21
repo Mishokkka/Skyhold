@@ -289,8 +289,8 @@ export function checkFoodBatchCharacterization() {
   const ration = runFoodConsumption({ holding: rationHolding, qd: 40, report: rationReport, dependencies: foodDependencies });
   assert.equal(ration.effectiveTier, "normal", "an unaffordable enhanced ration must fall back to normal");
   assert.equal(ration.eaten, 25, "partial enhanced rations must consume the available food instead of rounding down to a tier");
-  assert.equal(ration.rationModifier, 0.5);
-  assert.equal(ration.diversityBonus, 1);
+  assert.equal(ration.rationModifier, 0);
+  assert.equal(ration.diversityBonus, 3);
   assert.equal(ration.hungryResidentDays, 0, "fallback above the sparse threshold must not cause Hunger");
   assert.equal(rationHolding.storage.resources[0].qty, 0, "all available food is needed for the partial ration");
   assert.equal(rationHolding.storage.resources[1].qty, 0);

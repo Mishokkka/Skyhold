@@ -156,12 +156,10 @@ export async function checkConstructionStageCharacterization() {
       _workerType: (person) => person.workerType || "Рабочий",
       _attributeSummary: () => "",
       _traitBadges: (text = "") => text.split(",").map((name) => ({ name: name.trim() })),
-      _workerTypeMatchesCriterion: (type, criterion) => type.toLowerCase() === criterion,
-      _calculateMorale: () => 0,
-      _moraleState: () => ({ label: "Апатия" })
+      _workerTypeMatchesCriterion: (type, criterion) => type.toLowerCase() === criterion
     };
     const leader = { id: "leader", workerType: "Умелец", attributes: { wits: 5, empathy: 4 }, traitsText: "Лидер" };
-    const holding = { people: { list: [leader, { id: "one" }, { id: "two" }] } };
+    const holding = { gm: { moraleSnapshot: { rawMorale: -1 } }, people: { list: [leader, { id: "one" }, { id: "two" }] } };
     const crew = { id: "crew", memberIds: ["one", "two", "leader"], leaderId: "leader", suitableWorkerTypes: "Умелец" };
     const prepare = () => context._prepareConstructionCrew(holding, crew);
     const result = prepare();

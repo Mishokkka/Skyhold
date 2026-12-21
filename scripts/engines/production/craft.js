@@ -1,3 +1,4 @@
+import { applyMoraleYield } from "./morale-yield.js";
 import { workBudget, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { availableResourceBatchInventory, resourceBatchAgeDelayQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
@@ -91,8 +92,12 @@ function store(holding, resource, ageQd, roomId, deps, lotId) {
   return place(holding, { ...resource, roomId, batches: [batch] }, resource.qty);
 }
 
+function outputKey(row) {
+  return row.resourceId === "custom" ? `custom:${customResourceName(row.name)}` : row.resourceId;
+}
+
 function bonusOutput(operation, row, percent) {
-  const key = row.resourceId === "custom" ? `custom:${customResourceName(row.name)}` : row.resourceId;
+  const key = outputKey(row);
   const remainder = operation.productionBonusRemainder ??= {};
   const bonus = politicsProductionBonus(row.qty, percent, remainder[key]);
   if (bonus.remainderUnits) remainder[key] = bonus.remainderUnits;
@@ -178,6 +183,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
           totalLost += outcome.lost;
           qty = outcome.total;
         }
+        qty = applyMoraleYield(draft, operation, outputKey(row), qty);
         if (qty > 0) store(draft, { ...row, qty, shelfLifeQd }, ageQd, roomId, deps);
       }
       if (totalLost) results.losses.push({ batchId: batch.batchId, percent, totalLost, totalBase, outcomes,

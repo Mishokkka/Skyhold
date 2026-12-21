@@ -1,3 +1,4 @@
+import { applyMoraleYield } from "./morale-yield.js";
 import { availableResourceBatchInventory } from "../../core/resource-batches.js";
 import { storageResourceId } from "../../core/resources.js";
 import { livestockHeadcount, planLivestockTenday } from "../economy/livestock.js";
@@ -31,7 +32,13 @@ export function stepLivestockOperation(holding, building, op, {
     deps.onConsume?.(payment.receipt);
   }
   const user = deps.user ?? { isGM: building.visibility === "gm" || op.visibility === "gm" };
-  for (const { resourceId: outputId, qty } of plan.resourceChanges) {
+  for (const change of plan.resourceChanges) {
+    if (change.reason === "livestock-milk" || change.reason === "livestock-eggs") {
+      const product = change.reason === "livestock-milk" ? "milk" : "eggs";
+      change.qty = applyMoraleYield(holding, op, product, change.qty);
+      plan[product].outputQty = change.qty;
+    }
+    const { resourceId: outputId, qty } = change;
     if (qty > 0) deps.storeOutput(holding, { resourceId: outputId, roomId: productionOutputRoom(holding, op.preferredRoomId, { ...deps, user }) }, qty);
   }
   applyLivestockTick(op, plan);

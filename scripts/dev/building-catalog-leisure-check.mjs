@@ -45,9 +45,8 @@ export function checkBuildingCatalogLeisure() {
       assert.notEqual(normalizeResourceId(material.resourceId, material.name), "custom");
     }
   }
-  // P21 replaces population-limited inn leisure with the approved fixed service.
-  assert.equal(byId.get("inn").moraleDelta, 15);
-  assert.equal(byId.get("inn").service, undefined);
+  assert.equal(byId.get("inn").moraleDelta, 0);
+  assert.deepEqual(byId.get("inn").service.leisure, { kind: "hospitality", capacity: 15, functionId: "culture", qdPerCapacity: 1 });
   assert.equal(byId.get("inn").activation.anyWorkingFunction, false);
   assert.equal(byId.get("inn").workersMax, 10, "Cooking keeps the original shared staffing limit");
   for (const id of ["stables", "lazaret", "hospital", "industrial-icehouse"]) assert.equal(byId.get(id).workerMoraleDelta, -1);

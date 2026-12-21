@@ -1,3 +1,4 @@
+import { rationMorale } from "../../../engines/economy/food-rations.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
 import { DEFAULT_NORMAL_LABOR_QD } from "../../../data/labor-budget.js";
@@ -331,8 +332,8 @@ _workMorale(person, holding = null) {
 _recordTendayMoraleSnapshot(holding, report = {}, financeContext = null, { operationId = "", createdAt = "" } = {}) {
   if (!holding?.gm || typeof holding.gm !== "object") holding.gm = {};
   const tier = String(report?.food?.effectiveTier ?? "normal");
-  const rationModifier = this._safeNumber(report?.food?.rationModifier, tier === "enhanced" ? 1 : tier === "sparse" ? -1 : tier === "hunger" ? -2 : 0);
-  const diversityBonus = Math.max(0, Math.min(2, this._safeNumber(report?.food?.diversityBonus, 0)));
+  const rationModifier = rationMorale(tier);
+  const diversityBonus = Math.max(0, Math.min(7, this._safeNumber(report?.food?.diversityBonus, 0)));
   const residents = {};
   const obligations = new Map((report?.finance?.obligations ?? [])
     .filter((row) => row?.kind === "wage")
@@ -353,7 +354,7 @@ _recordTendayMoraleSnapshot(holding, report = {}, financeContext = null, { opera
     operationId: String(operationId ?? ""),
     periodKey: String(financeContext?.periodIdentity?.periodKey ?? report?.finance?.periodKey ?? ""),
     createdAt: String(createdAt ?? ""),
-    ration: { tier, modifier: rationModifier + diversityBonus, diversityBonus,
+    ration: { tier, modifier: rationModifier + diversityBonus, diversityBonus, effectiveUnits: report?.food?.effectiveUnits ?? 10,
       fullySupplied: Boolean(report?.food?.needed > 0 && report.food.effectiveTier === report.food.selectedTier
         && !report.food.fallback && report.food.eaten >= report.food.needed) },
     residents

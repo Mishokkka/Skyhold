@@ -27,8 +27,8 @@ export async function checkPoliticsRegressions() {
     _developmentSummary: () => ({ totals: { culture: 20 } }),
     _buildingStatus: () => ({ value: "built" }), _buildingFunctions: (building) => building.functions ?? {},
     _gmSettlementModifiers: () => ({ reputation: 0, morale: 0, defense: 0 }),
-    _residentHousingIndex: () => ({}), _calculatePersonMorale: () => ({ total: 0 }),
-    _buildingMoraleSummary: () => ({ total: 0 }), _buildingDefenseSummary: () => ({ total: 0 }),
+    _residentHousingIndex: () => ({}), _calculatePersonMorale: () => ({ total: 0, breakdown: [] }),
+    _buildingMoraleSummary: ResidentDomain._buildingMoraleSummary, _moraleSummary: ResidentDomain._moraleSummary, _buildingDefenseSummary: () => ({ total: 0 }),
     _calculateMorale: ResidentDomain._calculateMorale, _moraleState: (value) => ({ value })
   };
   const previousClass = getSkyholdAppClass();

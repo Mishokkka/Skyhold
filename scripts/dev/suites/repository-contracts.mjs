@@ -182,6 +182,7 @@ function checkEconomyEngineBoundaries() {
   for (const [name, engine] of [
     ["report", reportEngine],
     ["production cycle v74", productionEngine],
+    ["morale yield", readFileSync(path.join(root, "scripts/engines/production/morale-yield.js"), "utf8")],
     ["food consumption", foodEngine],
     ["treasury costs", treasuryEngine],
     ["trade", tradeEngine],
@@ -189,6 +190,7 @@ function checkEconomyEngineBoundaries() {
   ]) {
     assertNoEngineGlobals(engine, `economy ${name} engine must not access Foundry or DOM globals`);
     const expectedImports = {
+      "morale yield": ["../../data/resident-presence.js", "../settlement/morale-scale.js"],
       "production cycle v74": [
         "../../core/resource-batches.js", "../../data/access-guard.js", "../../data/labor-budget.js", "./work-targets.js",
         "./agriculture.js", "./craft.js", "./labor.js", "./livestock.js", "./service.js"
@@ -201,6 +203,7 @@ function checkEconomyEngineBoundaries() {
     assert.doesNotMatch(engine, /\bimport\s*\(/, `economy ${name} engine must not hide dynamic runtime dependencies`);
   }
   for (const helper of [
+    "scripts/engines/settlement/morale-scale.js",
     "scripts/engines/politics/runtime-effects.js", "scripts/data/resident-presence.js",
     "scripts/data/labor-primitives.js",
     "scripts/engines/economy/nutrition.js", "scripts/core/production-expenses.js"

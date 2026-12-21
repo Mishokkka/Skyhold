@@ -480,8 +480,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
 
   _prepareHeaderContext(holding, holdingIndex = -1, canEdit = false) {
     holding = readableHeaderHolding(holding);
-    const rawMorale = this._calculateMorale(holding);
-    const moraleState = this._moraleState(rawMorale);
+    const moraleState = holding ? this._moraleSummary(holding).state : this._moraleState(0, 0);
     const development = this._developmentSummary(holding);
     const politics = politicsAvailability(holding, development.totals.culture);
     this._contextDevelopment = development;

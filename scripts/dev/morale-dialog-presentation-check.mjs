@@ -21,7 +21,7 @@ const baseContext = {
     disorderMorale: -5,
     institutionalCeiling: -5
   },
-  sources: { people: -12, population: 20, buildings: 3, specialAndGm: 1 },
+  sources: { people: -12, population: 20, food: 9, leisure: 3, services: 2, harm: -10, politics: -1, specialAndGm: 1 },
   levels: [
     { label: "Апатия", range: "-14 до -1", css: "low", icon: "fa-solid fa-face-meh", notes: "Штраф.", current: true },
     { label: "Равновесие", range: "0 до 15", css: "neutral", icon: "fa-solid fa-face-smile", notes: "Без штрафов." }
@@ -37,9 +37,9 @@ export function checkMoraleDialogPresentation() {
   const playerHtml = renderMoraleDialog({ ...baseContext, isGm: false });
   assert.match(playerHtml, /Лапута &lt;небо&gt;/, "holding name must be escaped");
   assert.match(playerHtml, /Из чего складывается/, "dialog must explain the active total");
-  assert.match(playerHtml, /Жители/, "dialog must show the resident aggregate");
-  assert.match(playerHtml, /Здания/, "dialog must show the building aggregate");
-  assert.match(playerHtml, /Прочие поправки/, "dialog must show the remaining aggregate without exposing its sources");
+  assert.match(playerHtml, /Люди/, "dialog must show the resident aggregate");
+  for (const label of ["Еда", "Досуг", "Службы", "Вред", "Политика", "Выпуск по прошлому десятнику"]) assert.ok(playerHtml.includes(label));
+  assert.match(playerHtml, /Особое \/ ГМ/, "dialog must show the remaining aggregate without exposing its sources");
   assert.match(playerHtml, /Сырое довольство/, "dialog must distinguish raw morale from disorder morale");
   assert.match(playerHtml, /Для беспорядков/, "dialog must display the controlled disorder value");
   assert.match(playerHtml, /is-current/, "dialog must mark the active threshold");
@@ -54,7 +54,7 @@ export function checkMoraleDialogPresentation() {
   const leisureHtml = renderMoraleDialog({ ...baseContext, isGm: true, buildings: [
     { name: "Досуг", raw: 15, capacity: 15, value: 11, leisure: true, rank: 2, diversityFactor: 0.75, repeated: true, repeatAllowed: true }
   ] });
-  assert.match(leisureHtml, /мощность 15 × 75% = \+11/, "GM can distinguish repeat attenuation from population coverage");
+  assert.match(leisureHtml, /мощность 15 × 75% = 11\.25 мест/, "GM can distinguish repeat attenuation from population coverage");
 
   // Exercise the actual launch options: rendering HTML alone cannot detect a
   // DialogV2 configuration that Foundry rejects before opening the window.
