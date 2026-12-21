@@ -342,6 +342,18 @@ try {
         assert.equal(cleanApp.rendered, false);
         assert.equal(viewReads, readsBeforeCleanClose, "closing a clean planner must not read world data");
 
+        // UX-04: lock-only draft shows lock summary instead of "(0 жителей)"
+        holding.visibility = "public";
+        holding.gm.playersCanEditBuildings = true;
+        const lockApp = await openPlanner();
+        lockApp.draft.plan.locks.push({ personId: "worker-0", sourceId: "wood", functionId: "craft:logs" });
+        const lockContext = await lockApp._prepareContext({});
+        assert.equal(lockContext.dirty, true);
+        assert.equal(lockContext.changes.length, 0);
+        assert.equal(lockContext.lockChanges.length, 1);
+        assert.equal(lockContext.changesSummary, "закрепления: 1");
+        await lockApp.close({});
+
         // PR #39 audit regression: reopening planner without returnTo clears any stale returnTo callback
         let staleReturnCalls = 0;
         const withReturn = SkyholdWorkforcePlanner.open({ holdingId: holding.id, returnTo: () => { staleReturnCalls += 1; } });

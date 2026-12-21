@@ -60,7 +60,7 @@
             </article>
             {{#if control.hasJobs}}<div class="fbls-control-jobs">
               {{#each control.jobs}}<article class="fbls-control-job fbls-stack">
-                <header class="fbls-card-header"><h4 class="fbls-heading-section">{{name}}</h4><span class="fbls-chip">{{count}} · {{allocatedQd}} QD</span></header>
+                <header class="fbls-card-header"><h4 class="fbls-heading-section">{{name}}</h4><span class="fbls-chip">{{workerCount}} сотр. · {{allocatedQd}} QD</span></header>
                 <small>{{role}} · порог {{qd}} QD за десятник · {{stateLabel}}{{#if admission}}. Допуск: {{admission}}{{/if}}</small>
                 {{#if staffing}}<p>{{staffing}}</p>{{/if}}
             {{#if hasCapacityLimit}}<p>Резерв: {{buildingUsedQd}} / {{capacityQd}} QD</p>{{/if}}

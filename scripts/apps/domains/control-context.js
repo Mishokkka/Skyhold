@@ -114,12 +114,13 @@ export function prepareControlContext(holding, catalog = [], summary = {}, manag
       const institution = controlTier(building.control.ceiling);
       const staffing = building.control.generalPerWorker > 0 && institution
         ? `${source?.workers ?? 0} из ${whole(building.workersMax)} работников · охват ${source?.effectiveCapacity ?? 0} из ${whole(building.control.capacity)} · ${institution.tier} ступень` : "";
+      const workerCount = new Set(workerIds).size;
       return { id: building.id, staffing, name: building.name || "Здание", role: building.workerRole || "Сотрудник учреждения",
         workers, hasWorkers: workers.length > 0, capacityQd, buildingUsedQd, allocatedQd,
         hasCapacityLimit: capacityQd !== null,
         capacityFull: canAssign && state.operational && availableFunctions.length > 0
           && capacityQd !== null && buildingUsedQd >= capacityQd,
-        count: new Set(workerIds).size, qd: functions[0]?.minQd ?? 0, admission: building.workerProfile?.admission?.text || "",
+        count: workerCount, workerCount, qd: functions[0]?.minQd ?? 0, admission: building.workerProfile?.admission?.text || "",
         candidates, availableFunctions, multipleFunctions: availableFunctions.length > 1, firstFunctionId: availableFunctions[0]?.functionId,
         canAdd: canAssign && state.operational && availableFunctions.length > 0
           && (capacityQd === null || buildingUsedQd < capacityQd) && candidates.length > 0,

@@ -8,9 +8,17 @@ const previewActions = new Set([
 ]);
 const unknownMessage = "Результат действия неизвестен. Проверьте текущее состояние перед повторной отправкой.";
 const conflictMessage = "Данные изменились. Проверьте обновлённые сведения и введённые поля.";
+const PUBLIC_CONFLICT_MESSAGES = new Set([
+  CREW_ALREADY_ROLLED,
+  "Пока не выполнены требования чертежа.",
+  "Бригада сейчас не может начать работы.",
+  "Этот проект нельзя отменить.",
+  "Сначала решите, что делать со стадом.",
+  "Сейчас нельзя начать ремонт."
+]);
 
 function failureMessage(error, user) {
-  if (error.code === COMMAND_ERROR.CONFLICT && error.message === CREW_ALREADY_ROLLED) return CREW_ALREADY_ROLLED;
+  if (error.code === COMMAND_ERROR.CONFLICT && PUBLIC_CONFLICT_MESSAGES.has(error.message)) return error.message;
   if (error.code === COMMAND_ERROR.CONFLICT) return (user?.isGM && error.message) || conflictMessage;
   if (error.code === COMMAND_ERROR.FORBIDDEN) return "Действие недоступно. Обновите окно или обратитесь к ГМу.";
   if (user?.isGM && error.code === COMMAND_ERROR.INVALID && error.message) return error.message;

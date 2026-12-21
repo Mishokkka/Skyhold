@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
+import { EconomyEventDomain, tendayPeriodRange } from "../apps/domains/events/economy-events.js";
 import { SkyholdData } from "../data/store.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { stableDataHash } from "../data/storage-commit.js";
@@ -384,6 +384,13 @@ function checkReportFlows() {
   const finance = combineTendayReports(debtPeriods).finance;
   assert.equal(finance.obligations.length, 3, "a carried obligation is represented once, alongside both periods");
   assert.equal(finance.obligations.find((row) => row.id === "old-debt").outstandingCopper, 0, "the latest settlement of carried debt wins");
+  assert.deepEqual(tendayPeriodRange({ qd: 80, clock: { beforePeriod: 1, afterPeriod: 3 } }), { plural: true, label: "№2–3" });
+  assert.deepEqual(tendayPeriodRange({ qd: 40, clock: { beforePeriod: 0, afterPeriod: 1 } }), { plural: false, label: "№1" });
+  const workCombined = combineTendayReports([
+    { clock: { beforePeriod: 1 }, report: { work: ["Рост"], ledger: [] } },
+    { clock: { beforePeriod: 2 }, report: { work: ["Уборка"], ledger: [] } }
+  ]);
+  assert.deepEqual(workCombined.work, ["Десятник №2: Рост", "Десятник №3: Уборка"]);
 }
 
 export async function checkTimeAdvancement() {

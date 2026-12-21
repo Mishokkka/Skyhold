@@ -88,7 +88,16 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
   static rerenderOpen({ skipFocused = false } = {}) {
     for (const app of this.instances) {
       if (app.constructor !== this || !app.rendered || app.client.busy) continue;
-      if (skipFocused && app.element?.contains(globalThis.document?.activeElement)) continue;
+      const active = globalThis.document?.activeElement;
+      const focusedInside = Boolean(active && app.element?.contains(active));
+      const editingControl = focusedInside && /^(INPUT|TEXTAREA|SELECT)$/.test(String(active?.tagName ?? ""));
+      const hasDrafts = Boolean(app.drafts?.size);
+      if (skipFocused && (hasDrafts || editingControl)) {
+        if (!app.notice?.canRetry) {
+          app.notice = { tone: "warning", message: "Данные поселения обновились. Проверьте введённые поля перед сохранением." };
+        }
+        continue;
+      }
       app.render({ focus: false });
     }
   }

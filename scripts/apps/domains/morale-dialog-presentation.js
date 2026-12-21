@@ -78,7 +78,9 @@ export function renderMoraleDialog(context = {}) {
   const special = number(control.unrestOnlyControl);
   const dice = number(control.unrestDice);
   const risk = dice ? `${dice}к6 · ${number(control.unrestRiskPercent)}%` : "Нет риска";
-  const specialText = special ? `Специальный Контроль ${special < 0 ? "добавляет" : "снимает"} ${Math.abs(special)}к6 · ` : "";
+  const specialText = special
+    ? `Специальный Контроль ${special < 0 ? "добавляет" : "снимает"} ${Math.abs(special)}к6${special > 0 && rawMorale <= -30 && sources.population ? " (после учёта охвата; при Бунтах остаётся минимум 1)" : ""} · `
+    : "";
   const unrest = rawMorale >= 0 ? "<p>Беспорядки не ожидаются</p>" : `
       <div class="fbls-morale-control__facts">
         <span>Довольство <b>${rawMorale}</b></span> → <span>Защита <b>+${number(control.institutionalProtection)}</b></span> →
@@ -121,9 +123,9 @@ export function renderMoraleDialog(context = {}) {
       <header><span><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Из чего складывается</span><small>Сумма всех действующих источников</small></header>
       <div class="fbls-morale-sources">${sourceCards}</div>
       <div class="fbls-morale-equation">
-        <span>Выпуск по прошлому десятнику</span>
+        <span>Выпуск по прошлому десятнику (применится в расчёте)</span>
         <strong>${escapeHtml(signed(context.yieldPercent))}%</strong>
-        <span>При текущем уровне: ${escapeHtml(signed(state.yieldPercent))}%</span>
+        <span>При текущем уровне (прогноз): ${escapeHtml(signed(state.yieldPercent))}%</span>
       </div>
     </section>
 

@@ -134,7 +134,16 @@ export async function prepareSingleTenday(input, deps) {
     warnings.push(...transportTendayWarnings(preparedHolding));
   }
   if (deps.safeNumber(report?.food?.hungryResidentDays, 0) > 0) warnings.push({ key: "food", severity: "danger", text: `Голод: ${report.food.hungryResidentDays} человеко-дней без пищи.` });
-  if (deps.safeNumber(report?.treasury?.deficit, 0) > 0) warnings.push({ key: "treasury", severity: "danger", text: `Дефицит казны: ${deps.formatCurrency(report.treasury.deficit)}.` });
+  const totalDeficit = deps.safeNumber(report?.treasury?.deficit, 0);
+  const periodDeficit = report?.treasury?.periodDeficit === undefined ? totalDeficit : deps.safeNumber(report.treasury.periodDeficit, 0);
+  if (totalDeficit > 0) {
+    const deficitText = periodDeficit > 0 && periodDeficit < totalDeficit
+      ? `Недоплата за десятник: ${deps.formatCurrency(periodDeficit)} (общий долг: ${deps.formatCurrency(totalDeficit)}).`
+      : periodDeficit === 0
+        ? `Накопленный долг казны: ${deps.formatCurrency(totalDeficit)}.`
+        : `Дефицит казны: ${deps.formatCurrency(totalDeficit)}.`;
+    warnings.push({ key: "treasury", severity: "danger", text: deficitText });
+  }
   if ((report?.skipped ?? []).length) warnings.push({ key: "skipped", severity: "warning", text: `Не выполнено операций: ${report.skipped.length}.` });
   if (dueEvents.length) warnings.push({ key: "due-events", severity: "warning", text: `Подошёл срок запланированных событий: ${dueEvents.length}.` });
   for (const text of events?.warnings ?? []) warnings.push({ key: "events", severity: "warning", text: String(text) });

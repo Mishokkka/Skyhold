@@ -27,6 +27,17 @@ import { productionOperationFunctionId } from "../../../data/access-guard.js";
 import { resolveCanonicalFunctionProvider } from "../../../engines/production/building-queries.js";
 import { projectPublicTendayChatV74, tendayProductionReportRows } from "../../../engines/production/projection.js";
 
+export function tendayPeriodRange(prepared = {}) {
+  const after = Number(prepared?.clock?.afterPeriod);
+  const before = Number(prepared?.clock?.beforePeriod);
+  const count = Math.max(1, Math.floor((Number(prepared?.qd) || 40) / 40));
+  const first = Number.isFinite(before) ? before + 1 : Number.isFinite(after) ? Math.max(1, after - count + 1) : NaN;
+  if (count > 1 && Number.isFinite(first) && Number.isFinite(after) && after > first) {
+    return { plural: true, label: `№${first}–${after}` };
+  }
+  return { plural: false, label: `№${prepared?.clock?.afterPeriod ?? "—"}` };
+}
+
 export const EconomyEventActions = {
   click: {
     "run-economy-period": "_onRunEconomyPeriod",
@@ -152,11 +163,12 @@ async _applyPreparedTendayOperation(prepared = {}) {
     }
     if (prepared.preparedSharedMarkets) data.meta.sharedMarkets = clone(prepared.preparedSharedMarkets);
     if (prepared.preparedSharedTransport) data.meta.transportV2 = clone(prepared.preparedSharedTransport);
+    const periodRange = tendayPeriodRange(prepared);
     appendHoldingOperation(holding, {
       operationId: prepared.operationId,
       type: "tenday",
       createdAt: new Date().toISOString(),
-      title: `Проведён десятник №${prepared.clock?.afterPeriod ?? "—"}: ${prepared.holdingName}`,
+      title: `${periodRange.plural ? "Проведены десятники" : "Проведён десятник"} ${periodRange.label}: ${prepared.holdingName}`,
       summary: `Казна ${prepared.changeSet?.money?.deltaText ?? "0"}; изменено ресурсов ${prepared.changeSet?.resources?.length ?? 0}; стройки ${prepared.report?.construction?.attempts ?? 0}; события ${prepared.events?.events?.length ?? 0}.`,
       payload
     });
@@ -446,11 +458,13 @@ async _postTendaySummaryChat(holding, prepared = {}) {
   const consumedCount = production.consumed.length + (report.consumed ?? []).length;
   const treasuryText = isPublic ? `по открытым записям: ${moneyDeltaText}`
     : `${this._formatCopperCurrency(money.before)} → ${this._formatCopperCurrency(money.after)} (${moneyDeltaText})`;
+  const periodRange = tendayPeriodRange(prepared);
+  const periodHeading = `${periodRange.plural ? "Десятники" : "Десятник"} ${periodRange.label}`;
   await createHoldingChatMessage(holding, {
     speaker: foundryChatSpeaker({ alias: holding.name || "Владение" }),
     content: `
       <div class="fbls-chat-card fbls-chat-tenday-summary">
-        <h3>Десятник №${escapeHtml(prepared?.clock?.afterPeriod ?? "—")}: ${escapeHtml(holding.name || "Владение")}</h3>
+        <h3>${escapeHtml(periodHeading)}: ${escapeHtml(holding.name || "Владение")}</h3>
         <p><strong>Казна:</strong> ${escapeHtml(treasuryText)}.</p>
         ${isPublic ? "" : `<p><strong>Пища:</strong> съедено ${this._safeNumber(food.eaten, 0)} из ${this._safeNumber(food.needed, 0)}${this._safeNumber(food.hungryResidentDays, 0) > 0 ? `; голод ${this._safeNumber(food.hungryResidentDays, 0)} человеко-дней` : ""}.</p>`}
         <p><strong>Хозяйство:</strong> производственных изменений ${producedCount}, расходных ${consumedCount}${isPublic ? "" : `; стройки ${this._safeNumber(construction.attempts, 0)}, завершено ${this._safeNumber(construction.completed, 0)}`}${skipped.length ? `; не выполнено ${skipped.length}` : ""}.</p>
