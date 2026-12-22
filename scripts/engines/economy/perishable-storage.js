@@ -54,7 +54,7 @@ export function cancelPerishableStoragePeriod(holding) {
 }
 
 function expiredVisibility(holding, row, roomId) {
-  if (row?.visibility === "gm") return "gm";
+  if (row?.visibility === "gm" || row?.gmOnly === true) return "gm";
   const normalizedRoom = normalizeStorageRoomId(roomId ?? row?.roomId ?? row?.storageRoomId);
   if (normalizedRoom !== "outdoors" && !canReadWorkTarget(holding, { sourceId: normalizedRoom }, { isGM: false })) return "gm";
   return "public";
@@ -100,7 +100,7 @@ export function finishPerishableStoragePeriod({
   const aggregated = new Map();
   for (const item of result.expired) {
     const key = `${item.rowId}\u0000${item.resourceId}\u0000${item.roomId}`;
-    const visibility = expiredVisibility(holding, rowById.get(String(item.rowId ?? "")), item.roomId);
+    const visibility = expiredVisibility(holding, item.visibility === "gm" ? item : rowById.get(String(item.rowId ?? "")), item.roomId);
     const current = aggregated.get(key) ?? { ...item, qty: 0, visibility };
     current.qty += item.qty;
     aggregated.set(key, current);

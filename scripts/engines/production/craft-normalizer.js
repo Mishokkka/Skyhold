@@ -55,7 +55,7 @@ function recipeSnapshot(recipe) {
     agingQd: whole(recipe.agingQd ?? 0, "agingQd"), shelfLifeQd: whole(recipe.shelfLifeQd ?? 0, "shelfLifeQd") || null });
 }
 
-const RECEIPT_STRING_META = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag"]);
+const RECEIPT_STRING_META = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag", "visibility"]);
 const RECEIPT_BOOL_META = Object.freeze(["forSale", "noAutoConsume", "foodEdible"]);
 
 function receiptRowMeta(value) {

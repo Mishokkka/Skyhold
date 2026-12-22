@@ -556,7 +556,8 @@ function resourceRowMetadata(row) {
     foodEdible: Boolean(row.foodEdible ?? false),
     foodType: String(row.foodType ?? "").trim().toLowerCase(),
     shelfLifeQd: nonNegativeInteger(row.shelfLifeQd, 0),
-    categoryTag: normalizeCategoryTagValue(row.categoryTag)
+    categoryTag: normalizeCategoryTagValue(row.categoryTag),
+    ...(row.visibility === "gm" || row.gmOnly === true ? { visibility: "gm" } : {})
   };
 }
 
@@ -582,7 +583,8 @@ export function reclassifyResourceRow(row, resourceId) {
   return normalizeResourceRow({
     id: row.id, resourceId, name: custom ? "Свой ресурс" : undefined,
     roomId: row.roomId, qty: row.qty, batches: row.batches, notes: row.notes,
-    forSale: row.forSale, noAutoConsume: row.noAutoConsume
+    forSale: row.forSale, noAutoConsume: row.noAutoConsume,
+    ...(row.visibility === "gm" || row.gmOnly === true ? { visibility: "gm" } : {})
   }, { compactBatches: false });
 }
 

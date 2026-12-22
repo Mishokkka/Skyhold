@@ -1235,6 +1235,38 @@ for (const user of [player, gm]) {
   const playerProjected = projectTendayReportV74(spoilHolding, spoilReport, player);
   assert.deepEqual(playerProjected.ledger.map((row) => row.qty), [-4], "player sees only explicit public stock expiration in public rooms");
 
+  // 4d-2. Live smoke a899472 regression: normalizeResourceRow & storageResourceStackKey preserve visibility:"gm" on storage rows,
+  // so finishPerishableStoragePeriod stamps visibility:"gm" on hidden stock in public "outdoors" and player herd summary excludes it.
+  const { normalizeResourceRow, storageResourceStackKey } = await import("../core/resources.js");
+  const { finishPerishableStoragePeriod } = await import("../engines/economy/perishable-storage.js");
+  const pubMilkRow = normalizeResourceRow({ id: "pub-milk", resourceId: "milk", qty: 41, roomId: "outdoors", batches: [{ id: "b-pub", qty: 41, ageQd: 7 }] });
+  const gmMilkRow = normalizeResourceRow({ id: "gm-milk", resourceId: "milk", qty: 13, roomId: "outdoors", visibility: "gm", batches: [{ id: "b-gm", qty: 13, ageQd: 7 }] });
+  assert.equal(gmMilkRow.visibility, "gm", "normalizeResourceRow must preserve visibility:'gm'");
+  assert.notEqual(storageResourceStackKey(pubMilkRow), storageResourceStackKey(gmMilkRow), "public and GM stock rows must not share stack key");
+  const mixedSpoilHolding = structuredClone(initialHolding);
+  mixedSpoilHolding.buildings.list.push(shell("pen-mix", {
+    name: "Хлев",
+    production: { version: 2, operations: [{ id: "herd", kind: "livestock", enabled: true, speciesId: "goats", herd: { adults: 2, breedingMales: 1 } }] }
+  }));
+  mixedSpoilHolding.storage.resources = [pubMilkRow, gmMilkRow];
+  const liveLedger = [];
+  finishPerishableStoragePeriod({
+    holding: mixedSpoilHolding, elapsedQd: 40, report: { food: { lines: [] } },
+    appendLedger: (_rep, entries) => { liveLedger.push(...entries); }
+  });
+  const mixedRawReport = {
+    periodQd: 40,
+    production: { operations: [], outputs: [{ sourceId: "pen-mix", functionId: "livestock:herd", resourceId: "milk", qty: 43, roomId: "outdoors" }], inputs: [] },
+    ledger: liveLedger
+  };
+  const gmMixedHtml = render("building-window", describeBuildingWindowV74({ ...harness(gm, mixedSpoilHolding).readState(), lastReport: mixedRawReport }, "pen-mix", "production"));
+  const playerMixedHtml = render("building-window", describeBuildingWindowV74({
+    ...harness(player, mixedSpoilHolding).readState(),
+    lastReport: projectTendayReportV74(mixedSpoilHolding, mixedRawReport, player)
+  }, "pen-mix", "production"));
+  assert.match(gmMixedHtml, /порча на складе −54/, "GM sees total milk spoilage (41 public + 13 hidden)");
+  assert.match(playerMixedHtml, /порча на складе −41/, "player sees only public milk spoilage (excludes 13 hidden)");
+
   // 4e. S6b: player culture/leisure profile summary localizes hospitality in Russian.
   const innHolding = structuredClone(initialHolding);
   innHolding.buildings.list.push(shell("inn-loc", {
