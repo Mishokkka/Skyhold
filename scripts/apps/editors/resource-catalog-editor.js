@@ -31,8 +31,8 @@ export class SkyholdResourceCatalogEditor extends FloatingTooltipsMixin(PendingF
     return app;
   }
 
-  static pick({ selectedId = "", onSelect = null } = {}) {
-    return this.open({ picker: { selectedId: String(selectedId ?? ""), onSelect } });
+  static pick({ selectedId = "", onSelect = null, onClose = null } = {}) {
+    return this.open({ picker: { selectedId: String(selectedId ?? ""), onSelect, onClose } });
   }
 
   async _prepareContext(options) {
@@ -59,9 +59,9 @@ export class SkyholdResourceCatalogEditor extends FloatingTooltipsMixin(PendingF
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
+    this._bindEvents(root);
     bindInputGuards(root, { textareaSanitizer: sanitizeTextBlock });
     bindGlobalInputGuard(this, root);
-    this._bindEvents(root);
     this._applySearch(root, this.search);
     bindImageFallbacks(root);
   }
@@ -90,6 +90,23 @@ export class SkyholdResourceCatalogEditor extends FloatingTooltipsMixin(PendingF
       this.search = String(field.value ?? "");
       this._applySearch(root, this.search);
     }, options);
+    const onEscape = (event) => {
+      if (!this.picker || event.key !== "Escape") return;
+      const active = globalThis.document?.activeElement;
+      const inside = (event.target && root.contains?.(event.target)) || (active && root.contains?.(active));
+      if (!inside) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      this.close();
+    };
+    globalThis.window?.addEventListener?.("keydown", onEscape, { capture: true, signal: controller.signal });
+    root.addEventListener("keydown", (event) => {
+      if (!this.picker || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.close();
+    }, options);
   }
 
   async _onSelect(event, element) {
@@ -107,6 +124,7 @@ export class SkyholdResourceCatalogEditor extends FloatingTooltipsMixin(PendingF
     try {
       const callback = this.picker.onSelect;
       if (typeof callback === "function") await callback(resource);
+      this._pickerSelected = true;
       await this.close();
     } finally {
       this._selectingResource = false;
@@ -163,9 +181,13 @@ export class SkyholdResourceCatalogEditor extends FloatingTooltipsMixin(PendingF
   }
 
   async _onClose(options) {
+    const cancelled = Boolean(this.picker && !this._pickerSelected);
+    const onClose = this.picker?.onClose;
+    this._pickerSelected = false;
     await super._onClose(options);
     this._resourceAbortController?.abort?.();
     unbindGlobalInputGuard(this);
+    if (cancelled && typeof onClose === "function") onClose();
   }
 }
 

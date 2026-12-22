@@ -1,5 +1,6 @@
 import { isPerishableFoodDefinition } from "../../core/perishable-food.js";
 import { buildingOperationalState } from "../../core/building-state.js";
+import { canReadWorkTarget } from "../../data/access-guard.js";
 import {
   beginResourceBatchPeriod,
   cancelResourceBatchPeriod,
@@ -52,6 +53,13 @@ export function cancelPerishableStoragePeriod(holding) {
   cancelResourceBatchPeriod(holding);
 }
 
+function expiredVisibility(holding, row, roomId) {
+  if (row?.visibility === "gm") return "gm";
+  const normalizedRoom = normalizeStorageRoomId(roomId ?? row?.roomId ?? row?.storageRoomId);
+  if (normalizedRoom !== "outdoors" && !canReadWorkTarget(holding, { sourceId: normalizedRoom }, { isGM: false })) return "gm";
+  return "public";
+}
+
 /** Raw ingredients may expire between the daily deliveries and processing shifts. */
 export function expireProductionIngredients(holding, step, report, appendLedger) {
   for (const row of holding?.storage?.resources ?? []) {
@@ -69,7 +77,8 @@ export function expireProductionIngredients(holding, step, report, appendLedger)
     report.food ??= { lines: [] };
     report.food.expiredQty = (report.food.expiredQty ?? 0) + qty;
     appendLedger?.(report, { domain: "food", kind: "resource", resourceId: row.resourceId, name, qty: -qty,
-      roomId: row.roomId, source: "Порча сырья", status: "expired", note: `Истёк срок к ${step} QD периода` });
+      roomId: row.roomId, source: "Порча сырья", status: "expired", note: `Истёк срок к ${step} QD периода`,
+      visibility: expiredVisibility(holding, row, row.roomId) });
   }
 }
 
@@ -87,10 +96,12 @@ export function finishPerishableStoragePeriod({
   });
   if (!result.expiredQty) return result;
 
+  const rowById = new Map((holding?.storage?.resources ?? []).map((row) => [String(row?.id ?? ""), row]));
   const aggregated = new Map();
   for (const item of result.expired) {
     const key = `${item.rowId}\u0000${item.resourceId}\u0000${item.roomId}`;
-    const current = aggregated.get(key) ?? { ...item, qty: 0 };
+    const visibility = expiredVisibility(holding, rowById.get(String(item.rowId ?? "")), item.roomId);
+    const current = aggregated.get(key) ?? { ...item, qty: 0, visibility };
     current.qty += item.qty;
     aggregated.set(key, current);
   }
@@ -111,7 +122,8 @@ export function finishPerishableStoragePeriod({
       roomId: item.roomId,
       source: "Порча запасов",
       status: "expired",
-      note: `Возраст ${item.ageQd} QD; срок ${item.effectiveShelfLifeQd} QD`
+      note: `Возраст ${item.ageQd} QD; срок ${item.effectiveShelfLifeQd} QD`,
+      visibility: item.visibility
     })));
   }
   return result;

@@ -1196,6 +1196,54 @@ for (const user of [player, gm]) {
   });
   assert.equal(badPack.ok, false);
   assert.match(badPack.errors[0], /Здание 1 \(b-bad\).*некорректный альтернативный рецепт/);
+
+  // 4. Live smoke 6f9b873 regressions (S2, S4, S5, S6):
+  // 4a. S5: BuildingWindowV74 overview renders ONLY ONE "Сохранить правки здания" button (native form submit, not empty command-controls patch).
+  const gmOverviewHtml = render("building-window", describeBuildingWindowV74(gmPatchTest.readState(), shop.id, "overview"));
+  assert.equal((gmOverviewHtml.match(/Сохранить правки здания/g) ?? []).length, 1,
+    "GM building overview must have exactly one save button");
+  assert.doesNotMatch(gmOverviewHtml, /data-command-type="gm-building-modify"/,
+    "gm-building-modify.patch must not be rendered as an empty command-controls button");
+
+  // 4b. S2 UX: multi-target building card prefixes idle line name on problem summary.
+  const multiIdleHolding = structuredClone(initialHolding);
+  const multiCard = describeBuildingCardV74(multiIdleHolding, shop, player);
+  assert.match(multiCard.problem, /^Столярные работы: /);
+
+  // 4c. S4a: sowing phase shows remaining labor QD and worker-day equivalent (not calendar days).
+  const sowingHolding = structuredClone(initialHolding);
+  sowingHolding.buildings.list[0].production.operations[1].phase = "sowing";
+  sowingHolding.buildings.list[0].production.operations[1].phaseProgressQd = 1;
+  sowingHolding.buildings.list[0].production.operations[1].crops[0].sowingWorkQd = 24;
+  const sowingHtml = render("building-window", describeBuildingWindowV74(harness(player, sowingHolding).readState(), shop.id, "production"));
+  assert.match(sowingHtml, /Осталось труда: 23 QD \(~6 чел\.-дн\.\)/);
+
+  // 4d. S4b: projectTendayReportV74 preserves ONLY explicitly visibility:"public" expired rows in visible rooms (drops untagged legacy & GM stock/rooms).
+  const { projectTendayReportV74 } = await import("../engines/production/projection.js");
+  const spoilHolding = structuredClone(initialHolding);
+  spoilHolding.buildings.list.push(shell("gm-cellar", { name: "Тайный погреб", visibility: "gm", functions: { storage: true }, storage: { capacity: 50 } }));
+  const spoilReport = {
+    periodQd: 40,
+    production: { operations: [], outputs: [{ sourceId: "pen-cr", functionId: "livestock:herd", resourceId: "milk", qty: 10, roomId: "outdoors" }], inputs: [] },
+    ledger: [
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -4, roomId: "outdoors", status: "expired", visibility: "public" },
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -5, roomId: "outdoors", status: "expired" },
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -2, roomId: "outdoors", status: "expired", visibility: "gm" },
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -3, roomId: "gm-cellar", status: "expired", visibility: "public" }
+    ]
+  };
+  const playerProjected = projectTendayReportV74(spoilHolding, spoilReport, player);
+  assert.deepEqual(playerProjected.ledger.map((row) => row.qty), [-4], "player sees only explicit public stock expiration in public rooms");
+
+  // 4e. S6b: player culture/leisure profile summary localizes hospitality in Russian.
+  const innHolding = structuredClone(initialHolding);
+  innHolding.buildings.list.push(shell("inn-loc", {
+    name: "Трактир", functions: { culture: true },
+    service: { leisure: { functionId: "culture", kind: "hospitality", capacity: 15, qdPerCapacity: 1 } }
+  }));
+  const innCultureHtml = render("building-window", describeBuildingWindowV74(harness(player, innHolding).readState(), "inn-loc", "culture"));
+  assert.match(innCultureHtml, /Вид досуга: Гостеприимство/);
+  assert.doesNotMatch(innCultureHtml, /hospitality/);
 }
 
 console.log("Production v74 stage 3B: rendered role projections, field policy, offline dispatch, previews, retries and focus passed.");

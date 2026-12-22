@@ -266,13 +266,21 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     const { path, selectedId } = currentTarget.dataset;
     const form = currentTarget.form ?? currentTarget.closest?.("[data-v74-form]");
     const { SkyholdResourceCatalogEditor } = await import("../editors/resource-catalog-editor.js");
-    return SkyholdResourceCatalogEditor.pick({ selectedId, onSelect: (resource) => {
-      if (!currentTarget.isConnected) throw new TypeError("Откройте выбор ресурса ещё раз.");
-      this.changeNative(form, path, { resource });
-      const focus = this.focusDescriptor(currentTarget);
-      this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
-      return this.render();
-    } });
+    return SkyholdResourceCatalogEditor.pick({
+      selectedId,
+      onSelect: (resource) => {
+        if (!currentTarget.isConnected) throw new TypeError("Откройте выбор ресурса ещё раз.");
+        this.changeNative(form, path, { resource });
+        const focus = this.focusDescriptor(currentTarget);
+        this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
+        return this.render();
+      },
+      onClose: () => {
+        const selector = `[data-action="v74-resource"][data-path="${escape(path)}"]`;
+        const target = currentTarget.isConnected ? currentTarget : this.element?.querySelector?.(selector);
+        target?.focus?.();
+      }
+    });
   }
 
   onFieldInput(event) {

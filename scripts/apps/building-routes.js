@@ -1,4 +1,5 @@
 import { requestSkyholdAppRender } from "./registry.js";
+import { bringWindowFrameToFront, focusApplicationContent, rememberProtectedSkyholdWindow, windowFrameForElement } from "./common/window-focus-keeper.js";
 import { SkyholdData, requestBuildingOperation } from "../data/store.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { hydrateTendayOperation } from "../engines/tenday/operation-payload.js";
@@ -47,22 +48,36 @@ function findOpenWindow(Window, { holdingId, buildingId }) {
   return null;
 }
 
-function showWindow(Window, options) {
+function raiseBuildingWindow(app) {
+  const frame = app?._getWindowFrameElement?.() ?? windowFrameForElement(app?.element) ?? app?.element;
+  app?.bringToFront?.();
+  if (frame) {
+    rememberProtectedSkyholdWindow(frame);
+    bringWindowFrameToFront(frame);
+  }
+  focusApplicationContent(app, { options: { focus: true } });
+}
+
+async function showWindow(Window, options) {
   rememberAppClass(Window);
   const existing = findOpenWindow(Window, options);
   if (existing) {
     if (options.returnTo !== undefined) existing.returnToParent = options.returnTo;
     if (options.templateId) existing.showPassport(options.templateId);
-    existing.render({ force: true, focus: true });
+    await existing.render({ force: true, focus: true });
+    raiseBuildingWindow(existing);
     return existing;
   }
   const app = new Window({ ...options, ports });
   if (options.templateId) app.showPassport(options.templateId);
   Window.instances?.add(app);
-  Promise.resolve(app.render({ force: true, focus: true })).catch((error) => {
+  try {
+    await app.render({ force: true, focus: true });
+    raiseBuildingWindow(app);
+  } catch (error) {
     if (!app.rendered) Window.instances?.delete(app);
     console.error("FBL Skyhold | Failed to open building window", error);
-  });
+  }
   return app;
 }
 

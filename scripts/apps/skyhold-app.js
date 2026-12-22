@@ -124,19 +124,46 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     const app = this.instance;
     if (!app?.rendered) return;
 
-    const active = globalThis.document?.activeElement;
+    const doc = globalThis.document;
+    const active = doc?.activeElement;
     const activeManager = active?.closest?.(".fbl-skyhold-app");
     const activeControl = activeManager && active?.matches?.("input, textarea, select, [contenteditable='true']");
+    const isBuildingsFilter = Boolean(activeManager && active?.matches?.("[data-v74-query], [data-v74-filter]"));
+    const focusedOtherWindow = Boolean(active && active !== doc?.body && active !== doc?.documentElement && activeManager !== app.element);
 
     // External writes must never raise the large manager above another Foundry
     // window, nor tear down a control in which the user is currently editing.
-    if (hasActiveProtectedSkyholdWindow({ recentMs: 5000 }) || activeManager !== app.element || activeControl) {
+    if (hasActiveProtectedSkyholdWindow({ recentMs: 5000 }) || focusedOtherWindow || (activeControl && !isBuildingsFilter)) {
       app._pendingExternalRerender = true;
       return;
     }
 
+    const filterFocus = isBuildingsFilter ? {
+      selector: active.matches("[data-v74-query]") ? "[data-v74-query]" : "[data-v74-filter]",
+      start: active.selectionStart,
+      end: active.selectionEnd,
+      direction: active.selectionDirection
+    } : null;
+
     app._pendingExternalRerender = false;
-    app.requestRender({ focus: false });
+    const promise = app.requestRender({ focus: false });
+    if (filterFocus && promise?.then) {
+      promise.then(() => {
+        const current = globalThis.document?.activeElement;
+        if (current && current !== globalThis.document?.body && current !== globalThis.document?.documentElement
+          && current.isConnected !== false && !app.element?.contains?.(current)) return;
+        const next = app.element?.querySelector?.(filterFocus.selector);
+        if (!next || typeof next.focus !== "function") return;
+        try {
+          next.focus({ preventScroll: true });
+          if (Number.isFinite(filterFocus.start) && typeof next.setSelectionRange === "function") {
+            next.setSelectionRange(filterFocus.start, filterFocus.end, filterFocus.direction ?? "none");
+          }
+        } catch (_error) {
+          // Ignore non-selectable controls.
+        }
+      });
+    }
   }
 
   requestRender(options = {}) {
@@ -391,6 +418,10 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       expandedPersonId: this.expandedPersonId,
       storageBatchSelection: active.storage ? this.storageBatchSelection.get(activeHolding?.id) : null,
       storageSearchQuery: active.storage ? this.storageSearchQuery : "",
+      buildingSearch: active.buildings ? {
+        query: this._buildingSessions?.get(activeHolding?.id)?.query ?? "",
+        filter: this._buildingSessions?.get(activeHolding?.id)?.filter ?? "all"
+      } : null,
       generatorConfig: active.gm ? this.generatorConfig : null,
       generatorPreview: active.gm ? this.generatorPreview : null,
       activeGeneratedPersonIndex: active.gm ? this.activeGeneratedPersonIndex : null,

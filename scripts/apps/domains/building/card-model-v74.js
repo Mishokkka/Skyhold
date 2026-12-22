@@ -260,7 +260,9 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const block = financeObligationBlockers({ finance: holding.finance }).buildings[buildingId];
   const debt = Object.entries(block?.operatingByFunction ?? {}).reduce((sum, [id, row]) =>
     sum + (id === "operation" || targets.some((target) => target.functionId === id) ? row.debtCopper : 0), block?.baseDebtCopper ?? 0);
-  const problem = reasons[state.blockedReason] || (debt ? "Долг: " + debt + " ММ" : targets.find((row) => row.idleReason)?.idleReason);
+  const idleTarget = targets.find((row) => row.idleReason);
+  const idleProblem = idleTarget ? (targets.length > 1 && idleTarget.label ? `${idleTarget.label}: ${idleTarget.idleReason}` : idleTarget.idleReason) : "";
+  const problem = reasons[state.blockedReason] || (debt ? "Долг: " + debt + " ММ" : idleProblem);
   const states = { projects: project, active: state.operational, stopped: !state.operational && !project,
     attention: Boolean(debt || (project ? !crew : problem)), hidden: building.visibility === "gm" };
   return { buildingId, name: building.name, status, badges, metricLabels, targets, roles, effects, laborText, cost, debt,

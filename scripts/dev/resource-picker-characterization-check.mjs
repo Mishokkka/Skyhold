@@ -10,7 +10,7 @@ const original = { get: SkyholdData.get, transaction: SkyholdData.transaction, u
 const originalError = console.error;
 let restorePicker;
 try {
-  globalThis.foundry = { applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base } } };
+  globalThis.foundry = { applications: { api: { ApplicationV2: class { async _onClose() {} }, HandlebarsApplicationMixin: Base => Base } } };
   globalThis.game = { user: { isGM: true } };
   const errors = [];
   const warnings = [];
@@ -152,6 +152,18 @@ try {
   assert.equal(await click("resource-add"), false, "resource add rejection is handled at the actual event boundary");
   assert.equal(errors.length, 2, "each failed async action must report an error to the user");
   catalog._resourceAbortController.abort();
+
+  // Smoke 6f9b873 S5 UX: Escape closes picker, and closing without selecting calls onClose to restore focus.
+  let closeNotified = 0, escClosed = 0, closePromise = null;
+  const cancelPicker = new SkyholdResourceCatalogEditor({ picker: { onSelect: () => {}, onClose: () => { closeNotified += 1; } } });
+  cancelPicker.close = () => { escClosed += 1; closePromise = cancelPicker._onClose(); return closePromise; };
+  const escListeners = {};
+  cancelPicker._bindEvents({ addEventListener: (name, handler) => { escListeners[name] = handler; }, contains: () => true });
+  escListeners.keydown({ key: "Escape", preventDefault() {}, stopPropagation() {} });
+  await closePromise;
+  assert.equal(escClosed, 1, "Escape must close resource picker");
+  assert.equal(closeNotified, 1, "closing picker without selection must invoke onClose");
+  cancelPicker._resourceAbortController.abort();
 
   const template = readFileSync(new URL("../../templates/resource-row-editor.hbs", import.meta.url), "utf8");
   const fields = [...template.matchAll(/data-resource-field="([^"]+)"/g)].map(match => match[1]);
