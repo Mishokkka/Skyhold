@@ -75,6 +75,10 @@ export async function bindBuildingsTabV74(owner, root, { snapshot, readState, di
       const selector = event.target.matches("[data-v74-query]") ? "[data-v74-query]" : "[data-v74-filter]";
       const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = event.target;
       Promise.resolve(refresh()).then(() => {
+        const doc = (owner.element ?? root)?.ownerDocument ?? globalThis.document;
+        const current = doc?.activeElement;
+        if (current && current !== doc?.body && current !== doc?.documentElement
+          && current.isConnected !== false && !(owner.element ?? root)?.contains?.(current)) return;
         const next = (owner.element ?? root)?.querySelector?.(selector);
         if (!next || typeof next.focus !== "function") return;
         try {

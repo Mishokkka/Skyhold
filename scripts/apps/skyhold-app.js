@@ -149,6 +149,9 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     const promise = app.requestRender({ focus: false });
     if (filterFocus && promise?.then) {
       promise.then(() => {
+        const current = globalThis.document?.activeElement;
+        if (current && current !== globalThis.document?.body && current !== globalThis.document?.documentElement
+          && current.isConnected !== false && !app.element?.contains?.(current)) return;
         const next = app.element?.querySelector?.(filterFocus.selector);
         if (!next || typeof next.focus !== "function") return;
         try {
@@ -415,6 +418,10 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       expandedPersonId: this.expandedPersonId,
       storageBatchSelection: active.storage ? this.storageBatchSelection.get(activeHolding?.id) : null,
       storageSearchQuery: active.storage ? this.storageSearchQuery : "",
+      buildingSearch: active.buildings ? {
+        query: this._buildingSessions?.get(activeHolding?.id)?.query ?? "",
+        filter: this._buildingSessions?.get(activeHolding?.id)?.filter ?? "all"
+      } : null,
       generatorConfig: active.gm ? this.generatorConfig : null,
       generatorPreview: active.gm ? this.generatorPreview : null,
       activeGeneratedPersonIndex: active.gm ? this.activeGeneratedPersonIndex : null,

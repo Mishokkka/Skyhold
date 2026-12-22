@@ -76,7 +76,7 @@ export function productionDetails(snapshot, building, op, target) {
     const left = Math.max(0, total - (op.phaseProgressQd ?? 0));
     const stageText = op.phase === "growing"
       ? `До следующего этапа: ${Number(left.toFixed(2))} QD · созреет через ${days(left)} дн.`
-      : `До следующего этапа: ${Number(left.toFixed(2))} QD (${days(left)} дн.)`;
+      : `Осталось труда: ${Number(left.toFixed(2))} QD (~${days(left)} чел.-дн.)`;
     return { field: ["Посев: " + seasons(crop.sowingSeasons), stageText].filter(Boolean).join(" · ") };
   }
   if (op.kind === "livestock") {

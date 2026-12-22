@@ -58,14 +58,16 @@ export class TemplateBrowserV74 extends BuildingWindowBaseV74 {
   async onPlan({ currentTarget }) {
     if (!this.passport?.canPlan) return;
     const templateId = this.templateId;
+    let refreshPromise = null;
     const result = await this.runBuildingCommand({ type: "construction", action: "plan", args: { templateId } }, currentTarget, {
       onCommitted: ({ buildingId }) => {
         this.project = { id: buildingId, templateId };
+        refreshPromise = Promise.resolve(this.ports.refreshBuildings?.()).catch(() => {});
       }
     });
     const buildingId = result?.buildingId ?? this.project?.id;
     if (result?.ok) {
-      await this.ports.refreshBuildings?.();
+      await refreshPromise;
       if (buildingId) {
         const returnTarget = this.element?.querySelector('[data-action="v74-plan"], [data-action="v74-back"]') ?? currentTarget;
         await this.ports.openBuilding?.({

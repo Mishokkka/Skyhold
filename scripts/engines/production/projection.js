@@ -108,7 +108,8 @@ export function projectTendayReportV74(holding, report, user) {
     warnings: row.warnings, workerIds: (row.workerIds ?? []).filter((id) => residents.has(id)), caredDays: row.caredDays,
     feedConsumed: row.feedConsumed, harvestedQty: row.harvestedQty, completedCount: row.completed?.length ?? 0
   }));
-  const ledger = visible(report.ledger).filter((row) => (row.sourceId && row.functionId) || row.status === "expired");
+  const ledger = visible(report.ledger).filter((row) => (row.sourceId && row.functionId)
+    || (row.status === "expired" && row.visibility === "public"));
   return structuredClone({ periodQd: report.periodQd, production: { operations,
     outputs: visible(report.production?.outputs), inputs: visible(report.production?.inputs) },
     ledger, ledgerTotals: economyLedgerTotals(ledger), notices: report.notices ?? [] });

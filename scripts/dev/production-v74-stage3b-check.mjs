@@ -1210,15 +1210,15 @@ for (const user of [player, gm]) {
   const multiCard = describeBuildingCardV74(multiIdleHolding, shop, player);
   assert.match(multiCard.problem, /^Столярные работы: /);
 
-  // 4c. S4a: sowing phase shows remaining time in both QD and days.
+  // 4c. S4a: sowing phase shows remaining labor QD and worker-day equivalent (not calendar days).
   const sowingHolding = structuredClone(initialHolding);
   sowingHolding.buildings.list[0].production.operations[1].phase = "sowing";
   sowingHolding.buildings.list[0].production.operations[1].phaseProgressQd = 1;
   sowingHolding.buildings.list[0].production.operations[1].crops[0].sowingWorkQd = 24;
   const sowingHtml = render("building-window", describeBuildingWindowV74(harness(player, sowingHolding).readState(), shop.id, "production"));
-  assert.match(sowingHtml, /До следующего этапа: 23 QD \(6 дн\.\)/);
+  assert.match(sowingHtml, /Осталось труда: 23 QD \(~6 чел\.-дн\.\)/);
 
-  // 4d. S4b: projectTendayReportV74 preserves public warehouse expired rows for player while hiding GM-only stock/rooms.
+  // 4d. S4b: projectTendayReportV74 preserves ONLY explicitly visibility:"public" expired rows in visible rooms (drops untagged legacy & GM stock/rooms).
   const { projectTendayReportV74 } = await import("../engines/production/projection.js");
   const spoilHolding = structuredClone(initialHolding);
   spoilHolding.buildings.list.push(shell("gm-cellar", { name: "Тайный погреб", visibility: "gm", functions: { storage: true }, storage: { capacity: 50 } }));
@@ -1226,13 +1226,14 @@ for (const user of [player, gm]) {
     periodQd: 40,
     production: { operations: [], outputs: [{ sourceId: "pen-cr", functionId: "livestock:herd", resourceId: "milk", qty: 10, roomId: "outdoors" }], inputs: [] },
     ledger: [
-      { domain: "food", kind: "resource", resourceId: "milk", qty: -4, roomId: "outdoors", status: "expired" },
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -4, roomId: "outdoors", status: "expired", visibility: "public" },
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -5, roomId: "outdoors", status: "expired" },
       { domain: "food", kind: "resource", resourceId: "milk", qty: -2, roomId: "outdoors", status: "expired", visibility: "gm" },
-      { domain: "food", kind: "resource", resourceId: "milk", qty: -3, roomId: "gm-cellar", status: "expired" }
+      { domain: "food", kind: "resource", resourceId: "milk", qty: -3, roomId: "gm-cellar", status: "expired", visibility: "public" }
     ]
   };
   const playerProjected = projectTendayReportV74(spoilHolding, spoilReport, player);
-  assert.deepEqual(playerProjected.ledger.map((row) => row.qty), [-4], "player sees only public room & public stock expiration");
+  assert.deepEqual(playerProjected.ledger.map((row) => row.qty), [-4], "player sees only explicit public stock expiration in public rooms");
 
   // 4e. S6b: player culture/leisure profile summary localizes hospitality in Russian.
   const innHolding = structuredClone(initialHolding);
