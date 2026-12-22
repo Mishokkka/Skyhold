@@ -16,7 +16,7 @@ export { normalizeCraftOperation };
 const GENERAL_ROOM = "outdoors";
 const customResourceName = (value) => String(value ?? "").trim().toLowerCase();
 
-const ROW_META_STRINGS = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag"]);
+const ROW_META_STRINGS = Object.freeze(["img", "itemUuid", "itemId", "itemType", "cost", "notes", "foodType", "categoryTag", "visibility"]);
 const ROW_META_BOOLS = Object.freeze(["forSale", "noAutoConsume", "foodEdible"]);
 
 function captureRowMeta(row) {

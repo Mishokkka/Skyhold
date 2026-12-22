@@ -325,6 +325,7 @@ export function finishResourceBatchPeriod(holding, {
             resourceId: String(row.resourceId ?? row.id ?? "custom"),
             name: String(row.name ?? row.label ?? ""),
             roomId: String(row.roomId ?? row.storageRoomId ?? "outdoors"),
+            ...(row.visibility === "gm" || row.gmOnly === true ? { visibility: "gm" } : {}),
             batchId: batch.id,
             qty,
             ageQd: batch.ageQd,
