@@ -14,6 +14,7 @@ export const BUILDING_ACTION_LABELS = Object.freeze({
 export function presentBuildingActions(actions) {
   return actions.flatMap((entry) => {
     const key = `${entry.type}.${entry.action}`;
+    if (key === "gm-building-modify.patch") return [];
     const label = BUILDING_ACTION_LABELS[key];
     const danger = ["demolish", "cancel", "cancelCraftBatch", "cancelAllCraftBatches", "delete"].includes(entry.action);
     return label ? [{ ...entry, label, danger }] : [];

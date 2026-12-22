@@ -69,7 +69,8 @@ export function expireProductionIngredients(holding, step, report, appendLedger)
     report.food ??= { lines: [] };
     report.food.expiredQty = (report.food.expiredQty ?? 0) + qty;
     appendLedger?.(report, { domain: "food", kind: "resource", resourceId: row.resourceId, name, qty: -qty,
-      roomId: row.roomId, source: "Порча сырья", status: "expired", note: `Истёк срок к ${step} QD периода` });
+      roomId: row.roomId, source: "Порча сырья", status: "expired", note: `Истёк срок к ${step} QD периода`,
+      ...(row.visibility === "gm" ? { visibility: "gm" } : {}) });
   }
 }
 
@@ -87,10 +88,12 @@ export function finishPerishableStoragePeriod({
   });
   if (!result.expiredQty) return result;
 
+  const rowById = new Map((holding?.storage?.resources ?? []).map((row) => [String(row?.id ?? ""), row]));
   const aggregated = new Map();
   for (const item of result.expired) {
     const key = `${item.rowId}\u0000${item.resourceId}\u0000${item.roomId}`;
-    const current = aggregated.get(key) ?? { ...item, qty: 0 };
+    const visibility = rowById.get(String(item.rowId ?? ""))?.visibility === "gm" ? "gm" : undefined;
+    const current = aggregated.get(key) ?? { ...item, qty: 0, ...(visibility ? { visibility } : {}) };
     current.qty += item.qty;
     aggregated.set(key, current);
   }
@@ -111,7 +114,8 @@ export function finishPerishableStoragePeriod({
       roomId: item.roomId,
       source: "Порча запасов",
       status: "expired",
-      note: `Возраст ${item.ageQd} QD; срок ${item.effectiveShelfLifeQd} QD`
+      note: `Возраст ${item.ageQd} QD; срок ${item.effectiveShelfLifeQd} QD`,
+      ...(item.visibility === "gm" ? { visibility: "gm" } : {})
     })));
   }
   return result;

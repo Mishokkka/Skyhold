@@ -74,8 +74,10 @@ export function productionDetails(snapshot, building, op, target) {
     if (!crop) return {};
     const total = op.phase === "growing" ? crop.growingQd : ["harvesting", "ready"].includes(op.phase) ? crop.harvestWorkQd : crop.sowingWorkQd;
     const left = Math.max(0, total - (op.phaseProgressQd ?? 0));
-    return { field: ["Посев: " + seasons(crop.sowingSeasons), "До следующего этапа: " + Number(left.toFixed(2)) + " QD",
-      op.phase === "growing" && "созреет через " + days(left) + " дн."].filter(Boolean).join(" · ") };
+    const stageText = op.phase === "growing"
+      ? `До следующего этапа: ${Number(left.toFixed(2))} QD · созреет через ${days(left)} дн.`
+      : `До следующего этапа: ${Number(left.toFixed(2))} QD (${days(left)} дн.)`;
+    return { field: ["Посев: " + seasons(crop.sowingSeasons), stageText].filter(Boolean).join(" · ") };
   }
   if (op.kind === "livestock") {
     const pasture = op.feedingMode !== "stored" && seasons(op.profile.grazingSeasons);

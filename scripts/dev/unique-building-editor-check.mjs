@@ -279,6 +279,15 @@ try {
   assert.equal(workforceCommands.length, 1, "Lazaret medical assignment must resolve service:care target");
   assert.equal(workforceCommands[0].functionId, "service:care");
   assert.equal(workforceCommands[0].personId, "doc-1");
+
+  // Smoke 6f9b873 S4/S6 UX: Hospital medical window displays its own building name instead of hardcoded "Лазарет".
+  const hospital = instantiateBuildingV74("hospital", { id: "hospital-1", name: "Больница QA", lifecycle: "active", condition: "intact" });
+  await SkyholdData.transaction((draft) => {
+    draft.holdings[0].buildings.list.push(hospital);
+  }, { scope: "holdings", localAuthority: true });
+  const hospitalApp = openUniqueBuilding({ holdingId: holding.id, buildingId: "hospital-1", kind: "medical" });
+  assert.ok(hospitalApp instanceof SkyholdMedicalBuildingApp);
+  assert.equal(hospitalApp.title, "Больница QA");
   registerSkyholdAppClass(null);
 } finally {
   Object.assign(SkyholdData, original);

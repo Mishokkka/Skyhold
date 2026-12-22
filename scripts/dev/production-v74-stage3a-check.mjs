@@ -710,7 +710,7 @@ const profile = (minimum) => ({ source: "custom", admission: { hard: true, claus
     storage: { profileId: "food", shelfLifeMultiplier: 2, capacity: 40 }, housing: { capacity: 5, quality: 2, comfort: 1 },
     functions: { defense: true, storage: true, housing: true }, activation: { minOperationalQd: 2, anyWorkingFunction: true },
     workerProfile: profile(2), workerAdmissionOverrideIds: ["worker"], special: { kind: "fasti-shop", data: { custom: true } },
-    labor: { capacityQd: 80 }
+    labor: { capacityQd: 80 }, service: { leisure: { functionId: "culture", kind: "hospitality", capacity: 15, qdPerCapacity: 1, maxBonus: 6 } }
   };
   assert.deepEqual(Object.keys(patch).sort(), [...BUILDING_FIELD_POLICY.gm.gmInstance].sort());
   const edit = (args, fields) => test.command("gm-building-modify", "patch", place.id, args, fields);
@@ -1090,7 +1090,9 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   for (const tpl of BUILDING_CATALOG_V74) {
     for (const [key, value] of Object.entries(tpl)) {
       if (!gmKeys.has(key) || key === "operations" || key === "name" || value === undefined) continue;
-      const input = key === "labor" ? { capacityQd: value.capacityQd ?? null } : structuredClone(value);
+      if (key === "service" && !value?.leisure) continue;
+      const input = key === "labor" ? { capacityQd: value.capacityQd ?? null }
+        : key === "service" ? { leisure: structuredClone(value.leisure) } : structuredClone(value);
       buildingShellPatch(tpl, { [key]: input }, BUILDING_FIELD_POLICY.gm.gmSections);
     }
   }

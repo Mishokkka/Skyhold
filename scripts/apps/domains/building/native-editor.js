@@ -9,6 +9,10 @@ import { buildingField, choices, describeInstanceFields } from "./edit-fields-v7
 import { addRow, lineEditor, multiField, resourceRows } from "./line-editor.js";
 
 const profiles = { housing: "Жильё", storage: "Склад", defense: "Оборона", culture: "Культура / Досуг" };
+const leisureKindLabels = Object.freeze({
+  hospitality: "Гостеприимство", drinking: "Таверна", gathering: "Собрания", games: "Игры",
+  performance: "Представления", museum: "Музей", promenade: "Прогулки", music: "Музыка"
+});
 const options = (values) => choices(values.map((value) => [value, value]));
 const attributes = choices([["strength", "СИЛ"], ["agility", "ЛОВ"], ["wits", "РАЗ"], ["empathy", "ЭМП"]]);
 const types = options(["РР*", ...attributes.flatMap(({ label }, index) => [label,
@@ -125,7 +129,8 @@ export function nativeEditor(snapshot, source, tab, draft, blueprint = false) {
         ...(storage.profileLabel ? [`Профиль: ${storage.profileLabel}`] : [])] };
     }
     const leisure = source.service?.leisure ?? {};
-    return { summary: [...(leisure.kind ? [`Вид досуга: ${leisure.kind}`] : []), `Мест: ${leisure.capacity ?? 0}`,
+    const leisureKind = leisureKindLabels[leisure.kind] ?? leisure.kind;
+    return { summary: [...(leisureKind ? [`Вид досуга: ${leisureKind}`] : []), `Мест: ${leisure.capacity ?? 0}`,
       ...(Number.isFinite(leisure.maxBonus) ? [`Макс. бонус: +${leisure.maxBonus}`] : [])] };
   }
   const building = { ...source, operations: source.production?.operations ?? [], ...Object.fromEntries(draft ?? []) };

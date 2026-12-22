@@ -70,6 +70,24 @@ export async function bindBuildingsTabV74(owner, root, { snapshot, readState, di
     if (!event.target.matches?.("[data-v74-query], [data-v74-filter]")) return;
     session.query = root.querySelector("[data-v74-query]")?.value ?? "";
     session.filter = root.querySelector("[data-v74-filter]")?.value ?? "";
+    if (owner._pendingExternalRerender) {
+      owner._pendingExternalRerender = false;
+      const selector = event.target.matches("[data-v74-query]") ? "[data-v74-query]" : "[data-v74-filter]";
+      const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = event.target;
+      Promise.resolve(refresh()).then(() => {
+        const next = (owner.element ?? root)?.querySelector?.(selector);
+        if (!next || typeof next.focus !== "function") return;
+        try {
+          next.focus({ preventScroll: true });
+          if (Number.isFinite(start) && typeof next.setSelectionRange === "function") {
+            next.setSelectionRange(start, end, direction ?? "none");
+          }
+        } catch (_error) {
+          // Ignore non-selectable controls.
+        }
+      });
+      return;
+    }
     searchCards ??= describeBuildingsTabV74(snapshot).cards;
     const ids = new Set(filterBuildingCards(searchCards, snapshot.user, session).cards.filter((card) => !card.filtered).map((card) => card.buildingId));
     for (const card of root.querySelectorAll("[data-v74-card]")) card.hidden = !ids.has(card.dataset.v74Card);
