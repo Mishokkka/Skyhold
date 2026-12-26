@@ -524,6 +524,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
         title: politics.available ? "Открыть Политику и Контроль" : "Открыть Контроль поселения"
       },
       beliefSummary: this._beliefSummary(holding),
+      reputationActionLabel: globalThis.game?.user?.isGM ? "Проверить событие репутации" : "Бросок репутации",
       calendarContext: this._calendarHeaderContext(holding, holdingIndex, canEdit),
       development,
       reputationSummary: this._reputationSummary(holding, moraleState)
@@ -611,7 +612,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     const lastDateTime = stored.lastDateTime && typeof stored.lastDateTime === "object" ? stored.lastDateTime : null;
     const lastText = lastDateTime
       ? formatCalendariaDateTime(lastDateTime)
-      : (String(stored.lastDateText ?? stored.lastDateKey ?? "").trim() || "не задано");
+      : String(stored.lastDateText ?? "").trim() || String(stored.lastDateKey ?? "").trim()
+        || (snapshot.available ? "не задано" : `Внутренний календарь · ${stored.lastQd ?? 0} QD`);
     const lastInput = lastDateTime
       ? calendariaDateTimeToInput(lastDateTime)
       : String(stored.lastDateText ?? stored.lastDateKey ?? "").trim();

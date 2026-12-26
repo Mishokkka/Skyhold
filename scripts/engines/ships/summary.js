@@ -64,7 +64,7 @@ export function shipMoneySummary(holding, ship, { returnOffer = null, clockQd = 
     returnReserveCopper, idleReserveCopper, incidentReserveCopper, remainingOperatingCopper, contingencyReserveCopper, reserveCopper, reserveKnown,
     freeCopper: reserveKnown ? Math.max(0, remainderCopper) : null,
     shortageCopper: Math.max(0, -remainderCopper),
-    balanceLabel: atHome ? "Доступно дома" : "Деньги на борту"
+    balanceLabel: "На борту"
   };
 }
 

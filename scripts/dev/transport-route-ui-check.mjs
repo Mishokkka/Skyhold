@@ -162,4 +162,25 @@ try {
     globalThis.document = previousDocument;
   }
 }
+{
+  const app = new SkyholdMarketApp({ holdingId: "qty-hint" });
+  const hint = { hidden: true };
+  let ariaInvalid = "false";
+  const makeField = (value, badInput = false) => ({
+    value,
+    validity: { badInput },
+    closest: () => ({ querySelector: () => hint }),
+    setAttribute: (attr, val) => { if (attr === "aria-invalid") ariaInvalid = val; }
+  });
+  assert.equal(app._invalidQuantity(makeField("1.5")), true);
+  assert.equal(hint.hidden, false);
+  assert.equal(ariaInvalid, "true");
+  assert.equal(app._invalidQuantity(makeField("", true)), true);
+  assert.equal(hint.hidden, false);
+  assert.equal(app._invalidQuantity(makeField("3")), false);
+  assert.equal(hint.hidden, true);
+  assert.equal(ariaInvalid, "false");
+  assert.equal(app._invalidQuantity(makeField("")), false);
+  assert.equal(hint.hidden, true);
+}
 console.log("Transport UI: goods availability, cached market quotes, unified checkout and GM-only treasury editing passed.");

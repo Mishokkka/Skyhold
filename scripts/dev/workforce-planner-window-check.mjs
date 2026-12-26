@@ -220,6 +220,33 @@ try {
       const app = new SkyholdWorkforcePlanner({ holdingId: holding.id });
       app.permissions = { isGM, canEditBuildings: true }; app.planningOptions = { isGM };
       app.requestRender = () => {}; app._reset(holding, 8); app.latest = { holding, revision: 8 };
+      {
+        const saved = structuredClone(holding);
+        saved.people.list[0].workAllocations[0].normalQd = 9;
+        saved.buildings.list.push({ ...structuredClone(saved.buildings.list[0]), id: "second", name: "Второй" });
+        const panel = new SkyholdWorkforcePlanner({ holdingId: saved.id });
+        panel.requestRender = () => {};
+        panel._reset(saved, 8);
+        panel.permissions = app.permissions; panel.planningOptions = { isGM };
+        panel.personId = "worker-0";
+        panel._model = buildWorkforceModel(panel.base, panel.draft, panel.service, { isGM });
+        panel.groups = (await import("../apps/domains/workforce-planner-view.js")).workforceTaskGroups(panel._model);
+        await panel._onRender({}, {});
+        panel.focusState = { attrs: [["data-action", "workforce-task"]] };
+        panel.handlers.get("focusin")();
+        assert.equal(panel.focusState, null, "Tab navigation supersedes a pending render snapshot");
+        const fields = {};
+        for (const [kind, value] of Object.entries({ personSource: "wood::craft:logs", personBuildingId: "second", personTargetKey: "second::craft:logs", personQd: "2" })) {
+          const control = { dataset: { workforceField: kind }, value, closest: () => control };
+          fields[`[data-workforce-field="${kind}"]`] = control;
+          panel.handlers.get("change")({ type: "change", target: control });
+          panel._personContext(panel._model, panel._model.people[0], true);
+        }
+        panel.element.querySelector = (selector) => fields[selector];
+        await panel._action({ preventDefault() {} }, { dataset: { action: "workforce-person-assign" } });
+        assert.deepEqual(panel.draft.allocations[panel.personId].map((row) => [row.sourceId, row.normalQd]), [["wood", 7], ["second", 2]], panel.message);
+        assert.equal(saved.people.list[0].workAllocations[0].normalQd, 9);
+      }
       app.targetKey = "wood::craft:logs";
       app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
       await app._onRender({}, {});

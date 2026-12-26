@@ -68,10 +68,10 @@ export function roundConsequences(resultOrMargin, calc = {}, state = {}, { rando
   if (state.raiseMilitia === true && defenderLossDelta > 0 && asNumber(lossModel.protectCivilians, 0) >= 0.9) defenderLossDelta = Math.max(1, Math.floor(defenderLossDelta * 0.75));
 
   const result = defenderWins
-    ? `Защитники выигрывают раунд: враг получает ${attackerLossDelta} Impact и теряет темп.`
+    ? `Защитники выигрывают раунд: сила удара по врагу — ${attackerLossDelta}, враг теряет темп.`
     : attackerWins
-      ? `Нападающие выигрывают раунд: защитники получают ${defenderLossDelta} Impact, цель движется на ${objectiveDelta}.`
-      : `Ничья: позиция удержана, но стороны обмениваются Impact.`;
+      ? `Нападающие выигрывают раунд: сила удара по защитникам — ${defenderLossDelta}, цель движется на ${objectiveDelta}.`
+      : `Ничья: позиция удержана, но стороны обмениваются ударами.`;
 
   return {
     result,

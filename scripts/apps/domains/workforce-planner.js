@@ -426,6 +426,8 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
       Object.assign(proposed, attempt);
       coreIds.delete(candidate.id);
       changes.push({ personId: candidate.id, name: candidate.name, task: `${task.name} · ${task.functionName}`,
+        reason: qd !== null ? "Ручное распределение" : task.careGap > 0 ? "Не хватает ежедневного ухода"
+          : task.preparedUnits > 0 ? "Подготовка к выпуску" : task.effectiveRemaining > 0 ? "Не достигнут порог службы" : "Не хватает рабочих QD",
         before: candidate.existingNormal, after: candidate.existingNormal + add, free: candidate.free - add });
       model = buildWorkforceModel(holding, proposed, service, { isGM, presenceHolding });
       task = model.taskMap.get(initial.key);

@@ -123,7 +123,7 @@ function buildMortalityHelp(holding, { state = {}, calculationDependencies = {} 
     ? `лечение ${support.capacity}: ${chanceText(current.injured)} / ${chanceText(current.heavy)}`
     : `без лечения: ${chanceText(base.injured)} / ${chanceText(base.heavy)}`;
   const tooltip = [
-    "Impact по защитникам создает столько попыток потерь жителей.",
+    "Сила удара по защитникам определяет число проверок потерь жителей.",
     "Кандидаты: оборонные отряды, гарнизоны, военные жители и поднятое ополчение. Неполное ополчение тоже рискует, даже если не дает кубов.",
     "Травма d6: 1 — перелом, 2–3 — ранение, 4–6 — тяжелое ранение.",
     `Смерть d6 без лечения: перелом ${chanceText(base.broken)}, ранение ${chanceText(base.injured)}, тяжелое ${chanceText(base.heavy)}.`,
@@ -224,7 +224,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
         marginText: row.margin > 0 ? `+${row.margin}` : String(row.margin ?? 0),
         breachText: row.breachDelta ? `Брешь +${row.breachDelta}` : "Брешь -",
         objectiveText: row.objectiveDelta ? `Часы ${row.objectiveDelta > 0 ? "+" : ""}${row.objectiveDelta}` : "Часы -",
-        impactText: row.defenderImpact || row.attackerImpact ? `Impact З ${row.defenderImpact ?? row.defenderLossDelta ?? 0} / В ${row.attackerImpact ?? row.attackerLossDelta ?? 0}` : ""
+        impactText: row.defenderImpact || row.attackerImpact ? `Сила удара З ${row.defenderImpact ?? row.defenderLossDelta ?? 0} / В ${row.attackerImpact ?? row.attackerLossDelta ?? 0}` : ""
       }))
     };
   }

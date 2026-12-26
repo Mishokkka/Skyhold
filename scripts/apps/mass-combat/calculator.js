@@ -237,8 +237,8 @@ export function calculateBattle(holding, state = {}, {
     protectCivilians: asNumber(defenderStrategy.protectCivilians, 0)
   };
   const impactPreview = [
-    { label: "Успехи врага", value: `×${round2(lossModel.attackerToDefender)}`, text: "каждый успех нападающих превращается в Impact по защитникам, затем выбираются слоты риска" },
-    { label: "Успехи защитников", value: `×${round2(lossModel.defenderToAttacker)}`, text: "каждый успех защитников превращается в Impact по врагу" },
+    { label: "Успехи врага", value: `×${round2(lossModel.attackerToDefender)}`, text: "каждый успех нападающих увеличивает силу удара по защитникам, затем выбираются слоты риска" },
+    { label: "Успехи защитников", value: `×${round2(lossModel.defenderToAttacker)}`, text: "каждый успех защитников увеличивает силу удара по врагу" },
     { label: "Урон владению", value: `×${round2(lossModel.building)}`, text: "применяется, когда метод/исход раунда бьёт по зданиям, укреплениям или цели" },
     { label: "Защита гражданских", value: `${Math.round(asNumber(lossModel.protectCivilians, 0) * 100)}%`, text: "план защиты может переводить риск с гражданских на боевые источники" }
   ];

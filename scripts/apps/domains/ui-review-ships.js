@@ -88,7 +88,7 @@ export function shipReviewContext(state) {
   const ship = { id: "review-ship", index: 0, name: "Северная звезда", isWorld: true, atHome, inTransit, active,
     statusLabel, locationLabel: atHome ? "Скайхолд" : inTransit ? "Скайхолд → Ассур" : "Ассур", profileLabel: "Воздушный торговец", conditionLabel: "Исправен", commanderName: "Руна",
     nextAction, needsCrewAttention: !crewReady, needsMoneyAttention: blocked, permissionReason: canAct ? "" : "Только просмотр: действия недоступны.",
-    moneySummary: { calculationValid: true, balanceLabel: atHome ? "Доступно дома" : "На борту", walletCopper: wallet, balanceCopper: wallet + (atHome ? treasury : 0), settlementCopper: treasury,
+    moneySummary: { calculationValid: true, balanceLabel: "На борту", walletCopper: wallet, balanceCopper: wallet + (atHome ? treasury : 0), settlementCopper: treasury,
       freeCopper: free, reserveKnown: true, reserveCopper: reserve, contingencyReserveCopper: atHome ? 0 : 2600, obligationsCopper: obligations, portDebtCopper: obligations,
       outcomeDueCopper: 0, returnReserveCopper: 1500, idleReserveCopper: 700, remainingOperatingCopper: atHome ? 0 : 600, incidentReserveCopper: 400 },
     walletText: formatShipMoney(wallet), walletHtml: formatShipMoneyHtml(wallet), isConditionWarning: false,

@@ -1,6 +1,6 @@
 import { isPublicSpecialNote } from "../../core/special-effects.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
-import { canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
+import { canReadConstructionCrew, canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
 import { selectionSummary } from "../common/selection-summary.js";
 import { residentTraitTooltip } from "../common/resident-trait-chips.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
@@ -33,7 +33,7 @@ import {
 import {
   buildingAcceptsWorkers,
   buildingLaborCapacityQd,
-  buildingWorkReservations
+  buildingWorkReservations, residentLaborUnavailableReason, reservedOccupation
 } from "../../data/labor-model.js";
 import {
   buildWorkAllocationTargets,
@@ -116,8 +116,15 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
     const workDetail = workDetails?.get(String(row.id)) ?? null;
     const rawWorkLabel = workHidden ? "Назначение скрыто" : (workDetail?.label ?? (String(row.role ?? "") === "План QD" ? "" : row.role) ?? "");
     const settlementWorkLabel = rawWorkLabel && !["Свободен", "Без работы"].includes(String(rawWorkLabel)) ? rawWorkLabel : (isChild ? "Ребенок" : (rawWorkLabel || "Без работы"));
-    const workLabel = shipPresenceLabel || settlementWorkLabel;
-    const workTooltip = workHidden
+    const reserved = workHidden ? null : reservedOccupation(holding, row);
+    const hiddenCrew = reserved?.kind === "construction"
+      && (holding?.constructionCrews ?? []).some((crew) => (String(crew?.leaderId ?? "") === String(row.id)
+        || (crew?.memberIds ?? []).map(String).includes(String(row.id)))
+        && !canReadConstructionCrew(holding, crew));
+    const unavailable = residentLaborUnavailableReason(holding, row) || (hiddenCrew ? "" : reserved?.label);
+    const workLabel = shipPresenceLabel || (hiddenCrew ? "Назначение скрыто"
+      : unavailable ? `Недоступен (${unavailable.replace(/\.$/, "")})` : settlementWorkLabel);
+    const workTooltip = workHidden || hiddenCrew
       ? "Назначение скрыто"
       : (shipPresenceLabel || workDetail?.tooltip || settlementWorkLabel);
     const homeHidden = Boolean(workOptionsContext.hiddenBuildingIds?.size
@@ -201,8 +208,8 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
       const inlineWork = this._residentInlineWorkOption(row, workLabel, workOptionsContext);
       Object.assign(prepared, {
         workInlineValue: inlineWork.value,
-        workInlineLabel: inlineWork.label,
-        workFreeLabel: inlineWork.freeLabel,
+        workInlineLabel: unavailable ? workLabel : inlineWork.label,
+        workFreeLabel: unavailable && !inlineWork.value ? workLabel : inlineWork.freeLabel,
         workCanAssign: inlineWork.canWork
       });
     }

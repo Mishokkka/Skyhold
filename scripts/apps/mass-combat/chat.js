@@ -49,7 +49,7 @@ export function roundChatContent(holding, state, calc, result, { publicOnly = fa
       </div>
       ${sources ? `<p class="fbls-battle-chat-sources">${sources}</p>` : ""}
       ${compactCounters(calc)}
-      <p><strong>Impact:</strong> по защитникам ${asInt(result.defenderImpact ?? result.defenderLossDelta, 0)}, по врагу ${asInt(result.attackerImpact ?? result.attackerLossDelta, 0)}. Итоговые потери меняются методами, планами и масштабом.</p>
+      <p><strong>Сила удара:</strong> по защитникам ${asInt(result.defenderImpact ?? result.defenderLossDelta, 0)}, по врагу ${asInt(result.attackerImpact ?? result.attackerLossDelta, 0)}. Итоговые потери меняются методами, планами и масштабом.</p>
       <p><strong>Итог:</strong> ${result.margin > 0 ? "+" : ""}${result.margin}. ${escapeHtml(result.result)}</p>
       <p><strong>Сдвиги:</strong> потери З +${result.defenderLossDelta}, В +${result.attackerLossDelta}; урон +${result.settlementDamageDelta}; брешь +${result.breachDelta}; часы цели ${result.objectiveDelta > 0 ? "+" : ""}${result.objectiveDelta}.</p>
       ${result.terminal?.finished ? `<p><strong>${escapeHtml(result.terminal.label)}:</strong> ${escapeHtml(result.terminal.reason)}</p>` : ""}
