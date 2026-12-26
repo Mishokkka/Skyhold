@@ -303,8 +303,8 @@ export const ShipEventDomain = {
         const bill = shipMoneySummary(holding, ship, { clockQd: holding.gm?.calendaria?.lastQd ?? 0 });
         if (!await foundryDialogV2().confirm({
         classes: ["fbl-skyhold"],
-        window: { title: `ГМ · Синхронизировать время «${ship.name}»` }, modal: true,
-        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Предварительный счёт за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. При синхронизации деньги не списываются. Рекомендуемый запас не входит в счёт.</p>`
+        window: { title: `ГМ · Выровнять часы «${ship.name}» без оплаты` }, modal: true,
+        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Долг за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. Эта операция не оплачивает долг — для отправления потребуется отдельно оплатить содержание или списать долг стоянки. Рекомендуемый запас в счёт не входит.</p>`
       })) { this._shipRetries.delete(key); return; }
       }
       if (type === "gm-funds") {

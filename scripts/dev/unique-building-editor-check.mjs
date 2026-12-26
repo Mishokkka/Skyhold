@@ -9,7 +9,7 @@ import { prepareSkyholdCommit } from "../data/commit-preparation.js";
 import { MODULE_ID, SETTING_DATA, SETTING_META, SETTING_HOLDINGS, SETTING_CATALOG } from "../data/constants.js";
 import { instantiateBuildingV74 } from "../data/v74/building-catalog.js";
 import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
-import { getSkyholdManager, registerSkyholdAppClass } from "../apps/registry.js";
+import { getSkyholdDomainOwner, getSkyholdManager, registerSkyholdAppClass } from "../apps/registry.js";
 
 // Run the real unique-building registry, command executor and split persistence
 // with in-memory settings; this does not start Foundry or touch world data.
@@ -213,8 +213,69 @@ try {
     shop.img = "fasti.webp";
     assert.match(fasti(await openedFasti._prepareContext({})), /src="fasti.webp" alt="Original fasti"/);
   }
+
+  // Autonomous unique building window when SkyholdApp.instance is null (manager closed).
+  registerSkyholdAppClass({ instance: null, prototype: SkyholdApp.prototype });
+  assert.equal(getSkyholdManager(), null, "getSkyholdManager must stay null when manager is closed");
+  assert.ok(getSkyholdDomainOwner(), "getSkyholdDomainOwner must supply prototype fallback");
+  for (const [user, canEdit] of [[gmUser, true], [playerUser, true], [playerUser, false]]) {
+    game.user = user;
+    const fixture = storedGet();
+    const home = fixture.holdings[0];
+    home.gm.playersCanEditBuildings = canEdit;
+    const clinic = home.buildings.list.find(row => row.id === app.buildingId);
+    Object.assign(clinic, { effect: "Clinic effect", labor: { capacityQd: 40 } });
+    home.people.list = ["public", "gm"].flatMap(visibility => [
+      { id: `${visibility}-doctor`, name: `${visibility}-doctor`, visibility, age: 30,
+        workAllocations: [{ id: visibility, sourceId: clinic.id, functionId: "medical", normalQd: 10, overtimeQd: 0 }] },
+      { id: `${visibility}-patient`, name: `${visibility}-patient`, visibility, age: 30, injuredDays: 2 }
+    ]);
+    SkyholdData.get = () => fixture;
+    const context = await app._prepareContext({});
+    assert.equal(context.hasBuilding, true);
+    assert.equal(context.building.laborPlannedQd, user.isGM ? 20 : 10, "standalone medical window computes planned QD without open manager");
+    assert.deepEqual(context.building.plannedWorkerRows.map(row => row.id), user.isGM ? ["public-doctor", "gm-doctor"] : ["public-doctor"]);
+    assert.equal(context.building.medicalSummary.plannedDoctors, user.isGM ? 2 : 1);
+    assert.equal(context.building.medicalSummary.totalPatients, user.isGM ? 2 : 1);
+    assert.equal(context.building.medicalDoctorOptions.some(row => row.id === "public-doctor"), canEdit);
+    assert.equal(context.building.medicalDoctorOptions.some(row => row.id === "gm-doctor"), user.isGM);
+    const html = medical(context);
+    assert.doesNotMatch(html, /Врачи не назначены/);
+    assert.match(html, user.isGM ? /20 QD/ : /10 QD/);
+  }
+  {
+    game.user = gmUser;
+    const fixture = storedGet();
+    const home = fixture.holdings[0];
+    const clinic = home.buildings.list.find(row => row.id === app.buildingId);
+    Object.assign(clinic, { constructed: true, labor: { capacityQd: 40 } });
+    clinic.production = { version: 2, operations: [{ kind: "service", id: "care", label: "Лазарет", enabled: true, laborQd: 18, fulfillsFunctions: ["medical"] }] };
+    home.people.list = [
+      { id: "doc-free", name: "Doc Free", visibility: "public", age: 30, workAllocations: [] },
+      { id: "doc-locked", name: "Doc Locked", visibility: "public", age: 30,
+        workAllocations: [{ id: "a1", sourceId: clinic.id, functionId: "service:care", normalQd: 10, overtimeQd: 0 }] }
+    ];
+    home.workforcePlan = { locks: [{ personId: "doc-locked", sourceId: clinic.id, functionId: "service:care" }] };
+    SkyholdData.get = () => fixture;
+    const executed = [];
+    const origExec = app._executePlayerWorkforceCommand;
+    const origConfirm = SkyholdApp.prototype._confirmAction;
+    let confirmCalls = 0;
+    app._executePlayerWorkforceCommand = async (command) => { executed.push(command); return true; };
+    SkyholdApp.prototype._confirmAction = async () => { confirmCalls += 1; return true; };
+    try {
+      await app._onBuildingWorkerChange({ preventDefault() {}, currentTarget: { value: "doc-free", dataset: { buildingWorkerField: "medical" } } });
+      await app._onRemoveUniqueBuildingWorker({ preventDefault() {}, currentTarget: { dataset: { personId: "doc-locked" } } });
+    } finally {
+      app._executePlayerWorkforceCommand = origExec;
+      SkyholdApp.prototype._confirmAction = origConfirm;
+    }
+    assert.equal(confirmCalls, 1, "removing a locked worker without open manager still invokes confirmation");
+    assert.equal(executed.length, 2, "standalone medical window dispatches both assign and remove workforce commands");
+  }
   SkyholdData.get = storedGet;
   registerSkyholdAppClass(null);
+  assert.equal((await app._prepareContext({})).hasBuilding, false, "unregistered domain owner never leaks raw unprojected building");
   game.user = gmUser;
 
   // 3. GM edits placed medical instance through command pipeline with holdings-only scope.

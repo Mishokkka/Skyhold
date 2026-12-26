@@ -240,6 +240,87 @@ export async function checkAuditRegressions() {
     await fields.close();
     assert.equal(fields.closed, true, "a later explicit close is possible after the failure was reported");
     console.error = originalError;
+
+    // S2: Moving focus into the Skyhold manager clears stale protected-window memory before 5000ms,
+    // while temporary document.body focus preserves secondary-window protection.
+    const {
+      rememberProtectedSkyholdWindow,
+      getActiveProtectedSkyholdWindow,
+      hasActiveProtectedSkyholdWindow,
+      forgetProtectedSkyholdWindow
+    } = await import("../apps/common/window-focus-keeper.js");
+    const secondaryFrame = { isConnected: true, closest: (sel) => sel.includes(".window-app") ? secondaryFrame : null };
+    const secondaryWindow = {
+      isConnected: true,
+      closest: (sel) => sel.includes(".fbl-skyhold:not(.fbl-skyhold-app)") ? secondaryWindow
+        : sel.includes(".window-app") ? secondaryFrame : null
+    };
+    const managerWindow = {
+      isConnected: true,
+      closest: (sel) => sel.includes(".fbl-skyhold-app") && !sel.includes(":not(.fbl-skyhold-app)") ? managerWindow : null
+    };
+    const searchInput = {
+      closest: (sel) => sel.includes(".fbl-skyhold-app") && !sel.includes(":not(.fbl-skyhold-app)") ? managerWindow : null
+    };
+    const body = { closest: () => null };
+    const prevDoc = globalThis.document;
+    try {
+      globalThis.document = { body, documentElement: body, activeElement: body };
+      rememberProtectedSkyholdWindow(secondaryWindow);
+      assert.equal(hasActiveProtectedSkyholdWindow({ recentMs: 5000 }), true,
+        "temporary body focus after secondary window interaction keeps protection active");
+      globalThis.document.activeElement = searchInput;
+      assert.equal(getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null,
+        "active focus inside the manager clears stale secondary-window protection immediately");
+      globalThis.document.activeElement = body;
+      assert.equal(hasActiveProtectedSkyholdWindow({ recentMs: 5000 }), false,
+        "stale protection remains cleared after manager focus");
+    } finally {
+      forgetProtectedSkyholdWindow();
+      globalThis.document = prevDoc;
+    }
+
+    // UX-4: Unassigned adult residents consistently display "Свободен" for both GM and player.
+    const { ResidentDomain } = await import("../apps/domains/resident-domain.js");
+    const residentHost = {
+      ...ResidentDomain,
+      _safeNumber: (v, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback,
+      _calculatePersonMorale: () => ({ total: 0, breakdown: [] }),
+      _isChildResident: (row) => row.age < 15,
+      _canResidentWork: () => true,
+      _findHomeBuilding: () => null,
+      _homeLabel: () => "Без жилья",
+      _workerType: () => "Взрослый",
+      _isResidentInjured: () => false,
+      _parseTraits: () => [],
+      _traitBadges: () => [],
+      _personNote: () => "",
+      _raceLine: () => "",
+      _personMatchesResidentFilters: () => true
+    };
+    const testHolding = {
+      id: "h1",
+      people: { list: [
+        { id: "p-empty", name: "Empty", role: "", age: 25, visibility: "public" },
+        { id: "p-bez", name: "Bez", role: "Без работы", age: 25, visibility: "public" },
+        { id: "p-free", name: "Free", role: "Свободен", age: 25, visibility: "public" },
+        { id: "p-child", name: "Child", role: "", age: 8, visibility: "public" }
+      ] },
+      buildings: { list: [] },
+      gm: {},
+      special: { ships: { list: [] } }
+    };
+    const workOptionsContext = { hiddenBuildingIds: new Set(), hiddenCrewResidentIds: new Set(), crews: [] };
+    for (const isGM of [true, false]) {
+      globalThis.game = { user: { id: isGM ? "gm" : "player", isGM } };
+      const rows = residentHost._preparePersonRows(testHolding, false, "living", false, { workOptionsContext });
+      const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
+      assert.equal(byId["p-empty"].workLabel, "Свободен");
+      assert.equal(byId["p-bez"].workLabel, "Свободен");
+      assert.equal(byId["p-free"].workLabel, "Свободен");
+      assert.equal(byId["p-child"].workLabel, "Недоступен (Житель не может работать по возрасту)");
+      assert.equal(byId["p-child"].workTooltip, "Ребенок");
+    }
   } finally {
     console.error = originalError;
     for (const [key, value] of Object.entries(saved)) globalThis[key] = value;

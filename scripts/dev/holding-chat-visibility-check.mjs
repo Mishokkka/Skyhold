@@ -58,7 +58,6 @@ try {
       _reputationSummary: () => ({ total: 1 }) };
     const publishers = [
       () => BuildingEventDomain._onRollConstructionCrew.call(manager, event),
-      () => GmEventDomain._postReputationEventRoll.call(manager, holding),
       () => NavigationEventDomain._onRollHoldingStat.call({ ...manager, _postReputationEventRoll: null }, event),
       () => SkyholdMassCombatApp.prototype._onPostAftermath.call({ holdingId: holding.id }, event),
       () => SkyholdMassCombatApp.prototype._onPostSummary.call({ holdingId: holding.id }, event)
@@ -70,8 +69,58 @@ try {
       assert.deepEqual(messages.at(-1).whisper, visibility === "gm" ? ["gm-1", "gm-2"] : undefined,
         "construction, reputation and battle handlers must forward the actual holding visibility");
     }
+    {
+      const count = messages.length;
+      await GmEventDomain._postReputationEventRoll.call(manager, holding);
+      assert.equal(messages.length, count + 1, "GM reputation event roll must post exactly one message");
+      assert.deepEqual(messages.at(-1).whisper, ["gm-1", "gm-2"],
+        "GM reputation event roll always stays private so hidden reputation modifiers cannot leak");
+    }
     SkyholdMassCombatApp.prototype._playDefenseSound(holding, 1);
     assert.equal(audio.at(-1).broadcast, visibility !== "gm", "private battle sounds cannot broadcast a hidden battle to players");
+  }
+  {
+    const publicHolding = {
+      id: "holding", name: "Holding", visibility: "public",
+      gm: {
+        eventTables: {
+          general: { rows: [] },
+          external: { rows: [
+            { id: "ext-pub", title: "Public visitor", text: "Hello", visibility: "public", weight: 1, enabled: true },
+            { id: "ext-gm", title: "Secret spy", text: "Secret", visibility: "gm", weight: 1, enabled: true }
+          ] }
+        }
+      },
+      people: { list: [] }, buildings: { list: [] }
+    };
+    SkyholdData.get = () => ({ holdings: [publicHolding] });
+    SkyholdData.updateHolding = async (_id, updater) => updater(publicHolding);
+    const repManager = { ...app, activeHoldingId: publicHolding.id, requestRender() {}, _reputationSummary: () => ({ total: 1 }) };
+
+    for (const [label, sequence] of [
+      ["0 successes", [0.1]],
+      ["public external event", [0.99, 0.9, 0.01]],
+      ["GM external event", [0.99, 0.9, 0.99]]
+    ]) {
+      let step = 0;
+      Math.random = () => sequence[Math.min(step++, sequence.length - 1)];
+      const beforeCount = messages.length;
+      await GmEventDomain._postReputationEventRoll.call(repManager, publicHolding);
+      assert.equal(messages.length, beforeCount + 1, `GM reputation roll (${label}) must post exactly once`);
+      assert.deepEqual(messages.at(-1).whisper, ["gm-1", "gm-2"],
+        `GM reputation roll (${label}) must always whisper to GM on a public holding`);
+    }
+
+    Math.random = () => 0.1;
+    game.user = { id: "player", isGM: false };
+    const beforePlayer = messages.length;
+    await NavigationEventDomain._onRollHoldingStat.call(
+      { ...repManager, _postReputationEventRoll: null },
+      { preventDefault() {}, stopPropagation() {}, currentTarget: { dataset: { stat: "reputation" } } }
+    );
+    assert.equal(messages.length, beforePlayer + 1, "player reputation roll must post once");
+    assert.equal(messages.at(-1).whisper, undefined, "player reputation roll on a public holding stays public");
+    game.user = { id: "gm-1", isGM: true };
   }
   for (const visibility of ["gm", "public"]) {
     const state = { ...resetMassCombatState(), battleId: "chat-failure", phase: "active", roundLimit: 1,
