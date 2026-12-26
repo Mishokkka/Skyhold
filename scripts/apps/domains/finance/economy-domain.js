@@ -224,7 +224,7 @@ async _runTendayCycleV74(data, holding, options) {
   const { advanceTransportShipments } = await import("../../../workflows/transport/orders.js");
   const worldShips = (holding.special?.ships?.list ?? []).some((ship) => ship.navigationMode === "world")
     ? await import("../../../engines/ships/world-economy.js") : null;
-  const arrivalsEngine = (holding.buildings?.list ?? []).some((building) => (building.templateId ?? building.id) === "hiring-agency")
+  const arrivalsEngine = (holding.buildings?.list ?? []).some((building) => String(building.templateId || building.id) === "hiring-agency")
     ? await import("../../../engines/arrivals/engine.js") : null;
   const calendar = holding.gm?.calendaria ?? {};
   const result = await runTendayCycleV74(data, holding, options, {
@@ -277,7 +277,7 @@ async _runTendayCycleV74(data, holding, options) {
       const monthIndex = period.periodIndex / 3;
       const endQd = Number.isFinite(Number(period.endQd)) ? Number(period.endQd) : (Number(owner?.gm?.calendaria?.lastQd) || 0) + 40;
       for (const agency of owner.buildings.list) {
-        if ((agency.templateId ?? agency.id) !== "hiring-agency") continue;
+        if (String(agency.templateId || agency.id) !== "hiring-agency") continue;
         const worked = report.production.operations.some((row) => row.sourceId === agency.id && row.workQd > 0
           && row.fulfillsFunctions.includes("culture"));
         if (!worked) continue;

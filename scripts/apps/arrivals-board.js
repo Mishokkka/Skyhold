@@ -246,6 +246,29 @@ function serializeMembersToLines(members = []) {
   ].join(" | ")).join("\n");
 }
 
+export function syncPendingArrivalRetry(host, holding, user = globalThis.game?.user) {
+  const pending = host?._pendingArrivalRetry;
+  if (!pending || host?._arrivalsBusy || !holding) return false;
+  if (String(pending.holdingId ?? "") !== String(holding.id ?? "")) return false;
+  if (pending.action !== "vote") return false;
+  const actorId = String(user?.id ?? "").trim();
+  const groupId = String(pending.payload?.groupId ?? "").trim();
+  const desired = String(pending.payload?.choice ?? "").trim();
+  if (!actorId || !groupId) return false;
+  const group = (holding.people?.arrivals ?? []).find((entry) => String(entry?.id ?? "") === groupId && entry.status === "open");
+  if (!group) {
+    host._pendingArrivalRetry = null;
+    host._arrivalsError = "";
+    return true;
+  }
+  const actual = String(group.votes?.[actorId]?.choice ?? "");
+  const reflected = desired === "clear" ? !actual : actual === desired;
+  if (!reflected) return false;
+  host._pendingArrivalRetry = null;
+  host._arrivalsError = "";
+  return true;
+}
+
 export function parseArrivalMemberLines(rawText = "", existingMembers = []) {
   const lines = String(rawText ?? "")
     .split(/\r?\n/)
@@ -254,12 +277,41 @@ export function parseArrivalMemberLines(rawText = "", existingMembers = []) {
   if (!lines.length || lines.length > MAX_ARRIVAL_MEMBERS_PER_GROUP) {
     return { ok: false, reason: `Укажите от 1 до ${MAX_ARRIVAL_MEMBERS_PER_GROUP} прибывших (по одному в строке).` };
   }
+  const existing = Array.isArray(existingMembers) ? existingMembers : [];
+  const parsedRows = lines.map((line, index) => {
+    const parts = line.split("|").map((part) => part.trim());
+    return { index, parts, name: parts[0] ?? "" };
+  });
+  const missingName = parsedRows.find((row) => !row.name);
+  if (missingName) return { ok: false, reason: `Строка ${missingName.index + 1}: укажите имя прибывшего.` };
+
+  // Match existing members by normalized name first so deleting or reordering rows never transfers
+  // another character's ID, sex, attributes, appearance, or notes. Fall back to positional matching
+  // only for 1-to-1 renames when the group size is unchanged.
+  const usedExisting = new Set();
+  const matchedByRow = new Map();
+  for (const row of parsedRows) {
+    const targetName = row.name.toLocaleLowerCase("ru");
+    const matchIndex = existing.findIndex((member, idx) => !usedExisting.has(idx)
+      && String(member?.name ?? "").trim().toLocaleLowerCase("ru") === targetName);
+    if (matchIndex >= 0) {
+      usedExisting.add(matchIndex);
+      matchedByRow.set(row.index, existing[matchIndex]);
+    }
+  }
+  if (parsedRows.length === existing.length) {
+    for (const row of parsedRows) {
+      if (!matchedByRow.has(row.index) && !usedExisting.has(row.index) && existing[row.index]) {
+        usedExisting.add(row.index);
+        matchedByRow.set(row.index, existing[row.index]);
+      }
+    }
+  }
+
   const members = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const parts = lines[index].split("|").map((part) => part.trim());
-    const name = parts[0] ?? "";
-    if (!name) return { ok: false, reason: `Строка ${index + 1}: укажите имя прибывшего.` };
-    const prior = Array.isArray(existingMembers) && existingMembers[index] ? clone(existingMembers[index]) : {};
+  for (const row of parsedRows) {
+    const { parts, name } = row;
+    const prior = matchedByRow.has(row.index) ? clone(matchedByRow.get(row.index)) : {};
     const background = parts[1] !== undefined && parts[1] !== "" ? parts[1] : (prior.background || "переселенец");
     const hasPriorAge = prior.age !== undefined && prior.age !== null && prior.age !== "";
     const parsedAge = parts[2] !== undefined && parts[2] !== "" ? Number(parts[2]) : (hasPriorAge ? Number(prior.age) : NaN);
@@ -486,6 +538,8 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     return true;
   }
 
+  if (host._arrivalsBusy) return true;
+
   if (action === "arrival-vote") {
     const groupId = String(element?.dataset?.groupId ?? "").trim();
     const choice = String(element?.dataset?.choice ?? "").trim();
@@ -600,6 +654,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
       host.requestRender?.({ focus: false });
       return true;
     }
+    const publishNow = Boolean(form.publish || form.openForPlayers);
     const result = await submitArrivalOperation(host, {
       holdingId: id,
       action: "add-custom",
@@ -611,13 +666,13 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
         gmSecret: form.gmSecret,
         source: "gm",
         sourceLabel: "Добавлено ГМом",
-        publish: form.publish,
-        openForPlayers: form.publish && form.openForPlayers,
+        publish: publishNow,
+        openForPlayers: Boolean(form.openForPlayers),
         members: parsed.members
       }
     });
     if (result?.ok) {
-      if (form.publish && form.openForPlayers && result.groupId) {
+      if (form.openForPlayers && result.groupId) {
         emitArrivalsPublished({ holdingId: id, groupIds: [result.groupId] });
       }
       globalThis.ui?.notifications?.info?.(result.summary || "Группа добавлена.");
@@ -638,7 +693,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
       okLabel: "Сохранить",
       title: group.title,
       kind: group.kind,
-      indivisible: group.indivisible,
+      indivisible: (group.members?.length ?? 0) > 1 ? group.indivisible : true,
       publicHook: group.publicHook,
       gmSecret: group.gmSecret,
       membersText: serializeMembersToLines(group.members),

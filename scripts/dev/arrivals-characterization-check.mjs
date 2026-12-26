@@ -22,7 +22,7 @@ import { normalizeBuilding } from "../data/normalizers/building.js";
 import { instanceEditCommand } from "../apps/domains/building-commands/instance-edit.js";
 import { describeInstanceFields } from "../apps/domains/building/edit-fields-v74.js";
 import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
-import { buildArrivalsBoardContext, parseArrivalMemberLines } from "../apps/arrivals-board.js";
+import { buildArrivalsBoardContext, parseArrivalMemberLines, syncPendingArrivalRetry } from "../apps/arrivals-board.js";
 import { executeArrivalOperation } from "../apps/arrival-operation-executor.js";
 import { prepareTendayRandomEvents } from "../apps/domains/events/gm-events.js";
 import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
@@ -727,8 +727,37 @@ export async function checkArrivalsCharacterization() {
     assert.equal(parsedEdit.members[0].attributes.strength, 5, "editing member lines preserves existing attributes");
     assert.equal(parsedEdit.members[0].notes, "Особая заметка", "editing member lines preserves existing notes");
     assert.equal(parsedEdit.members[0].background, "оружейник");
+    // Deleting line 1 or reordering members must preserve each surviving member's own identity and attributes
+    const twoMembers = [
+      { id: "m-1", name: "Марта", sex: "Ж", attributes: { strength: 5, agility: 2, wits: 2, empathy: 2 }, notes: "Заметка Марты" },
+      { id: "m-2", name: "Отто", sex: "М", attributes: { strength: 2, agility: 2, wits: 5, empathy: 3 }, notes: "Заметка Отто" }
+    ];
+    const afterDeleteFirst = parseArrivalMemberLines("Отто | столяр | 31 | Человек", twoMembers);
+    assert.equal(afterDeleteFirst.ok, true);
+    assert.equal(afterDeleteFirst.members[0].id, "m-2", "removing line 1 keeps line 2's own ID");
+    assert.equal(afterDeleteFirst.members[0].sex, "М", "removing line 1 never copies line 1's sex");
+    assert.equal(afterDeleteFirst.members[0].attributes.wits, 5, "removing line 1 keeps line 2's attributes");
+    const afterReorder = parseArrivalMemberLines("Отто | плотник | 31 | Человек\nМарта | кузнец | 32 | Человек", twoMembers);
+    assert.equal(afterReorder.ok, true);
+    assert.deepEqual(afterReorder.members.map((m) => m.id), ["m-2", "m-1"], "reordering members matches by name");
     assert.equal(parseArrivalMemberLines("").ok, false, "empty member lines are rejected");
     assert.equal(parseArrivalMemberLines("A\nB\nC\nD\nE\nF\nG").ok, false, "more than 6 member lines are rejected");
+
+    // syncPendingArrivalRetry clears OUTCOME_UNKNOWN banner once live data confirms the vote
+    const retryHost = {
+      _arrivalsBusy: false,
+      _arrivalsError: "Ответ ГМа не получен",
+      _pendingArrivalRetry: {
+        operationId: "op-retry-1",
+        holdingId: boardHolding.id,
+        expectedRevision: 7,
+        action: "vote",
+        payload: { groupId: "arr-open", choice: "accept" }
+      }
+    };
+    assert.equal(syncPendingArrivalRetry(retryHost, boardHolding, player1), true, "confirmed vote clears OUTCOME_UNKNOWN retry banner");
+    assert.equal(retryHost._pendingArrivalRetry, null);
+    assert.equal(retryHost._arrivalsError, "");
 
     // 10. Step 3 & Step 5: SkyholdArrivalsApp lifecycle + SkyholdTendayApp fullscreen & arrivals council step
     const prevFoundry = globalThis.foundry;

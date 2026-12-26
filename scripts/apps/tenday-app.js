@@ -8,7 +8,7 @@ import { focusApplicationContent } from "./common/window-focus-keeper.js";
 import { HIRING_AGENCY_REPORT_PREFIX, hydrateTendayOperation, SCHOOL_MILESTONE_REPORT_PREFIX } from "../engines/tenday/operation-payload.js";
 import { projectTendayReportV74, tendayProductionReportRows, tendayWorkAttention } from "../engines/production/projection.js";
 import { normalizeFoodRationUnits } from "../engines/economy/food-rations.js";
-import { buildArrivalsBoardContext, handleArrivalsBoardAction } from "./arrivals-board.js";
+import { buildArrivalsBoardContext, handleArrivalsBoardAction, syncPendingArrivalRetry } from "./arrivals-board.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const TABS = Object.freeze([
@@ -356,6 +356,9 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       return;
     }
     if (["result", "history"].includes(this.phase)) {
+      const data = SkyholdData.view();
+      const holding = (data?.holdings ?? []).find((row) => String(row?.id ?? "") === this.holdingId) ?? null;
+      if (holding) syncPendingArrivalRetry(this, holding, globalThis.game?.user);
       this.requestRender({ focus: false });
     }
   }

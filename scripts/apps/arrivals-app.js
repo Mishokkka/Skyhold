@@ -4,7 +4,7 @@ import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
 import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
-import { buildArrivalsBoardContext, handleArrivalsBoardAction } from "./arrivals-board.js";
+import { buildArrivalsBoardContext, handleArrivalsBoardAction, syncPendingArrivalRetry } from "./arrivals-board.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -43,7 +43,10 @@ export class SkyholdArrivalsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
     this._pendingArrivalRetry = null;
     this._arrivalsClosed = false;
     this._dataHookId = globalThis.Hooks?.on?.("fblSkyholdDataChanged", () => {
-      if (this.rendered && !this._arrivalsClosed) this.requestRender({ focus: false });
+      if (!this.rendered || this._arrivalsClosed) return;
+      const { holding } = findReadableHoldingEntry(SkyholdData.view(), this.holdingId, { fallback: false });
+      if (holding) syncPendingArrivalRetry(this, holding, globalThis.game?.user);
+      this.requestRender({ focus: false });
     });
   }
 
