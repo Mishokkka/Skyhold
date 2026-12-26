@@ -6,7 +6,6 @@ import {
   CONSTRUCTION_LEADER_WAGE_DAILY_COPPER,
   CONSTRUCTION_WORKER_WAGE_DAILY_COPPER
 } from "../../../engines/workers/construction-leadership.js";
-import { RELIGION_OPTIONS } from "./building-constants.js";
 
 function whole(value, fallback = 0) {
   const parsed = Number(value);
@@ -33,25 +32,6 @@ function latestWageObligation(holding = {}, personId = "") {
 }
 
 export const BuildingMetaDomain = {
-_religionOptions(current = "") {
-  const selected = String(current ?? "");
-  const selectedLower = selected.toLowerCase();
-  return RELIGION_OPTIONS.map(([value, label]) => ({
-    value,
-    label,
-    selected: value === selected || label.toLowerCase() === selectedLower
-  }));
-},
-
-_religionLabel(current = "", custom = "") {
-  const selected = String(current ?? "").trim();
-  const customText = String(custom ?? "").trim();
-  if (!selected) return "—";
-  if (selected === "other") return customText || "Другое";
-  const item = RELIGION_OPTIONS.find(([value, label]) => value === selected || label.toLowerCase() === selected.toLowerCase());
-  return item?.[1] ?? selected;
-},
-
 _gmSettlementModifiers(holding) {
   const source = holding?.gm?.modifiers && typeof holding.gm.modifiers === "object" ? holding.gm.modifiers : {};
   const value = (key) => this._safeNumber(source?.[key], 0);
@@ -110,53 +90,6 @@ _buildingFunctions(building) {
   };
 },
 
-_functionOptions(building, buildingIndex, holdingIndexArg = null, basePathArg = "") {
-  const functions = this._buildingFunctions(building);
-  const holdingIndex = Number.isInteger(holdingIndexArg) ? holdingIndexArg : this._holdingIndexForBuilding(building);
-  const recordPath = basePathArg || `holdings.${holdingIndex}.buildings.list.${buildingIndex}`;
-  const base = `${recordPath}.functions`;
-  const defs = [
-    ["production", "Произв.", "fa-solid fa-industry", "Открывает блок производственных линий: какие ресурсы здание создает, сколько дает база и сколько добавляет эффективность работников."],
-    ["income", "Доход", "fa-solid fa-coins", "Открывает блок доходности. Это деньги за десятник, которые попадут в бухгалтерию."],
-    ["defense", "Оборона", "fa-solid fa-shield-halved", "Открывает блок реальной Защищенности. Это не развитие Войны, а кубы против угроз."],
-    ["housing", "Жилье", "fa-solid fa-house", "Открывает жилой блок: места проживания, комфорт и заполненность жильцами."],
-    ["storage", "Склад", "fa-solid fa-box-archive", "Помечает здание как складское помещение. Построенное складское здание появляется в списке мест хранения и может принимать продукцию."],
-    ["culture", "Культ./рел.", "fa-solid fa-music", "Помечает культурное или религиозное влияние: довольство, вера, репутация, события."]
-  ];
-  return defs.map(([key, label, icon, tooltip]) => ({ key, label, icon, tooltip, checked: Boolean(functions[key]), path: `${base}.${key}` }));
-},
-
-_expenseModeOptions(selected = "cycle") {
-  const value = String(selected ?? "cycle");
-  return [
-    { value: "cycle", label: "За цикл", selected: value === "cycle" },
-    { value: "unit", label: "За единицу выхода", selected: value === "unit" }
-  ];
-},
-
-_autoCollectOptions(selected = "none") {
-  const value = String(selected ?? "none");
-  return [
-    { value: "none", label: "Не собирать", selected: value === "none" },
-    { value: "building", label: "Работником этого здания", selected: value === "building" },
-    { value: "worker", label: "Работником потребителя", selected: value === "worker" }
-  ];
-},
-
-_periodName(value = "day") {
-  const text = String(value ?? "day");
-  if (text === "qd") return "QD";
-  if (text === "tenday") return "десятник";
-  return "день";
-},
-
-_sourceName(value = "workers") {
-  const text = String(value ?? "workers");
-  if (text === "time") return "Время";
-  if (text === "content") return "Содержимое";
-  return "Рабочие";
-},
-
 _buildingCategoryOptions() {
   return [
     { id: "all", label: "Все", shortLabel: "Все", icon: "fa-solid fa-layer-group" },
@@ -168,10 +101,6 @@ _buildingCategoryOptions() {
     { id: "culture", label: "Культурные", shortLabel: "Культ.", icon: "fa-solid fa-music" },
     { id: "special", label: "Особые", shortLabel: "Особ.", icon: "fa-solid fa-star" }
   ];
-},
-
-_buildingCategoryLabel(category) {
-  return this._buildingCategoryOptions().find((item) => item.id === category)?.label ?? "Особые";
 },
 
 _buildingCategory(building) {
@@ -193,15 +122,6 @@ _buildingCategory(building) {
   if (/(стен|башн|дозор|страж|гарнизон|арсенал|укреп|форт|пушк|оруж|оборон|воен|казарм)/i.test(text)) return "defense";
   if (/(храм|святилищ|скриптор|школ|библиот|театр|рынок|площад|культур|кладбищ|музей|сад)/i.test(text)) return "culture";
   return "special";
-},
-
-_devLabel(key = "") {
-  const value = String(key ?? "");
-  if (value === "food") return "Еда";
-  if (value === "technology") return "Технология";
-  if (value === "culture") return "Культура";
-  if (value === "war") return "Война";
-  return "—";
 },
 
 _devObject(value) {

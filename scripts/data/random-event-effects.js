@@ -51,7 +51,3 @@ export function normalizeRandomEventEffects(effects = []) {
     .map((effect) => normalizeRandomEventEffect(effect))
     .slice(0, 40);
 }
-
-export function randomEventEffectType(value = "") {
-  return EFFECT_TYPES.has(String(value ?? "")) ? String(value) : "resource";
-}

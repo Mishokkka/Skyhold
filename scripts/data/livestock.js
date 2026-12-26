@@ -284,10 +284,6 @@ export function livestockProfileForSpecies(speciesId = "") {
   return clone(PROFILE_BY_SPECIES[text(speciesId)] ?? null);
 }
 
-export function livestockSpeciesForBuilding(building = {}) {
-  return speciesForBuilding(building);
-}
-
 export function normalizeLivestockBuilding(value = {}, { building = {} } = {}) {
   const source = value && typeof value === "object" ? value : {};
   const speciesId = LIVESTOCK_SPECIES_IDS.includes(text(source.speciesId)) ? text(source.speciesId) : speciesForBuilding(building);

@@ -200,5 +200,3 @@ export function normalizeAgricultureBuilding(value = {}, { building = {}, includ
     state: normalizeAgricultureState(source.state, { activeCropId })
   };
 }
-
-export const AGRICULTURE_DEFAULT_CROPS = DEFAULT_CROPS_BY_KIND;

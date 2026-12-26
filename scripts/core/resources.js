@@ -506,16 +506,6 @@ export function resourceIcon(...candidates) {
   return def?.icon ?? "fa-solid fa-cube";
 }
 
-export function resourceImage(...candidates) {
-  const def = resourceDef(...candidates);
-  return def?.img ?? "";
-}
-
-export function resourceItemUuid(...candidates) {
-  const def = resourceDef(...candidates);
-  return def?.itemUuid ?? "";
-}
-
 export function isMoneyResource(...candidates) {
   return isMoneyResourceFromIndex(createResourceIndex(), candidates);
 }

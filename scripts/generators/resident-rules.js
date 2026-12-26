@@ -64,13 +64,6 @@ export const AGE_THRESHOLDS = {
   volkolak: { young: 15, adult: 25, old: 40, max: 50 }
 };
 
-export const AGE_GROUP_LABELS = {
-  "Ре": "Ребенок",
-  "Мл": "Молодой",
-  "Вз": "Взрослый",
-  "Ст": "Старый"
-};
-
 export function raceKeyFromResident(person = {}) {
   return raceKeyFromRace(person.race, person.subrace);
 }

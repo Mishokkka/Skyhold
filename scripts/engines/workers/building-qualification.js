@@ -273,11 +273,6 @@ export function workerMatchesCompositionGroup(person = {}, group = "") {
   return false;
 }
 
-export function compositionBackgrounds(row = {}) {
-  if (Array.isArray(row.backgrounds)) return [...row.backgrounds];
-  return workerBackgroundGroupMembers(row.group === "ОХРАНА" ? "ВОЕННОЕ" : row.group);
-}
-
 export function workerMatchesCompositionRequirement(person, row) {
   if (!Array.isArray(row.backgrounds)) return workerMatchesCompositionGroup(person, row.group);
   const background = normalizeWorkerText(person.background);

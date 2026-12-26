@@ -45,22 +45,16 @@ export {
   builtBuildings,
   defenseGarrisonProfile,
   defenseSquadProfile,
-  fortificationProfile,
-  isDefenseBuilding
+  fortificationProfile
 } from "./sources.js";
 export {
-  hasResidentWords,
   isAdultResident,
   isCommanderCandidate,
   isInjuredResident,
-  isMilitaryBackgroundResident,
   isMilitaryResident,
   isSergeantCandidate,
   isSoldierResident,
   isSuitableForSquadType,
-  personAssignmentText,
-  personText,
-  residentCombatTrait,
   soldierEfficiency,
   squadTypeProfile
 } from "./residents.js";

@@ -36,10 +36,6 @@ export function inferBuildingSpecialKind(building = {}) {
   return "";
 }
 
-export function isSpecialBuilding(building = {}) {
-  return Boolean(inferBuildingSpecialKind(building));
-}
-
 export function isMedicalBuilding(building = {}) {
   return inferBuildingSpecialKind(building) === "medical";
 }

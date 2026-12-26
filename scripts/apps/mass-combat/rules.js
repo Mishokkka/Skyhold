@@ -333,17 +333,8 @@ export function toSigned(value) {
   return number > 0 ? `+${number}` : String(number);
 }
 
-export function diceText(rolls = []) {
-  return rolls.map((roll) => roll >= 6 ? `<strong>${roll}</strong>` : String(roll)).join(", ");
-}
-
 export function successCount(rolls = []) {
   return rolls.filter((roll) => roll >= 6).length;
-}
-
-export function percentText(value = 0) {
-  const pct = Math.round(asNumber(value, 0) * 100);
-  return pct > 0 ? `+${pct}%` : `${pct}%`;
 }
 
 export function selectOptions(map, selected) {
@@ -395,7 +386,3 @@ export function tagValue(state, side, key) {
 }
 
 export { commandPercentFromEffectiveness } from "../../data/military-resident-rules.js";
-
-export function stateValue(state, key, fallback = 0) {
-  return asNumber(state?.[key], fallback);
-}

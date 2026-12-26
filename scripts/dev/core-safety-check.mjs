@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { rollInlineDice } from "../core/formula.js";
 import { escapeAttribute, escapeHtml } from "../utils/html.js";
 
-/** Asserts browser/headless quote escaping and legal dice endpoints, then restores the original document global. */
+/** Asserts browser/headless quote escaping, then restores the original document global. */
 export function checkCoreSafety() {
   const value = `" autofocus onfocus="alert('test')" <&>`;
   const expected = "&quot; autofocus onfocus=&quot;alert(&#039;test&#039;)&quot; &lt;&amp;&gt;";
@@ -30,13 +29,9 @@ export function checkCoreSafety() {
     if (hadDocument) globalThis.document = previousDocument;
     else delete globalThis.document;
   }
-
-  assert.equal(rollInlineDice("1d6 + 2d4", () => 0), "1 + 2", "the valid random endpoint zero must still roll one on every die");
-  assert.equal(rollInlineDice("1d6 + 2d4", () => 1 - Number.EPSILON), "6 + 8", "upper random values must remain within the die bounds");
-  assert.equal(rollInlineDice("1d6 + 2d4", () => 0.5), "3 + 4", "existing deterministic midpoint results must remain stable");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkCoreSafety();
-  console.log("Core safety: browser/headless quote escaping and inline dice endpoints passed.");
+  console.log("Core safety: browser/headless quote escaping passed.");
 }

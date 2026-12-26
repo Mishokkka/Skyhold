@@ -128,8 +128,6 @@ export const EVENT_THRESHOLD_FEATURE_OPTIONS = EVENT_THRESHOLD_KEYS.flatMap(({ l
   { value: highTag, label: `Высокая ${label}`, description: `${label} не ниже верхнего порога из настроек событий.` }
 ]);
 
-export const EVENT_DEVELOPMENT_FEATURE_OPTIONS = EVENT_THRESHOLD_FEATURE_OPTIONS;
-
 export const EVENT_FEATURE_OPTIONS = [
   ...EVENT_THRESHOLD_FEATURE_OPTIONS,
   { value: "sky-island", label: "Небесный остров", description: "Владение является летящим островом или скайхолдом." },
@@ -360,19 +358,6 @@ export const EVENT_FACTION_OPTIONS = [
   { value: "blagostni", label: "Благостные", pattern: /благостн|отряд[а-яё]*\s+благ/i }
 ];
 
-export const EVENT_CONTEXT_TAG_OPTIONS = [
-  ...EVENT_FEATURE_OPTIONS.map((option) => ({ ...option, category: "Признаки" })),
-  ...EVENT_REGION_OPTIONS.map((option) => ({ ...option, category: "Регионы", description: `Региональный след: ${option.label}.` })),
-  ...EVENT_FAITH_OPTIONS.map((option) => ({ ...option, category: "Вера", description: `След веры: ${option.label}.` })),
-  ...EVENT_FACTION_OPTIONS.map((option) => ({ ...option, category: "Фракции", description: `След фракции или темы: ${option.label}.` })),
-  ...EVENT_CALENDAR_OPTIONS.map((option) => ({ ...option, category: "Календарь", description: `Календарный след: ${option.label}.` }))
-];
-
-export const EVENT_TAG_MODE_OPTIONS = [
-  { value: "require", label: "Требует" },
-  { value: "context", label: "Подходит" },
-  { value: "block", label: "Исключает" }
-];
 function mergeEventText(text = "", effect = "") {
   const main = String(text ?? "").trim();
   const extra = String(effect ?? "").trim();
