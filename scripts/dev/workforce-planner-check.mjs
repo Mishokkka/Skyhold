@@ -567,6 +567,33 @@ try {
     assert.ok(savedRows.some((row) => row.functionId === "craft:secret-logs" && row.normalQd === 6),
       "authority executeWorkforcePlan must preserve hidden GM operations inside public buildings");
   }
+  // PR #68: volunteer residents remain assignable in workforce planner even with old wage debt blockers.
+  {
+    const debtHolding = fixture(2);
+    debtHolding.gm = { ...(debtHolding.gm ?? {}), calendaria: { lastQd: 40 } };
+    debtHolding.people.list[0].volunteerLabor = true;
+    debtHolding.people.list[1].volunteerLabor = false;
+    debtHolding.finance = {
+      ...(debtHolding.finance ?? {}),
+      obligations: [
+        { id: "wage-p0", kind: "wage", recipientKind: "worker", recipientId: "p-0", periodKey: "tenday:0", periodIndex: 0, dueCopper: 20, paidCopper: 0, waivedCopper: 0, outstandingCopper: 20, status: "unpaid" },
+        { id: "wage-p1", kind: "wage", recipientKind: "worker", recipientId: "p-1", periodKey: "tenday:0", periodIndex: 0, dueCopper: 20, paidCopper: 0, waivedCopper: 0, outstandingCopper: 20, status: "unpaid" }
+      ]
+    };
+    const debtDraft = createWorkforceDraft(debtHolding, service);
+    const debtModel = buildWorkforceModel(debtHolding, debtDraft, service, { isGM: true });
+    const volunteer = debtModel.people.find((person) => person.id === "p-0");
+    const paid = debtModel.people.find((person) => person.id === "p-1");
+    assert.equal(volunteer?.unavailable, "", "volunteer with old wage debt must remain available in workforce planner");
+    assert.equal(paid?.unavailable, "Долг по оплате труда", "paid resident with old wage debt stays blocked in workforce planner");
+    const assigned = reviseWorkforceAssignment(debtHolding, debtDraft, service, {
+      personId: "p-0", fromKey: "", targetKey: task.key, add: true, normalQd: 6, overtimeQd: 0, isGM: true
+    });
+    assert.equal(assigned.allocations["p-0"][0].normalQd, 6, "volunteer with old wage debt can receive new planner assignments");
+    assert.throws(() => reviseWorkforceAssignment(debtHolding, debtDraft, service, {
+      personId: "p-1", fromKey: "", targetKey: task.key, add: true, normalQd: 6, overtimeQd: 0, isGM: true
+    }), /Долг по оплате труда/, "paid resident with old wage debt cannot be assigned in planner");
+  }
 } finally {
   if (priorGame === undefined) delete globalThis.game;
   else globalThis.game = priorGame;

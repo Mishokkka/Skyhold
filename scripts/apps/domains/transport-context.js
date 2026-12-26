@@ -15,6 +15,10 @@ import { transportRelevantHolding } from "../../data/transport/state.js";
 import { transportInsuranceCopper } from "../../engines/transport/economics.js";
 import { transportSeasonalCalendar } from "../../engines/transport/seasonal.js";
 import { addCalendariaQd, formatCalendariaDateTime, getCalendariaSeasonSnapshot } from "../../integrations/calendaria-bridge.js";
+import { buildingOperationalState } from "../../core/building-state.js";
+import { isLiveLivestockResource } from "../../core/resources.js";
+import { normalizeStorageRoomId } from "../../engines/storage/capacity.js";
+import { storageEffectiveShelfLifeQd, storageProfileEffectFactor } from "../../engines/storage/specialization.js";
 
 export function transportSourceToken(data, holding) {
   return stableDataHash({
@@ -61,19 +65,31 @@ function resolveMode(request = {}) {
   return request.priority === "time" ? "charter" : "regular";
 }
 
-function quoteExpiryWarnings(plan, direction = "inbound") {
+function quoteExpirationRoom(holding, targetRoomId, resourceId) {
+  const roomId = isLiveLivestockResource(resourceId) ? "outdoors" : normalizeStorageRoomId(targetRoomId);
+  if (roomId === "outdoors") return undefined;
+  const building = (holding?.buildings?.list ?? []).find((candidate) => String(candidate?.id ?? "") === roomId);
+  if (!building || building.functions?.storage === false || !buildingOperationalState(building).operational) return undefined;
+  return { ...building.storage, profileEffectFactor: storageProfileEffectFactor(holding, building) };
+}
+
+function quoteExpiryWarnings(plan, { direction = "inbound", holding = null, clockOffsetQd = 0, targetRoomId = "outdoors" } = {}) {
   const expiredQuantities = new Map();
   const tendayRemainderQuantities = new Map();
-  const nextPeriodEndQd = (Math.floor(Math.max(0, Number(plan.startQd) || 0) / 40) + 1) * 40;
+  const localLastQd = Math.max(0, Number(holding?.gm?.calendaria?.lastQd) || 0);
+  const nextPeriodEndQd = localLastQd + 40 + (Number(clockOffsetQd) || 0);
   for (const run of plan.stages.at(-1).runs) {
     for (const lot of run.cargo) {
       if (!(lot.shelfLifeQd > 0)) continue;
       const arrivalAge = ageTransportCargo(lot, run.arrivalQd, plan.startQd).ageQd;
       if (arrivalAge >= lot.shelfLifeQd) {
         expiredQuantities.set(lot.lotId, (expiredQuantities.get(lot.lotId) ?? 0) + lot.qty);
-      } else if (direction === "inbound" && run.arrivalQd <= nextPeriodEndQd
-        && arrivalAge + (nextPeriodEndQd - run.arrivalQd) >= lot.shelfLifeQd) {
-        tendayRemainderQuantities.set(lot.lotId, (tendayRemainderQuantities.get(lot.lotId) ?? 0) + lot.qty);
+      } else if (direction === "inbound" && run.arrivalQd <= nextPeriodEndQd) {
+        const room = quoteExpirationRoom(holding, targetRoomId, lot.resourceId);
+        const effectiveShelfLifeQd = storageEffectiveShelfLifeQd(room, { resourceId: lot.resourceId }, lot.shelfLifeQd);
+        if (effectiveShelfLifeQd > 0 && arrivalAge + (nextPeriodEndQd - run.arrivalQd) >= effectiveShelfLifeQd) {
+          tendayRemainderQuantities.set(lot.lotId, (tendayRemainderQuantities.get(lot.lotId) ?? 0) + lot.qty);
+        }
       }
     }
   }
@@ -119,7 +135,7 @@ function finalizeQuote({ plan, services, ship, transferPortId = "", transferPort
     plan, services, commercial, ship, lines, transferPortId, transferPortLabel,
     search: { plans: [plan], limited: Boolean(limited), limits: { ports: false, routes: Boolean(limited), plans: false }, failures: [] },
     treasuryCopper, valueCopper, totalCopper, clockOffsetQd,
-    warnings: quoteExpiryWarnings(plan, direction),
+    warnings: quoteExpiryWarnings(plan, { direction, holding, clockOffsetQd, targetRoomId: commercial.targetRoomId }),
     affordable: treasuryCopper <= (holding.storage.moneyCopper ?? 0),
     sourceToken,
     planToken: stableDataHash({ plan, commercial, treasuryCopper }),

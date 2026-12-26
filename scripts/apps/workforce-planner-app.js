@@ -16,6 +16,7 @@ import { WindowFrameMixin } from "./common/window-frame.js";
 import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { requestSkyholdAppRender } from "./registry.js";
+import { buildingBaseUpkeepMonthlyCopper } from "../engines/production/finance.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const copy = (value) => structuredClone(value);
@@ -209,8 +210,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const readonlyReason = this.permissions.mayEditBuildings ? this.permissions.authorityStatus.detail : editUnavailableMessage;
     const buildingUpkeep = (display.buildings?.list ?? []).reduce((sum, building) => {
       if (!(building?.lifecycle === "active" || building?.built === true)) return sum;
+      if (holding.finance?.buildingStates?.[String(building?.id ?? "")]?.mothballed) return sum;
       if (!this.permissions.isGM && building?.visibility === "gm") return sum;
-      const monthly = Math.max(0, Math.floor(Number(building?.baseUpkeepMonthlyCopper) || 0));
+      const monthly = buildingBaseUpkeepMonthlyCopper(display, building);
       return sum + Math.ceil(monthly / 3);
     }, 0);
     const estimatedTotalCost = (Number(model?.wage) || 0) + buildingUpkeep;

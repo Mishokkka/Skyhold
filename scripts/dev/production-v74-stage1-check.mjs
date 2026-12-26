@@ -164,6 +164,40 @@ async function checkTendays() {
   assert.match(blocked.message, /2\/2/);
   assert.equal(blocked.preparedHolding, undefined);
   assert.deepEqual(data, original);
+
+  // PR #68: treasury-debt-block warning handles paid-off debt, empty skippedWorkers Set, and volunteer fallback exclusion.
+  const debtData = structuredClone(data);
+  debtData.holdings[0].people = { list: [
+    { id: "vol", name: "Доброволец", volunteerLabor: true },
+    { id: "paid", name: "Наёмный", volunteerLabor: false }
+  ] };
+  const paidOff = await prepareSingleTenday({ ...input, data: debtData, operationId: "debt-paid-off" }, {
+    ...deps,
+    runEconomy: async () => ({
+      work: [], treasury: { spent: 0, deficit: 0 },
+      finance: { unpaidTotalCopper: 0, skippedWorkers: new Set(["paid"]), blockers: { workers: { paid: { blocked: true } } } }
+    })
+  });
+  const paidOffWarn = paidOff.warnings.find((w) => w.key === "treasury-debt-block");
+  assert.ok(paidOffWarn && /Долг погашен/.test(paidOffWarn.text), "paid-off debt must explain recovery instead of asking to pay again");
+
+  const emptySkipped = await prepareSingleTenday({ ...input, data: debtData, operationId: "debt-empty-set" }, {
+    ...deps,
+    runEconomy: async () => ({
+      work: [], treasury: { spent: 0, deficit: 20 },
+      finance: { unpaidTotalCopper: 20, skippedWorkers: new Set(), blockers: { workers: { paid: { blocked: true }, vol: { blocked: true } } } }
+    })
+  });
+  assert.equal(emptySkipped.warnings.some((w) => w.key === "treasury-debt-block"), false, "empty skippedWorkers Set must not fall back to blockers.workers");
+
+  const volunteerFallback = await prepareSingleTenday({ ...input, data: debtData, operationId: "debt-vol-fallback" }, {
+    ...deps,
+    runEconomy: async () => ({
+      work: [], treasury: { spent: 0, deficit: 20 },
+      finance: { unpaidTotalCopper: 20, blockers: { workers: { vol: { blocked: true } } } }
+    })
+  });
+  assert.equal(volunteerFallback.warnings.some((w) => w.key === "treasury-debt-block"), false, "blockers.workers fallback must exclude volunteerLabor residents");
 }
 
 function checkStorageFormat() {

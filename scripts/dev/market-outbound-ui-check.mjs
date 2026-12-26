@@ -272,4 +272,29 @@ assert.doesNotMatch(template.match(/<details[^>]+data-market-outbound-compose[^>
   assert.equal(buyButton.disabled, true, "fixing invalid input must not enable button when baseCanConfirm is false");
 }
 
+// PR #68: outboundNeedsForSaleHint uses shared canReadStorageRow (respects GM-only row visibility & trimmed GM roomId).
+{
+  const hiddenRowInOutdoors = [{ id: "gm-wood", resourceId: "wood", qty: 5, roomId: "outdoors", visibility: "gm", forSale: false }];
+  const paddedHiddenRoom = [{ id: "vault-wood", resourceId: "wood", qty: 5, roomId: " gm-vault ", visibility: "public", forSale: false }];
+  const gmVault = [{ id: "gm-vault", name: "Секретное хранилище", visibility: "gm", constructionStatus: "built", functions: { storage: true }, storage: { capacity: 100 } }];
+  for (const [label, rows, buildings] of [
+    ["GM-only row in outdoors", hiddenRowInOutdoors, []],
+    ["whitespace-padded GM roomId", paddedHiddenRoom, gmVault]
+  ]) {
+    for (const gm of [false, true]) {
+      const { context } = await contextFor({ gm, rows });
+      const app = new SkyholdMarketApp({ holdingId: "village" });
+      const holding = mergeHoldingDefaults({
+        id: "village", name: "Поселение", visibility: "public",
+        gm: { playersCanUseStorage: true },
+        buildings: { list: buildings },
+        storage: { resources: rows }
+      });
+      app._marketSnapshot = () => ({ data: { catalog: {} }, holding, markets: [{ id: "port", label: "Порт" }], market: { id: "port", label: "Порт" }, quote: null, outbound: context.outbound });
+      const ctx = await app._prepareContext({});
+      assert.equal(ctx.outboundNeedsForSaleHint, gm, `${label}: hint must be ${gm} for isGM=${gm}`);
+    }
+  }
+}
+
 console.log("Market outbound UI: conditional stock, GM/player controls, capped Max, independent tracking, retained folds, livestock room preview and fractional submit guard passed.");

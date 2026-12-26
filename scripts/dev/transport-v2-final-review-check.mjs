@@ -97,14 +97,22 @@ await check("40-QD bread arriving mid-tenday feeds the current tenday while unea
   ] };
   f.holding.storage.resources = [];
   const services = [service({ firstQd: 4, travelQd: 2 })];
-  const bread = lot({ lotId: "fresh-bread", resourceId: "bread", name: "Хлеб", qty: 55, shelfLifeQd: 40 });
+  const bread = lot({ lotId: "fresh-bread", resourceId: "bread", name: "Хлеб", qty: 55, unitLoad: 200, shelfLifeQd: 40 });
   bookTransportOrder({ state: f.data.meta.transportV2, holding: f.holding, services, direction: "inbound", id: "buy-bread",
     plan: planTransportChain({ cargo: [bread], services, startQd: 0 }) });
   const after = await period(f);
   const h = after.holdings[0];
-  assert.equal(h.gm?.hunger?.level ?? 0, 0, "fresh arriving bread must feed residents during the tenday with zero hunger");
+  assert.equal(h.gm?.food?.hungerLevel, 0, "fresh arriving bread must keep actual hungerLevel at 0");
+  const eatenBread = (h.storage?.log ?? [])
+    .filter((entry) => entry.resourceId === "bread" && entry.kind === "food" && entry.source === "Питание поселения" && entry.qty < 0)
+    .reduce((sum, entry) => sum + Math.abs(entry.qty), 0);
+  assert.equal(eatenBread, 30, "residents must actually consume 30 fresh bread during the tenday");
+  const expiredBread = (h.storage?.log ?? [])
+    .filter((entry) => entry.resourceId === "bread" && entry.kind === "food" && entry.source === "Порча запасов" && entry.qty < 0)
+    .reduce((sum, entry) => sum + Math.abs(entry.qty), 0);
+  assert.equal(expiredBread, 25, "only the 25 uneaten bread loaves must expire at tenday close");
   const breadLeft = (h.storage?.resources ?? []).filter(row => row.resourceId === "bread").reduce((sum, row) => sum + (row.qty || 0), 0);
-  assert.equal(breadLeft, 0, "uneaten 40-QD bread remainder (25) must expire at tenday close once age reaches 40 QD");
+  assert.equal(breadLeft, 0, "no expired 40-QD bread remains after tenday close");
 });
 
 async function period(f) {
@@ -281,6 +289,32 @@ await check("B3 demand identity is preserved across FIFO cargo and partial recei
   assert.equal(demand("buyer-b").reservedDemand, 2); assert.equal(demand("buyer-b").consumedOutstanding, 0);
   advanceTransportShipments(f.data, f.holding, 42, f.workflow);
   assert.equal(order.status, "delivered"); assert.equal(demand("buyer-b").reservedDemand, 0); assert.equal(demand("buyer-b").consumedOutstanding, 2);
+});
+
+await check("PR #68 quoteExpiryWarnings uses holding local tenday boundary and destination storage shelf-life multiplier", () => {
+  const f = fixture();
+  f.holding.type = "village"; f.holding.visibility = "public"; f.holding.gm.modifiers.marketConnectionsLevel = 6;
+  const country = f.data.catalog.marketEconomy.countries.find((row) => row.regionId === "a") ?? f.data.catalog.marketEconomy.countries[0];
+  country.offers = [...(country.offers ?? []), { id: "bread-offer", resourceId: "bread", stock: 20, priceCopper: 4 }];
+  // Holding joined an existing shared transport clock (+10 QD offset): local 0..40 maps to global 10..50.
+  f.data.meta.transportV2.clockQd = 10;
+  f.holding.gm.calendaria = { lastQd: 0 };
+  f.holding.special.transportV2 = { ...(f.holding.special.transportV2 ?? {}), clockOffsetQd: 10 };
+  f.holding.buildings.list = [{
+    id: "cellar", name: "Погреб", visibility: "public", constructionStatus: "built", lifecycle: "active", condition: "intact",
+    functions: { storage: true }, storage: { capacity: 100, shelfLifeMultiplier: 2 }
+  }];
+  const market = prepareMarketAuthorityContext({ data: f.data, holding: f.holding, isGM: true }).markets.find((row) => row.regionId === "a");
+  const offer = prepareMarketAuthorityContext({ data: f.data, holding: f.holding, isGM: true, marketId: market.id })
+    .quote.offers.find((row) => row.resourceId === "bread");
+  assert.ok(offer, "fixture must expose a 40-QD bread offer");
+  const baseRequest = { direction: "inbound", marketId: market.id, quantities: { [offer.id]: 10 }, priority: "time", insurance: false };
+  const outdoorsCtx = prepareTransportContext({ data: f.data, holding: f.holding, request: { ...baseRequest, targetRoomId: "outdoors" }, isGM: true });
+  const cellarCtx = prepareTransportContext({ data: f.data, holding: f.holding, request: { ...baseRequest, targetRoomId: "cellar" }, isGM: true });
+  assert.ok(outdoorsCtx.warnings.some((text) => /концу десятника/.test(text)),
+    "outdoors (1x shelf life = 40 QD) must warn that uneaten bread spoils at local tenday close");
+  assert.equal(cellarCtx.warnings.some((text) => /концу десятника/.test(text)), false,
+    "cellar (2x shelf life = 80 QD) must not emit a false tenday-close spoilage warning");
 });
 
 assert.deepEqual(failures, [], `${failures.length} final review regressions failed`);

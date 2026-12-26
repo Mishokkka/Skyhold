@@ -515,9 +515,41 @@ for (const [arrivalQd, transitDeadline] of [[32, 8], [33, 8], [34, 8], [33, 80],
   const stock = h.holding().storage.resources.filter(row => row.resourceId === "milk").reduce((sum, row) => sum + row.qty, 0);
   assert.equal(stock, credited);
   const movements = h.holding().storage.log.filter(row => row.operationId === order.id && row.resourceId === "milk");
-  assert.deepEqual(movements.map(row => row.qty), credited ? [2] : [],
+  assert.deepEqual(movements.map(row => row.qty), [2],
+    "milk arriving fresh (age 1 < 8) is credited for current-tenday consumption before tenday-close spoilage");
+  const expiredAtClose = h.holding().storage.log
+    .filter(row => row.resourceId === "milk" && row.source === "Порча запасов")
+    .reduce((sum, row) => sum + Math.abs(row.qty), 0);
+  assert.equal(expiredAtClose, credited ? 0 : 2,
+    "uneaten milk whose arrival age plus period tail reaches the 8-QD storage deadline spoils at tenday close");
+}
+
+{
+  // Cargo arriving already expired on storage terms (age 8 >= 8 despite frozen 80-QD transit deadline)
+  // must still be rejected before warehouse credit and explained via a tenday ledger notice.
+  const f = transportFixture();
+  f.holding.people.list = [];
+  f.holding.special.ships.list = [];
+  f.holding.storage.resources = [];
+  const service = { ...feeder, id: "milk-stale-delivery", from: "a", to: "home", firstQd: 26,
+    travelQd: 8, riskBps: 0, dispatchCopper: 0 };
+  const cargo = [{ lotId: "milk", resourceId: "milk", name: "Milk", qty: 2, unitLoad: 4, unitCopper: 3,
+    ageAtQd: 26, shelfLifeQd: 80 }];
+  bookTransportOrder({ state: f.data.meta.transportV2, holding: f.holding, services: [service],
+    plan: planTransportChain({ cargo, services: [service] }), id: "milk-stale-import", direction: "inbound",
+    commercial: { targetRoomId: "outdoors" } });
+  const h = harness(f.data);
+  const prepared = await h.prepare();
+  await h.apply(prepared);
+  h.reload();
+  const order = h.holding().special.transportV2.orders[0];
+  assert.equal(order.received[0].qty, 2, "the transport receipt still reflects physical arrival");
+  const stock = h.holding().storage.resources.filter(row => row.resourceId === "milk").reduce((sum, row) => sum + row.qty, 0);
+  assert.equal(stock, 0);
+  const movements = h.holding().storage.log.filter(row => row.operationId === order.id && row.resourceId === "milk");
+  assert.deepEqual(movements.map(row => row.qty), [],
     "the history credits only goods usable on storage terms and excludes spoilage before credit");
-  if (!credited) assert.ok(prepared.report.ledger.some(row => row.operationId === order.id
+  assert.ok(prepared.report.ledger.some(row => row.operationId === order.id
     && row.kind === "notice" && /испорч/.test(row.note)), "the tenday still explains where the arriving goods went");
 }
 

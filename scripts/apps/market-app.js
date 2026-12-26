@@ -3,7 +3,7 @@ import { dispatchDelegatedAction } from "./common/delegated-events.js";
 import { MODULE_ID } from "../data/constants.js";
 import { SkyholdData } from "../data/store.js";
 
-import { findReadableHoldingEntry, hiddenStorageRoomIds } from "../data/access-guard.js";
+import { canReadStorageRow, findReadableHoldingEntry, hiddenStorageRoomIds } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { normalizeMarketEconomy } from "../data/market/economy.js";
 import { normalizeWorldResourceImage, STANDARD_ITEM_ICON } from "../data/resources/world-resource-bindings.js";
@@ -284,7 +284,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       outboundNeedsForSaleHint: Boolean(!outbound?.hasForSaleStock && permissions.canUseStorage && (holding?.storage?.resources ?? []).some((row) => {
         const qty = Math.max(0, Number(row?.qty ?? row?.quantity) || 0);
         if (qty <= 0 || row?.resourceId === "money" || row?.isMoney) return false;
-        if (!permissions.isGM && (row?.visibility === "gm" || row?.gmOnly === true || hiddenRooms.has(String(row?.roomId ?? row?.storageRoomId ?? "outdoors")))) return false;
+        if (!canReadStorageRow(holding, row, game.user)) return false;
         return !row?.forSale;
       })),
       outboundStockCount: Math.max(0, Number(outbound?.forSaleResourceCount) || 0),

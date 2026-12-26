@@ -125,7 +125,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
   const people = (holding.people?.list ?? []).filter((person) => canReadResident(person, { isGM }) && presentPeople.has(String(person.id))).map((person) => {
     const id = String(person.id);
     const unavailable = workforceUnavailable(presenceHolding, presentPeople.get(id))
-      || (oldBlockers.workers[id]?.blocked ? "Долг по оплате труда" : "");
+      || (person.volunteerLabor !== true && oldBlockers.workers[id]?.blocked ? "Долг по оплате труда" : "");
     const capacity = workforceCapacity(person, working);
     const rows = (draft.allocations[id] ?? []).filter(visibleAllocation).map((row) => ({
       ...row,
