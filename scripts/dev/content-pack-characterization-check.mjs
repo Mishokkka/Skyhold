@@ -410,7 +410,11 @@ export function checkContentPackCharacterization() {
       name: "Крепость",
       gm: {
         eventTables: {
-          general: { rows: [{ title: "Торговый караван" }] },
+          general: { rows: [{
+            title: "Торговый караван",
+            requirements: { rules: [{ type: "region", value: "old-region" }] },
+            boosts: { rules: [{ type: "season", value: "winter" }, { type: "morale", value: 1 }, { type: "region", value: "old-region" }] }
+          }] },
           external: { rows: [{ title: "Посол" }] }
         }
       }
@@ -423,6 +427,18 @@ export function checkContentPackCharacterization() {
   assert.equal(
     contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.general.rows.0.regions"),
     "«Крепость» → Общие события → «Торговый караван» → Регионы"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.general.rows.0.boosts.rules.2.value"),
+    "«Крепость» → Общие события → «Торговый караван» → Повышение шанса (регион)"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.general.rows.0.requirements.rules.0.value"),
+    "«Крепость» → Общие события → «Торговый караван» → Условие (регион)"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.general.rows.0.effects.0.resourceId"),
+    "«Крепость» → Общие события → «Торговый караван» → Эффект #1 → Материал"
   );
   assert.equal(
     contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.external.rows.0.region"),

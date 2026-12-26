@@ -414,6 +414,23 @@ export async function checkConstructionStageCharacterization() {
 
   {
     const draft = holding([]);
+    const building = project({ buildTarget: 2, materialCosts: [{ resourceId: "stone", name: "Stone", qty: 50 }] });
+    draft.buildings.list.push(building);
+    const shortfall = resolveConstructionAttempt({
+      holding: draft,
+      building,
+      crewId: "crew",
+      successes: 1,
+      period: 1,
+      operationId: "shortfall-localized",
+      dependencies: dependencies()
+    });
+    assert.equal(shortfall.appliedStages, 0);
+    assert.equal(shortfall.missingText, "Камень: нужно 25, есть 0", "missing construction materials must use localized resource labels");
+  }
+
+  {
+    const draft = holding([]);
     const building = project({
       buildProgress: 2,
       buildTarget: 3,

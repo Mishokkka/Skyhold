@@ -1,5 +1,6 @@
 import { constructionLeaderQualification } from "../workers/construction-leadership.js";
 import { isResidentPresent } from "../../data/resident-presence.js";
+import { resourceLabel } from "../../core/resources.js";
 
 const CONSTRUCTION_MATERIAL_STATE_VERSION = 1;
 const CONSTRUCTION_REFUND_NUMERATOR = 90;
@@ -283,7 +284,10 @@ function paymentMissingText(missing = []) {
   return (Array.isArray(missing) ? missing : [])
     .map((raw) => ({ ...cloneRow(raw), have: whole(raw?.have, 0) }))
     .filter((row) => row.qty > 0)
-    .map((row) => `${row.name}: нужно ${row.qty}, есть ${row.have}`)
+    .map((row) => {
+      const label = row.resourceId && !row.resourceGroup ? resourceLabel(row) : row.name;
+      return `${label}: нужно ${row.qty}, есть ${row.have}`;
+    })
     .join("; ");
 }
 

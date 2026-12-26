@@ -359,6 +359,25 @@ function formatDependencyTail(segments = []) {
   return ` → ${segments.join(".")}`;
 }
 
+function formatEventDependencyTail(segments = [], row = null) {
+  if (!segments.length) return "";
+  if ((segments[0] === "boosts" || segments[0] === "requirements") && segments[1] === "rules" && /^\d+$/.test(segments[2] ?? "")) {
+    const idx = Number(segments[2]);
+    const rule = row?.[segments[0]]?.rules?.[idx];
+    const sectionLabel = segments[0] === "boosts" ? "Повышение шанса" : "Условие";
+    const field = segments.slice(3);
+    if (rule?.type === "region" && (!field.length || (field.length === 1 && field[0] === "value"))) {
+      return ` → ${sectionLabel} (регион)`;
+    }
+    const extra = field.length && !(field.length === 1 && field[0] === "value") ? formatDependencyTail(field) : "";
+    return ` → ${sectionLabel} → правило #${idx + 1}${extra}`;
+  }
+  if (segments[0] === "effects" && /^\d+$/.test(segments[1] ?? "")) {
+    return ` → Эффект #${Number(segments[1]) + 1}${formatDependencyTail(segments.slice(2))}`;
+  }
+  return formatDependencyTail(segments);
+}
+
 function namedEntryLabel(row, fallbackIndex, fallbackNoun = "запись") {
   const title = String(row?.title ?? row?.name ?? row?.label ?? row?.value ?? row?.id ?? "").trim();
   return title ? `«${title}»` : `${fallbackNoun} #${fallbackIndex + 1}`;
@@ -384,7 +403,7 @@ export function contentPackDependencyLabel(data, path) {
         ? "Внешние события"
         : tableId === "general" ? "Общие события" : `Таблица событий (${tableId})`;
       const row = holding?.gm?.eventTables?.[tableId]?.rows?.[rowIndex];
-      return `${holdingLabel} → ${tableLabel} → ${namedEntryLabel(row, rowIndex, "событие")}${formatDependencyTail(rest.slice(5))}`;
+      return `${holdingLabel} → ${tableLabel} → ${namedEntryLabel(row, rowIndex, "событие")}${formatEventDependencyTail(rest.slice(5), row)}`;
     }
     if (rest[0] === "buildings" && rest[1] === "list" && /^\d+$/.test(rest[2] ?? "")) {
       const idx = Number(rest[2]);
