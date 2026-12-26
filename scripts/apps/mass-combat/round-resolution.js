@@ -63,6 +63,20 @@ export function battleRoundSignature(holding = {}, state = holding?.gm?.massComb
   return stableDataHash(root);
 }
 
+function legacyRoundResultText(margin = 0, consequences = {}) {
+  const value = asInt(margin, 0);
+  if (value > 0) return `Защитники выигрывают раунд: враг получает ${asInt(consequences.attackerLossDelta, 0)} Impact и теряет темп.`;
+  if (value < 0) return `Нападающие выигрывают раунд: защитники получают ${asInt(consequences.defenderLossDelta, 0)} Impact, цель движется на ${asInt(consequences.objectiveDelta, 0)}.`;
+  return "Ничья: позиция удержана, но стороны обмениваются Impact.";
+}
+
+function legacyResultFingerprint(result = {}) {
+  return resultFingerprint({
+    ...result,
+    consequences: { ...(result.consequences ?? {}), result: legacyRoundResultText(result.margin, result.consequences) }
+  });
+}
+
 function resultFingerprint(result = {}) {
   return stableDataHash({
     round: result.round,
@@ -244,7 +258,8 @@ export function applyPendingBattleRound({
     random: () => replay.random(),
     compactNameList
   });
-  if (!replay.complete() || result.fingerprint !== pendingRound.fingerprint) {
+  if (!replay.complete()
+    || (result.fingerprint !== pendingRound.fingerprint && legacyResultFingerprint(result) !== pendingRound.fingerprint)) {
     return { ok: false, reason: "trace-mismatch", consumed: replay.consumed() };
   }
   return { ok: true, roundId: String(pendingRound.roundId ?? ""), ...result };

@@ -38,7 +38,7 @@ function statusLabel(status = "") {
 
 function importError(error) {
   const message = error?.message ?? String(error);
-  return message.includes("Unsupported content pack schema")
+  return /^(?:FBL Skyhold \|\s*)?Unsupported content pack schema\b/.test(message)
     ? "Неподдерживаемая схема набора данных. Выберите файл набора для этой версии модуля." : message;
 }
 

@@ -49,6 +49,7 @@
           <label class="fbls-header-calendar-last" data-fbls-tooltip="{{calendarContext.lastTitle}}">
             <i class="fa-solid fa-clock-rotate-left"></i>
             {{#if canEdit}}
+              {{#unless calendarContext.available}}{{#unless calendarContext.lastInput}}<span>{{calendarContext.lastText}}</span>{{/unless}}{{/unless}}
               <input type="text" data-calendaria-last-field value="{{calendarContext.lastInput}}" placeholder="ГГГГ-ММ-ДД ЧЧ:ММ" />
             {{else}}
               <strong>{{calendarContext.lastText}}</strong>

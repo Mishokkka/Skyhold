@@ -445,6 +445,7 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
       }
       if (type === "transport-cancel") {
         const order = transportOrders(holding).find((row) => row.id === target.dataset.order);
+        if (order?.ownShipId && !holdingPermissionContext(holding).canManageShips) throw new Error("Нет права управлять кораблём.");
         if (!canCancelTransportOrder(data.meta?.transportV2, order, transportHoldingQd(data, holding))) throw new Error("Отмена уже недоступна.");
         const { treasuryCopper, boardCopper } = order.money;
         const split = boardCopper
@@ -454,7 +455,10 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
         try {
           if (!await foundryDialogV2().confirm({ classes: ["fbl-skyhold"], modal: true, window: { title: "Отменить заказ?" },
             content: `<p>Груз ещё не отправлен. Вернётся ${money(treasuryCopper + boardCopper)} (${split}). Невозвратных расходов нет.</p>` })) return;
-        } finally { this._busy = false; }
+        } finally {
+          this._busy = false;
+          this.requestRender({ focus: false });
+        }
         op.orderId = order.id;
       }
       if (type === "transport-fund") op.orderId = target.dataset.order;
@@ -476,7 +480,10 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
         try {
           if (!await foundryDialogV2().confirm({ classes: ["fbl-skyhold"], modal: true, window: { title: `Выровнять время «${ship.name}»` },
             content: `<p>Синхронизировать корабельное время «${escapeHtml(ship.name)}» с датой поселения?</p><p>${billText} Рекомендуемый запас в счёт не входит.</p>` })) return;
-        } finally { this._busy = false; }
+        } finally {
+          this._busy = false;
+          this.requestRender({ focus: false });
+        }
         op.shipId = ship.id;
       }
       if (type === "transport-configure") op.configuration = this._configuration ?? data.catalog?.transportV2 ?? { ...TRANSPORT_SERVICE_DEFAULTS };

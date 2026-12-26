@@ -498,6 +498,12 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
 
   async _openTransport(direction) {
     if (this._buyOperationPending) return;
+    const selector = direction === "inbound" ? "[data-market-quantity]" : "[data-market-outbound-quantity]";
+    const fields = [...(this.element?.querySelectorAll?.(selector) ?? [])];
+    if (fields.some((field) => this._invalidQuantity(field))) {
+      ui.notifications?.warn?.("Введите целое число единиц товара перед расчётом перевозки.");
+      return;
+    }
     this._buyOperationPending = true;
     try {
       const snapshot = this._marketSnapshot();

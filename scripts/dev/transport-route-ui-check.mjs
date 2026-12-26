@@ -182,5 +182,10 @@ try {
   assert.equal(ariaInvalid, "false");
   assert.equal(app._invalidQuantity(makeField("")), false);
   assert.equal(hint.hidden, true);
+  let opened = 0;
+  app._showTransport = () => { opened += 1; };
+  app.element = { querySelectorAll: () => [makeField("1.5")] };
+  await app._openTransport("inbound");
+  assert.equal(opened, 0, "invalid fractional input must block opening transport checkout");
 }
 console.log("Transport UI: goods availability, cached market quotes, unified checkout and GM-only treasury editing passed.");
