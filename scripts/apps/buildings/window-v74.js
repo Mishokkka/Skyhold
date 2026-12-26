@@ -371,6 +371,8 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
         if (!draft?.size) {
           this.drafts.delete(formKey);
           this.draftRevisions.delete(formKey);
+        } else if (Number.isFinite(receipt?.revision)) {
+          this.draftRevisions.set(formKey, receipt.revision);
         }
       }
       onCommitted?.(receipt);

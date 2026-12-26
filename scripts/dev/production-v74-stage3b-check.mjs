@@ -1161,6 +1161,15 @@ for (const user of [player, gm]) {
   assert.ok(gmWin.drafts.get("native-instance").has("operations"));
   assert.equal(gmWin.draftRevisions.get("native-instance"), gmWin.snapshot.revision);
   assert.ok((await gmWin.submitBuildingForm(nativeForm, {}))?.ok);
+  // In-flight edit during save rebases remaining draft to receipt.revision (no self-conflict)
+  gmWin.changeNative(nativeForm, "operations.0.label", { value: "Первая правка" });
+  const inFlight = gmWin.submitBuildingForm(nativeForm, {});
+  gmWin.changeNative(nativeForm, "operations.0.label", { value: "Вторая правка" });
+  const firstReceipt = await inFlight;
+  assert.ok(firstReceipt?.ok);
+  assert.equal(gmWin.draftRevisions.get("native-instance"), firstReceipt.revision);
+  assert.ok((await gmWin.submitBuildingForm(nativeForm, {}))?.ok);
+  assert.equal(gmPatchTest.readState().holding.buildings.list[0].production.operations[0].label, "Вторая правка");
   gmWin.changeNative(nativeForm, "labor.capacityQd", { value: 120 });
   gmWin.changeNative(nativeForm, "bonuses.food", { value: 3 });
   gmWin.changeNative(nativeForm, "audio.volume", { value: 0.8 });
