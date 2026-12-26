@@ -95,7 +95,8 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
       h.workforcePlan = { version: 2, locks: [], productionGoals: [] };
       const millOp = h.buildings.list.find((b) => b.templateId === "mill").production.operations[0];
       const bakeryOp = h.buildings.list.find((b) => b.templateId === "bakery").production.operations[0];
-      const bakeryInputs = [...(bakeryOp.recipe.inputs ?? []), ...(bakeryOp.recipe.fuel ?? [])];
+      const bakeryFuel = bakeryOp.recipe.fuelMode === "or" ? (bakeryOp.recipe.fuel ?? []).slice(0, 1) : (bakeryOp.recipe.fuel ?? []);
+      const bakeryInputs = [...(bakeryOp.recipe.inputs ?? []), ...bakeryFuel];
       const bakeryOutputQty = bakeryOp.recipe.outputs[0].qty;
       const millOutputQty = millOp.recipe.outputs[0].qty;
       const bakeryCycles = Math.ceil(Math.max(0, population * 10 - total(h, "bread")) / bakeryOutputQty);

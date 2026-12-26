@@ -40,6 +40,20 @@ export function worldShipPresenceDays(holding, startQd, endQd) {
   return days;
 }
 
+export function remittanceDeliveryStorageEntry(row) {
+  return {
+    kind: "transfer",
+    resourceId: "money",
+    name: "Пересылка денег с корабля",
+    qty: row.amountCopper,
+    roomId: "treasury",
+    sourceId: row.shipId,
+    source: row.shipName,
+    operationId: `${row.id}:deliver`,
+    note: `${row.channelLabel}: внутренний перевод с борта (комиссия ${row.feeCopper} ММ оплачена с борта).`
+  };
+}
+
 export function advanceWorldShipEconomy(holding, targetQd, report, appendLedger, { shipId = null } = {}) {
   const result = advanceWorldShips(holding, targetQd, { shipId });
   for (const row of result.returned) {
@@ -49,6 +63,16 @@ export function advanceWorldShipEconomy(holding, targetQd, report, appendLedger,
     const returnedCopper = row.summary?.returnedCopper ?? 0;
     report.work.push(`${row.name}: вернулся домой; экипаж отдыхает на борту до отдельного направления на работу, в общую казну ${returnedCopper} ММ.`);
     appendLedger(report, { domain: "treasury", kind: "money", resourceId: "money", name: "Возврат бортовой казны", qty: returnedCopper, roomId: "treasury", source: row.name, operationId: `${row.summary?.id}:return`, note: "Остаток бортовой казны переведён домой.", meta: { internalTransfer: true, storageKind: "transfer" } });
+  }
+  for (const row of result.remittances ?? []) {
+    const entry = remittanceDeliveryStorageEntry(row);
+    report.work.push(`${row.shipName}: доставлена пересылка денег (${row.channelLabel}) — +${row.amountCopper} ММ в казну поселения.`);
+    appendLedger(report, {
+      domain: "treasury", kind: "money", resourceId: entry.resourceId, name: entry.name,
+      qty: entry.qty, roomId: entry.roomId, sourceId: entry.sourceId, source: entry.source,
+      operationId: entry.operationId, note: entry.note,
+      meta: { internalTransfer: true, storageKind: "transfer" }
+    });
   }
   for (const row of result.arrived.filter((item) => item.location?.kind !== "home")) report.work.push(`${row.name}: стоянка — ${row.location.label}; доступны новые заказы или возвращение.`);
   for (const row of result.awaiting) report.work.push(`${row.name}: ожидает подведения итогов заказа; бортовая казна остаётся у корабля.`);

@@ -100,16 +100,17 @@ function formatStorage(storage) {
   return parts.join("; ");
 }
 
-function formatIngredients(rows = []) {
-  return rows.map(({ resourceId, name, qty }) => `${qty} ${safe(resourceId === "custom" ? name : resourceLabel(resourceId))}`).join(", ");
+function formatIngredients(rows = [], sep = ", ") {
+  return rows.map(({ resourceId, name, qty }) => `${qty} ${safe(resourceId === "custom" ? name : resourceLabel(resourceId))}`).join(sep);
 }
 
 function formatCraft({ recipe }) {
   const timing = [`${recipe.workQdTotal} QD`, recipe.agingQd ? `выдержка ${recipe.agingQd} QD` : "",
     recipe.shelfLifeQd ? `срок годности ${recipe.shelfLifeQd} QD` : ""].filter(Boolean).join(", ");
+  const fuelSep = recipe.fuelMode === "or" && recipe.fuel.length > 1 ? " или " : ", ";
   return [`→ **${formatIngredients(recipe.outputs)}** (${timing})`,
     recipe.inputs.length ? `сырьё: ${formatIngredients(recipe.inputs)}` : "",
-    recipe.fuel.length ? `топливо: ${formatIngredients(recipe.fuel)}` : ""].filter(Boolean).join("; ");
+    recipe.fuel.length ? `топливо: ${formatIngredients(recipe.fuel, fuelSep)}` : ""].filter(Boolean).join("; ");
 }
 
 function formatServiceOperation(operation) {

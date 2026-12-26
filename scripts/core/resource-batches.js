@@ -41,6 +41,7 @@ function nextBatchId(row = {}, makeId = null, holding = null, excludedIds = []) 
   const period = activePeriods.get(holding);
   for (const id of period?.oldBatchIds ?? []) ids.add(id);
   for (const id of period?.birthSteps.keys() ?? []) ids.add(id);
+  for (const id of period?.tailAdditions?.keys() ?? []) ids.add(id);
   if (typeof makeId === "function") {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const id = String(makeId("batch", 12) ?? "").trim();
@@ -114,7 +115,7 @@ export function beginResourceBatchPeriod(holding, { makeId = null, transportStat
     syncResourceRowBatches(row, { makeId, protectedBatchIds: protectedResourceBatchIds(holding, row) });
     for (const batch of row.batches) oldBatchIds.add(batch.id);
   }
-  const state = { oldBatchIds, birthSteps: new Map(), currentStep: null, transportState, confirmedOutbound: null };
+  const state = { oldBatchIds, birthSteps: new Map(), tailAdditions: new Map(), currentStep: null, transportState, confirmedOutbound: null };
   activePeriods.set(holding, state);
   return state;
 }
@@ -142,6 +143,7 @@ export function setResourceBatchPeriodStep(holding, step = null) {
 export function resourceBatchElapsedQd(holding, batch, elapsedQd = 0) {
   const state = activePeriods.get(holding);
   if (!state) return 0;
+  if (state.tailAdditions?.has(batch.id)) return Math.min(whole(elapsedQd), state.tailAdditions.get(batch.id));
   if (state.oldBatchIds.has(batch.id)) return whole(elapsedQd);
   const birth = state.birthSteps.get(batch.id);
   return birth === undefined ? 0 : Math.max(0, whole(elapsedQd) - birth);
@@ -179,7 +181,9 @@ export function addResourceBatches(row = {}, input = {}, {
     const availableFrom = whole(input.internalDemandAvailableFromQd, 0);
     if (availableFrom) incoming[0].internalDemandAvailableFromQd = availableFrom;
     const state = activePeriods.get(holding);
-    if (state?.currentStep !== null && state?.currentStep !== undefined) state.birthSteps.set(incoming[0].id, state.currentStep + 1);
+    const tailQd = whole(input.periodAgeTailQd, 0);
+    if (state && tailQd > 0) state.tailAdditions.set(incoming[0].id, tailQd);
+    else if (state?.currentStep !== null && state?.currentStep !== undefined) state.birthSteps.set(incoming[0].id, state.currentStep + 1);
   }
   if (explicitBatches && incoming.length && row.batches.length) {
     const existingById = new Map(row.batches.map((batch) => [batch.id, batch]));
@@ -197,6 +201,7 @@ export function addResourceBatches(row = {}, input = {}, {
       batch.id = nextBatchId(row, makeId, holding, incomingIds);
       incomingIds.add(batch.id);
       if (period?.oldBatchIds.has(sourceId)) period.oldBatchIds.add(batch.id);
+      else if (period?.tailAdditions?.has(sourceId)) period.tailAdditions.set(batch.id, period.tailAdditions.get(sourceId));
       else if (period?.birthSteps.has(sourceId)) period.birthSteps.set(batch.id, period.birthSteps.get(sourceId));
     }
   }

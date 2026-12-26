@@ -24,17 +24,19 @@ export function planProductionLabor(holding, options = {}) {
     ? financeObligationBlockers({ finance: holding?.finance, currentPeriodKey: options.periodKey,
       currentPeriodIndex: options.periodIndex ?? 0, includeCurrent: false }).workers
     : {};
-  const excludedWorkers = new Set([
-    ...(options.excludedWorkerIds ?? []),
-    ...Object.entries(priorBlockedWorkers).filter(([, row]) => row?.blocked).map(([id]) => id)
-  ]);
+  const excludedWorkers = new Set(options.excludedWorkerIds ?? []);
+  const debtBlockedWorkers = new Set(
+    Object.entries(priorBlockedWorkers).filter(([, row]) => row?.blocked).map(([id]) => id)
+  );
   const targetQd = new Map();
   const workers = [];
   const constructionWorkers = [];
   const roleWorkers = [];
   const construction = constructionWageAssignmentsV74(holding, { baseNormalQd });
   for (const person of holding.people?.list ?? []) {
-    if (residentLaborUnavailableReason(holding, person) || excludedWorkers.has(String(person.id))) continue;
+    if (residentLaborUnavailableReason(holding, person)
+      || excludedWorkers.has(String(person.id))
+      || (person.volunteerLabor !== true && debtBlockedWorkers.has(String(person.id)))) continue;
     const worker = { id: person.id, name: person.name, recipientKind: "resident", wageOverrideCopper: person.wageDailyOverrideCopper,
       visibility: person.visibility === "gm" ? "gm" : "public",
       volunteer: person.volunteerLabor === true, volunteerReason: String(person.volunteerReason ?? ""), gmPriority: person.financePriority };

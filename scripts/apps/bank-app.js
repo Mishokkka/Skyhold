@@ -81,7 +81,9 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       this._bankViewState.contractId = contracts.payment.id;
     }
     if (editor?.bank) this._bankViewState.editorId = editor.bank.id;
-    const confirmationStale = this._confirmation && (this._confirmation.operation.sourceToken !== sourceToken || this._confirmation.operation.expectedRevision !== data.meta?.revision);
+    const confirmingInFlight = Boolean(this._confirmation && (this._busy || this.constructor.inFlight.has(this._confirmation.operation.operationId)));
+    const confirmationStale = Boolean(this._confirmation && !confirmingInFlight
+      && (this._confirmation.operation.sourceToken !== sourceToken || this._confirmation.operation.expectedRevision !== data.meta?.revision));
     return { ...base, hasHolding: true, holdingName: holding.name, isGM: permissions.isGM, canTransact, blocked, busy: this._busy,
       readonlyMessage: !permissions.mayUseStorage ? "ГМ не разрешил распоряжаться казной этого поселения." : !canTransact ? permissions.authorityStatus.detail : "",
       state: this._bankViewState, sortRate: this._bankViewState.sort === "rate", borrow, deposit, contractsTab, admin, comparison, contracts, editor, dirty: Boolean(this._draftBanks), editorError: this._editorError,

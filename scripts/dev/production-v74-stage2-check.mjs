@@ -294,6 +294,103 @@ for (const preset of [LAPUTA_IMPORT.holding, RESTORATION_SETTLEMENT_PRESET, MAGN
 }
 assert.equal(LAPUTA_IMPORT.holding.buildings.list.length, 17);
 assert.equal(LAPUTA_IMPORT.holding.buildings.list.filter((building) => building.lifecycle === "active").length, 15);
+assert.equal(LAPUTA_IMPORT.holding.storage.moneyCopper, 15000, "Laputa starts with 150 gold");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "wood")?.qty, 100, "Laputa starts with 100 wood");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "stone")?.qty, 80, "Laputa starts with 80 stone");
+{
+  const pasture = LAPUTA_IMPORT.holding.buildings.list.find((entry) => entry.id === "laputa-building-pasture");
+  const herd = pasture?.production?.operations?.find((op) => op.kind === "livestock")?.herd;
+  assert.deepEqual([herd?.adults, herd?.breedingMales], [6, 1], "Laputa pasture starts with 5 cows and 1 bull");
+  const ship = LAPUTA_IMPORT.holding.special?.ships?.list?.find((entry) => entry.id === "laputa-ship-magnifique");
+  assert.equal(ship?.name, "Магнифик");
+  assert.equal(ship?.navigationMode, "world");
+  assert.equal(ship?.location?.kind, "home");
+  assert.equal(ship?.onboardCopper, 55000, "Magnifique starts with 550 gold (55000 copper) onboard");
+  assert.equal(ship?.crewResidentIds?.length, 36, "Magnifique starts in Laputa with its full 36-person crew");
+  const resting = LAPUTA_IMPORT.holding.people.list.filter((person) => person.shipAssignment?.shipId === ship.id);
+  assert.equal(resting.length, 36);
+  const shoreLiving = LAPUTA_IMPORT.holding.people.list.filter((person) => !person.dead && !person.shipAssignment);
+  assert.equal(shoreLiving.length, 12, "Laputa retains its 12 settlement residents on shore");
+  // PR #68: with 16-QD milk shelf life, Laputa's 5 cows + Tavern dairy line (12 milk/batch) cook food-dairy cleanly.
+  const dairyHolding = structuredClone(LAPUTA_IMPORT.holding);
+  const tavern = dairyHolding.buildings.list.find((entry) => entry.id === "laputa-building-tavern");
+  const dairyOp = tavern?.production?.operations?.find((op) => op.recipe?.outputs?.some((out) => out.resourceId === "food-dairy"));
+  assert.ok(dairyOp, "Laputa Tavern must expose the dairy craft operation");
+  dairyHolding.storage.resources.push(
+    { id: "fuel-test", resourceId: "fuel-solid", name: "Топливо", qty: 20, roomId: "outdoors" },
+    { id: "food-test", resourceId: "canned-vegetables", name: "Консервы", qty: 240, roomId: "outdoors" }
+  );
+  const cook = dairyHolding.people.list.find((person) => !person.dead && !person.shipAssignment && !person.workAllocations?.length);
+  assert.ok(cook, "Laputa must have an available shore resident for dairy cooking");
+  cook.workAllocations = [{ id: "cook-dairy", sourceId: tavern.id, functionId: `craft:${dairyOp.id}`, normalQd: 9, overtimeQd: 0 }];
+  const dairyT1 = await prepareTendaysV74({ data: { holdings: [dairyHolding], meta: {} }, holdingId: dairyHolding.id, qd: 40, operationId: "dairy-t1", pendingEventsCollected: true });
+  assert.equal(dairyT1.ok, true, dairyT1.message);
+  const dairyT2 = await prepareTendaysV74({ data: { holdings: [dairyT1.preparedHolding], meta: {} }, holdingId: dairyHolding.id, qd: 40, operationId: "dairy-t2", pendingEventsCollected: true });
+  assert.equal(dairyT2.ok, true, dairyT2.message);
+  const producedT1 = (dairyT1.report?.production?.outputs ?? []).filter((row) => row.resourceId === "food-dairy").reduce((sum, row) => sum + row.qty, 0);
+  const producedT2 = (dairyT2.report?.production?.outputs ?? []).filter((row) => row.resourceId === "food-dairy").reduce((sum, row) => sum + row.qty, 0);
+  assert.ok(producedT1 >= 12, `Laputa 5 cows + Tavern dairy line must cook food-dairy in tenday 1 (got ${producedT1})`);
+  assert.ok(producedT2 >= 24, `Carryover fresh milk must let 9-QD cook produce at least 2 batches in tenday 2 (got ${producedT2})`);
+
+  // PR #68: hearth fuelMode "or" lets Laputa Tavern cook on starting wood with zero fuel-solid, prefers fuel-solid when present,
+  // and never double-spends wood already reserved by recipe inputs.
+  const woodOnlyHolding = structuredClone(LAPUTA_IMPORT.holding);
+  woodOnlyHolding.storage.resources.push({ id: "food-wood-test", resourceId: "canned-vegetables", name: "Консервы", qty: 240, roomId: "outdoors" });
+  const woodCook = woodOnlyHolding.people.list.find((person) => !person.dead && !person.shipAssignment && !person.workAllocations?.length);
+  woodCook.workAllocations = [{ id: "cook-dairy-wood", sourceId: tavern.id, functionId: `craft:${dairyOp.id}`, normalQd: 9, overtimeQd: 0 }];
+  const woodDairyT1 = await prepareTendaysV74({ data: { holdings: [woodOnlyHolding], meta: {} }, holdingId: woodOnlyHolding.id, qd: 40, operationId: "dairy-wood-only", pendingEventsCollected: true });
+  assert.equal(woodDairyT1.ok, true, woodDairyT1.message);
+  const woodDairyOut = (woodDairyT1.report?.production?.outputs ?? []).filter((row) => row.resourceId === "food-dairy").reduce((sum, row) => sum + row.qty, 0);
+  const tavernWoodBurned = (woodDairyT1.report?.production?.inputs ?? [])
+    .filter((row) => row.sourceId === tavern.id && row.resourceId === "wood")
+    .reduce((sum, row) => sum + Math.abs(row.qty), 0);
+  assert.ok(woodDairyOut >= 12, `Laputa Tavern must cook dairy using starting wood when fuel-solid is absent (got ${woodDairyOut})`);
+  assert.ok(tavernWoodBurned >= 2, `Tavern must burn wood as fallback fuel when fuel-solid is absent (got ${tavernWoodBurned})`);
+
+  const orRecipe = { inputs: [{ resourceId: "wood", qty: 4 }], fuel: [{ resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }], fuelMode: "or" };
+  const bothStock = { storage: { resources: [
+    { id: "w", resourceId: "wood", roomId: "outdoors", qty: 6, batches: [{ id: "w1", qty: 6, ageQd: 0 }] },
+    { id: "f", resourceId: "fuel-solid", roomId: "outdoors", qty: 1, batches: [{ id: "f1", qty: 1, ageQd: 0 }] }
+  ] } };
+  const preferSolid = reserveProductionInputs(bothStock, orRecipe);
+  assert.deepEqual(preferSolid?.receipt?.fuelConsumedOnStart.map((r) => [r.resourceId, r.qty]), [["fuel-solid", 1]], "fuelMode or prefers first available fuel option");
+  const woodOnlyShort = { storage: { resources: [{ id: "w", resourceId: "wood", roomId: "outdoors", qty: 5, batches: [{ id: "w1", qty: 5, ageQd: 0 }] }] } };
+  assert.equal(reserveProductionInputs(woodOnlyShort, orRecipe), null, "fuelMode or must not double-spend wood already reserved by inputs (4 + 2 > 5)");
+  const woodOnlyEnough = { storage: { resources: [{ id: "w", resourceId: "wood", roomId: "outdoors", qty: 6, batches: [{ id: "w1", qty: 6, ageQd: 0 }] }] } };
+  const fallbackWood = reserveProductionInputs(woodOnlyEnough, orRecipe);
+  assert.deepEqual(fallbackWood?.receipt?.fuelConsumedOnStart.map((r) => [r.resourceId, r.qty]), [["wood", 2]], "fuelMode or falls back to wood when fuel-solid is missing");
+  const andRecipe = { ...orRecipe, fuelMode: "and" };
+  assert.equal(reserveProductionInputs(woodOnlyEnough, andRecipe), null, "fuelMode and still requires every listed fuel row");
+}
+// Volunteer labor can still work to recover from bankruptcy even while an old unpaid wage debt remains on the ledger.
+{
+  const lumber = instantiateBuildingV74("lumbermill", { id: "lumber-debt", lifecycle: "active", baseUpkeepMonthlyCopper: 0, operatingUpkeepMonthlyCopper: 0 });
+  const craftOp = lumber.production.operations.find((op) => op.kind === "craft");
+  craftOp.finance = { ...(craftOp.finance ?? {}), operatingUpkeepCopper: 0 };
+  const baseWorker = worker("debtor", lumber.id, `craft:${craftOp.id}`, 8, { volunteer: false });
+  const makeDebtHolding = (volunteerLabor) => {
+    const h = holding([lumber], [{ ...structuredClone(baseWorker), attributes: { strength: 3 }, volunteerLabor }], [], 0);
+    h.gm.calendaria = { lastQd: 40 };
+    h.finance = {
+      version: 1,
+      obligations: [{
+        id: "old-wage-1", kind: "wage", recipientKind: "resident", recipientId: "debtor", sourceId: "debtor",
+        periodKey: "tenday:1", periodIndex: 1, dueCopper: 20, paidCopper: 0, outstandingCopper: 20, status: "unpaid",
+        priorityGroup: 1, createdAt: "2026-01-01T00:00:00Z", meta: { recipientName: "debtor" }
+      }],
+      settlementRuns: []
+    };
+    return h;
+  };
+  const blockedRes = await run(makeDebtHolding(false));
+  assert.equal(blockedRes.ok, true);
+  assert.equal(blockedRes.report.production.outputs.length, 0, "paid worker with old wage debt remains blocked");
+  const volunteerRes = await run(makeDebtHolding(true));
+  assert.equal(volunteerRes.ok, true);
+  assert.ok(volunteerRes.report.production.outputs.length > 0, "explicit volunteer worker can still work despite old wage debt");
+  assert.equal(volunteerRes.preparedHolding.finance.obligations.find((row) => row.id === "old-wage-1")?.outstandingCopper, 20,
+    "old unpaid wage debt stays recorded on the ledger until paid");
+}
 for (const [id, lifecycle, constructionStatus, status, progress] of [
   ["laputa-building-lazaret", "building", "building", "Строится", 3],
   ["laputa-building-warehouse", "planned", "planned", "Проект", 0],
@@ -1225,6 +1322,44 @@ for (const useWorkerQualification of [true, false]) {
   } finally {
     cancelResourceBatchPeriod(nextStepOwner);
   }
+}
+
+{
+  // PR #68 Astra audit finding #3: exact fuel retains priority over grouped inputs regardless of FIFO batch age (AND & OR modes),
+  // and OR mode falls back cleanly when option 1 would starve a grouped input.
+  const olderStoneNewerBricks = holding([], [], [
+    stock("stone", 1, { id: "row-stone", batches: [{ id: "lot-stone-old", qty: 1, ageQd: 20 }] }),
+    stock("bricks", 1, { id: "row-bricks", batches: [{ id: "lot-bricks-new", qty: 1, ageQd: 0 }] })
+  ]);
+  const olderBricksNewerStone = holding([], [], [
+    stock("stone", 1, { id: "row-stone", batches: [{ id: "lot-stone-new", qty: 1, ageQd: 0 }] }),
+    stock("bricks", 1, { id: "row-bricks", batches: [{ id: "lot-bricks-old", qty: 1, ageQd: 20 }] })
+  ]);
+  const andRecipe = { inputs: [{ resourceId: "group:masonry", qty: 1 }], fuel: [{ resourceId: "stone", qty: 1 }], fuelMode: "and" };
+  const orRecipe = { inputs: [{ resourceId: "group:masonry", qty: 1 }], fuel: [{ resourceId: "stone", qty: 1 }, { resourceId: "wood", qty: 2 }], fuelMode: "or" };
+
+  for (const owner of [olderStoneNewerBricks, olderBricksNewerStone]) {
+    const andReserved = reserveProductionInputs(owner, andRecipe);
+    assert.ok(andReserved, "AND recipe reserves exact fuel stone before grouped masonry input regardless of batch age");
+    assert.equal(andReserved.receipt.fuelConsumedOnStart[0].resourceId, "stone");
+    assert.equal(andReserved.receipt.refundableInputs[0].resourceId, "bricks");
+
+    const orReserved = reserveProductionInputs(owner, orRecipe);
+    assert.ok(orReserved, "OR recipe reserves exact fuel stone before grouped masonry input regardless of batch age");
+    assert.equal(orReserved.receipt.fuelConsumedOnStart[0].resourceId, "stone");
+    assert.equal(orReserved.receipt.refundableInputs[0].resourceId, "bricks");
+  }
+
+  // Only stone + wood available (no bricks): OR option 1 (stone fuel) would starve group:masonry, so option 2 (wood fuel) must succeed.
+  const fallbackOwner = holding([], [], [
+    stock("stone", 1, { id: "row-stone", batches: [{ id: "lot-stone-only", qty: 1, ageQd: 10 }] }),
+    stock("wood", 2, { id: "row-wood", batches: [{ id: "lot-wood", qty: 2, ageQd: 0 }] })
+  ]);
+  const orFallback = reserveProductionInputs(fallbackOwner, orRecipe);
+  assert.ok(orFallback, "OR recipe falls back to wood fuel when primary fuel option would starve grouped input");
+  assert.equal(orFallback.receipt.refundableInputs[0].resourceId, "stone");
+  assert.equal(orFallback.receipt.fuelConsumedOnStart[0].resourceId, "wood");
+  assert.equal(orFallback.receipt.fuelConsumedOnStart[0].qty, 2);
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

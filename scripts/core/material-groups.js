@@ -103,6 +103,13 @@ export const MATERIAL_GROUPS = [
     resourceIds: ["fuel-solid", "fuel-liquid"]
   },
   {
+    id: "fuel.hearth",
+    label: "Печное топливо (уголь или дрова)",
+    aliases: ["печное топливо", "бытовое топливо", "дрова или уголь", "hearth fuel"],
+    resourceIds: ["fuel-solid", "wood"],
+    canonicalResourceIds: ["fuel-solid", "wood"]
+  },
+  {
     id: "chemical",
     label: "Химические материалы",
     aliases: ["химикаты", "chemical"],
@@ -173,10 +180,11 @@ function explicitGroups(resource = {}) {
 export function resourceMatchesMaterialGroup(resource = {}, groupValue = "", definition = null) {
   const group = materialGroup(groupValue);
   if (!group) return false;
+  const id = String(resource?.resourceId ?? resource?.id ?? definition?.id ?? "");
+  if (group.canonicalResourceIds?.includes(id) && !normalized(resource?.categoryTag)) return true;
   const effective = { ...(definition ?? {}), ...(resource ?? {}) };
   const categoryTag = normalized(effective.categoryTag);
   if (categoryTag) return categoryTag === normalized(group.id);
   if (explicitGroups(effective).includes(group.id)) return true;
-  const id = String(resource?.resourceId ?? resource?.id ?? definition?.id ?? "");
   return (group.resourceIds ?? []).includes(id);
 }

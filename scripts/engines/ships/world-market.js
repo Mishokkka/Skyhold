@@ -552,6 +552,91 @@ export function quoteWorldShipReturn(data, holding, ship, { context = null } = {
   return { mode: "world", id: `return:${ship.id}:${from.id}`, shipId: ship.id, title: `Возвращение: ${world.home.label}`, from: point(from), to: point(world.home), quote, contract: null };
 }
 
+export const SHIP_REMITTANCE_CHANNELS = Object.freeze({
+  courier: Object.freeze({ id: "courier", label: "Посыльный", feeBps: 500, feePercent: 5, minFeeCopper: 10, speedKmPerDay: 180 }),
+  bank: Object.freeze({ id: "bank", label: "Банковский перевод", feeBps: 300, feePercent: 3, minFeeCopper: 10, speedKmPerDay: 360 })
+});
+
+function hasAvailableRemittanceBank(data, { isGM = true } = {}) {
+  return (Array.isArray(data?.catalog?.banks) ? data.catalog.banks : [])
+    .some((bank) => bank && bank.active !== false && (isGM || bank.visibility !== "gm"));
+}
+
+function remittanceDistanceKm(world, from) {
+  if (from.regionId === world.home.regionId) {
+    return Math.max(0, Number(from.localDistanceKm ?? world.home.localDistanceKm ?? 20));
+  }
+  const route = shortestMarketRoute(from.regionId, world.home.regionId, world.regions, { mode: "airship" })
+    ?? shortestMarketRoute(from.regionId, world.home.regionId, world.regions);
+  if (!route) return null;
+  return Math.max(0, Number(route.distanceKm ?? 0));
+}
+
+function remittanceShipInPort(ship) {
+  if (!ship || ship.navigationMode !== "world" || ship.status !== "away" || ship.location?.kind !== "market") return false;
+  if (ship.transportOrderId) return false;
+  if (ship.activeVoyage && !ship.activeVoyage.awaitingOutcome) return false;
+  if (ship.orderBundle?.status === "travelling") return false;
+  return true;
+}
+
+export function worldShipRemittanceChannels(data, holding, ship, { context = null, isGM = true } = {}) {
+  if (!remittanceShipInPort(ship)) return [];
+  const world = context ?? buildShipWorldContext(data, holding, { offerLocationIds: commandOfferLocations(ship) });
+  if (!world.home) return [];
+  let from;
+  try { from = currentPort(world, ship, { allowClosed: true }); }
+  catch (_error) { return []; }
+  const distanceKm = remittanceDistanceKm(world, from);
+  if (distanceKm === null) return [];
+  const bankOpen = hasAvailableRemittanceBank(data, { isGM });
+  return Object.values(SHIP_REMITTANCE_CHANNELS).map((spec) => {
+    const delayQd = Math.max(4, Math.ceil(Math.max(1, distanceKm) / spec.speedKmPerDay) * 4);
+    const available = spec.id !== "bank" || bankOpen;
+    return {
+      ...spec,
+      available,
+      disabledReason: available ? "" : "В мире нет открытых банков для перевода.",
+      distanceKm,
+      delayQd,
+      delayDays: delayQd / 4
+    };
+  });
+}
+
+export function quoteWorldShipRemittance(data, holding, ship, { channel = "courier", amountCopper = 0, context = null, isGM = true } = {}) {
+  if (!remittanceShipInPort(ship)) throw new Error("Пересылка денег доступна кораблю во время стоянки в чужом порту.");
+  const spec = SHIP_REMITTANCE_CHANNELS[String(channel ?? "")];
+  if (!spec) throw new Error("Неизвестный способ пересылки денег.");
+  if (spec.id === "bank" && !hasAvailableRemittanceBank(data, { isGM })) {
+    throw new Error("Банковский перевод недоступен: в мире нет открытых банков.");
+  }
+  const amount = Math.floor(Number(amountCopper));
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) throw new Error("Укажите положительную сумму пересылки.");
+  const world = context ?? buildShipWorldContext(data, holding, { offerLocationIds: commandOfferLocations(ship) });
+  if (!world.home) throw new Error("Не определена домашняя точка поселения.");
+  const from = currentPort(world, ship, { allowClosed: true });
+  const distanceKm = remittanceDistanceKm(world, from);
+  if (distanceKm === null) throw new Error("Нет маршрута пересылки денег из этого порта в поселение.");
+  const delayQd = Math.max(4, Math.ceil(Math.max(1, distanceKm) / spec.speedKmPerDay) * 4);
+  const feeCopper = Math.max(spec.minFeeCopper, money(amount * spec.feeBps / 10000));
+  const totalDebitCopper = money(amount + feeCopper);
+  return {
+    channel: spec.id,
+    channelLabel: spec.label,
+    feeBps: spec.feeBps,
+    feePercent: spec.feePercent,
+    from: point(from),
+    to: point(world.home),
+    distanceKm,
+    delayQd,
+    delayDays: delayQd / 4,
+    amountCopper: amount,
+    feeCopper,
+    totalDebitCopper
+  };
+}
+
 /** Reprice expenses before acceptance while preserving the customer's fee and cargo. */
 export function repriceWorldShipOffer(data, holding, ship, offer, { context = null } = {}) {
   if (offer?.mode !== "world" || offer.shipId !== ship.id || !offer.contract) throw new Error("Некорректный мировой заказ.");

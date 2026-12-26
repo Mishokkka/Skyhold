@@ -4,7 +4,8 @@ import { holdingPermissionContext } from "../../../data/holding-permissions.js";
 import { foundryDialogV2 } from "../../../integrations/foundry-runtime.js";
 import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
-import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
+import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
+import { createMarketVisibility } from "../../../data/market/visibility.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
 import { shipMoneySummary } from "../../../engines/ships/summary.js";
 import { shipDepartingAssignments } from "../../../engines/ships/crew-readiness.js";
@@ -66,6 +67,12 @@ export function shipOperationIntent({ type, holding, ship = null, card = null, b
   if (type === "relocate-world") return {
     type, holdingId: holding.id, shipId,
     destinationId: String(card?.querySelector("[data-ship-relocation-port]")?.value ?? ""),
+    locationKind: String(ship?.location?.kind ?? ""), locationId: String(ship?.location?.id ?? "")
+  };
+  if (type === "remit-home") return {
+    type, holdingId: holding.id, shipId,
+    channel: String(card?.querySelector("[data-ship-remit-channel]")?.value ?? "courier"),
+    amountCopper: parseShipGoldInput(card?.querySelector("[data-ship-remit-amount]")?.value ?? "0"),
     locationKind: String(ship?.location?.kind ?? ""), locationId: String(ship?.location?.id ?? "")
   };
   if (type === "depart-world" && button?.dataset?.shipPlanned !== undefined) {
@@ -137,6 +144,7 @@ export const ShipEventActions = {
     "ship-return-home": "_onShipOperation",
     "ship-relocate-world": "_onShipOperation",
     "ship-resolve-world": "_onShipOperation",
+    "ship-remit-home": "_onShipOperation",
     "ship-depart": "_onShipOperation",
     "ship-adjust": "_onShipOperation",
     "ship-generate-offers": "_onShipOperation",
@@ -149,7 +157,7 @@ export const ShipEventActions = {
     "ship-gm-clear-bills": "_onShipOperation",
     "ship-gm-sync-clock": "_onShipOperation"
   },
-  publicClick: ["ship-open", "ship-generate-world", "ship-depart-world", "ship-depart-bundle", "ship-continue-bundle", "ship-resolve-bundle", "ship-return-home", "ship-relocate-world", "ship-resolve-world", "ship-depart", "ship-resolve", "ship-adjust"]
+  publicClick: ["ship-open", "ship-generate-world", "ship-depart-world", "ship-depart-bundle", "ship-continue-bundle", "ship-resolve-bundle", "ship-return-home", "ship-relocate-world", "ship-resolve-world", "ship-remit-home", "ship-depart", "ship-resolve", "ship-adjust"]
 };
 export const ShipEventDomain = {
   async _onOpenShip(event) {
@@ -182,14 +190,14 @@ export const ShipEventDomain = {
       "ship-create-profile": "create-profile", "ship-delete": "delete", "ship-adopt": "adopt", "ship-install-magnifique-crew": "install-magnifique-crew", "ship-save-crew": "crew",
       "ship-generate-world": "generate-world", "ship-reroll-world": "reroll-world", "ship-depart-world": "depart-world",
       "ship-depart-bundle": "depart-bundle", "ship-continue-bundle": "continue-bundle", "ship-resolve-bundle": "resolve-bundle", "ship-return-home": "return-home", "ship-relocate-world": "relocate-world",
-      "ship-resolve-world": "resolve-world", "ship-depart": "depart", "ship-adjust": "adjust",
+      "ship-resolve-world": "resolve-world", "ship-remit-home": "remit-home", "ship-depart": "depart", "ship-adjust": "adjust",
       "ship-generate-offers": "generate", "ship-resolve": "resolve",
       "ship-gm-move": "gm-move", "ship-gm-condition": "gm-condition", "ship-gm-funds": "gm-funds",
       "ship-gm-arrive": "gm-arrive", "ship-gm-cancel-voyage": "gm-cancel-voyage",
       "ship-gm-clear-bills": "gm-clear-bills", "ship-gm-sync-clock": "gm-sync-clock"
     })[action];
     if (!type) return;
-    const managerOperation = ["generate-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "depart", "resolve"].includes(type)
+    const managerOperation = ["generate-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "remit-home", "depart", "resolve"].includes(type)
       || (type === "adjust" && ["deposit", "withdraw"].includes(button.closest("[data-ship-card]")?.querySelector("[data-ship-kind]")?.value));
     if (managerOperation ? !permissions.canManageShips : !permissions.isGM) return;
     const shipless = type === "generate" || type === "create-profile";
@@ -250,6 +258,34 @@ export const ShipEventDomain = {
           content: `<p>${escapeHtml(offer.from.label)} → ${escapeHtml(offer.to.label)} · ${quote.distanceKm} км · ${quote.durationQd / 4} дн.</p><p>Плановые расходы: ${formatShipMoneyHtml(quote.operatingCopper)}. ${ship.location?.kind === "home" ? `На борт с запасом: ${formatShipMoneyHtml(quote.recommendedBudgetCopper)} (путь и запас на возвращение и стоянку).` : `Расходы спишутся с бортового кошелька; на борту ${formatShipMoneyHtml(ship.onboardCopper ?? 0)}.`} Платы заказчика нет.</p>${shoreText}`
         })) { this._shipRetries.delete(key); return; }
       }
+      if (type === "remit-home" && !retry) {
+        const isGM = game.user.isGM === true;
+        const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
+        const quote = quoteWorldShipRemittance(data, holding, ship, {
+          channel: intent.channel, amountCopper: intent.amountCopper, context, isGM
+        });
+        let returnOffer = null;
+        if (!ship.activeVoyage && !ship.orderBundle) {
+          try { returnOffer = quoteWorldShipReturn(data, holding, ship, { context }); }
+          catch (_error) { returnOffer = null; }
+        }
+        const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: holding.gm?.calendaria?.lastQd ?? 0 });
+        const neededCopper = money.portDebtCopper + quote.totalDebitCopper;
+        if ((ship.onboardCopper ?? 0) < neededCopper) {
+          throw new Error(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, пошлина и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
+        }
+        const visibility = createMarketVisibility(data, { isGM });
+        const fromLabel = visibility.pointLabel(quote.from, "Чужой порт");
+        const afterOnboard = Math.max(0, (ship.onboardCopper ?? 0) - neededCopper);
+        const reserveWarn = money.reserveKnown && afterOnboard < money.reserveCopper
+          ? `<p class="fbls-ship-notice">После пересылки на борту останется меньше рекомендуемого запаса (${formatShipMoneyHtml(money.reserveCopper)}).</p>` : "";
+        if (!await foundryDialogV2().confirm({
+          classes: ["fbl-skyhold"],
+          window: { title: `Пересылка денег: ${ship.name}` }, modal: true,
+          yes: { label: "Переслать" }, no: { label: "Отмена" },
+          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Пошлина (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. Всего спишется с борта: ${formatShipMoneyHtml(quote.totalDebitCopper)}.</p><p>На борту останется примерно ${formatShipMoneyHtml(afterOnboard)}.</p>${reserveWarn}`
+        })) { this._shipRetries.delete(key); return; }
+      }
       if (type === "depart-bundle" && !planned) {
         if (intent.offerIds.length < 2 || intent.offerIds.length > 3) throw new Error("Отметьте два или три заказа для составного рейса.");
         const selected = intent.offerIds.map((id) => holding.special?.ships?.offers?.find((offer) => offer.id === id));
@@ -304,7 +340,7 @@ export const ShipEventDomain = {
         if (!await foundryDialogV2().confirm({
         classes: ["fbl-skyhold"],
         window: { title: `ГМ · Выровнять часы «${ship.name}» без оплаты` }, modal: true,
-        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Долг за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. Эта операция не оплачивает долг — для отправления потребуется отдельно оплатить содержание или списать долг стоянки. Рекомендуемый запас в счёт не входит.</p>`
+        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Долг за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. Эта операция только двигает часы — стоянка не оплачивается, а деньги в пути не зачисляются (они придут при десятнике или платной синхронизации). Рекомендуемый запас в счёт не входит.</p>`
       })) { this._shipRetries.delete(key); return; }
       }
       if (type === "gm-funds") {

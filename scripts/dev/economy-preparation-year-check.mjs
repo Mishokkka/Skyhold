@@ -34,7 +34,7 @@ const craftLine = (op) => op ? {
   resourceId: op.recipe?.outputs?.[0]?.resourceId ?? "",
   outputQty: op.recipe?.outputs?.[0]?.qty ?? 0,
   workQd: op.recipe?.workQdTotal ?? 1,
-  inputs: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
+  inputs: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuelMode === "or" ? (op.recipe?.fuel ?? []).slice(0, 1) : (op.recipe?.fuel ?? []))]
 } : null;
 const agCrops = (building) => (building?.production?.operations ?? []).find((op) => op?.kind === "agriculture")?.crops ?? [];
 

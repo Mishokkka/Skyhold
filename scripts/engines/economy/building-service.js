@@ -186,7 +186,7 @@ export function buildingActiveWorkerSummary(holding = {}, building = {}, functio
     const unavailable = residentLaborUnavailableReason(holding, person) || reservedOccupation(holding, person)?.label
       || (totals.normalQd > limits.normalQd || totals.overtimeQd > Math.min(limits.overtimeQd, Math.floor(totals.normalQd / 2)) ? "превышен личный бюджет QD" : "")
       || (admission.hard && !admission.eligible && !admission.overridden ? "не выполнен допуск к работе" : "")
-      || (financeWorkerBlockState({ finance: holding?.finance, workerId: text(person.id) }).blocked ? "долг по оплате труда" : "");
+      || (person.volunteerLabor !== true && financeWorkerBlockState({ finance: holding?.finance, workerId: text(person.id) }).blocked ? "долг по оплате труда" : "");
     if (unavailable) { summary.blocked.push({ code: "worker-unavailable", text: unavailable }); continue; }
     let qd = 0;
     const eligibleFunctions = new Set();

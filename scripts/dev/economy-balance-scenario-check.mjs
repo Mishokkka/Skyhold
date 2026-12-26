@@ -164,7 +164,7 @@ function v74ProductionLines(building) {
       resourceId: op.recipe?.outputs?.[0]?.resourceId ?? "",
       outputQty: whole(op.recipe?.outputs?.[0]?.qty),
       workQd: Math.max(1, whole(op.recipe?.workQdTotal, 1)),
-      expenses: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
+      expenses: [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuelMode === "or" ? (op.recipe?.fuel ?? []).slice(0, 1) : (op.recipe?.fuel ?? []))]
         .map((cost) => `${cost.resourceId} ${cost.qty}`).join(", "),
       wageDailyCopper: whole(op.finance?.dailyRateCopper),
       operatingUpkeepMonthlyCopper: whole(op.finance?.operatingUpkeepCopper) * 3

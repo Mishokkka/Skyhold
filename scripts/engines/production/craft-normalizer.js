@@ -107,10 +107,14 @@ export function normalizeCraftOperation(raw) {
   if (raw?.kind !== "craft") throw say("kind");
   const visibility = raw.visibility ?? "public";
   if (visibility !== "public" && visibility !== "gm") throw say("visibility");
+  const rawFuelMode = raw.recipe.fuelMode;
+  if (rawFuelMode !== undefined && rawFuelMode !== "and" && rawFuelMode !== "or") throw say("fuelMode");
+  const fuelMode = rawFuelMode === "or" ? "or" : "and";
   const recipe = {
     ...recipeSnapshot(raw.recipe),
     inputs: rows(raw.recipe.inputs ?? [], "inputs").map((row) => ingredient(row, "input")),
-    fuel: rows(raw.recipe.fuel ?? [], "fuel").map((row) => ingredient(row, "fuel"))
+    fuel: rows(raw.recipe.fuel ?? [], "fuel").map((row) => ingredient(row, "fuel")),
+    ...(fuelMode === "or" ? { fuelMode } : {})
   };
   const activeBatches = rows(raw.activeBatches ?? [], "activeBatches").map(normalizeBatch);
   if (new Set(activeBatches.map((batch) => batch.batchId)).size !== activeBatches.length) throw say("duplicate batchId");

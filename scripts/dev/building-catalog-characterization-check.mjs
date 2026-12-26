@@ -57,7 +57,13 @@ export function checkBuildingCatalogCharacterization() {
   for (const building of imported.buildings.list) {
     const template = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === building.templateId);
     assert.deepEqual(building.labor, template.labor, building.id);
-    assert.deepEqual(building.production, template.production, building.id);
+    const expectedProduction = structuredClone(template.production);
+    if (building.id === "laputa-building-pasture") {
+      const herd = expectedProduction.operations.find((op) => op.kind === "livestock")?.herd;
+      herd.adults = 6;
+      herd.breedingMales = 1;
+    }
+    assert.deepEqual(building.production, expectedProduction, building.id);
     assert.ok(LEGACY_BUILDING_FIELDS.every((field) => !Object.hasOwn(building, field)), building.id);
   }
   const rebalancedWorld = normalizeSkyholdData();

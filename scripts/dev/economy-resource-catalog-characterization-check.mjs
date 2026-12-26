@@ -131,15 +131,16 @@ export function checkEconomyResourceCatalogCharacterization() {
   assert.deepEqual(
     proteinLines.map(costs),
     [
-      [{ resourceId: "meat", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }],
-      [{ resourceId: "fish", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }],
-      [{ resourceId: "eggs", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }]
+      [{ resourceId: "meat", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }],
+      [{ resourceId: "fish", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }],
+      [{ resourceId: "eggs", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }]
     ],
-    "the Inn must expose three explicit and mutually exclusive protein recipes rather than silently substituting a resource group"
+    "the Inn must expose three explicit and mutually exclusive protein recipes with fuel-solid OR wood hearth fuel"
   );
+  for (const line of [...proteinLines, flourGrainLine, grainLine]) assert.equal(line.recipe.fuelMode, "or");
   // P08 explicitly replaces egg-and-flour meals with two simpler alternatives.
-  assert.deepEqual(costs(flourGrainLine), [{ resourceId: "flour", qty: 8 }, { resourceId: "fuel-solid", qty: 1 }]);
-  assert.deepEqual(costs(grainLine), [{ resourceId: "grain", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }]);
+  assert.deepEqual(costs(flourGrainLine), [{ resourceId: "flour", qty: 8 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }]);
+  assert.deepEqual(costs(grainLine), [{ resourceId: "grain", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }]);
   for (const line of [flourGrainLine, grainLine]) assert.deepEqual([line.recipe.outputs[0].resourceId, line.recipe.outputs[0].qty, line.recipe.workQdTotal], ["food-grain", 10, 2]);
 
   for (const relativePath of PACK_PATHS) {

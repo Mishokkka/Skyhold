@@ -2,7 +2,7 @@ import { fleetAccountingSummary } from "../engines/ships/fleet-accounting.js";
 import { quoteShipDeparture } from "../engines/ships/runtime.js";
 import { attentionLabel, contractGuidance } from "../engines/ships/contracts.js";
 import { getShipProfile, SHIP_PROFILES } from "../engines/ships/profiles.js";
-import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipRelocationPorts, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
+import { buildShipWorldContext, canCombineMailWithFreight, quoteWorldShipReturn, quoteWorldShipHomeUpkeep, repriceWorldShipOffer, worldShipRelocationPorts, worldShipRemittanceChannels, worldShipTimeBreakdown } from "../engines/ships/world-market.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { canReadResident } from "../data/access-guard.js";
 import { MAGNIFIQUE_CREW_VERSION } from "../data/magnifique-crew.js";
@@ -443,6 +443,28 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
       try { homeUpkeepCopperPerDay = quoteWorldShipHomeUpkeep(data, holding, ship, { context: worldContext }).homeUpkeepCopperPerDay; }
       catch (_error) { /* Keep the last configured rate when the catalog is unavailable. */ }
     }
+    let homeIdleRunwayText = "";
+    let homeIdleRunwayTooltip = "";
+    if (atHome && ship.homeUpkeepEnabled !== false && homeUpkeepCopperPerDay > 0 && moneySummary?.calculationValid) {
+      const portDebtCopper = Math.max(0, Number(moneySummary.portDebtCopper ?? 0));
+      const walletRaw = Math.max(0, Number(moneySummary.walletCopper ?? ship.onboardCopper ?? 0));
+      const settlementRaw = Math.max(0, Number(moneySummary.settlementCopper ?? holding.storage?.moneyCopper ?? 0));
+      const debtFromWallet = Math.min(walletRaw, portDebtCopper);
+      const walletCopper = walletRaw - debtFromWallet;
+      const settlementCopper = Math.max(0, settlementRaw - (portDebtCopper - debtFromWallet));
+      const walletDays = Math.floor(walletCopper / homeUpkeepCopperPerDay);
+      const totalDays = Math.floor((walletCopper + settlementCopper) / homeUpkeepCopperPerDay);
+      homeIdleRunwayText = walletCopper > 0
+        ? `~${walletDays} дн. с борта`
+        : totalDays > 0
+          ? `борт пуст · ~${totalDays} дн. из казны`
+          : "нет средств на простой";
+      homeIdleRunwayTooltip = walletCopper > 0
+        ? `Бортового кошелька хватит примерно на ${walletDays} дн. простоя; вместе с казной дома — примерно на ${totalDays} дн.`
+        : totalDays > 0
+          ? `Бортовой кошелёк пуст; казны дома хватит примерно на ${totalDays} дн. простоя.`
+          : "Ни на борту, ни в казне дома сейчас нет средств на простой корабля.";
+    }
     const gmControl = permissions.isGM && isWorld ? (() => {
       const openPortIds = new Set((worldContext.ports ?? []).map((port) => String(port.regionId)));
       const regions = normalizeEventRegionOptions(data?.catalog?.eventRegions ?? [], { fallback: false });
@@ -485,11 +507,26 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     })() : null;
     const activeCargoTitle = ship.activeVoyage?.quote?.contract
       ? resolveCargoLabel(ship.activeVoyage.quote.contract, resourceLabels) : "";
+    const remittanceChannels = isWorld && data && !transport.busy && !management.commands.clockBlocked
+      ? worldShipRemittanceChannels(data, holding, ship, { context: worldContext, isGM: permissions.isGM }) : [];
+    const canRemitHome = Boolean(permissions.canManageShips && remittanceChannels.some((row) => row.available));
+    const pendingRemittances = (ship.remittances ?? [])
+      .filter((row) => row?.status === "in-transit")
+      .map((row) => ({
+        id: row.id,
+        channelLabel: row.channelLabel || (row.channel === "bank" ? "Банковский перевод" : "Посыльный"),
+        fromLabel: visibility.pointLabel(row.from, "Чужой порт"),
+        amountCopper: Number(row.amountCopper ?? 0),
+        feeCopper: Number(row.feeCopper ?? 0),
+        remainingDays: Math.max(0, Number(row.arrivalQd ?? 0) - settlementQd) / 4
+      }));
     return {
       ...shipRosterFields(ship, permissions), commanderName: visibleCommanderName(holding, ship, permissions),
       index, isWorld, isLegacy, inTransit, away: ship.status === "away",
       homeUpkeepCopperPerDay,
       homeUpkeepEnabled: ship.homeUpkeepEnabled !== false,
+      homeIdleRunwayText,
+      homeIdleRunwayTooltip,
       atHome, atForeignPort, locationLabel: ship.location?.kind === "transit" && visibility.routeHidden(ship.activeVoyage?.quote) ? "В пути"
         : visibility.pointLabel(ship.location, (atHome ? worldContext.home?.label : "В пути") || "—"),
       profileLabel: profile?.label ?? ship.profileId ?? "—", linkedCrewCount: readiness?.linkedCount ?? 0,
@@ -547,6 +584,9 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
         ? permissions.canManageShips && ship.status === "docked" && !bundle && !ownSale
         : permissions.isGM && ship.status === "away" && Boolean(inTransit || ship.location?.kind === "market")))
         : permissions.isGM && ship.status === "away",
+      canRemitHome,
+      remittanceChannels,
+      pendingRemittances,
       canDepart: Boolean(permissions.canManageShips && isLegacy && ship.status === "docked" && ship.condition === "ready" && quote && !ship.activeVoyage),
       canDepartOffer: Boolean(permissions.canManageShips && !transport.busy && !inTransit && !bundle && !ownSale && ship.condition === "ready" && (!isWorld || readiness.ready)),
       canDepartBundle: Boolean(permissions.canManageShips && isWorld && !transport.busy && !inTransit && !bundle && !ownSale
@@ -558,6 +598,8 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
       canRelocate: Boolean(permissions.canManageShips && isWorld && !transport.busy && !inTransit && !bundle && !ownSale
         && !management.commands.clockBlocked && ship.condition === "ready" && readiness.ready && relocationPorts.length),
       relocationPorts, hasRelocationRoute: relocationPorts.some((port) => !port.unreachable),
+      needsHomeRouteSetup: Boolean(permissions.isGM && isWorld && atHome && !inTransit && !bundle && !ownSale
+        && !availableOffers.length && !relocationPorts.some((port) => !port.unreachable)),
       canResolve: isWorld ? Boolean(management.commands.resolveWorld?.allowed) : Boolean(permissions.canManageShips && awaitingOutcome),
       awaitingOutcome, outcome, shortageCopper, attentionRecords: shipAttention(ship, worldContext.ports),
       offers: ownSale ? [] : availableOffers, quote, quoteError, returnOffer, returnError,

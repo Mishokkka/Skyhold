@@ -443,7 +443,7 @@ export const RESOURCE_BASE_DEFINITIONS = [
   rawFood("meat", "Мясо", 6, 20, { categoryTag: CATEGORY.PROTEIN_INPUT, aliases: ["meat", "мясо", "свинина", "птица"], marketTags: ["protein", "livestock"] }),
   rawFood("fish", "Рыба", 6, 12, { categoryTag: CATEGORY.PROTEIN_INPUT, aliases: ["fish", "рыба", "свежая рыба"], marketTags: ["protein", "fish", "fishery"] }),
   rawFood("eggs", "Яйца", 5, 40, { categoryTag: CATEGORY.PROTEIN_INPUT, aliases: ["eggs", "яйца", "яйцо"], marketTags: ["protein", "livestock", "poultry"] }),
-  rawFood("milk", "Молоко", 3, 8, { aliases: ["milk", "молоко"], marketTags: ["dairy", "livestock"] }),
+  rawFood("milk", "Молоко", 3, 16, { aliases: ["milk", "молоко"], marketTags: ["dairy", "livestock"] }),
   rawFood("honey", "Мёд", 40, 0, { categoryTag: CATEGORY.SWEET_INPUT, aliases: ["honey", "мёд", "мед"], marketTags: ["sweetener", "beekeeping"] }),
   rawFood("herbs", "Травы", 20, 160, { categoryTag: CATEGORY.MEDICINE_RAW, useInConstruction: true, aliases: ["herbs", "травы", "лекарственные травы"], marketTags: ["medicine", "herbal", "agriculture"] }),
   rawFood("animal-feed", "Корм для животных", 2, 0, { categoryTag: CATEGORY.ANIMAL_FEED, loadPoints: 4, aliases: ["animal feed", "feed", "fodder", "корм", "фураж"], marketTags: ["livestock", "fodder", "agriculture"] }),

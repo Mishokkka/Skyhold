@@ -194,7 +194,7 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
         && !financeBuildingFunctionBlockState({ finance: holding.finance, buildingId: target.sourceId,
           functionId: target.functionId }).blocked;
       const workers = labor.workers
-        .filter((worker) => !report.finance.skippedWorkers.has(worker.id) && !report.finance.blockers.workers[worker.id]?.blocked)
+        .filter((worker) => worker.volunteer === true || (!report.finance.skippedWorkers.has(worker.id) && !report.finance.blockers.workers[worker.id]?.blocked))
         .map((worker) => ({ ...worker, assignments: worker.assignments.filter(funded) }));
       const context = () => {
         const live = deps.politicsContext?.(holding, world) ?? {};

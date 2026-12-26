@@ -221,4 +221,22 @@ SkyholdBankApp.instances.clear(); SkyholdBankApp.sessions.clear();
   await new Promise((resolve) => setTimeout(resolve, 10)); assert.equal(renderCalls, 2, "cancelled gestures also release queued renders");
   await pointerApp.close();
 }
+// PR #68: confirmationStale must not flash while the confirmed bank operation is in flight.
+{
+  const inFlightApp = new SkyholdBankApp({ holdingId: "village" });
+  inFlightApp.requestRender = () => {};
+  await inFlightApp._prepareContext({});
+  inFlightApp._review();
+  const opId = inFlightApp._confirmation.operation.operationId;
+  data.meta.revision++;
+  const staleBeforeSubmit = await inFlightApp._prepareContext({});
+  assert.equal(staleBeforeSubmit.confirmationStale, true, "a revision bump before submission still marks the confirmation stale");
+  SkyholdBankApp.inFlight.add(opId);
+  inFlightApp._busy = true;
+  const duringFlight = await inFlightApp._prepareContext({});
+  assert.equal(duringFlight.confirmationStale, false, "an in-flight confirmation must not flash a false stale-quote warning");
+  SkyholdBankApp.inFlight.delete(opId);
+  inFlightApp._busy = false;
+  await inFlightApp.close();
+}
 console.log("Bank window checks passed: review/staleness, editor validation/conflicts/drafts, GM/player/offline, first-contract payment, busy feedback and close/reopen retry.");

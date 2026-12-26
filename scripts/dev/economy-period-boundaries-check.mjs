@@ -75,13 +75,13 @@ export function checkEconomyPeriodBoundaries() {
   rooms.push({ id: "cellar", available: true, capacity: 2, used: 0, profileEffectFactor: 1, shelfLifeMultiplier: 2, profilePerishableFood: true });
   placed.length = 0;
   const arrival = addStorageWithOverflow({ holding: {}, resource: { resourceId: "milk", roomId: "cellar",
-    batches: [{ id: "arrival", qty: 4, ageQd: 15 }] }, qty: 4, dependencies: deps });
+    batches: [{ id: "arrival", qty: 4, ageQd: 31 }] }, qty: 4, dependencies: deps });
   assert.deepEqual(arrival.map((row) => [row.roomId, row.qty, row.spoiledQty ?? 0]), [["cellar", 2, 0], ["outdoors", 0, 2]],
     "actual room protection applies, while expired overflow cannot become edible stock");
   assert.equal(placed.length, 1);
   rooms.at(-1).shelfLifeMultiplier = 1.01;
   const deadline = addStorageWithOverflow({ holding: {}, resource: { resourceId: "milk", roomId: "cellar",
-    batches: [{ id: "deadline", qty: 2, ageQd: 8 }] }, qty: 2, dependencies: deps });
+    batches: [{ id: "deadline", qty: 2, ageQd: 16 }] }, qty: 2, dependencies: deps });
   assert.deepEqual(deadline, [{ roomId: "cellar", qty: 0, spoiledQty: 2, overflowFrom: "" }],
     "an arrival exactly at the whole-QD storage deadline cannot be credited");
   assert.equal(placed.length, 1);

@@ -227,7 +227,7 @@ assert.deepEqual(data, afterOtherEdit, "an absolute edit in a stale field must n
       assert.equal(row(0).resourceId, "wood", "the picker cannot change a row transferred from its rendered room");
       data.holdings[0].storage.resources[0].roomId = "small-room";
       open();
-      row(0).batches[0].ageQd = 8;
+      row(0).batches[0].ageQd = 16;
       const aged = structuredClone(data);
       await select({ id: "stone" });
       assert.deepEqual(data, aged, "a changed batch needs a new material selection");
@@ -1025,7 +1025,7 @@ game.user.isGM = false;
     let confirmation = "";
     demolition._confirmAction = async (text) => {
       confirmation = text;
-      data.holdings[0].storage.resources.push(milk(8));
+      data.holdings[0].storage.resources.push(milk(16));
       return true;
     };
     game.user.isGM = true;
@@ -1035,10 +1035,10 @@ game.user.isGM = false;
     assert.equal(data.holdings[0].storage.resources[0].roomId, "cold");
     assert.deepEqual(data.holdings[0].storage.log, []);
     demolition._confirmAction = async (text) => { confirmation = text; return true; };
-    for (const ageQd of [7, 8, 9]) {
+    for (const ageQd of [15, 16, 17]) {
       reset([milk(ageQd)]);
       await remove();
-      const holding = data.holdings[0], stored = holding.storage.resources[0], expired = ageQd >= 8;
+      const holding = data.holdings[0], stored = holding.storage.resources[0], expired = ageQd >= 16;
       assert.equal(holding.buildings.list.length, 0);
       assert.equal(stored.roomId, "outdoors");
       assert.equal(stored.qty, expired ? 0 : 2);
@@ -1134,6 +1134,50 @@ game.user.isGM = false;
     SkyholdResourceCatalogEditor.pick = pick;
     SkyholdStorageActionDialog.open = dialog;
     manager._storageRooms = storageRooms;
+    game.user.isGM = false;
+  }
+}
+
+{
+  // PR #68 DOT smoke T3 fix: ship remittance delivery shows "Пересылка с корабля" + ship name to both player and GM,
+  // generic transfers show "Перевод", and hidden buildings remain masked as "Источник недоступен".
+  const saved = structuredClone(data);
+  try {
+    data.holdings[0].special.ships = {
+      list: [{ id: "ship-mag", name: "Магнифик" }],
+      offers: [], offerPeriod: null, history: []
+    };
+    data.holdings[0].storage.log = [
+      {
+        id: "slog-remit", ts: "2026-12-26T12:00:00.000Z", kind: "transfer", resourceId: "money",
+        name: "Пересылка денег с корабля", qty: 3000, roomId: "", sourceId: "ship-mag", source: "Магнифик",
+        operationId: "op-remit-1:deliver", note: "Посыльный: внутренний перевод с борта (комиссия 150 ММ оплачена с борта)."
+      },
+      {
+        id: "slog-transfer", ts: "2026-12-26T12:01:00.000Z", kind: "transfer", resourceId: "money",
+        name: "Возврат бортовой казны", qty: 500, roomId: "", sourceId: "ship-mag", source: "Магнифик",
+        operationId: "op-voyage-1:return", note: "Остаток бортовой казны переведён домой."
+      },
+      {
+        id: "slog-secret", ts: "2026-12-26T12:02:00.000Z", kind: "income", resourceId: "money",
+        name: "Доход", qty: 100, roomId: "", sourceId: "secret-bldg", source: "Тайный притон",
+        operationId: "op-secret-1", note: ""
+      }
+    ];
+    for (const isGM of [false, true]) {
+      game.user.isGM = isGM;
+      const rows = manager._storageLogRows(data.holdings[0]);
+      const remitRow = rows.find((r) => r.id === "slog-remit");
+      assert.equal(remitRow?.kindLabel, "Пересылка с корабля", `remittance kindLabel (isGM=${isGM})`);
+      assert.equal(remitRow?.source, "Магнифик", `remittance source resolves ship name (isGM=${isGM})`);
+      const genericTransfer = rows.find((r) => r.id === "slog-transfer");
+      assert.equal(genericTransfer?.kindLabel, "Перевод");
+      assert.equal(genericTransfer?.source, "Магнифик");
+      const secretRow = rows.find((r) => r.id === "slog-secret");
+      assert.equal(secretRow?.source, isGM ? "Тайный притон" : "Источник недоступен");
+    }
+  } finally {
+    Object.assign(data, saved);
     game.user.isGM = false;
   }
 }

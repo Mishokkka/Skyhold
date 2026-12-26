@@ -394,6 +394,26 @@ try {
         assert.equal(reopened.returnTo, null, "reopening planner without returnTo must clear stale returnTo");
         await reopened.close({});
         assert.equal(staleReturnCalls, 0);
+
+        // PR #68: baseTendayCostText excludes mothballed buildings and includes occupied Laputa crypt upkeep.
+        const upkeepHolding = structuredClone(holding);
+        upkeepHolding.buildings.list = [
+          { ...structuredClone(holding.buildings.list[0]), id: "mothballed-mill", name: "Законсервированная", baseUpkeepMonthlyCopper: 30 },
+          { id: "laputa-excavated-crypt", templateId: "laputa-excavated-crypt", name: "Расчищенный склеп", visibility: "public",
+            constructionStatus: "built", lifecycle: "active", condition: "intact", baseUpkeepMonthlyCopper: 0,
+            functions: { storage: true }, storage: { capacity: 120 }, labor: { version: 2, capacityQd: 0 }, production: { version: 2, operations: [] } }
+        ];
+        upkeepHolding.finance = { buildingStates: { "mothballed-mill": { mothballed: true } } };
+        upkeepHolding.storage = { ...(upkeepHolding.storage ?? {}), resources: [{ id: "r-crypt", resourceId: "wood", roomId: "laputa-excavated-crypt", qty: 5 }] };
+        activeHolding = upkeepHolding;
+        const upkeepApp = new SkyholdWorkforcePlanner({ holdingId: upkeepHolding.id });
+        upkeepApp.permissions = { isGM: true, canEditBuildings: true };
+        upkeepApp.planningOptions = { isGM: true };
+        upkeepApp._reset(upkeepHolding, 10);
+        const upkeepCtx = await upkeepApp._prepareContext({});
+        assert.equal(upkeepCtx.buildingUpkeep, 6, "mothballed building is excluded and occupied crypt (18 ММ/мес = 6 ММ/дес) is included");
+        await upkeepApp.close({});
+        activeHolding = holding;
       } finally {
         if (priorUi === undefined) delete globalThis.ui;
         else globalThis.ui = priorUi;

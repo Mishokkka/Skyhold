@@ -24,13 +24,17 @@ const craftOps = (building) => (building?.production?.operations ?? []).filter((
 function craftMarginCopper(op, building) {
   const output = op.recipe?.outputs?.[0];
   const revenue = (output?.qty ?? 0) * resourceBasePriceCopper(output?.resourceId ?? "");
-  const costs = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])];
-  for (const cost of costs) {
+  const allCosts = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])];
+  for (const cost of allCosts) {
     if (!Number.isFinite(resourceBasePriceCopper(cost.resourceId)) || resourceBasePriceCopper(cost.resourceId) <= 0) {
       return { available: false, marginMin: 0 };
     }
   }
-  const inputCost = costs.reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0);
+  const fuelRows = op.recipe?.fuel ?? [];
+  const fuelCost = op.recipe?.fuelMode === "or" && fuelRows.length > 1
+    ? (fuelRows[0].qty ?? 0) * resourceBasePriceCopper(fuelRows[0].resourceId)
+    : fuelRows.reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0);
+  const inputCost = (op.recipe?.inputs ?? []).reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0) + fuelCost;
   const dailyRate = op.finance?.dailyRateCopper ?? building.wageDailyCopper ?? 0;
   const laborCost = ((op.recipe?.workQdTotal ?? 1) * dailyRate) / 2;
   return { available: true, marginMin: revenue - inputCost - laborCost };
@@ -127,10 +131,10 @@ export async function checkProductionReview() {
     addResourceBatches(milk, { qty: 2 }, { holding: stock });
     setResourceBatchPeriodStep(stock, 7);
     addResourceBatches(milk, { qty: 3 }, { holding: stock });
-    expireProductionIngredients(stock, 12, report());
+    expireProductionIngredients(stock, 20, report());
     assert.equal(milk.qty, 3, "Day-one milk expires before later shifts, day-two milk remains usable");
-    finishPerishableStoragePeriod({ holding: stock, elapsedQd: 12 });
-    assert.equal(milk.batches[0].ageQd, 4, "Daily output ages from its production day exactly once");
+    finishPerishableStoragePeriod({ holding: stock, elapsedQd: 20 });
+    assert.equal(milk.batches[0].ageQd, 12, "Daily output ages from its production day exactly once");
     milk.qty = 0;
     milk.batches = [];
     beginPerishableStoragePeriod(stock);
@@ -171,7 +175,7 @@ export async function checkProductionReview() {
     const normalizedChain = mergeHoldingDefaults(chain);
     await runV74(normalizedChain, { operationId: "pasture-cheesery-chain", seasonId: "summer", seasonKey: "1:summer" });
     assert.ok(quantity(normalizedChain, "food-dairy") > 0, "Current period milk reaches the cheesery in v74");
-    assert.ok(normalizedChain.storage.resources.filter((row) => row.resourceId === "milk").every((row) => row.batches.every((batch) => batch.ageQd < 8)));
+    assert.ok(normalizedChain.storage.resources.filter((row) => row.resourceId === "milk").every((row) => row.batches.every((batch) => batch.ageQd < 16)));
 
     const inn = fixture("inn", "line-grain-porridge");
     await runV74(inn, { operationId: "inn-kitchen" });

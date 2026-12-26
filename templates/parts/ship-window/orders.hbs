@@ -92,6 +92,7 @@
 </section>
 </div>
   {{#if worldOfferError}}<p class="fbls-ship-notice">{{worldOfferError}}</p>{{/if}}
+  {{#if needsHomeRouteSetup}}<div class="fbls-ship-guidance fbls-toolbar"><span>У текущего региона поселения нет воздушных связей с открытыми портами. Разместите домашнюю точку на маршруте карты.</span><button type="button" class="fbls-button compact" data-action="ship-window-tab" data-ship-panel-target="settings"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Настроить домашнюю точку</button></div>{{/if}}
   {{#if returnOffer}}<div class="fbls-ship-box">
     <div class="fbls-card-header"><strong>Возвращение домой</strong><span class="fbls-chip is-compact">{{returnOffer.durationDays}} дн.</span></div>
     {{> "modules/fbl-skyhold/templates/parts/ship-window/command-readiness.hbs" commands.returnHome}}

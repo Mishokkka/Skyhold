@@ -9,17 +9,34 @@ import { parseResourceCosts, resourceShelfLifeQd } from "../../core/resources.js
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 
 const MEDICAL_TEMPLATE_IDS = new Set(["lazaret", "hospital"]);
+const HEARTH_FUEL_BUILDING_IDS = new Set([
+  "bakery", "inn", "cheesery", "smokehouse", "brewery", "distillery", "soapworks", "brickworks", "cannery"
+]);
+const DUAL_INDUSTRIAL_FUEL_BUILDING_IDS = new Set(["glassworks", "chemical-plant", "steelworks"]);
 export { LEGACY_BUILDING_FIELDS };
 
-function fromCraft(line, finance, index) {
+function fromCraft(line, finance, index, buildingId = "") {
   const costs = parseResourceCosts(line.expenses || line.costsText);
-  const fuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid";
+  const isFuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid";
+  const inputs = costs.filter((row) => !isFuel(row));
+  let fuel = costs.filter(isFuel);
+  let fuelMode = line.fuelMode === "or" ? "or" : "and";
+  if (fuel.length === 1 && fuel[0].resourceId === "fuel-solid") {
+    const qty = fuel[0].qty;
+    if (HEARTH_FUEL_BUILDING_IDS.has(buildingId)) {
+      fuel = [{ resourceId: "fuel-solid", qty }, { resourceId: "wood", qty: qty * 2 }];
+      fuelMode = "or";
+    } else if (DUAL_INDUSTRIAL_FUEL_BUILDING_IDS.has(buildingId)) {
+      fuel = [{ resourceId: "fuel-solid", qty }, { resourceId: "fuel-liquid", qty }];
+      fuelMode = "or";
+    }
+  }
   return { id: line.id || `line-${index + 1}`, kind: "craft", label: line.name || line.mode,
     useWorkerQualification: line.useWorkerQualification ?? true, enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
     preferredRoomId: line.storageRoomId,
     finance: { ...finance, dailyRateCopper: line.wageDailyCopper ?? finance.dailyRateCopper,
       operatingUpkeepCopper: Math.ceil((line.operatingUpkeepMonthlyCopper ?? 0) / 3) },
-    recipe: { inputs: costs.filter((row) => !fuel(row)), fuel: costs.filter(fuel),
+    recipe: { inputs, fuel, ...(fuelMode === "or" ? { fuelMode } : {}),
       outputs: [{ resourceId: line.resourceId, name: line.resource, qty: line.outputQty }],
       workQdTotal: line.workQd, agingQd: (line.waitDays ?? 0) * 4, shelfLifeQd: resourceShelfLifeQd(line.resourceId) } };
 }
@@ -82,7 +99,8 @@ export function convertBuildingToV74(building) {
   for (const field of LEGACY_BUILDING_FIELDS) delete shell[field];
   shell.labor = normalizeBuildingLabor(shell.labor, shell);
   const finance = { dailyRateCopper: shell.wageDailyCopper ?? 0, operatingUpkeepCopper: 0 };
-  const operations = productionLines.map((line, index) => fromCraft(line, finance, index));
+  const buildingId = String(shell.templateId ?? shell.id ?? "");
+  const operations = productionLines.map((line, index) => fromCraft(line, finance, index, buildingId));
   if (agriculture) operations.push(fromAgriculture(agriculture, finance));
   if (livestock) operations.push(fromLivestock(livestock, finance));
   const service = fromService(shell, income, finance);
