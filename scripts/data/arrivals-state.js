@@ -20,7 +20,8 @@ const VOTE_SET = new Set(ARRIVAL_VOTE_CHOICES);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function text(value, maxLength = 200) {
-  return String(value ?? "").trim().slice(0, maxLength);
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  return String(value).trim().slice(0, maxLength);
 }
 
 function whole(value, fallback = 0, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
@@ -75,10 +76,16 @@ export function normalizeArrivalMember(raw) {
 export function normalizeArrivalGroup(raw, { archive = false } = {}) {
   if (!isPlainObject(raw)) return null;
   const rawMembers = Array.isArray(raw.members) ? raw.members : [];
+  const seenMemberIds = new Set();
   const members = rawMembers
     .filter((entry) => isPlainObject(entry))
     .slice(0, MAX_ARRIVAL_MEMBERS_PER_GROUP)
-    .map((entry) => normalizeArrivalMember(entry));
+    .map((entry) => {
+      const normalized = normalizeArrivalMember(entry);
+      while (seenMemberIds.has(normalized.id)) normalized.id = makeId("person");
+      seenMemberIds.add(normalized.id);
+      return normalized;
+    });
   if (!members.length) return null;
 
   const source = SOURCE_SET.has(String(raw.source ?? "")) ? String(raw.source) : "reputation";

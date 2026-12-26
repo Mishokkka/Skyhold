@@ -7,6 +7,7 @@ const ARRIVAL_ACTIONS = new Set(["vote", "publish", "edit", "add-custom", "decid
 const OPERATION_ID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
 const MAX_PLAYER_PAYLOAD_BYTES = 512;
 const MAX_GM_PAYLOAD_BYTES = 32_000;
+const UTF8_ENCODER = new globalThis.TextEncoder();
 
 function titleForAction(action) {
   switch (action) {
@@ -56,7 +57,7 @@ export async function executeArrivalOperation(raw = {}, {
     return { ok: false, invalid: true, reason: "Некорректные параметры операции прибывших." };
   }
   const maxBytes = requester.isGM ? MAX_GM_PAYLOAD_BYTES : MAX_PLAYER_PAYLOAD_BYTES;
-  if (requestSignature.length > maxBytes) {
+  if (UTF8_ENCODER.encode(requestSignature).byteLength > maxBytes) {
     return { ok: false, invalid: true, reason: "Параметры операции прибывших слишком велики." };
   }
 

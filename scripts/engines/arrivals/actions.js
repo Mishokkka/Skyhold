@@ -135,8 +135,8 @@ export function applyArrivalOperation(holding, {
       ? String(payload.kind)
       : (members.length > 1 ? "party" : "solo");
     const requestedId = String(payload?.id ?? "").trim();
-    if (requestedId && holding.people.arrivals.some((entry) => entry?.id === requestedId)) {
-      return { ok: false, reason: "Группа прибывших с таким идентификатором уже существует." };
+    if (requestedId.length > 128) {
+      return { ok: false, reason: "Идентификатор группы прибывших не может превышать 128 символов." };
     }
     const group = normalizeArrivalGroup({
       id: requestedId || makeId("arr", 16),
@@ -157,6 +157,9 @@ export function applyArrivalOperation(holding, {
       votes: {}
     });
     if (!group) return { ok: false, reason: "Не удалось сформировать группу прибывших." };
+    if (holding.people.arrivals.some((entry) => entry?.id === group.id)) {
+      return { ok: false, reason: "Группа прибывших с таким идентификатором уже существует." };
+    }
     refreshHousingNote(holding, group);
     holding.people.arrivals.push(group);
     return {
@@ -177,8 +180,13 @@ export function applyArrivalOperation(holding, {
     if (!["draft", "open"].includes(existing.status)) {
       return { ok: false, reason: "Изменять можно только активный черновик или открытую группу." };
     }
+    if (payload?.members !== undefined) {
+      if (!Array.isArray(payload.members) || payload.members.length < 1 || payload.members.length > MAX_ARRIVAL_MEMBERS_PER_GROUP) {
+        return { ok: false, reason: `В группе должно быть от 1 до ${MAX_ARRIVAL_MEMBERS_PER_GROUP} участников.` };
+      }
+    }
     const nextMembers = Array.isArray(payload?.members)
-      ? payload.members.slice(0, MAX_ARRIVAL_MEMBERS_PER_GROUP).map((entry) => normalizeArrivalMember(entry))
+      ? payload.members.map((entry) => normalizeArrivalMember(entry))
       : existing.members;
     if (!nextMembers.length) return { ok: false, reason: "В группе должен оставаться хотя бы один житель." };
     if (nextMembers.some((member) => !String(member.name ?? "").trim())) {

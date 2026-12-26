@@ -183,7 +183,7 @@ export async function checkArrivalsCharacterization() {
   assert.equal(holding.people.arrivalArchive.length, 3);
   assert.equal(holding.people.arrivalArchive[0].status, "expired");
 
-  // 4. Hidden GM resident privacy in population reputation via readableHeaderHolding
+  // 4. Hidden GM resident privacy in population reputation: GM-only residents never boost public reputation
   const repHolding = mergeHoldingDefaults({
     id: "rep-hold",
     visibility: "public",
@@ -194,9 +194,47 @@ export async function checkArrivalsCharacterization() {
       ]
     }
   });
-  assert.equal(populationReputationBonus(repHolding).bonus, 1, "GM sees 25 living residents (+1 tier)");
+  assert.equal(populationReputationBonus(repHolding).bonus, 0, "GM-only hidden resident must not push population tier to +1");
   assert.equal(populationReputationBonus(readableHeaderHolding(repHolding, { id: "pl", isGM: false })).bonus, 0,
-    "player header projection excludes hidden GM resident from population reputation tier");
+    "player header projection matches GM on excluding hidden GM residents");
+
+  // Overflow beyond 3 parties of 3 members (10 solos) must not bloat a party to 4 or leave arrived=true with empty groupId
+  const overflowRoll = rollReputationArrivals(holding, {
+    successes: 10,
+    morale: 17, // rawChance = 100%, excess = 0% (all solo)
+    regionOptions: isolatedGraph,
+    currentQd: 40,
+    d100: () => 50,
+    random: () => 0.4,
+    generateMembers: deterministicGenerator
+  });
+  assert.equal(overflowRoll.groups.length, MAX_REPUTATION_GROUPS_PER_PERIOD);
+  assert.ok(overflowRoll.groups.every((group) => group.members.length <= 3), "parties stay capped at 3 members");
+  assert.equal(overflowRoll.outcomes[9].arrived, false, "10th solo beyond 3x3 capacity is explicitly marked not arrived");
+  assert.equal(overflowRoll.outcomes[9].groupId, "");
+  assert.match(overflowRoll.outcomes[9].blockedReason, /предел заявок/);
+
+  // appendArrivalGroups preserves existing pending groups when queue reaches MAX_ARRIVAL_GROUPS (40)
+  const fullQueueHolding = mergeHoldingDefaults({
+    id: "full-q",
+    people: {
+      arrivals: Array.from({ length: 40 }, (_, i) => ({
+        id: `existing-${i}`,
+        title: `Ожидающий ${i}`,
+        status: "open",
+        members: [makeFakeMember(`Гость ${i}`)]
+      }))
+    }
+  });
+  const appendRes = appendArrivalGroups(fullQueueHolding, [{
+    id: "overflow-new",
+    title: "Лишний",
+    status: "draft",
+    members: [makeFakeMember("Лишний гость")]
+  }]);
+  assert.equal(appendRes.added.length, 0);
+  assert.deepEqual(appendRes.droppedIds, ["overflow-new"]);
+  assert.equal(fullQueueHolding.people.arrivals[0].id, "existing-0", "full queue must never evict existing pending groups");
 
   // 5. Step 2: Authoritative executor, privacy projection, player-write-guard, replay, and indivisible admission.
   const baseData = normalizeSkyholdData(clone(DEFAULT_SKYHOLD_DATA));
@@ -252,7 +290,7 @@ export async function checkArrivalsCharacterization() {
   assert.equal(addConflict.ok, false);
   assert.equal(addConflict.conflict, true);
 
-  // Explicit duplicate group id is rejected cleanly
+  // Explicit duplicate group id & >128-char ID are rejected cleanly
   const dupId = await exec({
     operationId: "arr-dup-id",
     holdingId: store.get().holdings[0].id,
@@ -262,6 +300,38 @@ export async function checkArrivalsCharacterization() {
   });
   assert.equal(dupId.ok, false);
   assert.equal(dupId.invalid, true);
+  const longId = await exec({
+    operationId: "arr-long-id",
+    holdingId: store.get().holdings[0].id,
+    expectedRevision: store.get().meta.revision,
+    action: "add-custom",
+    payload: { id: "a".repeat(129), title: "Слишком длинный ID", members: [makeFakeMember("Длинный")] }
+  });
+  assert.equal(longId.ok, false);
+  assert.equal(longId.invalid, true);
+
+  // Oversized UTF-8 Cyrillic GM payload (>32000 UTF-8 bytes even if <32000 UTF-16 code units) is rejected
+  const utf8Oversized = await exec({
+    operationId: "arr-utf8-big",
+    holdingId: store.get().holdings[0].id,
+    expectedRevision: store.get().meta.revision,
+    action: "add-custom",
+    payload: { title: "Кириллица", members: [makeFakeMember("Анна", "пекарь", { notes: "я".repeat(17000) })] }
+  });
+  assert.equal(utf8Oversized.ok, false);
+  assert.equal(utf8Oversized.invalid, true);
+
+  // Editing group with 7 members is rejected without silently truncating
+  const tooManyEdit = await exec({
+    operationId: "arr-edit-7",
+    holdingId: store.get().holdings[0].id,
+    expectedRevision: store.get().meta.revision,
+    action: "edit",
+    payload: { groupId: familyGroupId, members: Array.from({ length: 7 }, (_, i) => makeFakeMember(`Участник ${i}`)) }
+  });
+  assert.equal(tooManyEdit.ok, false);
+  assert.equal(tooManyEdit.invalid, true);
+  assert.equal(store.get().holdings[0].people.arrivals[0].members.length, 3, "failed oversized edit leaves group intact");
 
   // Privacy: player cannot see draft group or gmSecret, and cannot probe/vote on draft
   assert.equal(projectArrivalsForUser(store.get().holdings[0], player1).groups.length, 0, "players do not see draft groups");
@@ -463,6 +533,22 @@ export async function checkArrivalsCharacterization() {
     });
     assert.equal(socketVote.ok, true);
     assert.equal(socketVote.voteSummary.accept, 1);
+
+    // Lost response after emit resolves as OUTCOME_UNKNOWN (not silent TIMEOUT/AUTHORITY_OFFLINE)
+    const silentSocket = { emit() {} };
+    const savedSocket = globalThis.game.socket;
+    globalThis.game.socket = silentSocket;
+    await assert.rejects(
+      playerSocketApi.requestArrivalOperation({
+        operationId: "socket-lost-1",
+        holdingId: store.get().holdings[0].id,
+        expectedRevision: store.get().meta.revision,
+        action: "vote",
+        payload: { groupId: soloGroupId, choice: "abstain" }
+      }),
+      (err) => err?.code === "outcome-unknown" && err?.retryable === true
+    );
+    globalThis.game.socket = savedSocket;
 
     // Non-GM arrivalsPublishedNotice is ignored; GM notice triggers listener
     await playerSocketApi.handleArrivalsPayload({ type: "arrivalsPublishedNotice", holdingId: "h", groupIds: ["g1"], gmId: player2.id }, player2.id);

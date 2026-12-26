@@ -37,7 +37,7 @@ export function holdingHousingAvailability(holding = {}) {
   const mothballed = holding?.finance?.buildingStates ?? {};
   let totalBeds = 0;
   for (const building of buildings) {
-    if (!building) continue;
+    if (!building || building.visibility === "gm") continue;
     const state = buildingOperationalState(building);
     if (!state.operational) continue;
     if (mothballed?.[String(building.id ?? "")]?.mothballed) continue;
@@ -45,7 +45,7 @@ export function holdingHousingAvailability(holding = {}) {
     if (capacity > 0) totalBeds += capacity;
   }
   const people = Array.isArray(holding?.people?.list) ? holding.people.list : [];
-  const occupiedBeds = people.filter((person) => person && isResidentInPopulation(person, holding)).length;
+  const occupiedBeds = people.filter((person) => person && person.visibility !== "gm" && isResidentInPopulation(person, holding)).length;
   return {
     totalBeds,
     occupiedBeds,
@@ -318,24 +318,29 @@ export function rollReputationArrivals(holding = {}, {
     });
   }
 
-  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per tenday
-  // by merging excess solo arrivals into indivisible parties (up to 3 members per party).
+  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per tenday.
+  // Excess non-family, non-specialist solo arrivals merge into ordinary parties up to 3 members;
+  // families and specialists never get forcibly merged with strangers, and overflow beyond capacity
+  // is explicitly recorded as not arrived rather than silently dropped.
   const consolidated = [];
+  const overflowIndices = new Set();
   for (const item of rawGroups) {
     if (consolidated.length < MAX_REPUTATION_GROUPS_PER_PERIOD) {
       consolidated.push(item);
       continue;
     }
-    const mergeTarget = consolidated.find((target) => target.kind !== "family"
-      && target.upgraded !== "specialist"
-      && target.members.length + item.members.length <= 3)
-      ?? consolidated.find((target) => target.kind !== "family"
+    const canMergeItem = item.kind === "solo" && item.upgraded !== "specialist";
+    const mergeTarget = canMergeItem
+      ? consolidated.find((target) => target.kind !== "family"
+        && target.upgraded !== "specialist"
         && target.members.length + item.members.length <= 3)
-      ?? consolidated.find((target) => target.members.length + item.members.length <= MAX_ARRIVAL_MEMBERS_PER_GROUP);
+      : null;
     if (mergeTarget) {
       mergeTarget.members.push(...item.members);
       mergeTarget.successIndices.push(...item.successIndices);
       if (mergeTarget.kind === "solo") mergeTarget.kind = "party";
+    } else {
+      for (const idx of item.successIndices) overflowIndices.add(idx);
     }
   }
 
@@ -372,10 +377,16 @@ export function rollReputationArrivals(holding = {}, {
     return group;
   }).filter(Boolean);
 
-  // Attach resulting groupId back to outcomes for UI/chat traceability.
+  // Attach resulting groupId back to outcomes; mark overflowed items consistently as not arrived.
   for (const outcome of outcomes) {
     if (!outcome.arrived) continue;
-    outcome.groupId = groupIdBySuccess.get(outcome.index) ?? "";
+    if (overflowIndices.has(outcome.index) || !groupIdBySuccess.has(outcome.index)) {
+      outcome.arrived = false;
+      outcome.groupId = "";
+      outcome.blockedReason = "Достигнут предел заявок прибывших за десятник.";
+      continue;
+    }
+    outcome.groupId = groupIdBySuccess.get(outcome.index);
   }
 
   return {
@@ -425,23 +436,27 @@ export function expireStaleArrivals(holding, currentQd, { at = new Date().toISOS
 }
 
 /**
- * Append newly generated arrival groups onto holding.people.arrivals without duplicating IDs.
+ * Append newly generated arrival groups onto holding.people.arrivals without duplicating IDs
+ * and without silently evicting existing pending groups when the queue is full.
+ * Returns { added, droppedIds } so callers can update outcomes and warn the GM cleanly.
  */
 export function appendArrivalGroups(holding, groups = []) {
-  if (!holding || !Array.isArray(groups) || !groups.length) return [];
+  if (!holding || !Array.isArray(groups) || !groups.length) return { added: [], droppedIds: [] };
   holding.people ??= { notes: "", list: [], arrivals: [], arrivalArchive: [] };
   if (!Array.isArray(holding.people.arrivals)) holding.people.arrivals = [];
   const existing = new Set(holding.people.arrivals.map((group) => String(group?.id ?? "")));
   const added = [];
+  const droppedIds = [];
   for (const raw of groups) {
     const group = normalizeArrivalGroup(raw);
     if (!group || existing.has(group.id)) continue;
+    if (holding.people.arrivals.length >= MAX_ARRIVAL_GROUPS) {
+      droppedIds.push(group.id);
+      continue;
+    }
     existing.add(group.id);
     holding.people.arrivals.push(group);
     added.push(group);
   }
-  if (holding.people.arrivals.length > MAX_ARRIVAL_GROUPS) {
-    holding.people.arrivals = holding.people.arrivals.slice(-MAX_ARRIVAL_GROUPS);
-  }
-  return added;
+  return { added, droppedIds };
 }

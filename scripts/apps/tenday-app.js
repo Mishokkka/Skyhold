@@ -432,7 +432,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
           const upgradePart = event.arrivalUpgraded === "family" ? "семья"
             : event.arrivalUpgraded === "specialist" ? "специалист" : "";
           const details = [rollPart, chancePart, upgradePart].filter(Boolean).join(" · ");
-          if (event.newcomer) return `Прибывшие: да${details ? ` (${details})` : ""} — добавлено в черновик ГМа`;
+          const hasDraftGroup = Boolean(String(event.arrivalGroupId ?? "").trim());
+          if (event.newcomer) return `Прибывшие: да${details ? ` (${details})` : ""}${hasDraftGroup ? " — добавлено в черновик ГМа" : ""}`;
           return `Прибывшие: нет${details ? ` (${details})` : ""}`;
         })(),
         gmText: game.user?.isGM ? event.gmText : "",

@@ -45,11 +45,23 @@ export function createArrivalsSocketApi({
       const stop = (error) => { pending.delete(operation.operationId); clearTimeout(entry.timeout); reject(error); };
       function emit() {
         const gm = activeSkyholdGm();
-        if (!gm) return stop(failure(operation.operationId, COMMAND_ERROR.AUTHORITY_OFFLINE, "Нет активного ГМа."));
+        if (!gm) {
+          const code = entry.attempts > 0 ? COMMAND_ERROR.OUTCOME_UNKNOWN : COMMAND_ERROR.AUTHORITY_OFFLINE;
+          const message = entry.attempts > 0
+            ? "Связь с ГМом потеряна после отправки: проверьте, учтён ли ваш голос, перед повтором."
+            : "Нет активного ГМа.";
+          return stop(failure(operation.operationId, code, message));
+        }
         entry.attempts += 1;
         entry.authorities.add(gm.id);
         entry.timeout = setTimeout(
-          () => (entry.attempts < 2 ? emit() : stop(failure(operation.operationId, COMMAND_ERROR.TIMEOUT, "ГМ не ответил на действие со списком прибывших."))),
+          () => (entry.attempts < 2
+            ? emit()
+            : stop(failure(
+              operation.operationId,
+              COMMAND_ERROR.OUTCOME_UNKNOWN,
+              "Ответ ГМа не получен: исход неизвестен. Проверьте, учтён ли ваш голос, перед повтором."
+            ))),
           writeTimeoutMs
         );
         try {
@@ -63,7 +75,8 @@ export function createArrivalsSocketApi({
             operation
           });
         } catch (error) {
-          stop(error);
+          const code = entry.attempts > 1 ? COMMAND_ERROR.OUTCOME_UNKNOWN : COMMAND_ERROR.SOCKET_UNAVAILABLE;
+          stop(failure(operation.operationId, code, error?.message || "Не удалось отправить запрос через socket."));
         }
       }
       pending.set(operation.operationId, entry);

@@ -213,7 +213,20 @@ export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOpt
     const periodResults = [general, ...reputation.external.map((item) => item.event), ...periodControl.incidents].filter((result) => result?.row);
     appendEventHistory(holding, periodResults);
     if (reputation.arrivals?.groups?.length) {
-      generatedArrivalGroups.push(...appendArrivalGroups(holding, reputation.arrivals.groups));
+      const { added, droppedIds } = appendArrivalGroups(holding, reputation.arrivals.groups);
+      generatedArrivalGroups.push(...added);
+      if (droppedIds.length) {
+        const droppedSet = new Set(droppedIds);
+        reputation.arrivals.groups = reputation.arrivals.groups.filter((group) => !droppedSet.has(group.id));
+        for (const ext of reputation.external) {
+          if (droppedSet.has(ext.arrivalGroupId)) {
+            ext.newcomer = false;
+            ext.arrivalGroupId = "";
+            ext.arrivalBlockedReason = "Очередь прибывших заполнена (40): разберите ожидающие группы.";
+          }
+        }
+        warnings.push("Очередь прибывших заполнена (40): часть новых заявок не добавлена. Разберите ожидающие группы.");
+      }
     }
     entries.push({ index: index + 1, general, reputation, control: periodControl });
   }
@@ -293,7 +306,8 @@ function arrivalOutcomeLine(item = {}) {
       ? `гарантированно, шанс ${chance}%`
       : `d100: ${item.arrivalRoll}, шанс ${chance}%`;
     const upgradePart = upgradeLabel ? `; усиление: ${upgradeLabel}` : "";
-    return `Прибывшие: да (${rollPart}${upgradePart}; добавлено в черновик ГМа).`;
+    const draftPart = item.arrivalGroupId ? "; добавлено в черновик ГМа" : "";
+    return `Прибывшие: да (${rollPart}${upgradePart}${draftPart}).`;
   }
   if (item.arrivalBlockedReason) {
     return `Прибывшие: нет (${escapeHtml(item.arrivalBlockedReason)}).`;
@@ -484,10 +498,13 @@ async _postReputationEventRoll(holding) {
   if (!result.reputation) ui.notifications.warn("Репутация равна 0: проверка не даст внешних событий.");
 
   if (game.user?.isGM) {
+    let droppedIds = [];
     await SkyholdData.updateHolding(holding.id, (freshHolding) => {
       if (!freshHolding.gm) freshHolding.gm = {};
       appendEventHistory(freshHolding, result.external.map((item) => item.event));
-      if (result.arrivals?.groups?.length) appendArrivalGroups(freshHolding, result.arrivals.groups);
+      if (result.arrivals?.groups?.length) {
+        ({ droppedIds } = appendArrivalGroups(freshHolding, result.arrivals.groups));
+      }
       freshHolding.gm.lastRoll = {
         kind: "reputation",
         title: "Проверка репутации",
@@ -496,6 +513,18 @@ async _postReputationEventRoll(holding) {
         createdAt: new Date().toISOString()
       };
     }, { reason: "gm:roll-reputation-event" });
+    if (droppedIds.length) {
+      const droppedSet = new Set(droppedIds);
+      result.arrivals.groups = result.arrivals.groups.filter((group) => !droppedSet.has(group.id));
+      for (const item of result.external) {
+        if (droppedSet.has(item.arrivalGroupId)) {
+          item.newcomer = false;
+          item.arrivalGroupId = "";
+          item.arrivalBlockedReason = "Очередь прибывших заполнена (40): разберите ожидающие группы.";
+        }
+      }
+      ui.notifications?.warn?.("Очередь прибывших заполнена (40): часть новых заявок не добавлена.");
+    }
   }
 
   await createHoldingChatMessage(holding, {
