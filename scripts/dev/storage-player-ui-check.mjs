@@ -6,6 +6,7 @@ import { deleteCollectionRow } from "../data/collection-operations.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { FinanceStorageDomain } from "../apps/domains/finance/storage-domain.js";
 import { prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
+import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
 import { economyLedgerStorageRows } from "../engines/economy/ledger.js";
 import { buildTendayOperationPayload } from "../engines/tenday/operation-payload.js";
@@ -397,6 +398,7 @@ assert.deepEqual(data, afterOtherEdit, "an absolute edit in a stale field must n
   data.holdings[1].storage.resources.push(
     { id: "hidden-complex", resourceId: "armament-complex", qty: 1, roomId: "secret" },
     { id: "hidden-elite", resourceId: "armament-elite", qty: 1, roomId: "secret" },
+    { id: "private-elite", resourceId: "armament-elite", qty: 1, roomId: "outdoors", visibility: "gm" },
     { id: "visible-complex", resourceId: "armament-complex", qty: 1, roomId: "outdoors" }
   );
   const buttonBeforeAssignment = defenseButton(data.holdings[1], "armament-complex");
@@ -583,8 +585,22 @@ manager._storageRooms = () => [{ id: "outdoors", label: "Открытый скл
   { id: "hidden", label: "Тайная кладовая", available: true }];
 manager.activeStorageTab = "log";
 const quote = { marketId: "market", outboundOffers: [{ resourceId: "wood", demand: 20, unitPriceCopper: 1 }] };
+const privateWarehouse = structuredClone(warehouse);
+const privateItem = normalizeStorageItemRow({ id: "private-item", name: "Тайный предмет", gmOnly: true });
+assert.equal(normalizeStorageItemRow(privateItem).visibility, "gm");
+privateWarehouse.storage.items.unshift(privateItem);
+privateWarehouse.storage.resources.unshift({ ...wood, id: "private-wood", visibility: "gm", forSale: true });
 for (const isGM of [true, false]) {
   game.user.isGM = isGM;
+  manager.activeStorageTab = "resources";
+  const filtered = manager._storageContext(privateWarehouse, true, "outdoors");
+  manager.activeStorageTab = "log";
+  assert.equal(filtered.visibleCount, isGM ? 3 : 1);
+  assert.equal(filtered.itemCount, isGM ? 2 : 0);
+  assert.equal(filtered.activeRoomRows.find(row => row.id === wood.id)._index, 1);
+  assert.equal(JSON.stringify(filtered.searchRows).includes("private-wood"), isGM);
+  assert.equal(JSON.stringify(filtered.searchRows).includes("private-item"), isGM);
+  assert.equal(prepareMarketOutboundContext({ holding: privateWarehouse, quote, isGM }).offers[0].availableStock, isGM ? 18 : 6);
   const context = manager._storageContext(warehouse, true, "hidden");
   assert.equal(context.activeRoomId, isGM ? "hidden" : "outdoors");
   manager.activeStorageTab = "accounting";
@@ -876,6 +892,24 @@ const movement = { type: "batchMove", holdingId: warehouse.id, rowType: "items",
   fromRoomId: "outdoors", toRoomId: "full", expectedRevision: 1 };
 const movementBefore = structuredClone(movementHolding);
 const player = { userId: "player", remote: true };
+const deniedTransfer = { requester: { isGM: false }, actor: {} };
+assert.equal((await manager._withdrawResourceToActor(privateWarehouse, { ...deniedTransfer,
+  storageRowId: "private-wood", resourceId: "wood" })).ok, false);
+assert.equal((await manager._giveStoredItemToActor(privateWarehouse, { ...deniedTransfer, itemId: privateItem.id })).ok, false);
+manager._storageRooms = () => [...rooms, { id: "shed", available: true, free: 20 }];
+for (const rowType of ["items", "resources"]) {
+  movementHolding = structuredClone(privateWarehouse);
+  movementHolding.storage[rowType][0].roomId = "shed";
+  const before = structuredClone(movementHolding);
+  const rowIds = [movementHolding.storage[rowType][0].id];
+  const request = { ...movement, rowType, rowIds, fromRoomId: "shed", toRoomId: "outdoors", operationId: "private-" + rowType };
+  assert.equal((await move(request, player)).ok, false);
+  assert.deepEqual(movementHolding, before);
+  const privateMove = await move({ ...request, operationId: "gm-private-" + rowType }, { userId: "gm" });
+  assert.equal(privateMove.ok, true, rowType + ": " + privateMove.message);
+}
+manager._storageRooms = () => rooms;
+movementHolding = structuredClone(movementBefore);
 assert.equal((await move({ ...movement, operationId: "player-hidden", toRoomId: "hidden" }, player)).ok, false);
 assert.equal((await move({ ...movement, operationId: "player-full" }, player)).ok, false,
   "player overflow cannot use a hidden room or create another stack in its source");

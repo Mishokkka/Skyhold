@@ -122,7 +122,7 @@ function rollConstruction({ command, holding, building, user, rollDice, now }) {
   const state = buildingProductionStatus(holding, building);
   if (typeof crewId !== "string" || building.constructionCrewId !== crewId
     || (!state.repairActive && !["planned", "building"].includes(state.lifecycle))) unavailable();
-  const deps = constructionDependenciesV74(holding, { rollDice });
+  const deps = constructionDependenciesV74(holding, { rollDice, user });
   const crew = deps.constructionCrew(holding, crewId);
   const people = crew ? [...crew.members, ...(crew.leader ? [crew.leader] : [])] : [];
   if (people.some((person) => !canReadResident(person, user))) unavailable();

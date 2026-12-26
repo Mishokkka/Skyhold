@@ -1,7 +1,7 @@
 import { constructionDependenciesV74 } from "../../../engines/production/construction.js";
 import { WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { planProductionLabor } from "../../../engines/production/labor.js";
-import { buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
+import { canReadStorageRow, buildingProductionOperations, canReadResident, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { holdingNormalLaborQd } from "../../../data/labor-budget.js";
 import { buildingLaborCapacityQd, productionPreparationGoal } from "../../../data/labor-model.js";
 import { canReadConstructionCrew } from "../../../data/access-guard.js";
@@ -245,8 +245,8 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
     ...holding,
     storage: {
       ...holding.storage,
-      resources: (holding.storage?.resources ?? []).filter((row) => row?.visibility !== "gm"),
-      items: (holding.storage?.items ?? []).filter((row) => row?.visibility !== "gm")
+      resources: (holding.storage?.resources ?? []).filter((row) => canReadStorageRow(holding, row, user)),
+      items: (holding.storage?.items ?? []).filter((row) => canReadStorageRow(holding, row, user))
     }
   };
   const operationUpkeepMonthly = rawTargets.reduce((sum, target) => {

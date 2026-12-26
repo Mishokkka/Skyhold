@@ -1,7 +1,7 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { requestStorageOperation, SkyholdData } from "../../../data/store.js";
 import { stableDataHash } from "../../../data/storage-commit.js";
-import { findReadableHoldingEntry, hiddenStorageRoomIds } from "../../../data/access-guard.js";
+import { canReadStorageRow, findReadableHoldingEntry, hiddenStorageRoomIds } from "../../../data/access-guard.js";
 import { holdingPermissionContext } from "../../../data/holding-permissions.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { MAX_STORAGE_OPERATION_QUANTITY } from "../../../data/constants.js";
@@ -473,7 +473,8 @@ async _openStorageMoveDialog({ rowType = "resources", rowId = "", fromRoomId = "
   const hiddenRooms = hiddenStorageRoomIds(source);
   if (hiddenRooms.has(normalizedFromRoomId)) return ui.notifications.warn("Это помещение недоступно.");
   const sourceRows = Array.isArray(source?.storage?.[normalizedType]) ? source.storage[normalizedType] : [];
-  const rowsInRoom = sourceRows.filter((row) => this._normalizeStorageRoomId(row?.roomId ?? row?.storageRoomId) === normalizedFromRoomId);
+  const rowsInRoom = sourceRows.filter((row) => canReadStorageRow(source, row, game.user, hiddenRooms)
+    && this._normalizeStorageRoomId(row?.roomId ?? row?.storageRoomId) === normalizedFromRoomId);
   const validIds = new Set(rowsInRoom.map((row) => String(row?.id ?? "")).filter(Boolean));
   const selection = this._storageBatchSet(holdingId, normalizedType);
   const selectedIds = Array.from(selection ?? []).filter((id) => validIds.has(id));
@@ -823,8 +824,7 @@ async _onOpenStorageItem(event) {
   const rowId = String(card?.dataset?.storageRowId ?? "");
   try {
     const { holding, row } = this._storageContextRow({ rowType: "items", rowId, holdingId });
-    const roomId = this._normalizeStorageRoomId(row?.roomId ?? row?.storageRoomId);
-    if (!row || hiddenStorageRoomIds(holding).has(roomId)) {
+    if (!row || !canReadStorageRow(holding, row)) {
       ui.notifications.warn("Предмет склада не найден.");
       return;
     }

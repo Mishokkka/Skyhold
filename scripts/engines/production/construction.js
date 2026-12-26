@@ -4,7 +4,7 @@ import { rollD6Pool, splitList } from "../../core/helpers.js";
 import { resourceMatchesMaterialGroup } from "../../core/material-groups.js";
 import { availableResourceBatchInventory, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { isStorageMoneyResource, resourceDef, storageResourceId } from "../../core/resources.js";
-import { canReadWorkTarget } from "../../data/access-guard.js";
+import { canReadStorageRow, canReadWorkTarget } from "../../data/access-guard.js";
 import { DEFAULT_NORMAL_LABOR_QD, holdingNormalLaborQd, residentLaborCapacity } from "../../data/labor-budget.js";
 import { residentLaborUnavailableReason } from "../../data/labor-model.js";
 import { appendStorageLogEntries } from "../../data/storage-log.js";
@@ -102,13 +102,15 @@ function currentConstructionBlockers(holding) {
 }
 
 export function constructionDependenciesV74(holding, { rollDice = rollD6Pool, skippedWorkers = new Set(),
-  blockers = currentConstructionBlockers(holding) } = {}) {
+  blockers = currentConstructionBlockers(holding), user = null } = {}) {
   const blockedWorkerIds = new Set([...skippedWorkers,
     ...Object.entries(blockers.workers ?? {}).filter(([, state]) => state.blocked).map(([id]) => id)]);
   const eligibleHolding = (owner) => ({ ...owner,
     people: { ...owner.people, list: eligibleResidents(owner, blockedWorkerIds) }
   });
-  const plan = (owner, costs) => planStorageCosts({ holding: owner, costs, trackResourceSources: true, dependencies: storagePlanning });
+  const plan = (owner, costs) => planStorageCosts({ holding: owner, costs,
+    eligibleResourceRow: user ? (row) => canReadStorageRow(owner, row, user) : undefined,
+    trackResourceSources: true, dependencies: storagePlanning });
   return {
     safeNumber: toNumber, buildingOperationalState, advanceBuildingProject, constructionPeriodForHolding, rollDice,
     constructionCrew: (owner, id) => prepareConstructionCrewV74(owner, id, { blockedWorkerIds }),

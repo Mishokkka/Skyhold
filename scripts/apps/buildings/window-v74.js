@@ -8,7 +8,7 @@ import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../comm
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
 import { ensureSkyholdTemplateGroup } from "../template-preload.js";
 import { parseBuildingFields } from "../domains/building/edit-fields-v74.js";
-import { clearNativeEditedRoot, nativeInput, updateNativeDraft } from "../domains/building/native-draft.js";
+import { clearNativeEditedRoot, hasNativeCollection, nativeInput, updateNativeDraft } from "../domains/building/native-draft.js";
 import { describeBuildingPreview } from "../domains/building/preview-model-v74.js";
 import { createBuildingCommandClient } from "./command-client.js";
 
@@ -102,6 +102,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
         if (!app.rendered || app.client.busy) return;
         if (!app._hasReadableSubject(live)) {
           app.drafts?.clear?.();
+          app.draftRevisions?.clear();
           app.render({ focus: false });
           return;
         }
@@ -158,6 +159,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     this.ports = ports;
     this.returnToParent = returnTo;
     this.drafts = new Map();
+    this.draftRevisions = new Map();
     this.scroll = new Map();
     this.client = createBuildingCommandClient({
       dispatch: ports.dispatch, confirm: ports.confirm ?? confirmBuildingCommand, user: () => this.snapshot?.user,
@@ -235,6 +237,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
       : this.snapshot.catalog.buildings.find((row) => row.id === this.templateId) ?? {};
     if (!this.drafts.has(key)) this.drafts.set(key, new Map());
     updateNativeDraft(source, this.drafts.get(key), path, change);
+    if (!this.draftRevisions.has(key)) this.draftRevisions.set(key, this.snapshot.revision);
   }
 
   onNativeRow({ currentTarget }) {
@@ -349,18 +352,28 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     if (this.client.busy || this.client.canRetry) return null;
     const { buildingId, ...command } = intent;
     const submitted = formKey ? new Map(this.drafts.get(formKey)) : null;
+    const expectedRevision = hasNativeCollection(submitted)
+      ? this.draftRevisions.get(formKey) ?? this.snapshot.revision : this.snapshot.revision;
     const result = await this.client.run({
-      ...command, expectedRevision: this.snapshot.revision,
+      ...command, expectedRevision,
       ...(command.type === "gm-template-modify" ? {} : { holdingId: this.holdingId }),
       ...(buildingId ? { buildingId } : {})
-    }, { button, onCommitted: (receipt) => {
+    }, { button, onConflict: () => {
+      if (formKey && this.drafts.has(formKey)) this.draftRevisions.set(formKey, this.snapshot.revision);
+      else this.draftRevisions.delete(formKey);
+    }, onCommitted: (receipt) => {
       if (submitted) {
         const draft = this.drafts.get(formKey);
         for (const [path, value] of submitted) if (draft?.get(path) === value) {
           draft.delete(path);
           clearNativeEditedRoot(draft, path);
         }
-        if (!draft?.size) this.drafts.delete(formKey);
+        if (!draft?.size) {
+          this.drafts.delete(formKey);
+          this.draftRevisions.delete(formKey);
+        } else if (Number.isFinite(receipt?.revision)) {
+          this.draftRevisions.set(formKey, receipt.revision);
+        }
       }
       onCommitted?.(receipt);
     } });

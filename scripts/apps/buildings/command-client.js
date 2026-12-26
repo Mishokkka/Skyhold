@@ -17,7 +17,10 @@ const PUBLIC_CONFLICT_MESSAGES = new Set([
   "Сейчас нельзя начать ремонт."
 ]);
 
-function failureMessage(error, user) {
+function failureMessage(error, user, command) {
+  if (!user?.isGM && error.code === COMMAND_ERROR.FORBIDDEN && command.type === "demolition" && command.action === "demolish") {
+    return "Нельзя снести это здание — уточните у ГМа.";
+  }
   if ((error.code === COMMAND_ERROR.CONFLICT || error.code === COMMAND_ERROR.INVALID) && PUBLIC_CONFLICT_MESSAGES.has(error.message)) return error.message;
   if (error.code === COMMAND_ERROR.CONFLICT) return (user?.isGM && error.message) || conflictMessage;
   if (error.code === COMMAND_ERROR.FORBIDDEN) return "Действие недоступно. Обновите окно или обратитесь к ГМу.";
@@ -64,11 +67,12 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
             return null;
           }
           if (error.code === COMMAND_ERROR.CONFLICT) {
-            notify({ tone: "warning", message: failureMessage(error, user?.()) });
+            notify({ tone: "warning", message: failureMessage(error, user?.(), intent.command) });
             await refresh();
+            intent.onConflict?.();
             return null;
           }
-          notify({ tone: "error", message: failureMessage(error, user?.()) });
+          notify({ tone: "error", message: failureMessage(error, user?.(), intent.command) });
           return null;
         }
         if (stage === "preview" || result.requiresConfirmation) {
@@ -95,13 +99,13 @@ export function createBuildingCommandClient({ dispatch, refresh, confirm, notify
   return {
     get busy() { return busy; },
     get canRetry() { return Boolean(replay); },
-    run(command, { button, onCommitted } = {}) {
+    run(command, { button, onCommitted, onConflict } = {}) {
       if (busy || replay) return Promise.resolve(null);
       const { type, action } = command;
       const operationId = newId();
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(operationId)) throw new TypeError("Invalid building command id");
       const preview = previewActions.has(`${type}.${action}`);
-      const intent = { command: { ...structuredClone(command), operationId }, preview, onCommitted };
+      const intent = { command: { ...structuredClone(command), operationId }, preview, onCommitted, onConflict };
       return execute(intent, preview ? { ...intent.command, preview: true } : intent.command, preview ? "preview" : "commit", button);
     },
     retry({ button } = {}) {

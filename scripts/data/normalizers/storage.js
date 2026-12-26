@@ -26,6 +26,7 @@ export function normalizeStorageItemRow(row) {
       system
     },
     notes: String(row.notes ?? ""),
+    ...(row.visibility === "gm" || row.gmOnly === true ? { visibility: "gm" } : {}),
     forSale: toBoolean(row.forSale ?? row.sale ?? row.markedForSale, false),
     ...(internalDemandAvailableFromQd > 0 ? { internalDemandAvailableFromQd } : {})
   };

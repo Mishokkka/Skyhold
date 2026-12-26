@@ -124,17 +124,23 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
   const production = Object.hasOwn(args, "operations")
     ? normalizeBuildingProduction({ ...nextBuilding, production: { version: 2, operations: args.operations } }) : previous;
   const nextByTarget = new Map(production.operations.map((op) => [productionOperationFunctionId(op), op]));
+  const active = (op) => op.activeBatches?.length || (op.kind === "agriculture" && op.phase !== "empty")
+    || (op.kind === "livestock" && livestockHeadcount(op.herd) > 0);
   for (const op of previous.operations) {
     const functionId = productionOperationFunctionId(op);
     const next = nextByTarget.get(functionId);
+    if (!active(op)) continue;
+    nextByTarget.delete(functionId);
     if (next === op) continue;
-    const hasState = op.activeBatches?.length || (op.kind === "agriculture" && op.phase !== "empty")
-      || (op.kind === "livestock" && livestockHeadcount(op.herd));
-    if (hasState && (!next || ["activeBatches", "phase", "phaseProgressQd", "phaseWorkUnits", "seedsPaid", "herd", "cropId", "crops",
+    if (!next || ["kind", "moraleYieldRemainder", "productionBonusRemainder",
+      "activeBatches", "phase", "phaseProgressQd", "phaseWorkUnits", "seedsPaid", "herd", "cropId", "crops",
       "readyAgeQd", "readySeasonKey", "harvestTotalQty", "harvestedQty", "speciesId"].some((field) =>
-      canonicalSignatureV1([op[field] ?? null]) !== canonicalSignatureV1([next[field] ?? null])))) {
+      canonicalSignatureV1([op[field] ?? null]) !== canonicalSignatureV1([next[field] ?? null]))) {
       reject("Сначала завершите партии, посев или переместите стадо.");
     }
+  }
+  if ([...nextByTarget.values()].some(active)) {
+    reject("Нельзя изменить или восстановить активные партии, посев или стадо через правку настроек.");
   }
   if (production !== previous) patch.production = production;
   const { prompt } = confirmBuildingLaborChange({ command, holding, building, user }, Object.assign(nextBuilding, patch));

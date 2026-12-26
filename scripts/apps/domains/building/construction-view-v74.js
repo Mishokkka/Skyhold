@@ -1,3 +1,4 @@
+import { canReadStorageRow } from "../../../data/access-guard.js";
 import { constructionStageCosts, sourceMaterialState } from "../../../engines/economy/construction-stages.js";
 import { materialGroup } from "../../../core/material-groups.js";
 import { resourceLabel, storageResourceId } from "../../../core/resources.js";
@@ -11,7 +12,7 @@ export function constructionView(snapshot, building, card) {
   const requirements = readiness(snapshot, building);
   if (card.repair) return { requirements, repair: true };
   const rooms = new Set(["outdoors", ...holding.buildings.list.filter((room) => isAvailableProductionStorageRoom(holding, room, user)).map((row) => row.id)]);
-  const inventory = (holding.storage?.resources ?? []).filter((row) => rooms.has(row.roomId || "outdoors") && (user.isGM || row.visibility !== "gm"));
+  const inventory = (holding.storage?.resources ?? []).filter((row) => rooms.has(row.roomId || "outdoors") && canReadStorageRow(holding, row, user));
   const state = sourceMaterialState(holding, building);
   const prepaid = state.mode === "legacy-prepaid";
   const costs = state.totalCosts.map((cost) => {

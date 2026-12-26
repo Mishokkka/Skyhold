@@ -1,6 +1,6 @@
 import { availableResourceBatchInventory, takeResourceBatchById } from "../../../core/resource-batches.js";
 import { liveLivestockResourceId, resourceLabel, storageResourceId } from "../../../core/resources.js";
-import { productionOperationFunctionId } from "../../../data/access-guard.js";
+import { canReadStorageRow, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { livestockProfileForSpecies } from "../../../data/livestock.js";
 import { appendStorageLogEntries } from "../../../data/storage-log.js";
 import { livestockHeadcount } from "../../../engines/economy/livestock.js";
@@ -26,9 +26,10 @@ function receivingHerd(op, speciesId, count) {
   return structuredClone(op);
 }
 
-function takeStock(holding, resourceId, qty) {
+function takeStock(holding, resourceId, qty, user) {
   const lots = holding.storage.resources
-    .filter((row) => storageResourceId(row) === resourceId && (!row.roomId || row.roomId === "outdoors"))
+    .filter((row) => storageResourceId(row) === resourceId && (row.roomId ?? row.storageRoomId ?? "outdoors") === "outdoors"
+      && canReadStorageRow(holding, row, user))
     .flatMap((row) => availableResourceBatchInventory(row, holding).map((lot) => ({ row, lot })))
     .sort((left, right) => right.lot.ageQd - left.lot.ageQd);
   if (lots.reduce((sum, { lot }) => sum + lot.qty, 0) < qty) reject("Не хватает незарезервированного скота под открытым небом.");
@@ -145,7 +146,7 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
 }
 
 export function livestockCommand(context, op, target, seasonKey) {
-  const { command, holding, building } = context;
+  const { command, holding, building, user } = context;
   const { args, action, operationId } = command;
   const moving = action === "transferLivestock";
   const settling = action === "settleLivestock";
@@ -165,7 +166,7 @@ export function livestockCommand(context, op, target, seasonKey) {
     const next = receivingHerd(op, speciesId, adults);
     next.herd.adults += adults;
     next.herd.breedingMales += males;
-    takeStock(holding, resourceId, adults);
+    takeStock(holding, resourceId, adults, user);
     Object.assign(op, normalizeLivestockOperation(next));
   } else {
     if (moving) targets.push(transfer(context, op, adults, males, seasonKey));
