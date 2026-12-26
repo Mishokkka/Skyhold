@@ -1,4 +1,4 @@
-import { buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
+import { canReadStorageRow, buildingProductionOperations, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
 import { buildingProductionStatus, isAvailableProductionStorageRoom } from "../../../engines/production/building-queries.js";
 import { availableResourceBatchInventory } from "../../../core/resource-batches.js";
 import { liveLivestockResourceId, resourceLabel, storageResourceId } from "../../../core/resources.js";
@@ -90,7 +90,8 @@ function herdControls(holding, op, user, actions) {
     const resourceId = liveLivestockResourceId(id);
     const free = (id === speciesId ? profile : livestockProfileForSpecies(id)).capacity - count;
     if (!resourceId || free <= 0) return [];
-    const qty = (holding.storage?.resources ?? []).filter((row) => storageResourceId(row) === resourceId && (!row.roomId || row.roomId === "outdoors"))
+    const qty = (holding.storage?.resources ?? []).filter((row) => storageResourceId(row) === resourceId && (row.roomId ?? row.storageRoomId ?? "outdoors") === "outdoors"
+      && canReadStorageRow(holding, row, user))
       .flatMap((row) => availableResourceBatchInventory(row, holding)).reduce((sum, lot) => sum + lot.qty, 0);
     return qty ? [[id, `${resourceLabel(resourceId)} (доступно: ${Math.min(qty, free)})`]] : [];
   });
@@ -105,7 +106,7 @@ function herdControls(holding, op, user, actions) {
       const same = other.speciesId === speciesId;
       if (!same && (occupied || !other.speciesOptions?.includes(speciesId))) continue;
       const free = (same ? other.profile : livestockProfileForSpecies(speciesId)).capacity - occupied;
-      if (free > 0) destinations.push([JSON.stringify([building.id, other.id]), `${building.name} — ${other.label || other.profile.label} (мест: ${free})`]);
+      if (free > 0) destinations.push([JSON.stringify([building.id, other.id]), `${building.name} — ${other.speciesOptions?.length > 1 ? other.profile.label : other.label || other.profile.label} (мест: ${free})`]);
     }
   }
   if (destinations.length) add("transferLivestock", [buildingField("destination", destinations[0][0],
@@ -126,7 +127,7 @@ function productionRow(snapshot, building, operation, policy, target, bundleQd) 
   const harvestQd = target?.nextDeadline?.kind === "harvest"
     ? target.nextDeadline.qd - (holding.gm?.calendaria?.lastQd ?? 0) : null;
   return {
-    id, title: target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
+    id, title: operation.speciesOptions?.length > 1 ? operation.profile.label : target?.label || PRODUCTION_SECTIONS[operation.kind], target, batches,
     ...productionDetails(snapshot, building, operation, target),
     phaseSummary: agriculturePhaseSummary(operation),
     ...(operation.kind === "livestock" ? herdControls(holding, operation, user, presentBuildingActions(actionList)) : {}),

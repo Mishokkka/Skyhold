@@ -234,6 +234,13 @@ function harness(user = player, holding = initialHolding) {
   };
 }
 const intent = (type, action, args = {}, buildingId) => ({ type, action, args, ...(buildingId ? { buildingId } : {}) });
+{
+  const notices = [];
+  const client = createBuildingCommandClient({ user: () => player, notify: (notice) => notices.push(notice),
+    dispatch: () => ({ ok: false, code: COMMAND_ERROR.FORBIDDEN, message: "Скрытая линия" }) });
+  await client.run(intent("demolition", "demolish", {}, shop.id));
+  assert.equal(notices[0].message, "Нельзя снести это здание — уточните у ГМа.");
+}
 for (const user of [gm, player]) {
   const reason = "На этот чертёж ссылаются другие чертежи каталога.";
   const notices = [];
@@ -1144,10 +1151,26 @@ for (const user of [player, gm]) {
   const gmWin = new BuildingWindowV74({ holdingId: patchHolding.id, buildingId: shop.id, ports: { ...gmPatchTest, confirm: () => true } });
   await gmWin.render();
   const nativeForm = { dataset: { v74Form: "native-instance", v74Submit: "instance", v74Native: "true" } };
+  gmWin.changeNative(nativeForm, "operations.0.label", { value: "Новая линия" });
+  gmPatchTest.revise();
+  gmWin.tab = "production";
+  await gmWin.render();
+  assert.equal(await gmWin.submitBuildingForm(nativeForm, {}), null);
+  assert.equal(gmPatchTest.writes, 0);
+  assert.match(gmWin.notice.message, /Владение изменилось.*Черновик сохранён/);
+  assert.ok(gmWin.drafts.get("native-instance").has("operations"));
+  assert.equal(gmWin.draftRevisions.get("native-instance"), gmWin.snapshot.revision);
+  assert.ok((await gmWin.submitBuildingForm(nativeForm, {}))?.ok);
   gmWin.changeNative(nativeForm, "labor.capacityQd", { value: 120 });
   gmWin.changeNative(nativeForm, "bonuses.food", { value: 3 });
   gmWin.changeNative(nativeForm, "audio.volume", { value: 0.8 });
   gmWin.changeNative(nativeForm, "service.leisure.maxBonus", { value: null });
+  const neighbor = new BuildingWindowV74({ holdingId: patchHolding.id, buildingId: shop.id, ports: { ...gmPatchTest, confirm: () => true } });
+  await neighbor.render();
+  neighbor.changeNative(nativeForm, "service.leisure.capacity", { value: 17 });
+  assert.ok((await neighbor.submitBuildingForm(nativeForm, {}))?.ok);
+  assert.equal(await gmWin.submitBuildingForm(nativeForm, {}), null);
+  assert.match(gmWin.notice.message, /Черновик сохранён/);
   const savedInstance = await gmWin.submitBuildingForm(nativeForm, {});
   assert.ok(savedInstance?.ok, "native building patch must sanitize extra section keys and clear nullable maxBonus");
   const updatedShop = gmPatchTest.readState().holding.buildings.list[0];
@@ -1155,6 +1178,7 @@ for (const user of [player, gm]) {
   assert.equal(updatedShop.bonuses.food, 3);
   assert.equal(updatedShop.audio.volume, 0.8);
   assert.equal(Object.hasOwn(updatedShop.service.leisure, "maxBonus"), false);
+  assert.equal(updatedShop.service.leisure.capacity, 17);
 
   // 2. Line editor uses world seasons (Зарость/Ухудно) and localized Russian resource labels.
   const prodHtml = render("building-window", describeBuildingWindowV74(gmPatchTest.readState(), shop.id, "production"));

@@ -7,12 +7,12 @@ import { FinanceDomain } from "./domains/finance-domain.js";
 import { ResidentDomain } from "./domains/resident-domain.js";
 import { foundryActorOwnedBy, resolveFoundryActorReference, resolveFoundryUuid } from "../integrations/foundry-runtime.js";
 import { appendHoldingOperation, findHoldingOperation } from "../data/operations.js";
-import { canReadWorkTarget, hiddenStorageRoomIds } from "../data/access-guard.js";
+import { canReadStorageRow, canReadWorkTarget, hiddenStorageRoomIds } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { createWriteQueue } from "../data/write-queue.js";
 import { isActorStorageTransfer, MAX_STORAGE_OPERATION_QUANTITY } from "../data/constants.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
-import { MAX_STORAGE_BATCH_ROWS, STORAGE_BATCH_TOO_LARGE } from "../engines/storage/row-identity.js";
+import { MAX_STORAGE_BATCH_ROWS, resolveStorageRows, STORAGE_BATCH_TOO_LARGE } from "../engines/storage/row-identity.js";
 
 const STORAGE_OPERATION_TYPES = new Set([
   "addResourceRow",
@@ -239,6 +239,10 @@ export function createStorageOperationExecutor({
           if (hiddenRooms.has(operation.fromRoomId) || hiddenRooms.has(operation.toRoomId)) {
             return skipTransaction({ ok: false, message: "Это помещение недоступно." });
           }
+          const selection = resolveStorageRows(holding.storage?.[operation.rowType], operation.rowIds);
+          if (!selection.rows || selection.rows.some((row) => !canReadStorageRow(holding, row, requester, hiddenRooms))) {
+            return skipTransaction({ ok: false, message: selection.message ?? "Позиция склада недоступна." });
+          }
           applied = logic._applyStorageBatchMove.call(logic, holding, {
             rowType: operation.rowType,
             rowIds: operation.rowIds,
@@ -316,6 +320,7 @@ export function createStorageOperationExecutor({
           });
         } else if (operation.type === "withdrawResource") {
           applied = await logic._withdrawResourceToActor.call(logic, holding, {
+            requester,
             actorId: String(actor?.id ?? operation.actorId),
             actor,
             resourceId: operation.resourceId,
@@ -327,6 +332,7 @@ export function createStorageOperationExecutor({
           });
         } else {
           applied = await logic._giveStoredItemToActor.call(logic, holding, {
+            requester,
             actorId: String(actor?.id ?? operation.actorId),
             actor,
             itemId: operation.itemId,

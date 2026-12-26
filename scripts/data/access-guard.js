@@ -95,6 +95,13 @@ export function hiddenBuildingIds(holding, isGM = Boolean(globalThis.game?.user?
 
 export const hiddenStorageRoomIds = hiddenBuildingIds;
 
+export function canReadStorageRow(holding, row, user = globalThis.game?.user, hiddenRooms = null) {
+  if (user?.isGM === true) return true;
+  if (!row || row.visibility === "gm" || row.gmOnly === true) return false;
+  const roomId = String(row.roomId ?? row.storageRoomId ?? "outdoors").trim() || "outdoors";
+  return roomId === "outdoors" || !(hiddenRooms ?? hiddenStorageRoomIds(holding, false)).has(roomId);
+}
+
 export function canReadResident(person, user = globalThis.game?.user) {
   return Boolean(person && (user?.isGM || person.visibility !== "gm"));
 }

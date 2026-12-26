@@ -1,6 +1,6 @@
 import { allocationTotalQd } from "../../data/labor-primitives.js";
 import { resourceLabel } from "../../core/resources.js";
-import { hiddenBuildingIds, hiddenStorageRoomIds, residentHasHiddenWork } from "../../data/access-guard.js";
+import { canReadStorageRow, hiddenBuildingIds, hiddenStorageRoomIds, residentHasHiddenWork } from "../../data/access-guard.js";
 import { evaluateDefenseSquad, isAvailableDefenseResident, MANAGER_SQUAD_TYPE_PROFILES, militarySupplyResourceForArmament } from "../../data/military-resident-rules.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { makeId } from "../../data/utils.js";
@@ -166,7 +166,7 @@ export function applyDefenseOperation(holding, operation, { requester, logic }) 
     const stockById = indexStorageRows(holding.storage?.resources);
     const payment = logic._storagePay(holding, [{ resourceId, qty: 1 }], {
       eligibleResourceRow: (row) => stockById.get(String(row.id ?? "")) === row
-        && !hiddenRooms.has(logic._normalizeStorageRoomId(row.roomId ?? row.storageRoomId))
+        && canReadStorageRow(holding, row, requester, hiddenRooms)
     });
     if (!payment.ok) return { ok: false, message: "На доступном складе нет свободной единицы выбранного вооружения." };
     logic._appendStorageLog(holding, payment.costs.map((row) => ({

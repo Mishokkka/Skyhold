@@ -3,7 +3,7 @@ import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 
 export const BUILDING_ACTION_LABELS = Object.freeze({
   "production.settleLivestock": "Заселить скот", "production.transferLivestock": "Перевести в другой загон",
-  "production.releaseLivestock": "Выпустить под открытое небо",
+  "production.releaseLivestock": "Вывести взрослых на склад (Под открытым небом)",
   "construction.plan": "Запланировать стройку", "construction.cancel": "Отменить стройку",
   "construction.roll": "Бросок стройбригады", "construction.startRepair": "Начать ремонт",
   "demolition.demolish": "Снести здание", "production.startSowing": "Начать посев",

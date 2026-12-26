@@ -17,7 +17,7 @@ import {
 import { buildStorageSearchRows } from "../../../../engines/storage/search.js";
 import { storageEffectiveRowLoad, storageProfileEffectFactor } from "../../../../engines/storage/specialization.js";
 import { financeBuildingFunctionBlockState } from "../../../../engines/economy/finance-obligations.js";
-import { hiddenStorageRoomIds } from "../../../../data/access-guard.js";
+import { canReadStorageRow, hiddenStorageRoomIds } from "../../../../data/access-guard.js";
 
 export const FinanceStorageContextDomain = {
 _storageUnitLoad(resource = {}) {
@@ -186,7 +186,7 @@ _storageRoomsContext(holding, roomsArg = null) {
 
 _storageSearchRows(holding, roomsArg = null, hiddenRooms = hiddenStorageRoomIds(holding)) {
   const rooms = Array.isArray(roomsArg) ? roomsArg : this._storageRooms(holding, { includeUnavailable: true });
-  const visible = (row) => !hiddenRooms.has(this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId));
+  const visible = (row) => canReadStorageRow(holding, row, undefined, hiddenRooms);
   return buildStorageSearchRows({
     resources: (holding?.storage?.resources ?? []).filter(visible),
     items: (holding?.storage?.items ?? []).filter(visible),
@@ -206,7 +206,7 @@ _storageSearchRows(holding, roomsArg = null, hiddenRooms = hiddenStorageRoomIds(
 _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
   const activeSubtab = String(this.activeStorageTab ?? "resources");
   const hiddenRooms = hiddenStorageRoomIds(holding);
-  const visible = (row) => !hiddenRooms.has(this._normalizeStorageRoomId(row.roomId ?? row.storageRoomId));
+  const visible = (row) => canReadStorageRow(holding, row, undefined, hiddenRooms);
   const rawRows = (holding?.storage?.resources ?? []).map((row, index) => ({ ...row, __storageIndex: index }))
     .filter((row) => visible(row) && !isStorageMoneyResource(row));
   const rawItemRows = (holding?.storage?.items ?? []).map((row, index) => ({ ...row, __storageIndex: index })).filter(visible);

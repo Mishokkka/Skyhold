@@ -126,6 +126,10 @@ export function nativeInput(control) {
   return { value: parseBuildingFields([{ path: "field", type, value }]).field };
 }
 
+export function hasNativeCollection(draft) {
+  return ["operations", "workerProfile", "materialCosts", "contents"].some((root) => draft?.has(root));
+}
+
 export function nativePatch(draft, blueprint, creating = false) {
   const patch = Object.fromEntries(draft ?? []);
   const edited = draft ? editedPathsByDraft.get(draft) : null;

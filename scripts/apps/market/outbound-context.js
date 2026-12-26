@@ -1,5 +1,5 @@
 import { availableResourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
-import { hiddenStorageRoomIds } from "../../data/access-guard.js";
+import { canReadStorageRow, hiddenStorageRoomIds } from "../../data/access-guard.js";
 import { indexStorageRows } from "../../engines/storage/row-identity.js";
 import { overlayMarketQuoteDemand } from "../../engines/market/demand.js";
 import { planMarketOutboundSale } from "../../engines/market/outbound.js";
@@ -106,7 +106,7 @@ export function prepareMarketOutboundContext({
   const resources = holding?.storage?.resources ?? [];
   const rowIndex = indexStorageRows(resources);
   const storageRows = resources.filter((row) => row?.forSale && whole(row.qty) > 0
-    && rowIndex.get(String(row.id ?? "")) === row && !hiddenRooms.has(text(row.roomId ?? row.storageRoomId)));
+    && rowIndex.get(String(row.id ?? "")) === row && canReadStorageRow(holding, row, { isGM }, hiddenRooms));
   const availableByResource = new Map();
   const availableRows = storageRows.map((row) => {
     const batches = availableResourceBatchInventory(row, holding);

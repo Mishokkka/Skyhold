@@ -136,7 +136,7 @@ export function createBuildingOperationExecutor({ transaction = worldTransaction
         }
         const revision = draft.meta.revision;
         if (command.expectedRevision !== revision) reject(catalog ? "Каталог изменился. Обновите окно."
-          : "Владение изменилось. Обновите окно.", COMMAND_ERROR.CONFLICT);
+          : "Владение изменилось. Обновите окно. Черновик сохранён — после обновления можно нажать «Сохранить» ещё раз.", COMMAND_ERROR.CONFLICT);
         if (command.buildingId && building?.production?.version !== 2) unavailable();
         const resolveSeason = (qd) => (seasonAtQd ? seasonAtQd(qd, holding) : resolveHoldingSeasonAtQd(holding, qd));
         const handled = withResourceCatalog(draft.catalog?.resources,

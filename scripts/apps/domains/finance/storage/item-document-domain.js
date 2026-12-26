@@ -1,3 +1,4 @@
+import { canReadStorageRow } from "../../../../data/access-guard.js";
 import { normalizeResourceId, resourceDef, resourceLabel, resourceOptions, storageResourceId } from "../../../../core/resources.js";
 import { COMMAND_ERROR } from "../../../../data/command-result.js";
 import { MODULE_ID } from "../../../../data/constants.js";
@@ -255,7 +256,7 @@ async _foundryItemDataForResource(resourceId = "custom", name = "Ресурс", 
   return setStorageItemFlag(this._setItemQuantityData(source, qty), "storageResourceId", id);
 },
 
-async _withdrawResourceToActor(holding, { resourceId = "custom", name = "", qty = 1, roomId = "outdoors", storageRowId = "", actorId = "", actor: actorArg = null, operationId = "" } = {}) {
+async _withdrawResourceToActor(holding, { requester, resourceId = "custom", name = "", qty = 1, roomId = "outdoors", storageRowId = "", actorId = "", actor: actorArg = null, operationId = "" } = {}) {
   const actor = actorArg ?? (actorId ? globalThis.game?.actors?.get?.(actorId) : this._storageDefaultActor());
   if (!actor) return { ok: false, message: "У текущего пользователя нет привязанного персонажа-получателя." };
   const amount = Math.max(1, Math.floor(this._safeNumber(qty, 1)));
@@ -268,7 +269,7 @@ async _withdrawResourceToActor(holding, { resourceId = "custom", name = "", qty 
   }
   const resource = { resourceId: id, name: label, roomId: room, storageRowId };
   const row = this._storageFind(holding, resource);
-  if (!row) return { ok: false, message: STORAGE_ROW_CHANGED };
+  if (!row || !canReadStorageRow(holding, row, requester)) return { ok: false, message: STORAGE_ROW_CHANGED };
   const have = this._storageAvailableRowQuantity(holding, row);
   if (have < amount) return { ok: false, message: `На складе свободно ${this._formatNumber(have)} ед. ресурса «${label}». Запрошено ${this._formatNumber(amount)}.` };
   const itemData = await this._foundryItemDataForResource(id, label, amount);
@@ -286,14 +287,14 @@ async _withdrawResourceToActor(holding, { resourceId = "custom", name = "", qty 
   }
 },
 
-async _giveStoredItemToActor(holding, { itemId = "", itemIndex = -1, qty = 1, actorId = "", actor: actorArg = null, operationId = "" } = {}) {
+async _giveStoredItemToActor(holding, { requester, itemId = "", itemIndex = -1, qty = 1, actorId = "", actor: actorArg = null, operationId = "" } = {}) {
   const actor = actorArg ?? (actorId ? globalThis.game?.actors?.get?.(actorId) : this._storageDefaultActor());
   if (!actor) return { ok: false, message: "У текущего пользователя нет привязанного персонажа-получателя." };
   if (!Array.isArray(holding?.storage?.items)) return { ok: false, message: "В хранилище нет предметов." };
   const stableId = String(itemId ?? "");
   const items = holding.storage.items;
   const { row, message } = stableId ? resolveStorageRow(items, stableId) : { row: items[Number(itemIndex)] };
-  if (!row) return { ok: false, message: message ?? "Предмет не найден." };
+  if (!row || !canReadStorageRow(holding, row, requester)) return { ok: false, message: message ?? "Предмет не найден." };
   const have = this._itemQuantity(row);
   const amount = Math.max(1, Math.floor(this._safeNumber(qty, 1)));
   if (amount > have) return { ok: false, message: `На складе осталось ${this._formatNumber(have)} ед. предмета «${row.name}».` };

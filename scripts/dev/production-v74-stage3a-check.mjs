@@ -1153,6 +1153,16 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
       recipeSnapshot: { outputs: [{ resourceId: "planks", qty: 1 }], workQdTotal: 4, agingQd: 20, shelfLifeQd: null },
       inputReceipt: { refundableInputs: [], fuelConsumedOnStart: [] } }] })
   ]);
+  for (const stale of [...passiveBld.production.operations,
+    { id: "pen", kind: "livestock", speciesId: "sheep", herd: { adults: 2 } }]) {
+    const empty = { ...stale, activeBatches: [], phase: "empty", phaseProgressQd: 0, herd: {} };
+    for (const operations of [[], [empty]]) {
+      const cleared = fixture(holding([building("cleared", operations)]));
+      const restore = cleared.command("gm-building-modify", "patch", "cleared", { operations: [stale] });
+      await assert.rejects(cleared.run(restore, "gm"), /Нельзя изменить или восстановить/);
+      assert.equal(cleared.writes, 0);
+    }
+  }
   const passiveCard = describeBuildingCardV74(holding([passiveBld]), passiveBld, users.player);
   assert.equal(passiveCard.targets[0].missingQd, 0, "growing field does not need labor");
   assert.equal(passiveCard.targets[0].idleReason, "");
@@ -1227,6 +1237,19 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   const secondRoll = await crewTest.run(crewTest.command("construction", "roll", planned.buildingId, { crewId: "pub-crew" }));
   assert.equal(secondRoll.nextProgress, 2, "second roll in same month must not trigger Builder reroll again");
   assert.match(secondRoll.rerollNote, /уже использован/);
+  // Player construction roll must not consume GM-only storage rows in outdoors
+  const gmWoodOwner = holding([building("gm-wood-proj", [], { lifecycle: "planned", buildTarget: 2, buildProgress: 0,
+    constructionCrewId: "crew", materialCosts: [{ resourceId: "wood", qty: 2 }] })], [],
+  [{ ...stock("secret-logs", "wood", 4), visibility: "gm" }]);
+  addCrew(gmWoodOwner);
+  const gmWoodTest = fixture(gmWoodOwner);
+  const playerRoll = await gmWoodTest.run(gmWoodTest.command("construction", "roll", "gm-wood-proj", { crewId: "crew" }));
+  assert.equal(playerRoll.appliedStages, 0, "player construction roll must ignore GM-only wood rows");
+  assert.equal(gmWoodTest.owner.storage.resources[0].qty, 4);
+  gmWoodTest.owner.gm.calendaria.lastQd = 40;
+  const gmRoll = await gmWoodTest.run(gmWoodTest.command("construction", "roll", "gm-wood-proj", { crewId: "crew" }), "gm");
+  assert.equal(gmRoll.appliedStages, 2, "GM construction roll may consume GM-only wood rows");
+  assert.equal(gmWoodTest.owner.storage.resources[0].qty, 0);
 
   // C. preferredRoomId: "auto" accepted in production.configure
   const autoShop = building("auto-shop", [craft("saw", { preferredRoomId: "outdoors" })]);
@@ -1392,6 +1415,18 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
 {
   const pen = (id, fields = {}) => building(id, [{ id: "pen", kind: "livestock", speciesId: "goats",
     speciesOptions: ["goats", "sheep"], ...fields }]);
+  const privateStock = holding([pen("pasture", { label: "Старый вид", speciesId: "sheep", herd: { adults: 1 } }),
+    pen("other", { label: "Старый вид" })], [], [{ ...stock("secret-sheep", "live-sheep", 2), visibility: "gm" }]);
+  const privateTest = fixture(privateStock);
+  const pasture = (user) => describeBuildingWindowV74({ holding: privateStock, user }, "pasture", "production").sections[0].rows[0];
+  assert.equal(pasture(users.player).title, operation(privateTest, "pasture", "pen").profile.label);
+  assert.doesNotMatch(JSON.stringify(pasture(users.player).herdForms), /Старый вид|settleLivestock/);
+  assert.match(JSON.stringify(pasture(users.player).herdForms), /Вывести взрослых на склад/);
+  assert.match(JSON.stringify(pasture(users.gm).herdForms), /settleLivestock/);
+  const settlePrivate = () => privateTest.command("production", "settleLivestock", "pasture", { operationId: "pen", adults: 1 });
+  await assert.rejects(privateTest.run(settlePrivate()), invalid);
+  await privateTest.run(settlePrivate(), "gm");
+  assert.equal(operation(privateTest, "pasture", "pen").herd.adults, 2);
   for (const key of ["birthProcessedSeasonKey", "birthProcessedFemales", "woolProcessedSeasonKey", "woolProcessedAdults"]) {
     assert.notEqual(livestockStateSignature({}), livestockStateSignature({ [key]: 1 }));
   }

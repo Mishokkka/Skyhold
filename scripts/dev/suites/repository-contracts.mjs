@@ -993,7 +993,8 @@ function checkExternalRerenderCharacterization() {
   assert.match(uniqueBuildingSource, /manager\?\._pendingExternalRerender[\s\S]{0,120}requestSkyholdAppRender\(\{\s*deferForActiveWindow:\s*false\s*\}\)/, "unique building close must refresh the manager only when an update was deferred");
   const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
   assert.match(buildingEventsSource, /rememberApplicationFocusReturn\(this,\s*event\.currentTarget\)/, "building cards must register their focus-return target before opening an editor");
-  assert.match(appSource, /activeManager !== app\.element \|\| activeControl/, "external manager rerenders must defer while another window or an editable control is active");
+  assert.match(appSource, /focusedOtherWindow\s*=\s*Boolean\([^)]*activeManager !== app\.element\)/, "external manager rerenders must detect focus in another window");
+  assert.match(appSource, /focusedOtherWindow\s*\|\|\s*\(activeControl && !isBuildingsFilter\)/, "external manager rerenders must defer while another window or an editable control is active");
   assert.match(appSource, /addEventListener\("pointerdown"[\s\S]{0,500}_pendingExternalRerender/, "pending external data must refresh when the user deliberately returns to the manager surface");
   assert.match(mainSource, /Hooks\.on\("fblSkyholdDataChanged"[\s\S]{0,700}rerenderSkyhold\(\)/, "remote data changes must always reach the manager's defer-or-render policy");
   assert.doesNotMatch(mainSource, /active\?\.closest\?\.\("\.fbl-skyhold-app"\)[\s\S]{0,100}return/, "the global hook must not silently discard manager updates while a player is editing");
