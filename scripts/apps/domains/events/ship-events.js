@@ -340,7 +340,7 @@ export const ShipEventDomain = {
         if (!await foundryDialogV2().confirm({
         classes: ["fbl-skyhold"],
         window: { title: `ГМ · Выровнять часы «${ship.name}» без оплаты` }, modal: true,
-        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Долг за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. Эта операция не оплачивает долг — для отправления потребуется отдельно оплатить содержание или списать долг стоянки. Рекомендуемый запас в счёт не входит.</p>`
+        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Долг за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. Эта операция только двигает часы — стоянка не оплачивается, а деньги в пути не зачисляются (они придут при десятнике или платной синхронизации). Рекомендуемый запас в счёт не входит.</p>`
       })) { this._shipRetries.delete(key); return; }
       }
       if (type === "gm-funds") {

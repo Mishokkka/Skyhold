@@ -166,6 +166,7 @@ _storageLogRows(holding, roomsArg = null) {
   const tendaySources = isGM ? null : tendayStorageSourceIds(holding, rows, sourceKey);
   const publicBuildingNames = new Map((holding?.buildings?.list ?? []).filter((building) => !hiddenRooms.has(String(building.id)))
     .map((building) => [String(building.id), building.name]));
+  const publicShipNames = new Map((holding?.special?.ships?.list ?? []).map((ship) => [String(ship.id), ship.name]));
   return rows.map((row) => {
     const id = storageResourceId(row);
     const name = id === "custom" ? (row.name || "Ресурс") : resourceLabel(id);
@@ -184,9 +185,9 @@ _storageLogRows(holding, roomsArg = null) {
         source = visibility.marketLabel(market);
       } else if (row.source && !String(row.kind).startsWith("market-")
         && !MANUAL_STORAGE_LOG_KINDS.has(row.kind) && !PUBLIC_STORAGE_SOURCES.has(row.source)) {
-        const directBuildingId = String(row.sourceId ?? "").trim();
-        const buildingId = directBuildingId || tendaySources.get(sourceKey(row, id));
-        source = publicBuildingNames.get(buildingId) || "Источник недоступен";
+        const directSourceId = String(row.sourceId ?? "").trim();
+        const sourceId = directSourceId || tendaySources.get(sourceKey(row, id));
+        source = publicBuildingNames.get(sourceId) || publicShipNames.get(sourceId) || "Источник недоступен";
       }
     }
     // Legacy generated notes store the intended room as text. Only known public room names survive in a player view.
@@ -202,7 +203,7 @@ _storageLogRows(holding, roomsArg = null) {
       dateText,
       realDateText,
       laputaDateText,
-      kindLabel: this._storageLogKindLabel(row.kind),
+      kindLabel: this._storageLogKindLabel(row.kind, row),
       source,
       roomLabel,
       note: [roomLabel, note || row.period || ""].filter(Boolean).join(" · ")
@@ -210,7 +211,7 @@ _storageLogRows(holding, roomsArg = null) {
   });
 },
 
-_storageLogKindLabel(kind = "") {
+_storageLogKindLabel(kind = "", row = null) {
   switch (String(kind)) {
     case "manual-add": return "Пополнение";
     case "manual-spend": return "Списание";
@@ -220,6 +221,7 @@ _storageLogKindLabel(kind = "") {
     case "collect": return "Сбор";
     case "move-out": return "Перемещение";
     case "move-in": return "Перемещение";
+    case "transfer": return String(row?.operationId ?? "").endsWith(":deliver") ? "Пересылка с корабля" : "Перевод";
     default: return "Запись";
   }
 },

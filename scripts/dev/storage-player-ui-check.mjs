@@ -1138,6 +1138,50 @@ game.user.isGM = false;
   }
 }
 
+{
+  // PR #68 DOT smoke T3 fix: ship remittance delivery shows "Пересылка с корабля" + ship name to both player and GM,
+  // generic transfers show "Перевод", and hidden buildings remain masked as "Источник недоступен".
+  const saved = structuredClone(data);
+  try {
+    data.holdings[0].special.ships = {
+      list: [{ id: "ship-mag", name: "Магнифик" }],
+      offers: [], offerPeriod: null, history: []
+    };
+    data.holdings[0].storage.log = [
+      {
+        id: "slog-remit", ts: "2026-12-26T12:00:00.000Z", kind: "transfer", resourceId: "money",
+        name: "Пересылка денег с корабля", qty: 3000, roomId: "", sourceId: "ship-mag", source: "Магнифик",
+        operationId: "op-remit-1:deliver", note: "Посыльный: внутренний перевод с борта (комиссия 150 ММ оплачена с борта)."
+      },
+      {
+        id: "slog-transfer", ts: "2026-12-26T12:01:00.000Z", kind: "transfer", resourceId: "money",
+        name: "Возврат бортовой казны", qty: 500, roomId: "", sourceId: "ship-mag", source: "Магнифик",
+        operationId: "op-voyage-1:return", note: "Остаток бортовой казны переведён домой."
+      },
+      {
+        id: "slog-secret", ts: "2026-12-26T12:02:00.000Z", kind: "income", resourceId: "money",
+        name: "Доход", qty: 100, roomId: "", sourceId: "secret-bldg", source: "Тайный притон",
+        operationId: "op-secret-1", note: ""
+      }
+    ];
+    for (const isGM of [false, true]) {
+      game.user.isGM = isGM;
+      const rows = manager._storageLogRows(data.holdings[0]);
+      const remitRow = rows.find((r) => r.id === "slog-remit");
+      assert.equal(remitRow?.kindLabel, "Пересылка с корабля", `remittance kindLabel (isGM=${isGM})`);
+      assert.equal(remitRow?.source, "Магнифик", `remittance source resolves ship name (isGM=${isGM})`);
+      const genericTransfer = rows.find((r) => r.id === "slog-transfer");
+      assert.equal(genericTransfer?.kindLabel, "Перевод");
+      assert.equal(genericTransfer?.source, "Магнифик");
+      const secretRow = rows.find((r) => r.id === "slog-secret");
+      assert.equal(secretRow?.source, isGM ? "Тайный притон" : "Источник недоступен");
+    }
+  } finally {
+    Object.assign(data, saved);
+    game.user.isGM = false;
+  }
+}
+
 const skyholdAppSource = readFileSync("scripts/apps/skyhold-app.js", "utf8");
 assert.match(skyholdAppSource, /\bisGM:\s*canEdit\b/, "SkyholdApp._prepareContext must expose isGM for GM-gated storage and manager templates");
 for (const file of ["resources", "items", "tabs", "log"]) {
