@@ -36,6 +36,12 @@ function statusLabel(status = "") {
   return ({ add: "Добавить", update: "Обновить", remove: "Удалить", skip: "Пропустить", conflict: "Конфликт" })[status] ?? status;
 }
 
+function importError(error) {
+  const message = error?.message ?? String(error);
+  return /^(?:FBL Skyhold \|\s*)?Unsupported content pack schema\b/.test(message)
+    ? "Неподдерживаемая схема набора данных. Выберите файл набора для этой версии модуля." : message;
+}
+
 export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2)) {
   constructor({ holdingId = "", owner = null } = {}, options = {}) {
     super(options);
@@ -64,6 +70,8 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
     return {
       ...context,
       hasPlan: Boolean(this.plan),
+      resetCatalogs: [this.plan?.pack.install.replaceMarket && "рынки, регионы и маршруты",
+        this.plan?.pack.install.replaceResources && "пользовательские материалы"].filter(Boolean).join("; "),
       fileName: this.fileName,
       error: this.error || (preview?.ok === false ? preview.message : ""),
       pack: this.plan?.pack ?? null,
@@ -117,7 +125,7 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
     } catch (error) {
       if (generation !== this._previewGeneration) return;
       console.error("FBL Skyhold | Content pack preview failed", error);
-      this.error = error?.message ?? String(error);
+      this.error = importError(error);
     }
     this.requestRender({ focus: false });
   }
@@ -150,7 +158,7 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
     } catch (error) {
       if (generation !== this._previewGeneration) return;
       console.error("FBL Skyhold | Bundled content pack preview failed", error);
-      this.error = error?.message ?? String(error);
+      this.error = importError(error);
     }
     this.requestRender({ focus: false });
   }
@@ -168,7 +176,7 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
     this._previewGeneration += 1;
     this.error = "";
     this._importPromise = this._importOnce(event).catch((error) => {
-      this.error = error?.message ?? String(error);
+      this.error = importError(error);
       ui.notifications.error(this.error);
       return false;
     }).finally(() => {

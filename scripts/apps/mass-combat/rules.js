@@ -367,7 +367,7 @@ export function strategySummary(strategy, side = "side") {
   else if (data.objectiveBonus < 0) progress = `цель медленнее на ${Math.abs(data.objectiveBonus)}`;
   if (data.objectiveResist > 0) progress = `сопротивление цели +${data.objectiveResist}`;
   if (data.retreat) progress = "уступает пространство, спасает людей";
-  return { label: data.label, role, dice, losses: "через Impact", progress, tags, summary: data.summary || data.hint || "" };
+  return { label: data.label, role, dice, losses: "через силу удара", progress, tags, summary: data.summary || data.hint || "" };
 }
 
 export function militiaThreshold(defense = {}) {

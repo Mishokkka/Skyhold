@@ -49,6 +49,7 @@
           <label class="fbls-header-calendar-last" data-fbls-tooltip="{{calendarContext.lastTitle}}">
             <i class="fa-solid fa-clock-rotate-left"></i>
             {{#if canEdit}}
+              {{#unless calendarContext.available}}{{#unless calendarContext.lastInput}}<span>{{calendarContext.lastText}}</span>{{/unless}}{{/unless}}
               <input type="text" data-calendaria-last-field value="{{calendarContext.lastInput}}" placeholder="ГГГГ-ММ-ДД ЧЧ:ММ" />
             {{else}}
               <strong>{{calendarContext.lastText}}</strong>
@@ -89,7 +90,7 @@
             <label class="fbls-roll-stat reputation" data-fbls-tooltip="{{reputationSummary.tooltip}}">
               <i class="fa-solid fa-crown"></i>
               <strong>{{reputationSummary.total}}</strong>
-              <button type="button" data-action="roll-holding-stat" data-stat="reputation" title="Бросить репутацию" aria-label="Бросить репутацию"><i class="fa-solid fa-dice-six"></i></button>
+              <button type="button" data-action="roll-holding-stat" data-stat="reputation" title="{{reputationActionLabel}}" aria-label="{{reputationActionLabel}}"><i class="fa-solid fa-dice-six"></i></button>
             </label>
             <button type="button" class="fbls-battle-open-button" data-action="roll-holding-stat" data-stat="defense" data-fbls-tooltip="Открыть окно битвы за владение" title="Открыть битву за владение">
               <i class="fa-solid fa-shield-halved"></i>

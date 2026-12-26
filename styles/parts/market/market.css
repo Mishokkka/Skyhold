@@ -456,6 +456,13 @@
   text-align: center;
 }
 
+.fbls-market-quantity [data-market-integer-hint] {
+  grid-column: 1 / -1;
+  color: var(--fbls-danger);
+  font-size: var(--fbls-type-compact-xs);
+  text-align: right;
+}
+
 .fbls-market-stock {
   color: var(--fbls-muted);
   font-size: var(--fbls-type-compact-sm);

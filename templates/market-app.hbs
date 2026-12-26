@@ -82,6 +82,7 @@
             <div role="cell" class="fbls-market-quantity">
               <button type="button" data-action="market-quantity-step" data-offer-id="{{id}}" data-step="-1" data-stock="{{stock}}" title="ЛКМ: −1 · ПКМ: убрать всё" aria-label="Уменьшить количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
               <input type="number" min="0" max="{{stock}}" step="1" value="{{qty}}" data-market-quantity data-offer-id="{{id}}" aria-label="Количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}} />
+              <small role="status" data-market-integer-hint hidden>Введите целое число единиц</small>
               <button type="button" data-action="market-quantity-step" data-offer-id="{{id}}" data-step="1" data-stock="{{stock}}" title="ЛКМ: +1 · ПКМ: добавить максимум" aria-label="Увеличить количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
             </div>
             <span role="cell" class="fbls-market-line-total fbls-market-money" aria-label="{{lineText}}">{{#each lineParts}}<span class="{{tone}}"><b>{{value}}</b><i>{{label}}</i></span>{{/each}}</span>
@@ -125,6 +126,7 @@
               <div class="fbls-market-quantity">
                 <button type="button" data-action="market-outbound-quantity-step" data-resource-id="{{resourceId}}" data-step="-1" data-available="{{available}}" title="ЛКМ: −1 · ПКМ: убрать всё" aria-label="Уменьшить продажу {{name}}" {{#unless canSelect}}disabled{{/unless}}><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
                 <input type="number" min="0" max="{{available}}" step="1" value="{{qty}}" data-market-outbound-quantity data-resource-id="{{resourceId}}" aria-label="Количество для продажи {{name}}" {{#unless canSelect}}disabled{{/unless}} />
+                <small role="status" data-market-integer-hint hidden>Введите целое число единиц</small>
                 <button type="button" data-action="market-outbound-quantity-step" data-resource-id="{{resourceId}}" data-step="1" data-available="{{available}}" title="Добавить одну единицу" aria-label="Увеличить продажу {{name}}" {{#unless canSelect}}disabled{{/unless}}><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
                 <button type="button" class="fbls-market-outbound-max" data-action="market-outbound-quantity-step" data-resource-id="{{resourceId}}" data-step="{{available}}" data-available="{{available}}" title="Выбрать максимум с учётом свободного запаса и спроса" aria-label="Продать максимум {{name}}" {{#unless canSelect}}disabled{{/unless}}>Макс.</button>
               </div>

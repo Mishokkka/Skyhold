@@ -63,7 +63,7 @@ export function prepareShipCommandAvailability(holding, ship, { permissions, per
     const shortageCopper = Math.max(0, requiredCopper - availableCopper);
     if (shortageCopper) issues.push(atHome ? "Недостаточно денег дома для этого отправления." : "Недостаточно бортовых денег для этого отправления.");
     return finish(issues, {
-      hasCost: true, atHome, operatingCopper, portBillCopper, requiredCopper, availableCopper, shortageCopper,
+      hasCost: true, atHome, operatingCopper, portBillCopper, requiredCopper, availableCopper, walletCopper, settlementCopper, shortageCopper,
       durationDays: Number(quote.durationQd ?? 0) / 4,
       needsFunds: shortageCopper > 0,
       fundsHint: atHome ? "Дома доступен перевод из казны в разделе «Финансы»."

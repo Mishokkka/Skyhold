@@ -3,7 +3,8 @@
   <div tabindex="0" data-fbls-tooltip="Плановое время участка: {{durationDays}} дн."><dt>Расходы участка · {{durationDays}} дн.</dt><dd>{{{fblsShipMoneyHtml operatingCopper}}}</dd></div>
   <div tabindex="0" data-fbls-tooltip="Стоянка рассчитана до времени этого отправления."><dt>Счёт стоянки</dt><dd>{{{fblsShipMoneyHtml portBillCopper}}}</dd></div>
   <div tabindex="0" data-fbls-tooltip="{{#if atHome}}Учтены автоматический бюджет и подготовка.{{else}}Рекомендуемый запас на будущие расходы не ограничивает эту команду.{{/if}}"><dt>{{#if atHome}}Нужно дома{{else}}Нужно на борту{{/if}} ⓘ</dt><dd>{{{fblsShipMoneyHtml requiredCopper}}}</dd></div>
-  <div><dt>{{#if atHome}}Доступно дома{{else}}На борту{{/if}}</dt><dd>{{{fblsShipMoneyHtml availableCopper}}}</dd></div>
+  <div><dt>На борту</dt><dd>{{{fblsShipMoneyHtml walletCopper}}}</dd></div>
+  {{#if atHome}}<div><dt>Казна дома</dt><dd>{{{fblsShipMoneyHtml settlementCopper}}}</dd></div>{{/if}}
 </dl>
 {{#if shortageCopper}}<p class="fbls-ship-notice">Для этого шага не хватает {{{fblsShipMoneyHtml shortageCopper}}}. {{fundsHint}}</p>{{/if}}
 {{/if}}

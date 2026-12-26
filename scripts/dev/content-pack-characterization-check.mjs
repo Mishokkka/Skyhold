@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { applyContentPackImport, CONTENT_PACK_SCHEMA, normalizeContentPack, planContentPackImport } from "../data/content-packs.js";
+import { applyContentPackImport, CONTENT_PACK_SCHEMA, contentPackDependencyLabel, normalizeContentPack, planContentPackImport } from "../data/content-packs.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeResourceCatalogRow } from "../core/resources.js";
@@ -396,8 +396,15 @@ export function checkContentPackCharacterization() {
   assert.match(importer, /planContentPackImport\(/, "importer must build a preview before apply");
   assert.match(importer, /applyContentPackImport\(/, "importer must use the canonical apply operation");
   assert.match(importer, /result\?\.stale/, "importer must refresh a stale plan instead of forcing it");
+  assert.match(importer, /Неподдерживаемая схема набора данных/, "importer UI must localize unsupported content pack schema errors");
   assert.match(template, /data-content-pack-resolution/, "conflicts must have an explicit per-row resolution control");
+  assert.match(template, /Очистятся каталоги:/, "clean-install preview must explain which catalogs reset and what stays untouched");
   assert.match(template, /type="file"[^>]+accept="application\/json,\.json"/, "content pack UI must accept local JSON files");
+  assert.equal(
+    contentPackDependencyLabel({ holdings: [{ name: "Крепость" }] }, "holdings.0.overview.region"),
+    "«Крепость» → Обзор → Регион",
+    "clean-install region blocker must format readable holding and field guidance"
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -410,6 +410,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
     const outboundQuantity = event.target?.closest?.("[data-market-outbound-quantity]");
     if (outboundQuantity && root.contains(outboundQuantity)) {
+      if (this._invalidQuantity(outboundQuantity)) return;
       const resourceId = String(outboundQuantity.dataset.resourceId ?? "");
       const available = Math.max(0, Number(outboundQuantity.max) || 0);
       this._setOutboundQuantity(resourceId, outboundQuantity.value, available);
@@ -417,6 +418,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
     const quantity = event.target?.closest?.("[data-market-quantity]");
     if (quantity && root.contains(quantity)) {
+      if (this._invalidQuantity(quantity)) return;
       const offerId = String(quantity.dataset.offerId ?? "");
       const stock = Math.max(0, Number(quantity.max) || 0);
       this._setMarketQuantity(offerId, quantity.value, stock);
@@ -435,7 +437,17 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
   }
 
+  _invalidQuantity(field) {
+    const raw = String(field.value ?? "").trim();
+    const invalid = Boolean(field.validity?.badInput || (raw !== "" && (!Number.isFinite(Number(raw)) || !Number.isInteger(Number(raw)))));
+    const hint = field.closest(".fbls-market-quantity")?.querySelector?.("[data-market-integer-hint]");
+    if (hint) hint.hidden = !invalid;
+    field.setAttribute?.("aria-invalid", String(invalid));
+    return invalid;
+  }
+
   _onInput(event, root) {
+    if (event.target?.matches?.("[data-market-quantity], [data-market-outbound-quantity]")) this._invalidQuantity(event.target);
     const search = event.target?.closest?.("[data-market-search]");
     if (!search || !root.contains(search)) return;
     this.search = String(search.value ?? "");
@@ -486,6 +498,12 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
 
   async _openTransport(direction) {
     if (this._buyOperationPending) return;
+    const selector = direction === "inbound" ? "[data-market-quantity]" : "[data-market-outbound-quantity]";
+    const fields = [...(this.element?.querySelectorAll?.(selector) ?? [])];
+    if (fields.some((field) => this._invalidQuantity(field))) {
+      ui.notifications?.warn?.("Введите целое число единиц товара перед расчётом перевозки.");
+      return;
+    }
     this._buyOperationPending = true;
     try {
       const snapshot = this._marketSnapshot();

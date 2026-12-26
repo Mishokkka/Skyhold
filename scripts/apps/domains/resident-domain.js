@@ -1,6 +1,6 @@
 import { isPublicSpecialNote } from "../../core/special-effects.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
-import { canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
+import { canReadConstructionCrew, canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
 import { selectionSummary } from "../common/selection-summary.js";
 import { residentTraitTooltip } from "../common/resident-trait-chips.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
@@ -33,7 +33,7 @@ import {
 import {
   buildingAcceptsWorkers,
   buildingLaborCapacityQd,
-  buildingWorkReservations
+  buildingWorkReservations, residentLaborUnavailableReason, reservedOccupation
 } from "../../data/labor-model.js";
 import {
   buildWorkAllocationTargets,
@@ -116,8 +116,15 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
     const workDetail = workDetails?.get(String(row.id)) ?? null;
     const rawWorkLabel = workHidden ? "Назначение скрыто" : (workDetail?.label ?? (String(row.role ?? "") === "План QD" ? "" : row.role) ?? "");
     const settlementWorkLabel = rawWorkLabel && !["Свободен", "Без работы"].includes(String(rawWorkLabel)) ? rawWorkLabel : (isChild ? "Ребенок" : (rawWorkLabel || "Без работы"));
-    const workLabel = shipPresenceLabel || settlementWorkLabel;
-    const workTooltip = workHidden
+    const reserved = workHidden ? null : reservedOccupation(holding, row);
+    const hiddenCrew = reserved?.kind === "construction"
+      && (holding?.constructionCrews ?? []).some((crew) => (String(crew?.leaderId ?? "") === String(row.id)
+        || (crew?.memberIds ?? []).map(String).includes(String(row.id)))
+        && !canReadConstructionCrew(holding, crew));
+    const unavailable = residentLaborUnavailableReason(holding, row) || (hiddenCrew ? "" : reserved?.label);
+    const workLabel = shipPresenceLabel || (hiddenCrew ? "Назначение скрыто"
+      : unavailable ? `Недоступен (${unavailable.replace(/\.$/, "")})` : settlementWorkLabel);
+    const workTooltip = workHidden || hiddenCrew
       ? "Назначение скрыто"
       : (shipPresenceLabel || workDetail?.tooltip || settlementWorkLabel);
     const homeHidden = Boolean(workOptionsContext.hiddenBuildingIds?.size
@@ -127,7 +134,9 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
     const injuredDays = Math.max(0, this._safeNumber(row.injuredDays, 0));
     const isInjured = this._isResidentInjured(row);
     const inMedicalCare = injuredDays > 0 && medicalIds.has(String(row.id ?? ""));
-    const filterRow = { workerTypeLabel, workLabel, homeLabel, moraleValue: morale.total, restingOnShip };
+    const hasWorkAssignment = Boolean(shipPresenceLabel || workHidden || hiddenCrew
+      || !["Без работы", "Свободен", "Ребенок"].includes(settlementWorkLabel));
+    const filterRow = { workerTypeLabel, workLabel, hasWorkAssignment, homeLabel, moraleValue: morale.total, restingOnShip };
     if (applyFilters && !this._personMatchesResidentFilters(filterRow)) continue;
 
     const traits = this._parseTraits(row.traitsText ?? row.traits);
@@ -190,7 +199,9 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
       attributeSummary: this._attributeSummary(row),
       moraleValue: morale.total,
       moraleTooltip: morale.breakdown.join("\n"),
-      searchText: [row.name, raceLine, row.culture, workerTypeLabel, workLabel, shipPresenceLabel, homeLabel, traits.join(" "), row.belief, row.background]
+      searchText: [row.name, raceLine, row.culture, workerTypeLabel, workLabel,
+        ...(workHidden || hiddenCrew ? [] : [settlementWorkLabel, row.role]),
+        shipPresenceLabel, homeLabel, traits.join(" "), row.belief, row.background]
         .map((value) => String(value ?? "").toLowerCase())
         .join(" "),
       editing
@@ -201,8 +212,8 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
       const inlineWork = this._residentInlineWorkOption(row, workLabel, workOptionsContext);
       Object.assign(prepared, {
         workInlineValue: inlineWork.value,
-        workInlineLabel: inlineWork.label,
-        workFreeLabel: inlineWork.freeLabel,
+        workInlineLabel: unavailable ? workLabel : inlineWork.label,
+        workFreeLabel: unavailable && !inlineWork.value ? workLabel : inlineWork.freeLabel,
         workCanAssign: inlineWork.canWork
       });
     }
@@ -462,8 +473,11 @@ _personMatchesResidentFilters(person) {
 
   if (type !== "all" && person.workerTypeLabel !== type) return false;
   if (person.restingOnShip) return true;
-  if (work === "free" && !["Без работы", "Свободен", "Ребенок"].includes(person.workLabel)) return false;
-  if (work === "assigned" && ["Без работы", "Свободен", "Ребенок"].includes(person.workLabel)) return false;
+  const hasAssignment = typeof person.hasWorkAssignment === "boolean"
+    ? person.hasWorkAssignment
+    : !["Без работы", "Свободен", "Ребенок"].includes(person.workLabel);
+  if (work === "free" && hasAssignment) return false;
+  if (work === "assigned" && !hasAssignment) return false;
   if (home === "homeless" && !this._isNoHome(person.homeLabel)) return false;
   if (home === "housed" && this._isNoHome(person.homeLabel)) return false;
   if (morale === "negative" && this._safeNumber(person.moraleValue, 0) >= 0) return false;

@@ -56,6 +56,7 @@
     <article class="fbls-panel fbls-stack fbls-transport-quote">
       <header class="fbls-toolbar">
         <h2 class="fbls-section-heading">Смета перевозки</h2>
+        <p>{{selected.route}} · Прибытие: {{#if selected.arrivalDate}}{{selected.arrivalDate}}{{else}}{{selected.arrivalQd}} QD по календарю перевозок{{/if}} (через {{selected.arrival}})</p>
         <div class="fbls-toolbar-group">
           <label class="fbls-checkbox-label fbls-choice-toggle"><input type="checkbox" data-transport-field="insurance" {{checked request.insurance}} /> <span>Страхование</span></label>
           <button type="button" class="fbls-button fbls-button-role primary" data-action="transport-confirm" {{#if confirmBlocker}}title="{{confirmBlocker}}"{{/if}} {{#unless canConfirm}}disabled{{/unless}}>{{#if busy}}Оформляем…{{else}}Подтвердить заказ{{/if}}</button>
@@ -133,9 +134,9 @@
     <div class="fbls-card-header"><strong>{{direction}} · {{market}}</strong><span class="fbls-chip">{{status}}</span></div>
     {{#if cargoSummary}}<p class="fbls-transport-order-cargo"><i class="fa-solid fa-box-open" aria-hidden="true"></i> {{cargoSummary}}</p>{{/if}}
     <dl class="fbls-transport-metrics">
-      <div><dt>Получено</dt><dd>{{received}} / {{total}} ед.</dd></div>
-      <div><dt>Доставка и сборы</dt><dd>{{cost}}</dd></div>
-      <div><dt>В резерве</dt><dd>{{escrow}}</dd></div>
+      <div><dt>{{#if outbound}}Доставлено покупателю{{else}}Получено{{/if}}</dt><dd>{{received}} / {{total}} ед.</dd></div>
+      <div><dt>Уже потрачено на доставку и сборы</dt><dd>{{cost}}</dd></div>
+      <div><dt>Зарезервировано</dt><dd>{{escrow}}</dd></div>
     </dl>
     {{#if lost}}<p>Утрачено при происшествиях: {{lost}} ед.</p>{{/if}}
     {{#if spoiled}}<p>Испортилось: {{spoiled}} ед. Порча не покрывается страховкой.</p>{{/if}}

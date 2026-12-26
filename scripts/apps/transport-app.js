@@ -1,6 +1,9 @@
 import { MODULE_ID } from "../data/constants.js";
 import { SkyholdData, requestMarketOperation } from "../data/store.js";
-import { findReadableHoldingEntry } from "../data/access-guard.js";
+import { addCalendariaQd, formatCalendariaDateTime } from "../integrations/calendaria-bridge.js";
+import { foundryDialogV2 } from "../integrations/foundry-runtime.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
+import { findReadableHoldingEntry, hiddenStorageRoomIds } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { makeId } from "../data/utils.js";
 import { legacyActiveMarketOrders, transportOrders } from "../data/transport/state.js";
@@ -15,7 +18,9 @@ import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { requestSkyholdAppRender } from "./registry.js";
 import { transportHistoryPage, transportRiskLabel, transportStageRiskLabel, transportStageSchedule } from "./domains/transport-view.js";
 import { createMarketVisibility } from "../data/market/visibility.js";
+import { escapeHtml } from "../core/helpers.js";
 import { embarkingCrewResidents } from "../engines/ships/crew.js";
+import { advanceWorldShips } from "../engines/ships/world-voyage.js";
 import { reviewCrewLaborWithdrawal } from "./common/crew-labor-confirmation.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -218,7 +223,17 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
     ] : [];
 
     const holdingTreasuryCopper = Math.max(0, Number(holding.storage?.moneyCopper ?? 0));
+    const marketLabel = quote?.commercial?.marketLabel || "Рынок";
+    const roomId = quote?.commercial?.targetRoomId;
+    const room = quote?.plan && this.request.direction !== "outbound" && !hiddenStorageRoomIds(holding, permissions.isGM).has(roomId)
+      ? getSkyholdWorkflowService()._storageRooms(holding, { includeUnavailable: false }).find((row) => row.id === roomId) : null;
+    const date = holding.gm?.calendaria?.lastDateTime;
+    const arrival = quote?.plan && date ? addCalendariaQd(date, quote.plan.arrivalQd - transportHoldingQd(data, holding)) : null;
     const selected = quote?.plan ? {
+      arrivalDate: arrival ? formatCalendariaDateTime(arrival) : "",
+      route: this.request.direction === "outbound" ? `Склад → ${holding.name} → ${marketLabel}`
+        : `${marketLabel} → ${holding.name} → ${room?.label || "Склад"}`,
+      arrivalQd: quote.plan.arrivalQd,
       delivery: money(quote.totalCopper),
       value: money(quote.valueCopper),
       treasury: money(quote.treasuryCopper),
@@ -276,6 +291,7 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
       id: order.id,
       market: visibility.marketLabel(order.commercial),
       status: statuses[order.status] || order.status,
+      outbound: order.direction === "outbound",
       direction: order.direction === "outbound" ? "Продажа" : "Покупка",
       waitingReason: order.replanFailure?.message ?? "",
       cost: money(order.status === "cancelled" ? 0 : order.money.spentCopper + order.commercial.taxCopper + order.commercial.insuranceCopper),
@@ -427,9 +443,49 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
           } finally { this._busy = false; }
         }
       }
-      if (type === "transport-cancel") op.orderId = target.dataset.order;
+      if (type === "transport-cancel") {
+        const order = transportOrders(holding).find((row) => row.id === target.dataset.order);
+        if (order?.ownShipId && !holdingPermissionContext(holding).canManageShips) throw new Error("Нет права управлять кораблём.");
+        if (!canCancelTransportOrder(data.meta?.transportV2, order, transportHoldingQd(data, holding))) throw new Error("Отмена уже недоступна.");
+        const { treasuryCopper, boardCopper } = order.money;
+        const split = boardCopper
+          ? `в казну — ${money(treasuryCopper)}, на борт — ${money(boardCopper)}`
+          : `в казну — ${money(treasuryCopper)}`;
+        this._busy = true;
+        try {
+          if (!await foundryDialogV2().confirm({ classes: ["fbl-skyhold"], modal: true, window: { title: "Отменить заказ?" },
+            content: `<p>Груз ещё не отправлен. Вернётся ${money(treasuryCopper + boardCopper)} (${split}). Невозвратных расходов нет.</p>` })) return;
+        } finally {
+          this._busy = false;
+          this.requestRender({ focus: false });
+        }
+        op.orderId = order.id;
+      }
       if (type === "transport-fund") op.orderId = target.dataset.order;
-      if (type === "transport-ship-sync") op.shipId = bundle?.chosenShip?.id || this.request?.ownShipId || "";
+      if (type === "transport-ship-sync") {
+        const shipId = bundle?.chosenShip?.id || this.request?.ownShipId || "";
+        const ship = holding.special?.ships?.list?.find((row) => row.id === shipId);
+        if (!ship || ship.activeVoyage || ship.orderBundle || ship.transportOrderId) throw new Error("Сначала завершите текущий рейс корабля.");
+        const previewHolding = structuredClone(holding);
+        const preview = advanceWorldShips(previewHolding, Number(holding.gm?.calendaria?.lastQd ?? 0), { shipId: ship.id });
+        if (preview.blocked.length) throw new Error(preview.blocked.map((row) => row.message).join(" "));
+        const onboardPaid = preview.expenses.reduce((sum, row) => sum + (row.onboardPaidCopper ?? 0), 0);
+        const treasuryPaid = preview.expenses.reduce((sum, row) => sum + (row.treasuryPaidCopper ?? 0), 0);
+        const totalPaid = onboardPaid + treasuryPaid;
+        const previewShip = previewHolding.special?.ships?.list?.find((row) => row.id === ship.id);
+        const billText = totalPaid
+          ? `Предварительный счёт стоянки и содержания: ${money(totalPaid)} (с борта — ${money(onboardPaid)}, из казны — ${money(treasuryPaid)}). После оплаты на борту останется ${money(previewShip?.onboardCopper ?? 0)}.`
+          : "Дополнительных начислений за стоянку нет.";
+        this._busy = true;
+        try {
+          if (!await foundryDialogV2().confirm({ classes: ["fbl-skyhold"], modal: true, window: { title: `Выровнять время «${ship.name}»` },
+            content: `<p>Синхронизировать корабельное время «${escapeHtml(ship.name)}» с датой поселения?</p><p>${billText} Рекомендуемый запас в счёт не входит.</p>` })) return;
+        } finally {
+          this._busy = false;
+          this.requestRender({ focus: false });
+        }
+        op.shipId = ship.id;
+      }
       if (type === "transport-configure") op.configuration = this._configuration ?? data.catalog?.transportV2 ?? { ...TRANSPORT_SERVICE_DEFAULTS };
       if (type === "transport-incident") {
         op.runId = target.dataset.run;

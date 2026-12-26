@@ -6,6 +6,8 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
+import { shipMoneySummary } from "../../../engines/ships/summary.js";
+import { shipDepartingAssignments } from "../../../engines/ships/crew-readiness.js";
 import { shipLaborWithdrawalResidents } from "../../../engines/ships/crew.js";
 import { reviewCrewLaborWithdrawal } from "../../common/crew-labor-confirmation.js";
 
@@ -228,9 +230,15 @@ export const ShipEventDomain = {
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
           window: { title: "Принять выбранные заказы" }, modal: true,
-          content: `<ol>${orders}</ol><p>${stops}</p><p>${reviewedPlan.totalDurationQd / 4} дн. · расходы рейса ${formatShipMoneyHtml(reviewedPlan.totalOperatingCopper)}${styleFeeText} · плата по договорам ${formatShipMoneyHtml(reviewedPlan.rewardCopper)} до случайных исходов.</p><p>Подход: ${escapeHtml(({ cautious: "Осторожно", normal: "Обычно", bold: "С риском" })[intent.style])}. ${reviewedPlan.atHome ? `На борт к выходу: ${formatShipMoneyHtml(reviewedPlan.effectiveBudgetCopper)} (включая запас ${formatShipMoneyHtml(reviewedPlan.plannedReserveCopper)}). Из казны сейчас: ${formatShipMoneyHtml(reviewedPlan.settlementWithdrawalCopper)}${reviewedPlan.homeDebtCopper ? ` (в том числе стоянка ${formatShipMoneyHtml(reviewedPlan.homeDebtCopper)})` : ""}.` : "Расходы оплачиваются с борта."} Конечный порт: ${escapeHtml(reviewedPlan.finalPoint.label)}. Возвращение домой — отдельный приказ.</p><p>Промежуточные решения остаются за игроком. Экипаж уйдёт с работ поселения; после возвращения жильё и работы не восстановятся автоматически. ${reviewedPlan.departingAssignments?.length ? `Затронуто жителей: ${reviewedPlan.departingAssignments.length}. ${reviewedPlan.departingAssignments.slice(0, 5).map((row) => `${escapeHtml(row.name)}: ${escapeHtml(row.label)}`).join("; ")}.` : ""} Запас не списывается заранее и возвращается в казну дома.</p>`
+          content: `<ol>${orders}</ol><p>${stops}</p><p>${reviewedPlan.totalDurationQd / 4} дн. · расходы рейса ${formatShipMoneyHtml(reviewedPlan.totalOperatingCopper)}${styleFeeText} · плата по договорам ${formatShipMoneyHtml(reviewedPlan.rewardCopper)} до случайных исходов.</p><p>Подход: ${escapeHtml(({ cautious: "Осторожно", normal: "Обычно", bold: "С риском" })[intent.style])}. ${reviewedPlan.atHome ? `На борт к выходу: ${formatShipMoneyHtml(reviewedPlan.effectiveBudgetCopper)} (включая запас ${formatShipMoneyHtml(reviewedPlan.plannedReserveCopper)}). Из казны сейчас: ${formatShipMoneyHtml(reviewedPlan.settlementWithdrawalCopper)}${reviewedPlan.homeDebtCopper ? ` (в том числе стоянка ${formatShipMoneyHtml(reviewedPlan.homeDebtCopper)})` : ""}.` : "Расходы оплачиваются с борта."} Конечный порт: ${escapeHtml(reviewedPlan.finalPoint.label)}. Возвращение домой — отдельный приказ.</p><p>Промежуточные решения остаются за игроком. Экипаж уйдёт с работ поселения; после возвращения жильё и работы не восстановятся автоматически. ${reviewedPlan.departingAssignments?.length ? `Затронуто жителей: ${reviewedPlan.departingAssignments.length}. ${reviewedPlan.departingAssignments.map((row) => `${escapeHtml(row.name)}: ${escapeHtml(row.label)}`).join("; ")}.` : ""} Запас не списывается заранее и возвращается в казну дома.</p>`
         })) { this._shipRetries.delete(key); return; }
       }
+      const shore = !planned && ship?.location?.kind === "home" && ["depart-world", "depart-bundle", "relocate-world"].includes(type)
+        ? shipDepartingAssignments(holding, ship, { catalog: data.catalog, isGM: game.user.isGM }) : [];
+      const shoreText = shore.length ? `<p>С береговых работ уйдут: ${shore.map((row) => escapeHtml(row.name)).join(", ")}.</p>` : "";
+      if (type === "depart-world" && shoreText && !await foundryDialogV2().confirm({
+        classes: ["fbl-skyhold"], modal: true, window: { title: "Отправить экипаж?" }, content: shoreText
+      })) { this._shipRetries.delete(key); return; }
       if (type === "relocate-world") {
         const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
         const offer = quoteWorldShipRelocation(data, holding, ship, intent.destinationId, { context });
@@ -239,7 +247,7 @@ export const ShipEventDomain = {
           classes: ["fbl-skyhold"],
           window: { title: `Передислокация: ${ship.name}` }, modal: true,
           yes: { label: "Отправить" }, no: { label: "Отмена" },
-          content: `<p>${escapeHtml(offer.from.label)} → ${escapeHtml(offer.to.label)} · ${quote.distanceKm} км · ${quote.durationQd / 4} дн.</p><p>Плановые расходы: ${formatShipMoneyHtml(quote.operatingCopper)}. ${ship.location?.kind === "home" ? `На борт с запасом: ${formatShipMoneyHtml(quote.recommendedBudgetCopper)} (путь и запас на возвращение и стоянку).` : `Расходы спишутся с бортового кошелька; на борту ${formatShipMoneyHtml(ship.onboardCopper ?? 0)}.`} Платы заказчика нет.</p>`
+          content: `<p>${escapeHtml(offer.from.label)} → ${escapeHtml(offer.to.label)} · ${quote.distanceKm} км · ${quote.durationQd / 4} дн.</p><p>Плановые расходы: ${formatShipMoneyHtml(quote.operatingCopper)}. ${ship.location?.kind === "home" ? `На борт с запасом: ${formatShipMoneyHtml(quote.recommendedBudgetCopper)} (путь и запас на возвращение и стоянку).` : `Расходы спишутся с бортового кошелька; на борту ${formatShipMoneyHtml(ship.onboardCopper ?? 0)}.`} Платы заказчика нет.</p>${shoreText}`
         })) { this._shipRetries.delete(key); return; }
       }
       if (type === "depart-bundle" && !planned) {
@@ -259,7 +267,7 @@ export const ShipEventDomain = {
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
           window: { title: "Принять составной рейс" }, modal: true,
-          content: `<p>${selected.length} заказа · ${plan.totalDurationQd / 4} дн. · ${plan.distanceKm} км.</p><ol>${rows}</ol><p>Расходы рейса: ${formatShipMoneyHtml(plan.totalOperatingCopper)}; плата по договорам: ${formatShipMoneyHtml(reward)} до случайных исходов. Рекомендуемый запас сверх рейса: ${formatShipMoneyHtml(recommendedReserve)} (итого с запасом ${formatShipMoneyHtml(plan.recommendedBudgetCopper)}); на борт: ${formatShipMoneyHtml(budget)}.</p><p>Запас остаётся на борту до необходимости и возвращается в казну дома. Заказы оплачиваются по мере доставки; стоянки и события могут изменить результат.</p>`
+          content: `<p>${selected.length} заказа · ${plan.totalDurationQd / 4} дн. · ${plan.distanceKm} км.</p><ol>${rows}</ol><p>Расходы рейса: ${formatShipMoneyHtml(plan.totalOperatingCopper)}; плата по договорам: ${formatShipMoneyHtml(reward)} до случайных исходов. Рекомендуемый запас сверх рейса: ${formatShipMoneyHtml(recommendedReserve)} (итого с запасом ${formatShipMoneyHtml(plan.recommendedBudgetCopper)}); на борт: ${formatShipMoneyHtml(budget)}.</p><p>Запас остаётся на борту до необходимости и возвращается в казну дома. Заказы оплачиваются по мере доставки; стоянки и события могут изменить результат.</p>${shoreText}`
         })) {
           this._shipRetries.delete(key);
           return;
@@ -291,11 +299,14 @@ export const ShipEventDomain = {
         window: { title: `ГМ · Списать долги стоянки «${ship.name}»` }, modal: true,
         content: `<p>Обнулить накопленный долг стоянки корабля «${escapeHtml(ship.name)}» и начать отсчёт стоянки заново с текущей даты?</p>`
       })) { this._shipRetries.delete(key); return; }
-      if (type === "gm-sync-clock" && !await foundryDialogV2().confirm({
+      if (type === "gm-sync-clock") {
+        const bill = shipMoneySummary(holding, ship, { clockQd: holding.gm?.calendaria?.lastQd ?? 0 });
+        if (!await foundryDialogV2().confirm({
         classes: ["fbl-skyhold"],
         window: { title: `ГМ · Синхронизировать время «${ship.name}»` }, modal: true,
-        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Это снимает блокировку расхождения календаря и пропускает накопленный остаток корабельных дней без начисления стоянки.</p>`
+        content: `<p>Приравнять корабельное время «${escapeHtml(ship.name)}» к текущей дате поселения?</p><p>Предварительный счёт за стоянку: ${formatShipMoneyHtml(bill.portDebtCopper)}. При синхронизации деньги не списываются. Рекомендуемый запас не входит в счёт.</p>`
       })) { this._shipRetries.delete(key); return; }
+      }
       if (type === "gm-funds") {
         const modeLabel = ({ set: "Задать точную сумму", income: "Добавить на борт", expense: "Списать с борта" })[intent.fundsMode] ?? intent.fundsMode;
         if (!await foundryDialogV2().confirm({

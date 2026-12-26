@@ -331,13 +331,20 @@ function targetRows(data, holding, kind) {
   return kind === "events.external" ? holding.gm.eventTables.external.rows : holding.gm.eventTables.general.rows;
 }
 
+export function contentPackDependencyLabel(data, path) {
+  const match = /^holdings\.(\d+)\.overview\.region$/.exec(path);
+  if (!match) return path;
+  const holding = data.holdings?.[Number(match[1])];
+  return `«${holding?.name || "Поселение"}» → Обзор → Регион`;
+}
+
 export function applyContentPackImport({ data, plan, resolutions = {} } = {}) {
   const draft = clone(data);
   const result = applyContentPackToDraft({ data: draft, plan, resolutions });
   if (!result.ok) return result;
   const dependencies = removedCatalogDependencies(data, draft);
   if (dependencies.length) return { ok: false, dependencies,
-    message: `Импорт удаляет используемые записи: ${dependencies.slice(0, 5).map((row) => `${row.id} (${row.path})`).join("; ")}. Сначала замените ссылки или используйте пакет без полной замены.` };
+    message: `Импорт удаляет используемые записи: ${dependencies.slice(0, 5).map((row) => `${row.id} (${contentPackDependencyLabel(data, row.path)})`).join("; ")}. Сначала замените ссылки или используйте пакет без полной замены.` };
   Object.assign(data, draft);
   return result;
 }

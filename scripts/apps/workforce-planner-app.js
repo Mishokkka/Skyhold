@@ -335,13 +335,15 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       }
       clearTimeout(this.searchTimer); this.requestRender({ focus: false });
     };
+    this.element.addEventListener("focusin", () => { this.focusState = null; }, { signal: this.listeners.signal });
     this.element.addEventListener("change", updateField, { signal: this.listeners.signal });
     this.element.addEventListener("input", (event) => {
       if (["search", "number"].includes(event.target.type)) updateField(event);
     }, { signal: this.listeners.signal });
-    restoreApplicationFocus(this, options);
+    const returned = restoreApplicationFocus(this, options);
     const focus = this.focusState, active = globalThis.document?.activeElement;
-    if (focus?.attrs.length && (!active || active === globalThis.document?.body || active === focus.element || this.element.contains(active))) {
+    this.focusState = null;
+    if (!returned && focus?.attrs.length && (!active || active === globalThis.document?.body || active === focus.element)) {
       const replacement = [...this.element.querySelectorAll(focus.tag)].find((element) => focus.attrs.every(([key, value]) => element.getAttribute(key) === value));
       replacement?.focus({ preventScroll: true });
       if (Number.isInteger(focus.start) && ["text", "search"].includes(replacement?.type)) replacement.setSelectionRange(focus.start, focus.end);
@@ -413,6 +415,11 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
             { ...this.planningOptions, personId: id, targetKey: task.key, normalQd: qd, overtimeQd: overtime }));
         });
         else if (action === "person-assign") this._change((draft) => {
+          const field = (kind) => this.element.querySelector(`[data-workforce-field="${kind}"]`);
+          const source = field("personSource"), destination = field("personTargetKey");
+          if (source?.value !== this.personSource || destination?.value !== this.personTargetKey) throw new Error("Работы изменились. Проверьте источник и назначение.");
+          this.personQd = Number(field("personQd").value);
+          this.personOt = Number(field("personOt")?.value ?? 0);
           if (this.personQd + this.personOt <= 0) throw new Error("Укажите объём назначения больше нуля.");
           Object.assign(draft, reviseWorkforceAssignment(this.base, draft, this.service, { ...this.planningOptions,
             personId: this.personId, targetKey: this.personTargetKey, fromKey: this.personSource,
@@ -476,6 +483,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       }
       if (action === "production-goal" && task) this.inputValues.delete(`${action}:${task.key}`);
       if (action === "person-assign" && this.personSource) {
+        this.message = `Перенесено в черновике: ${this.personQd + this.personOt} QD. Сохраните общий план.`;
         const source = this.draft.allocations[this.personId]?.find((row) => workforceKey(row) === this.personSource);
         if (source) { this.personQd = Math.min(this.personQd, source.normalQd); this.personOt = Math.min(this.personOt, source.overtimeQd); }
       }

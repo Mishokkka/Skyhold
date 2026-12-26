@@ -25,6 +25,7 @@
   </label>
   {{#if error}}<p class="fbls-callout is-error fbls-content-pack-error"><i class="fa-solid fa-triangle-exclamation"></i> {{error}}</p>{{/if}}
   {{#if hasPlan}}
+    {{#if resetCatalogs}}<p class="fbls-callout">Очистятся каталоги: {{resetCatalogs}}. Поселения, жители, здания и запасы не изменятся.</p>{{/if}}
     <article class="fbls-content-pack-summary">
       <div><strong>{{pack.name}}</strong><span>{{pack.id}} · source {{pack.source}} · v{{pack.version}}</span></div>
       <div class="fbls-content-pack-counts"><span class="add">+{{counts.add}}</span><span class="update">↻{{counts.update}}</span><span class="remove">−{{counts.remove}}</span><span class="conflict">!{{counts.conflict}}</span><span class="skip">={{counts.skip}}</span></div>
