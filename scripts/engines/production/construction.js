@@ -103,8 +103,10 @@ function currentConstructionBlockers(holding) {
 
 export function constructionDependenciesV74(holding, { rollDice = rollD6Pool, skippedWorkers = new Set(),
   blockers = currentConstructionBlockers(holding), user = null } = {}) {
+  const volunteerIds = new Set((holding?.people?.list ?? []).filter((person) => person?.volunteerLabor === true).map((person) => String(person.id)));
   const blockedWorkerIds = new Set([...skippedWorkers,
-    ...Object.entries(blockers.workers ?? {}).filter(([, state]) => state.blocked).map(([id]) => id)]);
+    ...Object.entries(blockers.workers ?? {}).filter(([, state]) => state.blocked).map(([id]) => id)]
+    .filter((id) => !volunteerIds.has(String(id))));
   const eligibleHolding = (owner) => ({ ...owner,
     people: { ...owner.people, list: eligibleResidents(owner, blockedWorkerIds) }
   });

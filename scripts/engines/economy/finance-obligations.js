@@ -436,7 +436,7 @@ export function planCurrentFinanceObligations({
   for (const worker of Array.isArray(workers) ? workers : []) {
     const workerId = text(worker?.id ?? worker?.recipientId);
     const block = oldBlockers.workers[workerId];
-    if (block?.blocked) {
+    if (block?.blocked && worker?.volunteer !== true) {
       skipped.push({ kind: "wage", recipientId: workerId, reason: "old-wage-debt", obligationIds: [...block.obligationIds] });
       continue;
     }

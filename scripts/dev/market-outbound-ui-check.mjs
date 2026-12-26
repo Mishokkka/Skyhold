@@ -40,7 +40,11 @@ for (const gm of [true, false]) {
     const { context } = await contextFor({ rows, gm });
     assert.equal(context.outboundHasForSaleStock, false);
     assert.equal(context.outboundShowSection, false, "No marked positive stock and no orders means no sale footer");
+    const hasUnmarked = rows.some((row) => row.qty > 0 && !row.forSale);
+    assert.equal(context.outboundNeedsForSaleHint, hasUnmarked, "Unmarked visible stock shows a compact hint pointing to Storage");
   }
+  const hiddenOnly = await contextFor({ rows: [{ resourceId: "wood", qty: 8, forSale: false, visibility: "gm" }], gm });
+  assert.equal(hiddenOnly.context.outboundNeedsForSaleHint, gm, "Hidden GM-only stock never triggers the outbound hint for players");
   const rows = [{ id: "wood-a", resourceId: "wood", qty: 8, forSale: true }, { id: "wood-b", resourceId: "wood", roomId: "other", qty: 6, forSale: true }];
   const { context, app } = await contextFor({ rows, gm, quantities: { wood: 100 } });
   assert.equal(context.outboundHasForSaleStock, true);

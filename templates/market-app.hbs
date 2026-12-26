@@ -103,6 +103,7 @@
             {{#if mixedLivestockSelected}}<small class="fbls-market-outbound-note">Живой скот → {{outdoorsRoomLabel}}</small>{{/if}}
           {{/if}}
           <button type="button" class="fbls-button primary" data-action="market-buy" data-market-can-confirm="{{#if canConfirm}}true{{else}}false{{/if}}" {{#unless canConfirm}}disabled{{/unless}}>Рассчитать перевозку</button>
+          {{#if outboundNeedsForSaleHint}}<small class="fbls-market-outbound-note">Чтобы продать товары со склада, отметьте нужные позиции флагом «На продажу» во вкладке «Склад».</small>{{/if}}
         </section>
 
       </aside>

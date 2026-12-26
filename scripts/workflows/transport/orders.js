@@ -2,7 +2,7 @@ import { advanceTransportOrders, cancelTransportOrder } from "../../engines/tran
 import { applyMarketOutboundDispatch } from "../../engines/market/outbound.js";
 import { restoreMarketStockReservations } from "../../engines/market/stock.js";
 import { settleMarketDemandReservations, recoverMarketDemand } from "../../engines/market/demand.js";
-import { internalDemandBatchClockQd, nextInternalDemandBatchAvailabilityQd } from "../../core/resource-batches.js";
+import { internalDemandBatchClockQd, isResourceBatchPeriodActive, nextInternalDemandBatchAvailabilityQd } from "../../core/resource-batches.js";
 import { cargoValue } from "../../engines/transport/quantities.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { beginTransportShip, advanceTransportShip, recordTransportShipIncome } from "./ships.js";
@@ -114,8 +114,15 @@ export function advanceTransportShipments(data, holding, targetQd, workflow, { l
             note: target && roomId !== target ? `переполнение: ${workflow._storageRoomLabel(holding, target)}` : "",
             operationId: order.id });
         } else {
-          const placements = workflow._storageAddWithOverflow(holding, { ...lot, roomId: order.commercial.targetRoomId,
-            ageQd: lot.ageQd + Math.max(0, commonTargetQd - atQd), internalDemandAvailableFromQd: availableFromQd }, lot.qty);
+          const tailQd = Math.max(0, commonTargetQd - atQd);
+          const activePeriod = isResourceBatchPeriodActive(holding);
+          const placements = workflow._storageAddWithOverflow(holding, {
+            ...lot,
+            roomId: order.commercial.targetRoomId,
+            ageQd: activePeriod ? lot.ageQd : lot.ageQd + tailQd,
+            ...(activePeriod && tailQd > 0 ? { periodAgeTailQd: tailQd } : {}),
+            internalDemandAvailableFromQd: availableFromQd
+          }, lot.qty);
           for (const placement of placements ?? [{ qty: lot.qty, roomId: order.commercial.targetRoomId }]) {
             if (placement.qty) entries.push({ kind: "transport-purchase", resourceId: lot.resourceId, name: lot.name, qty: placement.qty,
               roomId: placement.roomId, source: order.commercial.marketLabel, operationId: order.id });

@@ -31,7 +31,7 @@ export function buildProductionFinanceInputs(holding, labor, { periodKey, period
   const activeTargetKeys = new Set();
   const activeBuildingIds = new Set();
   for (const worker of labor.workers ?? []) {
-    if (priorBlockers.workers[worker.id]?.blocked) continue;
+    if (worker.volunteer !== true && priorBlockers.workers[worker.id]?.blocked) continue;
     for (const assignment of worker.assignments ?? []) {
       if ((assignment.normalQd ?? 0) + (assignment.overtimeQd ?? 0) <= 0) continue;
       activeTargetKeys.add(productionTargetKey(assignment));
@@ -105,9 +105,10 @@ export function financeProductionPeriod(holding, labor, { periodKey, periodIndex
     if (row.functionId === "operation") skippedBuildings.add(buildingId);
     else skippedTargets.add(productionTargetKey({ sourceId: buildingId, functionId: row.functionId }));
   }
+  const volunteerWorkerIds = new Set(workers.filter((worker) => worker?.volunteer === true).map((worker) => String(worker.id)));
   const skippedWorkers = new Set([
-    ...Object.entries(priorBlockers.workers ?? {}).filter(([, row]) => row?.blocked).map(([id]) => id),
-    ...(result.planned?.skipped ?? []).filter((row) => row.kind === "wage" && row.reason === "old-wage-debt").map((row) => row.recipientId)
+    ...Object.entries(priorBlockers.workers ?? {}).filter(([id, row]) => row?.blocked && !volunteerWorkerIds.has(String(id))).map(([id]) => id),
+    ...(result.planned?.skipped ?? []).filter((row) => row.kind === "wage" && row.reason === "old-wage-debt" && !volunteerWorkerIds.has(String(row.recipientId))).map((row) => row.recipientId)
   ]);
   holding.finance = result.finance;
   holding.storage.moneyCopper = result.treasuryCopper;

@@ -281,6 +281,12 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       outboundHasOffers: outboundOffers.length > 0,
       outboundHasForSaleStock: Boolean(outbound?.hasForSaleStock),
       outboundShowSection: Boolean(outbound?.hasForSaleStock),
+      outboundNeedsForSaleHint: Boolean(!outbound?.hasForSaleStock && permissions.canUseStorage && (holding?.storage?.resources ?? []).some((row) => {
+        const qty = Math.max(0, Number(row?.qty ?? row?.quantity) || 0);
+        if (qty <= 0 || row?.resourceId === "money" || row?.isMoney) return false;
+        if (!permissions.isGM && (row?.visibility === "gm" || row?.gmOnly === true || hiddenRooms.has(String(row?.roomId ?? row?.storageRoomId ?? "outdoors")))) return false;
+        return !row?.forSale;
+      })),
       outboundStockCount: Math.max(0, Number(outbound?.forSaleResourceCount) || 0),
       outboundUnavailableForSaleCount: Math.max(0, Number(outbound?.unavailableForSaleCount) || 0),
       outboundSelectedUnits: Math.max(0, Number(outbound?.selectedUnits) || 0),

@@ -294,6 +294,52 @@ for (const preset of [LAPUTA_IMPORT.holding, RESTORATION_SETTLEMENT_PRESET, MAGN
 }
 assert.equal(LAPUTA_IMPORT.holding.buildings.list.length, 17);
 assert.equal(LAPUTA_IMPORT.holding.buildings.list.filter((building) => building.lifecycle === "active").length, 15);
+assert.equal(LAPUTA_IMPORT.holding.storage.moneyCopper, 15000, "Laputa starts with 150 gold");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "wood")?.qty, 100, "Laputa starts with 100 wood");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "stone")?.qty, 80, "Laputa starts with 80 stone");
+{
+  const pasture = LAPUTA_IMPORT.holding.buildings.list.find((entry) => entry.id === "laputa-building-pasture");
+  const herd = pasture?.production?.operations?.find((op) => op.kind === "livestock")?.herd;
+  assert.deepEqual([herd?.adults, herd?.breedingMales], [6, 1], "Laputa pasture starts with 5 cows and 1 bull");
+  const ship = LAPUTA_IMPORT.holding.special?.ships?.list?.find((entry) => entry.id === "laputa-ship-magnifique");
+  assert.equal(ship?.name, "Магнифик");
+  assert.equal(ship?.navigationMode, "world");
+  assert.equal(ship?.location?.kind, "home");
+  assert.equal(ship?.crewResidentIds?.length, 36, "Magnifique starts in Laputa with its full 36-person crew");
+  const resting = LAPUTA_IMPORT.holding.people.list.filter((person) => person.shipAssignment?.shipId === ship.id);
+  assert.equal(resting.length, 36);
+  const shoreLiving = LAPUTA_IMPORT.holding.people.list.filter((person) => !person.dead && !person.shipAssignment);
+  assert.equal(shoreLiving.length, 12, "Laputa retains its 12 settlement residents on shore");
+}
+// Volunteer labor can still work to recover from bankruptcy even while an old unpaid wage debt remains on the ledger.
+{
+  const lumber = instantiateBuildingV74("lumbermill", { id: "lumber-debt", lifecycle: "active", baseUpkeepMonthlyCopper: 0, operatingUpkeepMonthlyCopper: 0 });
+  const craftOp = lumber.production.operations.find((op) => op.kind === "craft");
+  craftOp.finance = { ...(craftOp.finance ?? {}), operatingUpkeepCopper: 0 };
+  const baseWorker = worker("debtor", lumber.id, `craft:${craftOp.id}`, 8, { volunteer: false });
+  const makeDebtHolding = (volunteerLabor) => {
+    const h = holding([lumber], [{ ...structuredClone(baseWorker), attributes: { strength: 3 }, volunteerLabor }], [], 0);
+    h.gm.calendaria = { lastQd: 40 };
+    h.finance = {
+      version: 1,
+      obligations: [{
+        id: "old-wage-1", kind: "wage", recipientKind: "resident", recipientId: "debtor", sourceId: "debtor",
+        periodKey: "tenday:1", periodIndex: 1, dueCopper: 20, paidCopper: 0, outstandingCopper: 20, status: "unpaid",
+        priorityGroup: 1, createdAt: "2026-01-01T00:00:00Z", meta: { recipientName: "debtor" }
+      }],
+      settlementRuns: []
+    };
+    return h;
+  };
+  const blockedRes = await run(makeDebtHolding(false));
+  assert.equal(blockedRes.ok, true);
+  assert.equal(blockedRes.report.production.outputs.length, 0, "paid worker with old wage debt remains blocked");
+  const volunteerRes = await run(makeDebtHolding(true));
+  assert.equal(volunteerRes.ok, true);
+  assert.ok(volunteerRes.report.production.outputs.length > 0, "explicit volunteer worker can still work despite old wage debt");
+  assert.equal(volunteerRes.preparedHolding.finance.obligations.find((row) => row.id === "old-wage-1")?.outstandingCopper, 20,
+    "old unpaid wage debt stays recorded on the ledger until paid");
+}
 for (const [id, lifecycle, constructionStatus, status, progress] of [
   ["laputa-building-lazaret", "building", "building", "Строится", 3],
   ["laputa-building-warehouse", "planned", "planned", "Проект", 0],

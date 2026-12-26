@@ -29,7 +29,7 @@ function standaloneSheriff(holding = {}) {
   const candidates = (holding?.people?.list ?? []).filter((person) => {
     if (!isResidentInPopulation(person, holding) || whole(person?.injuredDays) > 0) return false;
     if (!isSheriffAppointment(person)) return false;
-    return !financeWorkerBlockState({ finance: holding?.finance, workerId: text(person?.id) }).blocked;
+    return person?.volunteerLabor === true || !financeWorkerBlockState({ finance: holding?.finance, workerId: text(person?.id) }).blocked;
   });
   return candidates[0] ?? null;
 }

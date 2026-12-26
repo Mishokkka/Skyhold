@@ -19,7 +19,8 @@
       <span class="fbls-chip">Назначено {{model.normalQd}} + {{model.overtimeQd}} сверх.</span>
       <span class="fbls-chip">Уход: не хватает {{model.requiredGap}} эфф. QD</span>
       <span class="fbls-chip">Цели: остаток {{model.chosenGap}} QD</span>
-      <span class="fbls-chip" title="Оплата запланированных гражданских назначений, без содержания зданий, армии и строительства">Оплата плана: {{model.wage}} ММ</span>
+      <span class="fbls-chip" title="Оплата запланированных гражданских назначений (без содержания зданий, армии и строительства)">Зарплаты плана: {{model.wage}} ММ</span>
+      {{#if buildingUpkeep}}<span class="fbls-chip" title="Зарплаты плана ({{model.wage}} ММ) + базовое содержание зданий ({{buildingUpkeep}} ММ). Без учёта стройки, армии, кораблей и политики.">База за десятник: {{estimatedTotalCost}} ММ (содержание {{buildingUpkeep}})</span>{{/if}}
     </div>
     <div class="fbls-toolbar">
       <div class="fbls-action-group" role="group" aria-label="Вид плана">

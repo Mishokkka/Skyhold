@@ -10,8 +10,8 @@ export const LAPUTA_IMPORT = {
     overview: {
       status: "Стабильно",
       period: "Дождеход 881 г.П.П.",
-      description: "Остров-летяга с поселением игроков. Постройки подтягиваются из актуального каталога шаблонов v21.",
-      publicNotes: "Стартовый состав Лапуты: 12 живых жителей, 9 погибших на кладбище, стройбригада, 15 построенных и 2 строящихся объекта.",
+      description: "Остров-летяга с поселением игроков. Постройки подтягиваются из актуального каталога шаблонов v22.",
+      publicNotes: "Стартовый состав Лапуты: 12 живых жителей, 9 погибших на кладбище, стройбригада, 15 построенных и 2 строящихся объекта, пастбище с 5 коровами и 1 быком, стартовые запасы и приписанный корабль «Магнифик».",
       population: 12,
       morale: 0,
       moraleBase: 0,
@@ -419,7 +419,7 @@ export const LAPUTA_IMPORT = {
       ]
     },
     buildings: {
-      notes: "Постройки Лапуты подтягивают параметры, операции и лимиты из актуального каталога шаблонов v21.",
+      notes: "Постройки Лапуты подтягивают параметры, операции и лимиты из актуального каталога шаблонов v22.",
       list: [
         { id: "laputa-building-house-1", templateId: "common-house", name: "Дом-1", lifecycle: "active" },
         { id: "laputa-building-house-2", templateId: "common-house", name: "Дом-2", lifecycle: "active" },
@@ -432,7 +432,7 @@ export const LAPUTA_IMPORT = {
         { id: "laputa-building-tavern", templateId: "inn", name: "Таверна", lifecycle: "active" },
         { id: "laputa-building-cemetery", templateId: "cemetery", lifecycle: "active" },
         { id: "laputa-building-garden", templateId: "garden", lifecycle: "active" },
-        { id: "laputa-building-pasture", templateId: "pasture", lifecycle: "active" },
+        { id: "laputa-building-pasture", templateId: "pasture", lifecycle: "active", initialHerd: { adults: 6, breedingMales: 1 } },
         { id: "laputa-building-lumbermill", templateId: "lumbermill", lifecycle: "active" },
         { id: "laputa-building-quarry", templateId: "quarry", lifecycle: "active" },
         { id: "laputa-building-fasti-shop", templateId: "fasti-shop", lifecycle: "active" },
@@ -442,11 +442,55 @@ export const LAPUTA_IMPORT = {
     },
     special: {
       notes: "",
-      list: []
+      list: [],
+      ships: {
+        list: [
+          {
+            id: "laputa-ship-magnifique",
+            name: "Магнифик",
+            navigationMode: "world",
+            profileId: "merchant-barque",
+            commanderName: "Элина Траззмар",
+            commanderResidentId: "",
+            coCommanderResidentIds: [],
+            crewResidentIds: [],
+            crewTarget: 36,
+            commanderRef: "",
+            coCommanderRefs: [],
+            crewRefs: [],
+            speedKmPerDay: 150,
+            cargoTonnes: 500,
+            capacityLoadPoints: 4000,
+            hiddenCapacityLoadPoints: 200,
+            condition: "ready",
+            traits: ["Тайники"],
+            status: "docked",
+            onboardCopper: 0,
+            location: { kind: "home", id: "laputa", regionId: "novand", label: "Лапута" },
+            timelineQd: 0,
+            worldLedger: [],
+            pendingPortBillCopper: 0,
+            homeUpkeepCopperPerDay: 60,
+            idleUpkeepCopperPerDay: 60,
+            homeUpkeepEnabled: true,
+            portBilling: { scope: "home", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 60, chargedCopper: 0, carriedCopper: 0 },
+            routePlan: { destination: "", distanceKm: 0, portDays: 0, preparationCopper: 0, upkeepPerDayCopper: 0, rewardCopper: 0 },
+            attentionByDirection: {},
+            activeVoyage: null
+          }
+        ],
+        offers: [],
+        offerPeriod: null,
+        history: []
+      }
     },
     storage: {
+      moneyCopper: 15000,
       notes: "",
-      resources: []
+      resources: [
+        { id: "laputa-res-wood", resourceId: "wood", name: "Древесина", qty: 100, unit: "ед.", roomId: "outdoors" },
+        { id: "laputa-res-stone", resourceId: "stone", name: "Камень", qty: 80, unit: "ед.", roomId: "outdoors" }
+      ]
     },
     gm: {
       notes: "",

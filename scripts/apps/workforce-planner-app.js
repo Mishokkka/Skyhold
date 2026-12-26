@@ -207,8 +207,17 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const error = this.dirty ? workforceDraftError(this.base, this.draft, this.permissions) : "";
     const adultCapacity = workforceCapacity({ ageGroup: "Вз" }, holding);
     const readonlyReason = this.permissions.mayEditBuildings ? this.permissions.authorityStatus.detail : editUnavailableMessage;
+    const buildingUpkeep = (display.buildings?.list ?? []).reduce((sum, building) => {
+      if (!(building?.lifecycle === "active" || building?.built === true)) return sum;
+      if (!this.permissions.isGM && building?.visibility === "gm") return sum;
+      const monthly = Math.max(0, Math.floor(Number(building?.baseUpkeepMonthlyCopper) || 0));
+      return sum + Math.ceil(monthly / 3);
+    }, 0);
+    const estimatedTotalCost = (Number(model?.wage) || 0) + buildingUpkeep;
     return { ...context, hasHolding: true, holdingName: holding.name, isGM: this.permissions.isGM, canEdit,
       adultCapacity,
+      buildingUpkeep,
+      estimatedTotalCost,
       readonlyReason: canEditNow ? "" : readonlyReason,
       outcomeWarning: !canEditNow && awaitingSave ? inaccessiblePendingWarning : "",
       tasksView: this.view === "tasks", peopleView: this.view === "people", rows, model, query: this.query,

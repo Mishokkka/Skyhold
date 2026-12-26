@@ -52,7 +52,7 @@ export function storeProductionOutput(holding, resource, qty) {
         draft.storage.moneyCopper += amount;
         return;
       }
-      const { batches, ageQd, internalDemandAvailableFromQd, ...fields } = input;
+      const { batches, ageQd, periodAgeTailQd, internalDemandAvailableFromQd, ...fields } = input;
       const row = normalizeResourceRow({ ...fields, qty: 0, batches: [] });
       const key = storageResourceStackKey(row);
       let stack = draft.storage.resources.find((candidate) => storageResourceStackKey(candidate) === key);
@@ -61,7 +61,7 @@ export function storeProductionOutput(holding, resource, qty) {
         stack = row;
         draft.storage.resources.push(stack);
       }
-      addResourceBatches(stack, batches === undefined ? { qty: amount, ageQd, internalDemandAvailableFromQd } : { batches }, { holding: draft });
+      addResourceBatches(stack, batches === undefined ? { qty: amount, ageQd, periodAgeTailQd, internalDemandAvailableFromQd } : { batches }, { holding: draft });
     }
   } });
 }

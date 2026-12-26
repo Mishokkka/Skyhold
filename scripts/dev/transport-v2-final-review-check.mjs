@@ -88,6 +88,25 @@ await check("incoming resource lots with pre-aged arrivals keep their freshness 
     [[2, 12, 40]], "age includes time since dispatch and the tail of the tenday exactly once");
 });
 
+await check("40-QD bread arriving mid-tenday feeds the current tenday while uneaten remainder spoils at tenday close", async () => {
+  const f = fixture();
+  f.holding.people = { list: [
+    { id: "r1", name: "R1", age: 25, ageGroup: "Вз", visibility: "public" },
+    { id: "r2", name: "R2", age: 25, ageGroup: "Вз", visibility: "public" },
+    { id: "r3", name: "R3", age: 25, ageGroup: "Вз", visibility: "public" }
+  ] };
+  f.holding.storage.resources = [];
+  const services = [service({ firstQd: 4, travelQd: 2 })];
+  const bread = lot({ lotId: "fresh-bread", resourceId: "bread", name: "Хлеб", qty: 55, shelfLifeQd: 40 });
+  bookTransportOrder({ state: f.data.meta.transportV2, holding: f.holding, services, direction: "inbound", id: "buy-bread",
+    plan: planTransportChain({ cargo: [bread], services, startQd: 0 }) });
+  const after = await period(f);
+  const h = after.holdings[0];
+  assert.equal(h.gm?.hunger?.level ?? 0, 0, "fresh arriving bread must feed residents during the tenday with zero hunger");
+  const breadLeft = (h.storage?.resources ?? []).filter(row => row.resourceId === "bread").reduce((sum, row) => sum + (row.qty || 0), 0);
+  assert.equal(breadLeft, 0, "uneaten 40-QD bread remainder (25) must expire at tenday close once age reaches 40 QD");
+});
+
 async function period(f) {
   let stored = bindSharedMarkets(structuredClone(f.data));
   const skipped = Symbol("skip");

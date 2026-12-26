@@ -145,6 +145,19 @@ export async function prepareSingleTenday(input, deps) {
         ? `Накопленный долг казны: ${deps.formatCurrency(totalDeficit)}.`
         : `Дефицит казны: ${deps.formatCurrency(totalDeficit)}.`;
     warnings.push({ key: "treasury", severity: "danger", text: deficitText });
+    const blockedWorkers = report?.finance?.skippedWorkers?.size
+      || Object.values(report?.finance?.blockers?.workers ?? {}).filter((row) => row?.blocked).length;
+    if (blockedWorkers > 0) {
+      const readyCrops = (preparedHolding.buildings?.list ?? [])
+        .filter((building) => (building?.production?.operations ?? []).some((op) => op?.kind === "agriculture" && ["ready", "harvesting"].includes(op.phase)))
+        .map((building) => building.name || "Поле");
+      const cropHint = readyCrops.length ? ` В том числе ждёт уборки: ${readyCrops.join(", ")}.` : "";
+      warnings.push({
+        key: "treasury-debt-block",
+        severity: "warning",
+        text: `Работников заблокировано старым долгом по зарплате: ${blockedWorkers}.${cropHint} Погасите долг или временно включите нужным жителям «Добровольный труд», чтобы не останавливать сбор еды и базовые работы.`
+      });
+    }
   }
   if ((report?.skipped ?? []).length) warnings.push({ key: "skipped", severity: "warning", text: `Не выполнено операций: ${report.skipped.length}.` });
   if (dueEvents.length) warnings.push({ key: "due-events", severity: "warning", text: `Подошёл срок запланированных событий: ${dueEvents.length}.` });

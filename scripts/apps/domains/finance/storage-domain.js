@@ -361,7 +361,7 @@ _storageAdd(holding, resource = {}, qty = 0) {
   if (amount > 0) {
     const input = Object.prototype.hasOwnProperty.call(resource, "batches")
       ? { batches: resource.batches }
-      : { qty: amount, ageQd: resource.ageQd, internalDemandAvailableFromQd: resource.internalDemandAvailableFromQd };
+      : { qty: amount, ageQd: resource.ageQd, periodAgeTailQd: resource.periodAgeTailQd, internalDemandAvailableFromQd: resource.internalDemandAvailableFromQd };
     addResourceBatches(row, input, { holding, makeId });
   } else takeResourceBatches(row, Math.abs(amount), { holding, makeId });
   return row;
