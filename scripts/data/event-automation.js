@@ -20,6 +20,9 @@ function normalizeTendayEventBundle(rows = []) {
     totalWeight: Math.max(0, toNumber(row.totalWeight, 0)),
     newcomer: Boolean(row.newcomer),
     arrivalRoll: row.arrivalRoll === null || row.arrivalRoll === undefined ? null : Math.max(1, Math.min(100, Math.floor(toNumber(row.arrivalRoll, 1)))),
+    arrivalChance: row.arrivalChance === null || row.arrivalChance === undefined ? null : Math.max(0, Math.min(100, Math.floor(toNumber(row.arrivalChance, 0)))),
+    arrivalUpgraded: ["family", "specialist"].includes(String(row.arrivalUpgraded ?? "")) ? String(row.arrivalUpgraded) : "",
+    arrivalGroupId: String(row.arrivalGroupId ?? "").slice(0, 128),
     decisionId: String(row.decisionId ?? `${row.eventId || "event"}:${index + 1}`),
     effectStatus: ["pending", "applied", "scheduled", "none"].includes(String(row.effectStatus ?? ""))
       ? String(row.effectStatus)

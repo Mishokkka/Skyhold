@@ -1,0 +1,462 @@
+import { clone, makeId, toNumber } from "../../data/utils.js";
+import { isResidentInPopulation } from "../../data/resident-presence.js";
+import { buildingOperationalState } from "../../core/building-state.js";
+import { generateResidents } from "../../generators/resident-generator.js";
+import {
+  MAX_ARRIVAL_ARCHIVE,
+  MAX_ARRIVAL_GROUPS,
+  MAX_ARRIVAL_MEMBERS_PER_GROUP,
+  normalizeArrivalGroup,
+  normalizeArrivalMember
+} from "../../data/arrivals-state.js";
+
+export const ARRIVAL_BASE_CHANCE = 66;
+export const ARRIVAL_MORALE_STEP_CHANCE = 2;
+export const ARRIVAL_NO_BEDS_PENALTY = 30;
+export const ARRIVAL_DEFAULT_TTL_QD = 40;
+export const MAX_REPUTATION_GROUPS_PER_PERIOD = 3;
+
+const MORALE_MIN = -30;
+const MORALE_MAX = 30;
+
+function whole(value, fallback = 0) {
+  const parsed = Math.floor(toNumber(value, fallback));
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function rollPercent(random) {
+  return Math.floor(random() * 100) + 1;
+}
+
+/**
+ * Compute residential bed capacity and vacancy across active operational buildings.
+ * Matches assignResidentsToFreeHousing by counting in-population living residents.
+ */
+export function holdingHousingAvailability(holding = {}) {
+  const buildings = Array.isArray(holding?.buildings?.list) ? holding.buildings.list : [];
+  const mothballed = holding?.finance?.buildingStates ?? {};
+  let totalBeds = 0;
+  for (const building of buildings) {
+    if (!building || building.visibility === "gm") continue;
+    const state = buildingOperationalState(building);
+    if (!state.operational) continue;
+    if (mothballed?.[String(building.id ?? "")]?.mothballed) continue;
+    const capacity = Math.max(0, whole(building?.housing?.capacity, 0));
+    if (capacity > 0) totalBeds += capacity;
+  }
+  const people = Array.isArray(holding?.people?.list) ? holding.people.list : [];
+  const occupiedBeds = people.filter((person) => person && person.visibility !== "gm" && isResidentInPopulation(person, holding)).length;
+  return {
+    totalBeds,
+    occupiedBeds,
+    freeBeds: totalBeds - occupiedBeds
+  };
+}
+
+/**
+ * Determine whether natural reputation arrivals can reach this holding.
+ * Simple worlds without a configured route graph stay open; worlds with a route graph require
+ * at least one route link for the holding's region unless the GM allows arrivals without routes.
+ */
+export function holdingHasOpenArrivalRoute(holding = {}, regionOptions = []) {
+  if (holding?.gm?.arrivalsAllowWithoutRoutes === true) {
+    return { open: true, reason: "" };
+  }
+  if (holding?.gm?.arrivalsIsolated === true) {
+    return { open: false, reason: "Поселение изолировано настройкой ГМа." };
+  }
+  const regions = Array.isArray(regionOptions) ? regionOptions : [];
+  const hasRouteGraph = regions.some((region) => Array.isArray(region?.links) && region.links.length > 0);
+  if (!hasRouteGraph) {
+    return { open: true, reason: "" };
+  }
+  const regionId = String(holding?.overview?.region ?? "").trim();
+  if (!regionId) {
+    return { open: true, reason: "" };
+  }
+  const current = regions.find((region) => String(region?.value ?? "") === regionId);
+  if (!current) {
+    return { open: true, reason: "" };
+  }
+  const hasDirectLink = Array.isArray(current.links) && current.links.some((link) => {
+    const target = String(link?.to ?? link?.regionId ?? link ?? "").trim();
+    return target && target !== regionId;
+  });
+  if (hasDirectLink) return { open: true, reason: "" };
+  const hasInboundLink = regions.some((region) => String(region?.value ?? "") !== regionId
+    && Array.isArray(region?.links)
+    && region.links.some((link) => String(link?.to ?? link?.regionId ?? link ?? "").trim() === regionId));
+  if (hasInboundLink) return { open: true, reason: "" };
+  return { open: false, reason: "У региона поселения нет открытых маршрутов: самотёк отключён." };
+}
+
+/**
+ * Pure formula for one Reputation 6 arrival roll:
+ *   rawChance = 66 + 2 * clamp(morale, -30, 30) - (freeBeds <= 0 ? 30 : 0)
+ * Excess above 100% converts into a bonus roll for a family group or specialist upgrade.
+ */
+export function computeArrivalChance({ morale = 0, freeBeds = 1, routeOpen = true } = {}) {
+  const clampedMorale = Math.max(MORALE_MIN, Math.min(MORALE_MAX, Math.trunc(toNumber(morale, 0))));
+  if (!routeOpen) {
+    return {
+      blocked: true,
+      morale: clampedMorale,
+      freeBeds: whole(freeBeds, 0),
+      noBedsPenalty: 0,
+      rawChance: 0,
+      effectiveChance: 0,
+      excessChance: 0
+    };
+  }
+  const beds = whole(freeBeds, 0);
+  const noBedsPenalty = beds <= 0 ? ARRIVAL_NO_BEDS_PENALTY : 0;
+  const rawChance = ARRIVAL_BASE_CHANCE + (ARRIVAL_MORALE_STEP_CHANCE * clampedMorale) - noBedsPenalty;
+  return {
+    blocked: false,
+    morale: clampedMorale,
+    freeBeds: beds,
+    noBedsPenalty,
+    rawChance,
+    effectiveChance: Math.max(0, Math.min(100, rawChance)),
+    excessChance: Math.max(0, rawChance - 100)
+  };
+}
+
+function extractSurname(name = "") {
+  const parts = String(name ?? "").trim().split(/\s+/).filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 1] : "";
+}
+
+function applySharedFamilySurname(members = []) {
+  if (members.length < 2) return "";
+  const surname = extractSurname(members[0]?.name);
+  if (!surname) return "";
+  for (let i = 1; i < members.length; i += 1) {
+    const parts = String(members[i]?.name ?? "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      members[i].name = `${parts[0]} ${surname}`;
+    } else if (parts.length === 1) {
+      members[i].name = `${parts[0]} ${surname}`;
+    }
+  }
+  return surname;
+}
+
+function profileForMorale(morale, upgraded, random) {
+  if (upgraded === "specialist") {
+    return { arrival: "specialists", ageMode: "adults", traitMode: morale >= 15 ? "soft" : "normal" };
+  }
+  if (upgraded === "family") {
+    return { arrival: morale < 0 ? "refugees" : "settlers", ageMode: "families", traitMode: morale >= 15 ? "soft" : "normal" };
+  }
+  if (morale < 0) {
+    return { arrival: "refugees", ageMode: "normal", traitMode: morale <= -15 ? "danger" : "normal" };
+  }
+  if (morale >= 15) {
+    return { arrival: random() < 0.35 ? "workers" : "settlers", ageMode: "normal", traitMode: "soft" };
+  }
+  return { arrival: random() < 0.45 ? "workers" : "settlers", ageMode: "normal", traitMode: "normal" };
+}
+
+function defaultMemberGenerator({ holding, quantity, arrival, ageMode, traitMode }) {
+  return generateResidents({ quantity, culture: "current", arrival, ageMode, traitMode, holding });
+}
+
+function buildPublicHook({ kind, members, upgraded, morale }) {
+  const backgrounds = [...new Set(members.map((m) => String(m.background ?? "").trim()).filter(Boolean))].slice(0, 3);
+  const bgText = backgrounds.length ? ` (${backgrounds.join(", ")})` : "";
+  if (kind === "family") {
+    return `Прибыли вместе и хотят остаться семьёй${bgText}.`;
+  }
+  if (kind === "party") {
+    return `Прибыли одной артелью и просят принять их вместе${bgText}.`;
+  }
+  if (upgraded === "specialist") {
+    return `Опытный специалист, привлечённый славой и условиями поселения${bgText}.`;
+  }
+  if (morale < 0) {
+    return `Ищет пристанище несмотря на слухи о трудных временах${bgText}.`;
+  }
+  return `Услышал о поселении и ищет работу и кров${bgText}.`;
+}
+
+function groupTitleFor(kind, members, surname = "") {
+  if (members.length === 1) {
+    const solo = members[0];
+    return solo.background ? `${solo.name || "Прибывший"} · ${solo.background}` : (solo.name || "Прибывший житель");
+  }
+  if (kind === "family") {
+    return surname ? `Семья ${surname} (${members.length} чел.)` : `Семья переселенцев (${members.length} чел.)`;
+  }
+  return `Артель переселенцев (${members.length} чел.)`;
+}
+
+function buildHousingNote(memberCount, freeBeds) {
+  if (freeBeds >= memberCount) return "";
+  if (freeBeds <= 0) {
+    return `Свободных мест жилья нет (нужно: ${memberCount}). При принятии поселению понадобится жильё.`;
+  }
+  return `Свободно мест жилья: ${freeBeds}, нужно: ${memberCount}. Не всем хватит коек.`;
+}
+
+/**
+ * Roll Reputation arrival outcomes for all 6s rolled in a tenday (or manual GM check)
+ * and generate draft candidate groups (solo, indivisible family, or merged party).
+ */
+export function rollReputationArrivals(holding = {}, {
+  successes = 0,
+  morale = 0,
+  regionOptions = [],
+  currentQd = 0,
+  periodKey = "",
+  ttlQd = ARRIVAL_DEFAULT_TTL_QD,
+  createdAt = new Date().toISOString(),
+  random = Math.random,
+  d100 = null,
+  generateMembers = null
+} = {}) {
+  const count = Math.max(0, whole(successes, 0));
+  const housing = holdingHousingAvailability(holding);
+  const route = holdingHasOpenArrivalRoute(holding, regionOptions);
+  const odds = computeArrivalChance({ morale, freeBeds: housing.freeBeds, routeOpen: route.open });
+  const roll100 = typeof d100 === "function" ? d100 : () => rollPercent(random);
+  const makeMembers = typeof generateMembers === "function" ? generateMembers : defaultMemberGenerator;
+
+  const outcomes = [];
+  const rawGroups = [];
+  for (let index = 1; index <= count; index += 1) {
+    if (odds.blocked || odds.effectiveChance <= 0) {
+      outcomes.push({
+        index,
+        arrived: false,
+        arrivalRoll: null,
+        rawChance: odds.rawChance,
+        effectiveChance: odds.effectiveChance,
+        excessChance: odds.excessChance,
+        bonusRoll: null,
+        upgraded: "",
+        blockedReason: odds.blocked ? route.reason : "Шанс прихода снижен до 0%."
+      });
+      continue;
+    }
+
+    const guaranteed = odds.effectiveChance >= 100;
+    const roll = guaranteed ? null : roll100();
+    const arrived = guaranteed || roll <= odds.effectiveChance;
+    let bonusRoll = null;
+    let upgraded = "";
+    if (arrived && odds.excessChance > 0) {
+      bonusRoll = roll100();
+      if (bonusRoll <= odds.excessChance) {
+        upgraded = random() < 0.5 ? "family" : "specialist";
+      }
+    }
+
+    if (!arrived) {
+      outcomes.push({
+        index,
+        arrived: false,
+        arrivalRoll: roll,
+        rawChance: odds.rawChance,
+        effectiveChance: odds.effectiveChance,
+        excessChance: odds.excessChance,
+        bonusRoll: null,
+        upgraded: "",
+        blockedReason: ""
+      });
+      continue;
+    }
+
+    const profile = profileForMorale(odds.morale, upgraded, random);
+    const quantity = upgraded === "family" ? (random() < 0.55 ? 2 : 3) : 1;
+    const generated = (makeMembers({ holding, quantity, ...profile }) ?? [])
+      .slice(0, MAX_ARRIVAL_MEMBERS_PER_GROUP)
+      .map((entry) => normalizeArrivalMember(entry));
+    if (!generated.length) {
+      outcomes.push({
+        index,
+        arrived: false,
+        arrivalRoll: roll,
+        rawChance: odds.rawChance,
+        effectiveChance: odds.effectiveChance,
+        excessChance: odds.excessChance,
+        bonusRoll,
+        upgraded,
+        blockedReason: ""
+      });
+      continue;
+    }
+    const kind = upgraded === "family" && generated.length > 1 ? "family" : "solo";
+    const surname = kind === "family" ? applySharedFamilySurname(generated) : "";
+    rawGroups.push({
+      index,
+      successIndices: [index],
+      kind,
+      surname,
+      upgraded,
+      rollMeta: {
+        successIndex: index,
+        d100: roll,
+        rawChance: odds.rawChance,
+        effectiveChance: odds.effectiveChance,
+        excessChance: odds.excessChance,
+        bonusRoll,
+        upgraded
+      },
+      members: generated
+    });
+    outcomes.push({
+      index,
+      arrived: true,
+      arrivalRoll: roll,
+      rawChance: odds.rawChance,
+      effectiveChance: odds.effectiveChance,
+      excessChance: odds.excessChance,
+      bonusRoll,
+      upgraded,
+      blockedReason: ""
+    });
+  }
+
+  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per tenday.
+  // Excess non-family, non-specialist solo arrivals merge into ordinary parties up to 3 members;
+  // families and specialists never get forcibly merged with strangers, and overflow beyond capacity
+  // is explicitly recorded as not arrived rather than silently dropped.
+  const consolidated = [];
+  const overflowIndices = new Set();
+  for (const item of rawGroups) {
+    if (consolidated.length < MAX_REPUTATION_GROUPS_PER_PERIOD) {
+      consolidated.push(item);
+      continue;
+    }
+    const canMergeItem = item.kind === "solo" && item.upgraded !== "specialist";
+    const mergeTarget = canMergeItem
+      ? consolidated.find((target) => target.kind !== "family"
+        && target.upgraded !== "specialist"
+        && target.members.length + item.members.length <= 3)
+      : null;
+    if (mergeTarget) {
+      mergeTarget.members.push(...item.members);
+      mergeTarget.successIndices.push(...item.successIndices);
+      if (mergeTarget.kind === "solo") mergeTarget.kind = "party";
+    } else {
+      for (const idx of item.successIndices) overflowIndices.add(idx);
+    }
+  }
+
+  const nowQd = Math.max(0, whole(currentQd, 0));
+  const expiresAtQd = ttlQd > 0 ? nowQd + whole(ttlQd, ARRIVAL_DEFAULT_TTL_QD) : 0;
+  const groupIdBySuccess = new Map();
+  const groups = consolidated.map((item) => {
+    const id = makeId("arr", 16);
+    const labelSuffix = item.successIndices.length > 1
+      ? `успехи ${item.successIndices.map((idx) => `#${idx}`).join(", ")}`
+      : `успех #${item.index}`;
+    const group = normalizeArrivalGroup({
+      id,
+      source: "reputation",
+      sourceLabel: `Слухи (Репутация, ${labelSuffix})`,
+      kind: item.kind,
+      indivisible: item.members.length > 1,
+      title: groupTitleFor(item.kind, item.members, item.surname),
+      publicHook: buildPublicHook({ kind: item.kind, members: item.members, upgraded: item.upgraded, morale: odds.morale }),
+      gmSecret: "",
+      housingNote: buildHousingNote(item.members.length, housing.freeBeds),
+      status: "draft",
+      createdAtQd: nowQd,
+      expiresAtQd,
+      periodKey,
+      createdAt,
+      rollMeta: item.rollMeta,
+      members: item.members,
+      votes: {}
+    });
+    if (group) {
+      for (const idx of item.successIndices) groupIdBySuccess.set(idx, group.id);
+    }
+    return group;
+  }).filter(Boolean);
+
+  // Attach resulting groupId back to outcomes; mark overflowed items consistently as not arrived.
+  for (const outcome of outcomes) {
+    if (!outcome.arrived) continue;
+    if (overflowIndices.has(outcome.index) || !groupIdBySuccess.has(outcome.index)) {
+      outcome.arrived = false;
+      outcome.groupId = "";
+      outcome.blockedReason = "Достигнут предел заявок прибывших за десятник.";
+      continue;
+    }
+    outcome.groupId = groupIdBySuccess.get(outcome.index);
+  }
+
+  return {
+    odds,
+    housing,
+    route,
+    outcomes,
+    groups
+  };
+}
+
+/**
+ * Expire pending draft/open arrival groups whose expiresAtQd has passed,
+ * archiving them into holding.people.arrivalArchive.
+ */
+export function expireStaleArrivals(holding, currentQd, { at = new Date().toISOString() } = {}) {
+  if (!holding?.people || !Array.isArray(holding.people.arrivals)) {
+    return { expiredGroups: [], openExpiredCount: 0 };
+  }
+  const nowQd = Math.max(0, whole(currentQd, 0));
+  const remaining = [];
+  const expiredGroups = [];
+  let openExpiredCount = 0;
+  for (const group of holding.people.arrivals) {
+    if (!group) continue;
+    const active = group.status === "draft" || group.status === "open";
+    const expiresAt = Math.max(0, whole(group.expiresAtQd, 0));
+    if (active && expiresAt > 0 && nowQd >= expiresAt) {
+      if (group.status === "open") openExpiredCount += 1;
+      const archived = normalizeArrivalGroup({
+        ...clone(group),
+        status: "expired",
+        decidedAt: at,
+        decisionNote: group.decisionNote || "Не дождались решения и покинули поселение."
+      }, { archive: true });
+      if (archived) expiredGroups.push(archived);
+    } else {
+      remaining.push(group);
+    }
+  }
+  if (expiredGroups.length) {
+    holding.people.arrivals = remaining.slice(-MAX_ARRIVAL_GROUPS);
+    const archive = Array.isArray(holding.people.arrivalArchive) ? holding.people.arrivalArchive : [];
+    holding.people.arrivalArchive = [...archive, ...expiredGroups].slice(-MAX_ARRIVAL_ARCHIVE);
+  }
+  return { expiredGroups, openExpiredCount };
+}
+
+/**
+ * Append newly generated arrival groups onto holding.people.arrivals without duplicating IDs
+ * and without silently evicting existing pending groups when the queue is full.
+ * Returns { added, droppedIds } so callers can update outcomes and warn the GM cleanly.
+ */
+export function appendArrivalGroups(holding, groups = []) {
+  if (!holding || !Array.isArray(groups) || !groups.length) return { added: [], droppedIds: [] };
+  holding.people ??= { notes: "", list: [], arrivals: [], arrivalArchive: [] };
+  if (!Array.isArray(holding.people.arrivals)) holding.people.arrivals = [];
+  const existing = new Set(holding.people.arrivals.map((group) => String(group?.id ?? "")));
+  const added = [];
+  const droppedIds = [];
+  for (const raw of groups) {
+    const group = normalizeArrivalGroup(raw);
+    if (!group || existing.has(group.id)) continue;
+    if (holding.people.arrivals.length >= MAX_ARRIVAL_GROUPS) {
+      droppedIds.push(group.id);
+      continue;
+    }
+    existing.add(group.id);
+    holding.people.arrivals.push(group);
+    added.push(group);
+  }
+  return { added, droppedIds };
+}

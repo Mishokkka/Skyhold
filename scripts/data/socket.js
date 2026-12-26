@@ -6,6 +6,7 @@ import { applyPlayerPatch, buildPlayerPatch, validatePlayerPatch } from "./playe
 import { makeId, toNumber } from "./utils.js";
 import { createShipSocketApi } from "./ship-socket.js";
 import { createPoliticsSocketApi } from "./politics-socket.js";
+import { createArrivalsSocketApi } from "./arrivals-socket.js";
 import { createWorkforceSocketApi } from "./workforce-socket.js";
 import { acceptsGmSocketResponse, acceptsPlayerSocketRequest, acceptsStorageSocketRequest } from "./socket-auth.js";
 import { appendHoldingOperation, findHoldingOperation } from "./operations.js";
@@ -43,6 +44,7 @@ export function createSkyholdSocketApi({
   executeConstructionOperation,
   executeShipOperation,
   executePoliticsOperation,
+  executeArrivalOperation,
   workforceStore,
   writeTimeoutMs = GM_WRITE_TIMEOUT_MS
 } = {}) {
@@ -56,6 +58,7 @@ export function createSkyholdSocketApi({
   };
   const ships = createShipSocketApi({ executeShipOperation, getData, writeTimeoutMs });
   const politics = createPoliticsSocketApi({ executePoliticsOperation, getData, writeTimeoutMs });
+  const arrivals = createArrivalsSocketApi({ executeArrivalOperation, getData, writeTimeoutMs });
   const workforce = createWorkforceSocketApi({ store: workforceStore, writeTimeoutMs });
 
   /**
@@ -352,6 +355,7 @@ export function createSkyholdSocketApi({
     if (!payload || typeof payload !== "object") return false;
     if (await ships.handleShipPayload(payload, senderId)) return true;
     if (await politics.handlePoliticsPayload(payload, senderId)) return true;
+    if (await arrivals.handleArrivalsPayload(payload, senderId)) return true;
     if (await workforce.handleWorkforcePayload(payload, senderId)) return true;
     if (["playerStorageOperationRequest", "playerConstructionOperationRequest"].includes(payload.type)
       && !acceptsStorageSocketRequest(payload, senderId)) return true;
@@ -683,6 +687,9 @@ export function createSkyholdSocketApi({
     requestMarketOperation,
     requestShipOperation: ships.requestShipOperation,
     requestPoliticsOperation: politics.requestPoliticsOperation,
+    requestArrivalOperation: arrivals.requestArrivalOperation,
+    emitArrivalsPublished: arrivals.emitArrivalsPublished,
+    setArrivalsPublishedListener: arrivals.setArrivalsPublishedListener,
     requestWorkforceOperation: workforce.requestWorkforceOperation,
     requestStorageOperation
   };

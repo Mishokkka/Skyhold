@@ -197,7 +197,7 @@
                       <header><div><span>{{kindLabel}} · {{stepLabel}}</span><h2>{{title}}</h2></div><div class="fbls-tenday-event-badges"><em>{{visibilityLabel}}</em><strong>{{rollText}}</strong></div></header>
                       <p>{{text}}</p>
                       {{#if hasGmText}}<div class="fbls-tenday-gm-note"><strong>GM</strong><span>{{gmText}}</span></div>{{/if}}
-                      {{#if isExternal}}<div class="fbls-tenday-newcomer"><i class="fa-solid fa-user-plus"></i><span>Проверка нового жителя: {{newcomerText}} · d100 {{arrivalRoll}}</span></div>{{/if}}
+                      {{#if isExternal}}<div class="fbls-tenday-newcomer"><i class="fa-solid fa-user-plus"></i><span>{{arrivalSummaryText}}</span></div>{{/if}}
                       {{#if hasEffects}}
                         <div class="fbls-tenday-event-effects"><strong>Декларативные эффекты</strong><ul>{{#each effects}}<li>{{text}}</li>{{/each}}</ul></div>
                       {{/if}}

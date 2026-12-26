@@ -18,6 +18,7 @@
     "economy:balance:check": "node scripts/dev/economy-balance-scenario-check.mjs",
     "finance:controls:check": "node scripts/dev/finance-controls-characterization-check.mjs",
     "reputation:check": "node scripts/dev/reputation-characterization-check.mjs",
+    "arrivals:check": "node scripts/dev/arrivals-characterization-check.mjs",
     "politics:check": "node scripts/dev/politics-availability-check.mjs && node scripts/dev/politics-rules-check.mjs && node scripts/dev/politics-operation-check.mjs && node scripts/dev/politics-period-check.mjs && node scripts/dev/politics-balance-check.mjs && node scripts/dev/politics-regression-check.mjs && node scripts/dev/politics-production-check.mjs && node scripts/dev/politics-completion-check.mjs",
     "settlement:effects:check": "node scripts/dev/settlement-effects-characterization-check.mjs",
     "control:check": "node scripts/dev/control-tab-check.mjs",

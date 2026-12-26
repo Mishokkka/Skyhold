@@ -1,4 +1,5 @@
 import { allocationFunctionId, allocationSourceId } from "./labor-primitives.js";
+import { clone } from "./utils.js";
 
 export function buildingProductionOperations(building) {
   return building?.production?.version === 2 && Array.isArray(building.production.operations)
@@ -7,6 +8,12 @@ export function buildingProductionOperations(building) {
 
 export const productionOperationFunctionId = (operation) => `${operation.kind}:${operation.id}`;
 const legacyProductionLineFunctionId = (line, index) => `production:${String(line?.id ?? "").trim() || `line-${index + 1}`}`;
+
+export function sanitizeArrivalGroupForPlayer(group) {
+  if (!group || group.status !== "open") return null;
+  const { gmSecret: _gmSecret, rollMeta: _rollMeta, ...publicGroup } = clone(group);
+  return publicGroup;
+}
 
 export function canReadHolding(holding, user = globalThis.game?.user) {
   if (!holding) return false;
@@ -65,10 +72,13 @@ export function readableWorkHolding(holding, user = globalThis.game?.user) {
     return workAllocations.length === person.workAllocations.length ? person : { ...person, workAllocations };
   });
   const visiblePersonIds = new Set(people.map((person) => String(person?.id ?? "")));
+  const arrivals = Array.isArray(holding.people?.arrivals)
+    ? holding.people.arrivals.map((group) => sanitizeArrivalGroupForPlayer(group)).filter(Boolean)
+    : [];
   const plan = holding.workforcePlan;
   const visible = (row) => canReadWorkTarget(holding, row, user);
   const visibleLock = (row) => visible(row) && (!row?.personId || visiblePersonIds.has(String(row.personId)));
-  return { ...holding, buildings: { ...holding.buildings, list: buildings }, people: { ...holding.people, list: people },
+  return { ...holding, buildings: { ...holding.buildings, list: buildings }, people: { ...holding.people, list: people, arrivals, arrivalArchive: [] },
     ...(plan ? { workforcePlan: { ...plan, productionGoals: (plan.productionGoals ?? []).filter(visible),
       locks: (plan.locks ?? []).filter(visibleLock) } } : {}) };
 }

@@ -148,6 +148,31 @@ export function checkReputationCharacterization() {
   assert.equal(buildingServiceEffectFactor(staffedHolding, passiveMonument), 1, "Passive infrastructure stays active when operational");
   assert.equal(buildingConfirmedSocialStatus(staffedHolding, passiveMonument).active, true, "Passive monuments without an active service contract do not require tenday work traces");
 
+  // Stepped population reputation tiers: 25 -> +1, 60 -> +2, 110 -> +3, 180+ -> +4 (capped), excluding dead residents.
+  const harness = createHarness();
+  const popCase = (living, dead = 0) => harness._reputationSummary({
+    buildings: { list: [] },
+    people: {
+      list: [
+        ...Array.from({ length: living }, (_, i) => ({ id: `alive-${i}`, dead: false })),
+        ...Array.from({ length: dead }, (_, i) => ({ id: `dead-${i}`, dead: true }))
+      ]
+    },
+    gm: { modifiers: { reputation: 0 } }
+  });
+  assert.equal(popCase(0).total, 0);
+  assert.equal(popCase(24, 10).total, 0, "dead residents must not push population past tier 25");
+  assert.equal(popCase(25).populationBonus, 1);
+  assert.equal(popCase(25).total, 1);
+  assert.match(popCase(25).tooltip, /Население \(25 жит\., Поселение\): \+1/);
+  assert.equal(popCase(59).populationBonus, 1);
+  assert.equal(popCase(60).populationBonus, 2);
+  assert.equal(popCase(109).populationBonus, 2);
+  assert.equal(popCase(110).populationBonus, 3);
+  assert.equal(popCase(179).populationBonus, 3);
+  assert.equal(popCase(180).populationBonus, 4);
+  assert.equal(popCase(400).populationBonus, 4, "population reputation bonus must stay capped at +4");
+
   return { repeated: repeatedSummary.rawTotal, legacy: legacySummary.rawTotal, negative: negativeSummary.rawTotal };
 }
 

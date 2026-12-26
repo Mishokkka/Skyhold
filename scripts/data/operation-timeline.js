@@ -19,6 +19,7 @@ function operationIcon(type = "") {
   if (type === "market-purchase") return "fa-solid fa-store";
   if (type === "market-outbound") return "fa-solid fa-truck-fast";
   if (type === "ship-operation") return "fa-solid fa-ship";
+  if (type === "arrivals") return "fa-solid fa-user-plus";
   if (type === "tenday") return "fa-solid fa-calendar-check";
   return "fa-solid fa-clock-rotate-left";
 }
