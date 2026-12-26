@@ -305,6 +305,7 @@ assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceI
   assert.equal(ship?.name, "Магнифик");
   assert.equal(ship?.navigationMode, "world");
   assert.equal(ship?.location?.kind, "home");
+  assert.equal(ship?.onboardCopper, 55000, "Magnifique starts with 550 gold (55000 copper) onboard");
   assert.equal(ship?.crewResidentIds?.length, 36, "Magnifique starts in Laputa with its full 36-person crew");
   const resting = LAPUTA_IMPORT.holding.people.list.filter((person) => person.shipAssignment?.shipId === ship.id);
   assert.equal(resting.length, 36);

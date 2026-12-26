@@ -465,7 +465,7 @@ export const LAPUTA_IMPORT = {
             condition: "ready",
             traits: ["Тайники"],
             status: "docked",
-            onboardCopper: 0,
+            onboardCopper: 55000,
             location: { kind: "home", id: "laputa", regionId: "novand", label: "Лапута" },
             timelineQd: 0,
             worldLedger: [],
