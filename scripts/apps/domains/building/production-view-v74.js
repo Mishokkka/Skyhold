@@ -8,11 +8,15 @@ const seasons = (values = []) => values.map((key) => season[key]).join(", ");
 const days = (qd) => Math.ceil(Math.max(0, qd) / 4);
 export function formatRecipeFlow(recipe) {
   if (!recipe) return "";
-  const fmt = (rows) => (rows ?? []).map((row) => {
+  const fmt = (rows, sep = " + ") => (rows ?? []).map((row) => {
     const group = row.resourceGroup || row.resourceId?.match(/^group:(.+)$/)?.[1];
     return `${row.qty} ${materialGroup(group)?.label || resourceLabel({ resourceId: row.resourceId, name: row.name })}`;
-  }).join(" + ");
-  const inputs = fmt([...(recipe.inputs ?? []), ...(recipe.fuel ?? [])]);
+  }).join(sep);
+  const inputPart = fmt(recipe.inputs ?? []);
+  const fuelRows = recipe.fuel ?? [];
+  const fuelOr = recipe.fuelMode === "or" && fuelRows.length > 1;
+  const fuelPart = fuelOr ? fmt(fuelRows, " или ") : fmt(fuelRows, " + ");
+  const inputs = [inputPart, fuelPart ? (fuelOr && inputPart ? `(${fuelPart})` : fuelPart) : ""].filter(Boolean).join(" + ");
   const outputs = fmt(recipe.outputs ?? []);
   if (!outputs) return "";
   return inputs ? `${inputs} → ${outputs}` : `→ ${outputs}`;

@@ -197,4 +197,12 @@ const fractionalCostPlan = planStorageCosts({
 assert.equal(fractionalCostPlan.ok, true);
 assert.equal(fractionalCostPlan.costs[0]?.qty, 2, "a positive fractional runtime cost must round up");
 
+// PR #68: fuel.hearth lets Wood belong to both timber and hearth fuel while keeping industrial fuel strict.
+assert.equal(materialGroup("Печное топливо")?.id, "fuel.hearth");
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "timber"), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "fuel.hearth"), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "fuel"), false);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-solid", name: "Твёрдое топливо" }, "fuel.hearth", { id: "fuel-solid", categoryTag: "fuel" }), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-liquid", name: "Жидкое топливо" }, "fuel.hearth", { id: "fuel-liquid", categoryTag: "fuel" }), false);
+
 console.log("FBL Skyhold material groups: parsing, catalog tags, selection, splitting and overlap safety passed.");

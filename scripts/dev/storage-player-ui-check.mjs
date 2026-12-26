@@ -1025,7 +1025,7 @@ game.user.isGM = false;
     let confirmation = "";
     demolition._confirmAction = async (text) => {
       confirmation = text;
-      data.holdings[0].storage.resources.push(milk(8));
+      data.holdings[0].storage.resources.push(milk(16));
       return true;
     };
     game.user.isGM = true;
@@ -1035,10 +1035,10 @@ game.user.isGM = false;
     assert.equal(data.holdings[0].storage.resources[0].roomId, "cold");
     assert.deepEqual(data.holdings[0].storage.log, []);
     demolition._confirmAction = async (text) => { confirmation = text; return true; };
-    for (const ageQd of [7, 8, 9]) {
+    for (const ageQd of [15, 16, 17]) {
       reset([milk(ageQd)]);
       await remove();
-      const holding = data.holdings[0], stored = holding.storage.resources[0], expired = ageQd >= 8;
+      const holding = data.holdings[0], stored = holding.storage.resources[0], expired = ageQd >= 16;
       assert.equal(holding.buildings.list.length, 0);
       assert.equal(stored.roomId, "outdoors");
       assert.equal(stored.qty, expired ? 0 : 2);

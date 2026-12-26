@@ -403,7 +403,7 @@ export function checkStorageCharacterization() {
     cold.buildings.list = [storageBuilding("cellar", 5)];
     cold.buildings.list[0].storage.shelfLifeMultiplier = 3;
     cold.storage.resources = [
-      resource("old-milk", "milk", 2, "cellar", { batches: [{ id: "milk-batch", qty: 2, ageQd: 8 }] }),
+      resource("old-milk", "milk", 2, "cellar", { batches: [{ id: "milk-batch", qty: 2, ageQd: 16 }] }),
       resource("wood-in-cellar", "wood", 1, "cellar")
     ];
     const before = clone(cold.storage);
@@ -417,9 +417,9 @@ export function checkStorageCharacterization() {
       assert.match(result.message, /испортится 2/);
     }
     assert.deepEqual(cold.storage, before, "rejecting a package with an expired destination must keep every selected lot and both journals unchanged");
-    cold.storage.resources[0].batches[0].ageQd = 7;
+    cold.storage.resources[0].batches[0].ageQd = 15;
     assert.equal(storage._applyStorageBatchMove(cold, move).ok, true);
-    assert.equal(cold.storage.resources.find(row => row.resourceId === "milk" && row.roomId === "outdoors")?.batches[0].ageQd, 7);
+    assert.equal(cold.storage.resources.find(row => row.resourceId === "milk" && row.roomId === "outdoors")?.batches[0].ageQd, 15);
   }
 
   {

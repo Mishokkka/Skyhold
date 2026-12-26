@@ -44,11 +44,11 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
       .map((lot) => ({ row, lot, resourceId, matches, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
-  const reserve = (demands) => {
+  const reserve = (demands, targetDebits = debits, pool = candidates) => {
     const receipt = [];
     for (const demand of demands) {
       let remaining = demand.qty;
-      for (const candidate of candidates) {
+      for (const candidate of pool) {
         if (!candidate.available || (candidate.resourceId !== demand.resourceId && !candidate.matches.includes(demand.resourceId))) continue;
         if (demand.resourceId === "custom" && customResourceName(candidate.row.name) !== customResourceName(demand.name)) continue;
         const qty = Math.min(remaining, candidate.available);
@@ -59,8 +59,8 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
         receipt.push({ resourceId, name: row.name || demand.name, qty, lotId: lot.id, sourceRoomId,
           originalAgeQd: lot.ageQd, ...(ageDelayQd ? { ageDelayQd } : {}), shelfLifeQd: storageShelfLifeForRow(row),
           ...(meta ? { meta } : {}) });
-        if (!debits.has(row)) debits.set(row, new Map());
-        const lots = debits.get(row);
+        if (!targetDebits.has(row)) targetDebits.set(row, new Map());
+        const lots = targetDebits.get(row);
         lots.set(lot.id, (lots.get(lot.id) ?? 0) + qty);
         candidate.available -= qty;
         remaining -= qty;
@@ -71,15 +71,41 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     return receipt;
   };
   const exact = (row) => !grouped(row);
+  const fuelRows = recipe.fuel ?? [];
+  const fuelOr = recipe.fuelMode === "or" && fuelRows.length > 1;
   const refundableInputs = reserve(groups.length ? recipe.inputs.filter(exact) : recipe.inputs);
-  const fuelConsumedOnStart = refundableInputs && reserve(groups.length ? recipe.fuel.filter(exact) : recipe.fuel);
-  if (!fuelConsumedOnStart) return null;
+  if (!refundableInputs) return null;
   if (groups.length) {
-    const inputs = reserve(recipe.inputs.filter(grouped));
-    const fuel = inputs && reserve(recipe.fuel.filter(grouped));
-    if (!fuel) return null;
-    refundableInputs.push(...inputs);
-    fuelConsumedOnStart.push(...fuel);
+    const groupedInputs = reserve(recipe.inputs.filter(grouped));
+    if (!groupedInputs) return null;
+    refundableInputs.push(...groupedInputs);
+  }
+  let fuelConsumedOnStart;
+  if (fuelOr) {
+    fuelConsumedOnStart = null;
+    for (const option of fuelRows) {
+      const trialPool = candidates.map((candidate) => ({ ...candidate }));
+      const trialDebits = new Map();
+      const trialReceipt = reserve([option], trialDebits, trialPool);
+      if (!trialReceipt) continue;
+      for (let i = 0; i < candidates.length; i++) candidates[i].available = trialPool[i].available;
+      for (const [row, lots] of trialDebits) {
+        if (!debits.has(row)) debits.set(row, new Map());
+        const target = debits.get(row);
+        for (const [lotId, qty] of lots) target.set(lotId, (target.get(lotId) ?? 0) + qty);
+      }
+      fuelConsumedOnStart = trialReceipt;
+      break;
+    }
+    if (!fuelConsumedOnStart) return null;
+  } else {
+    fuelConsumedOnStart = reserve(groups.length ? fuelRows.filter(exact) : fuelRows);
+    if (!fuelConsumedOnStart) return null;
+    if (groups.length) {
+      const groupedFuel = reserve(fuelRows.filter(grouped));
+      if (!groupedFuel) return null;
+      fuelConsumedOnStart.push(...groupedFuel);
+    }
   }
   return { receipt: inputReceipt({ refundableInputs, fuelConsumedOnStart }), debits };
 }

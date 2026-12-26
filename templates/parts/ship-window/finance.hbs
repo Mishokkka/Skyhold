@@ -7,6 +7,20 @@
   <div tabindex="0" data-fbls-tooltip="Свободно = {{#if atHome}}борт + казна{{else}}борт{{/if}} − счета − {{#if moneySummary.remainingOperatingCopper}}участки и запас{{else}}запас{{/if}}."><dt>{{#if atHome}}Свободно с казной ⓘ{{else}}Свободно на борту ⓘ{{/if}}</dt><dd>{{#if moneySummary.reserveKnown}}{{{fblsShipMoneyHtml moneySummary.freeCopper}}}{{else}}Не определено{{/if}}</dd></div>
 </dl>
 {{#if atHome}}<div class="fbls-ship-meta-strip"><span>Казна поселения: {{#if moneySummary.calculationValid}}{{{fblsShipMoneyHtml moneySummary.settlementCopper}}}{{else}}не рассчитана{{/if}}</span></div>{{/if}}
+{{#if canRemitHome}}
+<details class="fbls-ship-box" data-ship-disclosure="remit:{{id}}" open><summary><strong>Переслать деньги в поселение</strong></summary>
+  <div class="fbls-ship-form-grid fbls-ship-money-form" data-ship-draft-scope="remit:{{id}}">
+    <label class="fbls-field"><span>Способ</span><select data-ship-remit-channel data-ship-draft="remit-channel" aria-label="Способ пересылки денег">{{#each remittanceChannels}}<option value="{{id}}" {{#unless available}}disabled{{/unless}}>{{label}} · {{feePercent}}% · {{delayDays}} дн.{{#unless available}} (нет банка){{/unless}}</option>{{/each}}</select></label>
+    <label class="fbls-field"><span>Сумма в поселение, З</span><input type="number" min="0.01" step="0.01" value="" placeholder="0.00" data-ship-remit-amount data-ship-draft="remit-amount" aria-label="Сумма пересылки в золотых" title="Сумма, которая поступит в казну поселения (1 З = 10 С = 100 М). Пошлина списывается сверх этой суммы с борта." /></label>
+    <button type="button" class="fbls-button compact" data-action="ship-remit-home" data-fbls-tooltip="Отправить часть бортовых денег в казну поселения посыльным или банковским переводом. Деньги поступят после срока доставки; пошлина списывается сразу с борта."><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Переслать</button>
+  </div>
+  <p class="fbls-muted-text">Пошлина списывается сверх суммы перевода с бортового кошелька; деньги зачислятся в казну поселения по прибытии.</p>
+</details>{{/if}}
+{{#if pendingRemittances.length}}
+<section class="fbls-ship-box" aria-label="Деньги в пути в поселение">
+  <div class="fbls-card-header"><strong>Деньги в пути в поселение</strong><span class="fbls-chip is-compact">{{pendingRemittances.length}}</span></div>
+  {{#each pendingRemittances}}<div class="fbls-ship-ledger-row"><span class="fbls-ship-ledger-description"><strong>{{channelLabel}}</strong> · {{fromLabel}}<br /><small>Пошлина {{{fblsShipMoneyHtml feeCopper}}} · прибудет через {{remainingDays}} дн.</small></span><strong>{{{fblsShipMoneyHtml amountCopper}}}</strong></div>{{/each}}
+</section>{{/if}}
 {{#if canAdjust}}
 <details class="fbls-ship-box" data-ship-disclosure="funds:{{id}}" open><summary><strong>{{#if atHome}}Перевод между казной и кораблём{{else}}ГМ · бортовой расход или поступление{{/if}}</strong></summary>
   <div class="fbls-ship-form-grid fbls-ship-money-form" data-ship-draft-scope="funds:{{id}}">

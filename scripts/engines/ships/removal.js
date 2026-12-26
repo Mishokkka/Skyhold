@@ -5,6 +5,9 @@ import { shipMoneySummary } from "./summary.js";
 export function shipRemovalBlocker(holding, ship) {
   if ((holding.special?.market?.outbound?.orders ?? []).some((order) => order.ownShipId === ship.id
     && !["delivered", "lost", "cancelled"].includes(order.status))) return "Дождитесь исхода продажи собственного товара.";
+  if ((ship.remittances ?? []).some((row) => row?.status === "in-transit")) {
+    return "Дождитесь доставки пересланных с корабля денег в поселение.";
+  }
   if (ship.activeVoyage || ship.orderBundle || ship.currentOuting) return "Сначала завершите путешествие и верните корабль домой.";
   if (ship.status !== "docked" || (ship.navigationMode === "world" && ship.location?.kind !== "home")) {
     return "Удаление доступно только для корабля в поселении.";

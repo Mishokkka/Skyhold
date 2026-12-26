@@ -5,15 +5,15 @@ const amount = (value) => Number.isFinite(Number(value)) ? Math.max(0, Number(va
 const validAmount = (value) => Number.isSafeInteger(value) && value >= 0;
 const DETAIL_LABELS = Object.freeze({
   funding: "Выделено из казны", depart: "Подготовка", income: "Поступление", expense: "Расход",
-  "port-expense": "Стоянка", return: "Передано домой", "leg-start": "Отправление",
-  "leg-complete": "Прибытие", "outing-complete": "Выход завершён", "bundle-plan": "Приняты заказы",
-  "partial-start": "Начало учёта"
+  "port-expense": "Стоянка", return: "Передано домой", "remittance-send": "Пересылка в поселение",
+  "leg-start": "Отправление", "leg-complete": "Прибытие", "outing-complete": "Выход завершён",
+  "bundle-plan": "Приняты заказы", "partial-start": "Начало учёта"
 });
 
 function detailRow(row, { hideRoutes, isGM }) {
-  const transfer = row.kind === "funding" || row.kind === "return";
-  const routeNote = ["leg-start", "leg-complete", "outing-complete"].includes(row.kind)
-    || row.kind === "expense" && String(row.reason ?? "").startsWith("Автоматические расходы:");
+  const transfer = row.kind === "funding" || row.kind === "return" || row.kind === "remittance-send";
+  const routeNote = ["leg-start", "leg-complete", "outing-complete", "remittance-send"].includes(row.kind)
+    || row.kind === "expense" && (String(row.reason ?? "").startsWith("Автоматические расходы:") || String(row.reason ?? "").startsWith("Комиссия пересылки"));
   return {
     ...row,
     kindLabel: DETAIL_LABELS[row.kind] || (row.amountCopper > 0 ? "Поступление" : row.amountCopper < 0 ? "Расход" : "Запись"),
@@ -78,9 +78,10 @@ export function prepareShipFinancePresentation(holding, ship, { money, outingRep
     const relatedPassages = (holding.special?.ships?.history ?? []).filter(row => row.shipId === ship.id
       && (row.id === outingReport.lastCompletedLegId || row.startedAtQd >= startQd
         && (outingReport.ongoing || row.startedAtQd < outingReport.completedAtQd)));
-    const currentRoutes = outingReport.ongoing ? [ship.activeVoyage?.quote, ...(ship.orderBundle?.orders ?? []).map(order => order.offer)] : [];
+    const currentRoutes = outingReport.ongoing ? [ship.activeVoyage?.quote, ...(ship.orderBundle?.orders ?? []).map(order => order.offer), { from: ship.location }] : [];
+    const remittanceRoutes = (ship.remittances ?? []).map(row => ({ from: row?.from }));
     const hideRoutes = transport.hideOutingRoutes || sale && visibility.marketHidden(sale)
-      || [...relatedPassages, ...currentRoutes].some(visibility.routeHidden);
+      || [...relatedPassages, ...currentRoutes, ...remittanceRoutes].some(visibility.routeHidden);
     const details = [...(outingReport.details ?? []).map(row => detailRow(row, { hideRoutes, isGM })), ...transport.details];
     if (legacyExpenseKnown && legacyExpenseCopper > 0) details.push({
       kindLabel: "Расходы рынка", reason: `Продажа: ${visibility.marketLabel(sale)}. Оплачено казной при отправлении.`,

@@ -12,8 +12,8 @@ import { canReadResident } from "../data/access-guard.js";
 import { shipCrewReadiness } from "../engines/ships/crew-readiness.js";
 import { removeSettlementShip } from "../engines/ships/removal.js";
 import { installMagnifiqueCrewRoster, isMagnifiqueShip } from "../engines/ships/crew-roster.js";
-import { buildShipWorldContext, configureWorldShipEconomy, generateWorldShipOffers, quoteWorldShipReturn, quoteWorldShipRelocation, quoteWorldShipBundle, repriceWorldShipOffer } from "../engines/ships/world-market.js";
-import { initializeWorldShip, departWorldShip, departWorldShipBundle, continueWorldShipBundle, resolveWorldShip, resolveWorldShipBundleStop, adjustWorldShipFunds, advanceWorldShips, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
+import { buildShipWorldContext, configureWorldShipEconomy, generateWorldShipOffers, quoteWorldShipReturn, quoteWorldShipRelocation, quoteWorldShipBundle, quoteWorldShipRemittance, repriceWorldShipOffer } from "../engines/ships/world-market.js";
+import { initializeWorldShip, departWorldShip, departWorldShipBundle, continueWorldShipBundle, resolveWorldShip, resolveWorldShipBundleStop, adjustWorldShipFunds, remitWorldShipFunds, advanceWorldShips, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import {
   gmMoveWorldShip,
   gmSetShipCondition,
@@ -25,7 +25,7 @@ import {
 } from "../engines/ships/gm-override.js";
 
 const SHIP_OPERATION_TYPES = new Set([
-  "create-profile", "adopt", "crew", "install-magnifique-crew", "generate-world", "reroll-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world",
+  "create-profile", "adopt", "crew", "install-magnifique-crew", "generate-world", "reroll-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "remit-home",
   "depart", "adjust", "generate", "resolve", "delete", "shore-duty", "return-to-ship",
   "gm-move", "gm-condition", "gm-funds", "gm-arrive", "gm-cancel-voyage", "gm-clear-bills", "gm-sync-clock"
 ]);
@@ -34,6 +34,7 @@ const GM_NON_MOVEMENT_OVERRIDES = new Set(["gm-condition", "gm-funds", "gm-clear
 const CONTRACT_STYLES = new Set(["cautious", "normal", "bold"]);
 const SHIP_CONDITIONS = new Set(["ready", "damaged", "maintenance"]);
 const GM_FUNDS_MODES = new Set(["set", "income", "expense"]);
+const REMITTANCE_CHANNELS = new Set(["courier", "bank"]);
 const MAX_OFFERS_PER_PERIOD = 80;
 const MAX_WORLD_LOCATION_LOCKS = 240;
 const WORLD_LOCK_RETENTION_PERIODS = 12;
@@ -109,6 +110,7 @@ export function createShipOperationExecutor({
       destinationId: String(raw?.destinationId ?? ""),
       condition: raw?.type === "gm-condition" ? String(raw?.condition ?? "") : "",
       fundsMode: raw?.type === "gm-funds" ? String(raw?.fundsMode ?? "") : "",
+      ...(raw?.type === "remit-home" ? { channel: String(raw?.channel ?? "courier") } : {}),
       ...(raw?.confirmedLaborWithdrawal === true ? { confirmedLaborWithdrawal: true } : {})
     };
     if (!SHIP_OPERATION_TYPES.has(operation.type) || !/^[A-Za-z0-9_-]{1,128}$/.test(operation.operationId ?? "")) fail("Некорректная операция корабля.");
@@ -131,13 +133,18 @@ export function createShipOperationExecutor({
     if (!["relocate-world", "gm-move"].includes(operation.type)) operation.destinationId = "";
     if (operation.type === "gm-condition" && !SHIP_CONDITIONS.has(operation.condition)) fail("Некорректное состояние корабля.");
     if (operation.type === "gm-funds" && !GM_FUNDS_MODES.has(operation.fundsMode)) fail("Некорректный режим корректировки кошелька.");
+    if (operation.type === "remit-home") {
+      if (!REMITTANCE_CHANNELS.has(operation.channel)) fail("Неизвестный способ пересылки денег.");
+      if (operation.amountCopper < 1) fail("Укажите положительную сумму пересылки.");
+    }
     if (operation.type === "depart-bundle") {
       if (operation.offerIds.length < 2 || operation.offerIds.length > 3
         || operation.offerIds.some((id) => typeof id !== "string" || !id || id.length > 128)
         || new Set(operation.offerIds).size !== operation.offerIds.length) fail("Выберите два или три разных заказа.");
     } else operation.offerIds = [];
     if (!["depart", "depart-world", "depart-bundle"].includes(operation.type)) { operation.offerId = ""; operation.style = "normal"; }
-    if (!["adjust", "gm-funds"].includes(operation.type)) { operation.amountCopper = 0; operation.reason = ""; }
+    if (!["adjust", "gm-funds", "remit-home"].includes(operation.type)) { operation.amountCopper = 0; operation.reason = ""; }
+    if (operation.type === "remit-home") operation.reason = "";
     if (operation.type !== "adjust") operation.kind = "";
     if (!["adjust", "resolve", "resolve-world", "continue-bundle", "resolve-bundle"].includes(operation.type)) operation.voyageId = "";
     if (!["adopt", "create-profile"].includes(operation.type)) operation.profileId = "";
@@ -146,7 +153,7 @@ export function createShipOperationExecutor({
     if (operation.crewResidentIds.length > 500 || new Set(operation.crewResidentIds).size !== operation.crewResidentIds.length
       || operation.crewResidentIds.some((id) => !id || id.length > 128)) fail("Некорректный список команды.");
     if (["shore-duty", "return-to-ship"].includes(operation.type) && (!operation.residentId || operation.residentId.length > 128)) fail("Не указан член экипажа.");
-    if (!["generate-world", "reroll-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "adjust"].includes(operation.type)) {
+    if (!["generate-world", "reroll-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "adjust", "remit-home"].includes(operation.type)) {
       operation.locationKind = ""; operation.locationId = "";
     }
     const user = getUser(userId);
@@ -154,7 +161,7 @@ export function createShipOperationExecutor({
     const { destinationKind: _destinationKind, condition: _condition, fundsMode: _fundsMode, ...standardOperation } = operation;
     const signature = JSON.stringify(GM_OVERRIDE_TYPES.has(operation.type) ? operation : standardOperation);
     const result = await updateHolding(operation.holdingId, (holding, data) => {
-      const playerOperation = ["generate-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "depart", "resolve"].includes(operation.type)
+      const playerOperation = ["generate-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "remit-home", "depart", "resolve"].includes(operation.type)
         || (operation.type === "adjust" && ["deposit", "withdraw"].includes(operation.kind));
       const playerAllowed = ["shore-duty", "return-to-ship"].includes(operation.type) ? holding.gm?.playersCanEditResidents === true
         : holding.gm?.playersCanManageShips === true && playerOperation;
@@ -413,6 +420,17 @@ export function createShipOperationExecutor({
           if (operation.offerId && !offer) fail("Предложение устарело или уже использовано.", COMMAND_ERROR.CONFLICT);
           payload = departShip(holding, ship, { ...operation, clockQd, offer, style: operation.style });
           if (offer) ships.offers = ships.offers.map((row) => row?.id === offer.id ? { ...row, consumedBy: payload.voyageId ?? operation.operationId } : row);
+        } else if (operation.type === "remit-home") {
+          if (ship.navigationMode !== "world") fail("Корабль не подключён к мировому рынку.");
+          assertRenderedLocation(operation, ship);
+          const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
+          configureWorldShipEconomy(data, holding, ship, { context });
+          const quote = quoteWorldShipRemittance(data, holding, ship, {
+            channel: operation.channel, amountCopper: operation.amountCopper, context, isGM: user.isGM === true
+          });
+          payload = remitWorldShipFunds(holding, ship, { operationId: operation.operationId, quote, clockQd: shipClockQd });
+          const caught = catchUpShip(holding, ship, clockQd);
+          if (caught.remittances?.length) payload.deliveredRemittances = caught.remittances;
         } else if (operation.type === "adjust") {
           if (ship.navigationMode === "world") {
             assertRenderedLocation(operation, ship);
@@ -445,6 +463,7 @@ export function createShipOperationExecutor({
               : operation.type === "install-magnifique-crew" ? `Добавлена команда «Магнифика»: ${payload.total} человек`
               : operation.type === "crew" ? `Обновлена команда: ${ship.name}`
                 : ["depart", "depart-world", "depart-bundle", "continue-bundle", "return-home", "relocate-world"].includes(operation.type) ? `Отправлен корабль: ${ship.name}`
+                  : operation.type === "remit-home" ? `Пересылка денег с корабля: ${ship.name}`
                   : ["resolve", "resolve-world", "resolve-bundle"].includes(operation.type) ? `Подведён итог рейса: ${ship.name}` : `Бортовая казна: ${ship.name}`,
         summary: operation.reason, payload: { signature, userId, result: response }
       });

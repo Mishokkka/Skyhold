@@ -762,9 +762,25 @@ export function resolveWorldShipBundleStop(holding, ship, { operationId: supplie
 /** Advance deterministic world travel and idle upkeep. This function never rolls outcomes. */
 export function advanceWorldShips(holding, targetQd, { shipId = null, transportOrderId = null } = {}) {
   const target = integer(targetQd, "время", 0, Number.MAX_SAFE_INTEGER);
-  const report = { returned: [], arrived: [], underway: [], awaiting: [], blocked: [], expenses: [] };
+  const report = { returned: [], arrived: [], underway: [], awaiting: [], blocked: [], expenses: [], remittances: [] };
   for (const ship of holding.special?.ships?.list ?? []) {
     if (ship?.navigationMode !== "world" || (shipId && ship.id !== shipId)) continue;
+    // Deliver any money remittances whose arrival date has been reached, regardless of ship location or status.
+    if (Array.isArray(ship.remittances) && ship.remittances.length) {
+      for (const remittance of ship.remittances) {
+        if (remittance?.status !== "in-transit") continue;
+        const arrivalQd = integer(remittance.arrivalQd, "прибытие пересылки", 0, Number.MAX_SAFE_INTEGER);
+        if (arrivalQd > target) continue;
+        const amount = integer(remittance.amountCopper, "сумма пересылки", 1);
+        holding.storage.moneyCopper = integer(holding.storage.moneyCopper, "казна поселения") + amount;
+        remittance.status = "delivered";
+        remittance.deliveredAtQd = arrivalQd;
+        report.remittances.push({ ...clone(remittance), shipName: ship.name });
+      }
+      const inTransitRemittances = ship.remittances.filter((row) => row?.status === "in-transit");
+      const deliveredRemittances = ship.remittances.filter((row) => row?.status !== "in-transit").slice(-40);
+      ship.remittances = [...deliveredRemittances, ...inTransitRemittances];
+    }
     if (ship.transportOrderId && !(ship.transportOrderId === transportOrderId && ship.portBilling
       && ship.location?.kind !== "transit" && !ship.activeVoyage && !ship.orderBundle)) continue;
     try {
@@ -899,6 +915,104 @@ export function adjustWorldShipFunds(holding, ship, {
     voyageId: currentId || null,
     onboardCopper: ship.onboardCopper,
     pendingPortBillCopper: integer(ship.pendingPortBillCopper ?? 0, "долг стоянки"),
+    paidPortBillCopper: bill.paidCopper
+  };
+}
+
+/** Send part of a docked foreign ship's onboard funds home via courier or bank with distance delay and fee. */
+export function remitWorldShipFunds(holding, ship, {
+  operationId: suppliedOperationId,
+  quote,
+  clockQd
+}) {
+  if (ship?.navigationMode !== "world") throw new Error("Корабль не подключён к мировому рынку.");
+  if (ship.status !== "away" || ship.location?.kind !== "market" || ship.transportOrderId
+    || (ship.activeVoyage && !ship.activeVoyage.awaitingOutcome)
+    || ship.orderBundle?.status === "travelling") {
+    throw new Error("Пересылка денег доступна кораблю во время стоянки в чужом порту.");
+  }
+  const opId = operationId(suppliedOperationId);
+  const clock = integer(clockQd, "время пересылки", 0, Number.MAX_SAFE_INTEGER);
+  const amount = integer(quote?.amountCopper, "сумма пересылки", 1);
+  const fee = integer(quote?.feeCopper ?? 0, "комиссия пересылки", 0);
+  const totalDebit = integer(amount + fee, "списание за пересылку", 1);
+  const delayQd = integer(quote?.delayQd, "задержка пересылки", 4, 100_000);
+  const channel = String(quote?.channel ?? "");
+  if (!["courier", "bank"].includes(channel)) throw new Error("Неизвестный способ пересылки денег.");
+  const channelLabel = String(quote?.channelLabel ?? (channel === "bank" ? "Банковский перевод" : "Посыльный"));
+  const from = endpoint(quote?.from ?? ship.location, "порт отправления");
+  const distanceKm = finiteNumber(quote?.distanceKm ?? 0, "расстояние пересылки", 0, 1_000_000);
+
+  const billingQd = Math.max(clock, ship.portBilling?.lastCalculatedQd ?? 0);
+  const bill = settleIdleBilling(holding, ship, billingQd);
+  if (bill.pendingCopper > 0 || integer(ship.pendingPortBillCopper ?? 0, "долг стоянки") > 0) {
+    throw new Error("Сначала оплатите накопленное содержание корабля в порту.");
+  }
+  const currentOnboard = integer(ship.onboardCopper ?? 0, "бортовая казна");
+  if (currentOnboard < totalDebit) {
+    throw new Error("Недостаточно средств на борту для пересылки с учётом комиссии.");
+  }
+
+  ensurePartialShipOuting(ship, { voyageId: ship.orderBundle?.id ?? ship.activeVoyage?.id ?? opId, clockQd: clock });
+  ship.onboardCopper = currentOnboard - totalDebit;
+  ship.worldLedger ??= [];
+  if (fee > 0) {
+    const feeReceipt = {
+      id: `${opId}:fee`,
+      signature: JSON.stringify(["remittance-fee", channel, fee]),
+      kind: "expense",
+      externalDeltaCopper: -fee,
+      transferToShipCopper: 0,
+      reason: `Комиссия пересылки (${channelLabel}, ${from.label})`
+    };
+    ship.worldLedger.push(feeReceipt);
+    recordShipOutingFunds(ship, feeReceipt, { clockQd: clock, reason: feeReceipt.reason });
+    recordFleetFunds(ship, feeReceipt, { clockQd: clock });
+  }
+  const arrivalQd = integer(clock + delayQd, "прибытие пересылки", 0, Number.MAX_SAFE_INTEGER);
+  const transferReceipt = {
+    id: `${opId}:send`,
+    signature: JSON.stringify(["remittance-send", channel, amount]),
+    kind: "remittance-send",
+    externalDeltaCopper: 0,
+    transferToShipCopper: -amount,
+    internalTransfer: true,
+    reason: `Пересылка в поселение (${channelLabel}, ${from.label}, ${delayQd / 4} дн.)`
+  };
+  ship.worldLedger.push(transferReceipt);
+  recordShipOutingFunds(ship, transferReceipt, { clockQd: clock, reason: transferReceipt.reason });
+  recordFleetFunds(ship, transferReceipt, { clockQd: clock });
+  const record = {
+    id: opId,
+    shipId: ship.id,
+    channel,
+    channelLabel,
+    from: clone(from),
+    distanceKm,
+    amountCopper: amount,
+    feeCopper: fee,
+    totalDebitCopper: totalDebit,
+    sentAtQd: clock,
+    delayQd,
+    arrivalQd,
+    deliveredAtQd: null,
+    status: "in-transit"
+  };
+  ship.remittances = [...(Array.isArray(ship.remittances) ? ship.remittances : []), record];
+  ship.timelineQd = Math.max(worldShipTimelineQd(holding, ship), clock);
+  return {
+    shipId: ship.id,
+    remittanceId: opId,
+    channel,
+    channelLabel,
+    from: clone(from),
+    distanceKm,
+    amountCopper: amount,
+    feeCopper: fee,
+    totalDebitCopper: totalDebit,
+    delayQd,
+    arrivalQd,
+    onboardCopper: ship.onboardCopper,
     paidPortBillCopper: bill.paidCopper
   };
 }

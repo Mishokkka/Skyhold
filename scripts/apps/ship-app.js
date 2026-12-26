@@ -30,7 +30,7 @@ globalThis.Handlebars?.registerHelper?.("fblsShipGoldInput", (copper) => shipGol
 const SHIP_OPERATIONS = new Set([
   "ship-delete", "ship-adopt", "ship-install-magnifique-crew", "ship-save-crew",
   "ship-generate-world", "ship-reroll-world", "ship-depart-world", "ship-depart-bundle", "ship-continue-bundle", "ship-resolve-bundle", "ship-return-home", "ship-relocate-world",
-  "ship-resolve-world", "ship-depart", "ship-adjust", "ship-generate-offers", "ship-resolve",
+  "ship-resolve-world", "ship-remit-home", "ship-depart", "ship-adjust", "ship-generate-offers", "ship-resolve",
   "ship-gm-move", "ship-gm-condition", "ship-gm-funds", "ship-gm-arrive", "ship-gm-cancel-voyage", "ship-gm-clear-bills", "ship-gm-sync-clock"
 ]);
 const SHIP_FIELDS = new Set([

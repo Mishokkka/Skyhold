@@ -149,7 +149,8 @@ export function workforceTaskState(holding, target, building) {
       state.note = `Рецепт: ${Number(v74Op.recipe?.workQdTotal) || 1} QD за партию.`;
       if (holding?.storage?.resources && v74Op.recipe && !reserveProductionInputs(holding, {
         inputs: v74Op.recipe.inputs ?? [],
-        fuel: v74Op.recipe.fuel ?? []
+        fuel: v74Op.recipe.fuel ?? [],
+        ...(v74Op.recipe.fuelMode === "or" ? { fuelMode: "or" } : {})
       })) {
         state.inputBlocked = true;
         state.note += " Сейчас на складе не хватает сырья / топлива для старта.";

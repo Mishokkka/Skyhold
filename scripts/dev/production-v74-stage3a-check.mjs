@@ -445,22 +445,23 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
 
 {
   const project = building("wall", [], { lifecycle: "planned", buildTarget: 20, buildProgress: 0, constructionCrewId: "crew" });
-  const owner = holding([project], [], [], 383);
+  const owner = holding([project], [], [], 388);
   addCrew(owner, [person("one"), person("two"), person("old", { traitsText: "Крепкий" }),
-    person("current", { traitsText: "Мастеровой", volunteerLabor: true })]);
+    person("z-current", { traitsText: "Мастеровой" }),
+    person("vol", { traitsText: "Крепкий", volunteerLabor: true })]);
   const debt = (id, periodIndex, dueCopper = 5) => ({ id: `wage-${id}`, kind: "wage", recipientKind: "resident", recipientId: id, sourceId: id,
     periodIndex, periodKey: `tenday:${periodIndex}`, dueCopper, paidCopper: 0, status: "unpaid" });
-  owner.finance = { obligations: [debt("old", 0), debt("current", 1, 500)] };
-  const expectedCrew = prepareConstructionCrewV74(owner, "crew", { blockedWorkerIds: new Set(["old", "current"]) });
-  assert.deepEqual(expectedCrew.members.map(({ id }) => id), ["one", "two"]);
+  owner.finance = { obligations: [debt("old", 0), debt("z-current", 1, 500), debt("vol", 0)] };
+  const expectedCrew = prepareConstructionCrewV74(owner, "crew", { blockedWorkerIds: new Set(["old", "z-current"]) });
+  assert.deepEqual(expectedCrew.members.map(({ id }) => id), ["one", "two", "vol"]);
   assert.equal(expectedCrew.leader.id, "boss");
   assert.ok(expectedCrew.dice < prepareConstructionCrewV74(owner, "crew").dice);
   const pools = [];
   const rollConstructionDice = (pool) => { pools.push(pool); return [6]; };
   const result = await runTenday(owner, { rollConstructionDice });
-  assert.deepEqual(pools, [expectedCrew.dice], "old wage debt, even repaid in this period, and unpaid current debt are excluded before the pool");
+  assert.deepEqual(pools, [expectedCrew.dice], "paid workers with old or unpaid current wage debt are excluded, while explicit volunteers with old debt still participate");
   assert.equal(result.preparedHolding.finance.obligations.find((row) => row.id === "wage-old").paidCopper, 5);
-  assert.equal(result.preparedHolding.finance.obligations.find((row) => row.id === "wage-current").paidCopper, 0);
+  assert.equal(result.preparedHolding.finance.obligations.find((row) => row.id === "wage-z-current").paidCopper, 0);
   assert.equal(result.preparedHolding.buildings.list[0].buildProgress, 1);
   assert.equal(result.report.construction.attempts, 1);
   owner.finance.obligations.push(debt("boss", 0));
@@ -1249,7 +1250,7 @@ for (const [name, preset] of Object.entries({ Laputa: LAPUTA_IMPORT.holding, Res
   gmWoodTest.owner.gm.calendaria.lastQd = 40;
   const gmRoll = await gmWoodTest.run(gmWoodTest.command("construction", "roll", "gm-wood-proj", { crewId: "crew" }), "gm");
   assert.equal(gmRoll.appliedStages, 2, "GM construction roll may consume GM-only wood rows");
-  assert.equal(gmWoodTest.owner.storage.resources[0].qty, 0);
+  assert.equal(gmWoodTest.owner.storage.resources[0].qty, 2);
 
   // C. preferredRoomId: "auto" accepted in production.configure
   const autoShop = building("auto-shop", [craft("saw", { preferredRoomId: "outdoors" })]);

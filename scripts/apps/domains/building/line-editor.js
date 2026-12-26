@@ -12,7 +12,7 @@ const resourceDisplayName = (row = {}) => {
   if (!row.resourceId) return row.name || "";
   return resourceLabel({ resourceId: row.resourceId, name: row.name });
 };
-const recipe = () => ({ inputs: [], fuel: [], outputs: [{ resourceId: "", qty: 1 }], workQdTotal: 1, agingQd: 0 });
+const recipe = () => ({ inputs: [], fuel: [], fuelMode: "and", outputs: [{ resourceId: "", qty: 1 }], workQdTotal: 1, agingQd: 0 });
 const crop = (id) => ({ id, label: "Новая культура", resourceId: "", outputQty: 1, seeds: [], sowingSeasons: ["spring"],
   sowingWorkQd: 1, growingQd: 1, harvestWorkQd: 1, expiryRule: "never", readyExpiryQd: 0, annualHarvestLimit: 1 });
 
@@ -54,7 +54,9 @@ function recipeRows(path, row, alternative = false) {
   return { title: alternative ? row.name : "Основной рецепт", remove: alternative && path,
     fields: [...(alternative ? [field(`${path}.id`, "ID рецепта", row.id), field(`${path}.name`, "Название", row.name),
       pick(`${path}.visibility`, "Видимость", row.visibility, visibilityChoices)] : []),
-    amount(`${path}.workQdTotal`, "Труд на партию, QD", row.workQdTotal), amount(`${path}.agingQd`, "Выдержка, QD", row.agingQd)],
+    amount(`${path}.workQdTotal`, "Труд на партию, QD", row.workQdTotal), amount(`${path}.agingQd`, "Выдержка, QD", row.agingQd),
+    pick(`${path}.fuelMode`, "Режим топлива", row.fuelMode === "or" ? "or" : "and",
+      choices([["and", "Все указанные (И)"], ["or", "Любое из указанных (ИЛИ)"]]))],
     rows: [resourceRows(`${path}.inputs`, "Сырьё", row.inputs, true), resourceRows(`${path}.fuel`, "Топливо", row.fuel, true),
       resourceRows(`${path}.outputs`, "Продукция", row.outputs)] };
 }

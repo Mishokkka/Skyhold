@@ -493,7 +493,7 @@ for (const [departureQd, confirmedFresh, demolish] of [[1, true], [41, true], [1
   assert.equal(stockLog.filter(row => row.kind === "transport").reduce((sum, row) => sum + row.qty, 0), confirmedFresh ? -10 : 0);
 }
 
-for (const [arrivalQd, transitDeadline] of [[32, 8], [33, 8], [34, 8], [33, 80], [34, 4]]) {
+for (const [arrivalQd, transitDeadline] of [[24, 16], [25, 16], [26, 16], [25, 80], [26, 4]]) {
   const f = transportFixture();
   f.holding.people.list = [];
   f.holding.special.ships.list = [];
@@ -511,30 +511,30 @@ for (const [arrivalQd, transitDeadline] of [[32, 8], [33, 8], [34, 8], [33, 80],
   h.reload();
   const order = h.holding().special.transportV2.orders[0];
   assert.equal(order.received[0].qty, 2, "the transport receipt still reflects physical arrival");
-  const credited = arrivalQd > 33 ? 2 : 0;
+  const credited = arrivalQd > 25 ? 2 : 0;
   const stock = h.holding().storage.resources.filter(row => row.resourceId === "milk").reduce((sum, row) => sum + row.qty, 0);
   assert.equal(stock, credited);
   const movements = h.holding().storage.log.filter(row => row.operationId === order.id && row.resourceId === "milk");
   assert.deepEqual(movements.map(row => row.qty), [2],
-    "milk arriving fresh (age 1 < 8) is credited for current-tenday consumption before tenday-close spoilage");
+    "milk arriving fresh (age 1 < 16) is credited for current-tenday consumption before tenday-close spoilage");
   const expiredAtClose = h.holding().storage.log
     .filter(row => row.resourceId === "milk" && row.source === "Порча запасов")
     .reduce((sum, row) => sum + Math.abs(row.qty), 0);
   assert.equal(expiredAtClose, credited ? 0 : 2,
-    "uneaten milk whose arrival age plus period tail reaches the 8-QD storage deadline spoils at tenday close");
+    "uneaten milk whose arrival age plus period tail reaches the 16-QD storage deadline spoils at tenday close");
 }
 
 {
-  // Cargo arriving already expired on storage terms (age 8 >= 8 despite frozen 80-QD transit deadline)
+  // Cargo arriving already expired on storage terms (age 16 >= 16 despite frozen 80-QD transit deadline)
   // must still be rejected before warehouse credit and explained via a tenday ledger notice.
   const f = transportFixture();
   f.holding.people.list = [];
   f.holding.special.ships.list = [];
   f.holding.storage.resources = [];
-  const service = { ...feeder, id: "milk-stale-delivery", from: "a", to: "home", firstQd: 26,
-    travelQd: 8, riskBps: 0, dispatchCopper: 0 };
+  const service = { ...feeder, id: "milk-stale-delivery", from: "a", to: "home", firstQd: 18,
+    travelQd: 16, riskBps: 0, dispatchCopper: 0 };
   const cargo = [{ lotId: "milk", resourceId: "milk", name: "Milk", qty: 2, unitLoad: 4, unitCopper: 3,
-    ageAtQd: 26, shelfLifeQd: 80 }];
+    ageAtQd: 18, shelfLifeQd: 80 }];
   bookTransportOrder({ state: f.data.meta.transportV2, holding: f.holding, services: [service],
     plan: planTransportChain({ cargo, services: [service] }), id: "milk-stale-import", direction: "inbound",
     commercial: { targetRoomId: "outdoors" } });
@@ -553,7 +553,7 @@ for (const [arrivalQd, transitDeadline] of [[32, 8], [33, 8], [34, 8], [33, 80],
     && row.kind === "notice" && /испорч/.test(row.note)), "the tenday still explains where the arriving goods went");
 }
 
-for (const departureQd of [7, 8, 9]) {
+for (const departureQd of [15, 16, 17]) {
   const f = transportFixture();
   f.holding.people.list = [];
   f.holding.special.ships.list = [];
@@ -571,7 +571,7 @@ for (const departureQd of [7, 8, 9]) {
   await h.apply(prepared);
   h.reload();
   const order = h.holding().special.transportV2.orders[0];
-  const fresh = departureQd < 8;
+  const fresh = departureQd < 16;
   assert.equal(order.status, fresh ? "delivered" : "lost");
   assert.equal(order.received.reduce((sum, lot) => sum + lot.qty, 0), fresh ? 2 : 0);
   assert.equal(order.dispatched.milk, 2, "the whole promise is retired");
@@ -588,7 +588,7 @@ for (const departureQd of [7, 8, 9]) {
   f.holding.special.ships.list = [];
   f.holding.storage.resources = [{ id: "shared-milk", resourceId: "milk", roomId: "outdoors", qty: 4,
     batches: [{ id: "shared-lot", qty: 4, ageQd: 0 }] }];
-  for (const [id, date] of [["late-sale", 8], ["early-sale", 7]]) {
+  for (const [id, date] of [["late-sale", 16], ["early-sale", 15]]) {
     const service = { ...feeder, id, firstQd: date, travelQd: 1, riskBps: 0, dispatchCopper: 0 };
     const cargo = [{ lotId: id, rowId: "shared-milk", batchId: "shared-lot", resourceId: "milk", qty: 2,
       unitLoad: 4, unitCopper: 3, shelfLifeQd: 80 }];

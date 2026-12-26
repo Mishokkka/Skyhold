@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 import { resourceBasePriceCopper } from "../core/resources.js";
 
+function primaryFuel(recipe) {
+  const fuel = recipe?.fuel ?? [];
+  return recipe?.fuelMode === "or" && fuel.length > 1 ? fuel.slice(0, 1) : fuel;
+}
+
 function craftMarginCopper(op, building) {
   const output = op.recipe?.outputs?.[0];
   const revenue = (output?.qty ?? 0) * resourceBasePriceCopper(output?.resourceId ?? "");
-  const inputCost = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])]
+  const inputCost = [...(op.recipe?.inputs ?? []), ...primaryFuel(op.recipe)]
     .reduce((sum, row) => sum + (row.qty ?? 0) * resourceBasePriceCopper(row.resourceId), 0);
   const dailyRate = op.finance?.dailyRateCopper ?? building.wageDailyCopper ?? 0;
   const laborCost = ((op.recipe?.workQdTotal ?? 1) * dailyRate) / 2;
@@ -30,7 +35,7 @@ export function checkProductionCapacityCatalog() {
     const op = (building.production?.operations ?? []).find((row) => row.kind === "craft" && row.recipe?.outputs?.[0]?.resourceId === resource);
     assert.ok(op, `${id}/${resource}: v74 craft operation must exist`);
     assert.deepEqual([op.recipe.outputs[0].qty, op.recipe.workQdTotal, op.recipe.agingQd], [qty, labor, days * 4]);
-    const actualCosts = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])].map((cost) => [cost.resourceId, cost.qty / qty]);
+    const actualCosts = [...(op.recipe?.inputs ?? []), ...primaryFuel(op.recipe)].map((cost) => [cost.resourceId, cost.qty / qty]);
     assert.deepEqual(actualCosts, costs, `${id}/${resource}: approved bulk ingredient ratios`);
     assert.ok(Math.abs(craftMarginCopper(op, building) / qty - margin) < 1e-9, "Approved full-batch unit margin");
   }

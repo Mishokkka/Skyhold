@@ -103,7 +103,7 @@ export function checkFoodBatchCharacterization() {
   assert.equal(mergeHoldingDefaults({ id: "hunger-default" }).gm.food.hungerLevel, 0, "holdings without Hunger state must normalize to zero");
   assert.equal(mergeHoldingDefaults({ id: "hunger-clamp", gm: { food: { hungerLevel: 99.8 } } }).gm.food.hungerLevel, 10, "persisted Hunger must clamp to the canonical range");
   for (const [id, shelfLifeQd] of [
-    ["grain", 1440], ["flour", 240], ["meat", 20], ["milk", 8], ["fruits", 40], ["vegetables", 80], ["honey", 0],
+    ["grain", 1440], ["flour", 240], ["meat", 20], ["milk", 16], ["fruits", 40], ["vegetables", 80], ["honey", 0],
     ["bread", 40], ["food-protein", 40], ["food-dairy", 80], ["food-fruit", 80]
   ]) assert.equal(resourceDef(id)?.shelfLifeQd, shelfLifeQd, `${id} shelf life must remain an explicit catalog value in QD`);
   for (const [id, basePriceCopper, loadPoints] of [

@@ -50,6 +50,16 @@ export function advanceWorldShipEconomy(holding, targetQd, report, appendLedger,
     report.work.push(`${row.name}: вернулся домой; экипаж отдыхает на борту до отдельного направления на работу, в общую казну ${returnedCopper} ММ.`);
     appendLedger(report, { domain: "treasury", kind: "money", resourceId: "money", name: "Возврат бортовой казны", qty: returnedCopper, roomId: "treasury", source: row.name, operationId: `${row.summary?.id}:return`, note: "Остаток бортовой казны переведён домой.", meta: { internalTransfer: true, storageKind: "transfer" } });
   }
+  for (const row of result.remittances ?? []) {
+    report.work.push(`${row.shipName}: доставлена пересылка денег (${row.channelLabel}, ${row.from?.label || "порт"}) — +${row.amountCopper} ММ в казну поселения.`);
+    appendLedger(report, {
+      domain: "treasury", kind: "money", resourceId: "money", name: "Пересылка денег с корабля",
+      qty: row.amountCopper, roomId: "treasury", sourceId: row.shipId, source: row.shipName,
+      operationId: `${row.id}:deliver`,
+      note: `${row.channelLabel} из порта ${row.from?.label || "—"} (комиссия ${row.feeCopper} ММ оплачена с борта).`,
+      meta: { internalTransfer: true, storageKind: "transfer" }
+    });
+  }
   for (const row of result.arrived.filter((item) => item.location?.kind !== "home")) report.work.push(`${row.name}: стоянка — ${row.location.label}; доступны новые заказы или возвращение.`);
   for (const row of result.awaiting) report.work.push(`${row.name}: ожидает подведения итогов заказа; бортовая казна остаётся у корабля.`);
   for (const row of result.blocked) report.skipped.push(`${row.name}: ${row.message}`);
