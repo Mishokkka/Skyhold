@@ -6,6 +6,7 @@ import {
   scaleIntegerBuildingEffect
 } from "../../../engines/economy/building-service.js";
 import { politicsRuntimeEffects } from "../../../engines/politics/runtime-effects.js";
+import { populationReputationBonus } from "../../../engines/settlement/reputation.js";
 import { buildingWorkerIds } from "../../../data/work-allocations.js";
 
 export const BuildingProductionDomain = {
@@ -94,21 +95,41 @@ _reputationSummary(holding, _moraleStateArg = null) {
       templateId: candidate.templateId
     });
   }
+  const population = populationReputationBonus(holding);
   const gmMod = this._gmSettlementModifiers(holding).reputation;
   const politicsMod = politicsRuntimeEffects(holding)?.reputation ?? 0;
   const moraleMod = 0;
-  const adjusted = Math.max(0, total + gmMod + politicsMod);
+  const adjusted = Math.max(0, total + population.bonus + gmMod + politicsMod);
   const modText = gmMod ? `ГМ ${gmMod > 0 ? "+" : ""}${gmMod}` : "";
+  const populationText = population.bonus > 0
+    ? `Население (${population.livingCount} жит., ${population.tierLabel}): +${population.bonus}`
+    : "";
   const signed = (value) => `${value > 0 ? "+" : ""}${value}`;
   const buildingText = buildings.map((item) => {
     if (item.repeated && !item.repeatAllowed) return `${item.name}: ${signed(item.rawValue)} → 0 (повтор шаблона)`;
     if (item.value !== item.rawValue) return `${item.name}: ${signed(item.rawValue)} → ${signed(item.value)} (активность/обслуживание)`;
     return `${item.name}: ${signed(item.value)}${item.repeated ? " (повтор разрешён явно)" : ""}`;
   }).join("; ");
+  const extras = [populationText, modText].filter(Boolean).join("; ");
   const tooltip = buildings.length
-    ? `Репутация вычисляется только от действующих зданий. По умолчанию вклад даёт первый действующий экземпляр шаблона; повторы дают 0, если шаблон явно не разрешает исключение: ${buildingText}. База ${total}${modText ? `; ${modText}` : ""}. Итого ${adjusted}.`
-    : `Построенные здания пока не дают репутацию.${modText ? ` Модификаторы: ${modText}. Итого ${adjusted}.` : ""}`;
-  return { base: 0, bonus: adjusted, total: adjusted, rawTotal: total, undiminishedTotal, gmMod, politicsMod, moraleMod, buildings, bonusText: "", tooltip: `${tooltip}${politicsMod ? ` Политика ${signed(politicsMod)}.` : ""}` };
+    ? `Репутация вычисляется от действующих зданий и масштаба населения. По умолчанию вклад даёт первый действующий экземпляр шаблона; повторы дают 0, если шаблон явно не разрешает исключение: ${buildingText}. База ${total}${extras ? `; ${extras}` : ""}. Итого ${adjusted}.`
+    : `Построенные здания пока не дают репутацию.${extras ? ` ${extras}. Итого ${adjusted}.` : ""}`;
+  return {
+    base: 0,
+    bonus: adjusted,
+    total: adjusted,
+    rawTotal: total,
+    undiminishedTotal,
+    populationBonus: population.bonus,
+    populationCount: population.livingCount,
+    populationTierLabel: population.tierLabel,
+    gmMod,
+    politicsMod,
+    moraleMod,
+    buildings,
+    bonusText: "",
+    tooltip: `${tooltip}${politicsMod ? ` Политика ${signed(politicsMod)}.` : ""}`
+  };
 },
 
 _defenseSummary(holding, moraleStateArg = null, workerContext = null, options = {}) {

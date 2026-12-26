@@ -9,11 +9,8 @@ import { clone, makeId } from "../../../data/utils.js";
 import { escapeHtml, rollD6Pool } from "../../../core/helpers.js";
 import { normalizeEventRegionOptions, normalizeRandomEventTables, rollRandomEventTable } from "../../../data/random-events.js";
 import { controlIncidentSeverity, settlementControlSummary } from "../../../engines/settlement/control.js";
+import { appendArrivalGroups, expireStaleArrivals, rollReputationArrivals } from "../../../engines/arrivals/engine.js";
 import { createHoldingChatMessage, foundryChatSpeaker } from "../../../integrations/foundry-runtime.js";
-
-function rollD100() {
-  return Math.floor(Math.random() * 100) + 1;
-}
 
 function eventHoldingContext(app, holding = {}, { regionOptions = null, morale = null } = {}) {
   return {
@@ -90,22 +87,37 @@ function buildReputationEventRoll(app, holding, options = {}) {
   const reputation = Math.max(0, app._safeNumber?.(app._reputationSummary?.(holding)?.total, 0) ?? 0);
   const rolls = rollD6Pool(reputation);
   const successes = rolls.filter((roll) => roll >= 6).length;
-  const external = [];
-  let newcomerGranted = false;
-  for (let index = 0; index < successes; index += 1) {
-    const arrivalRoll = rollD100();
-    const arrivalSuccess = arrivalRoll <= 66;
-    const newcomer = arrivalSuccess && !newcomerGranted;
-    if (newcomer) newcomerGranted = true;
-    external.push({
-      index: index + 1,
-      arrivalRoll,
-      newcomer,
-      newcomerCapped: arrivalSuccess && !newcomer,
-      event: rollEventForHolding(app, holding, "external", options)
-    });
-  }
-  return { reputation, rolls, successes, external };
+  const morale = options.morale !== null && options.morale !== undefined && Number.isFinite(Number(options.morale))
+    ? Number(options.morale)
+    : (app._calculateMorale?.(holding) ?? 0);
+  const regionOptions = normalizeEventRegionOptions(options.regionOptions ?? app._contextData?.catalog?.eventRegions);
+  const currentQd = Math.max(0, Math.floor(Number(options.currentQd ?? holding?.gm?.calendaria?.lastQd ?? 0) || 0));
+  const arrivals = rollReputationArrivals(holding, {
+    successes,
+    morale,
+    regionOptions,
+    currentQd,
+    periodKey: String(options.periodKey ?? "")
+  });
+  const external = arrivals.outcomes.map((outcome) => ({
+    index: outcome.index,
+    arrivalRoll: outcome.arrivalRoll,
+    arrivalChance: outcome.effectiveChance,
+    arrivalExcessChance: outcome.excessChance,
+    arrivalBonusRoll: outcome.bonusRoll,
+    arrivalUpgraded: outcome.upgraded,
+    arrivalGroupId: outcome.groupId ?? "",
+    arrivalBlockedReason: outcome.blockedReason,
+    newcomer: outcome.arrived,
+    event: rollEventForHolding(app, holding, "external", options)
+  }));
+  return {
+    reputation,
+    rolls,
+    successes,
+    external,
+    arrivals
+  };
 }
 
 const CONTROL_INCIDENTS = {
@@ -146,7 +158,15 @@ function tendayEventResults(entries = []) {
   ]).filter((result) => result?.row);
 }
 
-function tendayEventSnapshot(result = null, { period = 1, kind = "general", newcomer = false, arrivalRoll = null } = {}) {
+function tendayEventSnapshot(result = null, {
+  period = 1,
+  kind = "general",
+  newcomer = false,
+  arrivalRoll = null,
+  arrivalChance = null,
+  arrivalUpgraded = "",
+  arrivalGroupId = ""
+} = {}) {
   const row = result?.row;
   if (!row) return null;
   return {
@@ -163,21 +183,38 @@ function tendayEventSnapshot(result = null, { period = 1, kind = "general", newc
     roll: Number(result.roll) || 0,
     totalWeight: Number(result.totalWeight) || 0,
     newcomer: Boolean(newcomer),
-    arrivalRoll: Number.isFinite(Number(arrivalRoll)) ? Number(arrivalRoll) : null
+    arrivalRoll: arrivalRoll !== null && arrivalRoll !== undefined && Number.isFinite(Number(arrivalRoll)) ? Number(arrivalRoll) : null,
+    arrivalChance: arrivalChance !== null && arrivalChance !== undefined && Number.isFinite(Number(arrivalChance)) ? Number(arrivalChance) : null,
+    arrivalUpgraded: String(arrivalUpgraded ?? ""),
+    arrivalGroupId: String(arrivalGroupId ?? "")
   };
 }
 
 export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOptions = null, operationId = "", control = null, morale = null } = {}) {
   const periodCount = Math.max(1, Math.floor(app?._safeNumber?.(periods, 1) ?? 1));
+  const currentQd = Math.max(0, Math.floor(Number(holding?.gm?.calendaria?.lastQd ?? 0) || 0));
+  const expiredArrivals = expireStaleArrivals(holding, currentQd);
   const entries = [];
   const warnings = [];
+  if (expiredArrivals.openExpiredCount > 0) {
+    warnings.push(`Не дождались решения и покинули поселение групп прибывших: ${expiredArrivals.openExpiredCount}.`);
+  }
+  const generatedArrivalGroups = [];
   for (let index = 0; index < periodCount; index += 1) {
     const general = rollEventForHolding(app, holding, "general", { regionOptions, morale: periodCount === 1 ? morale : null });
-    const reputation = buildReputationEventRoll(app, holding, { regionOptions, morale: periodCount === 1 ? morale : null });
+    const reputation = buildReputationEventRoll(app, holding, {
+      regionOptions,
+      morale: periodCount === 1 ? morale : null,
+      currentQd,
+      periodKey: operationId ? `${operationId}:p${index + 1}` : ""
+    });
     const periodControl = buildControlIncidentRoll(app, holding, rollD6Pool, { control: periodCount === 1 ? control : null });
     if (!general) warnings.push(periodCount > 1 ? `Десятник ${index + 1}: в общей таблице нет активных событий.` : "В общей таблице нет активных событий.");
     const periodResults = [general, ...reputation.external.map((item) => item.event), ...periodControl.incidents].filter((result) => result?.row);
     appendEventHistory(holding, periodResults);
+    if (reputation.arrivals?.groups?.length) {
+      generatedArrivalGroups.push(...appendArrivalGroups(holding, reputation.arrivals.groups));
+    }
     entries.push({ index: index + 1, general, reputation, control: periodControl });
   }
 
@@ -192,7 +229,10 @@ export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOpt
         period: entry.index,
         kind: "external",
         newcomer: external.newcomer,
-        arrivalRoll: external.arrivalRoll
+        arrivalRoll: external.arrivalRoll,
+        arrivalChance: external.arrivalChance,
+        arrivalUpgraded: external.arrivalUpgraded,
+        arrivalGroupId: external.arrivalGroupId
       });
       if (snapshot) events.push(snapshot);
     }
@@ -229,27 +269,64 @@ export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOpt
     eventsTruncated: false,
     createdAt: new Date().toISOString()
   };
-  return { periods: periodCount, entries, events, results, effects, hasEffects, title, warnings, lastRoll: holding.gm.lastRoll };
+  return {
+    periods: periodCount,
+    entries,
+    events,
+    results,
+    effects,
+    hasEffects,
+    title,
+    warnings,
+    lastRoll: holding.gm.lastRoll,
+    generatedArrivalGroups,
+    expiredArrivalGroups: expiredArrivals.expiredGroups
+  };
+}
+
+function arrivalOutcomeLine(item = {}) {
+  const chance = Number.isFinite(Number(item.arrivalChance)) ? Number(item.arrivalChance) : 66;
+  const upgradeLabel = item.arrivalUpgraded === "family" ? "семья"
+    : item.arrivalUpgraded === "specialist" ? "специалист" : "";
+  if (item.newcomer) {
+    const rollPart = item.arrivalRoll === null || item.arrivalRoll === undefined
+      ? `гарантированно, шанс ${chance}%`
+      : `d100: ${item.arrivalRoll}, шанс ${chance}%`;
+    const upgradePart = upgradeLabel ? `; усиление: ${upgradeLabel}` : "";
+    return `Прибывшие: да (${rollPart}${upgradePart}; добавлено в черновик ГМа).`;
+  }
+  if (item.arrivalBlockedReason) {
+    return `Прибывшие: нет (${escapeHtml(item.arrivalBlockedReason)}).`;
+  }
+  const rollPart = item.arrivalRoll === null || item.arrivalRoll === undefined
+    ? `шанс ${chance}%`
+    : `d100: ${item.arrivalRoll}, шанс ${chance}%`;
+  return `Прибывшие: нет (${rollPart}).`;
 }
 
 function reputationRollHtml(result = {}) {
   const rolls = Array.isArray(result.rolls) ? result.rolls : [];
   const external = Array.isArray(result.external) ? result.external : [];
+  const groups = Array.isArray(result.arrivals?.groups) ? result.arrivals.groups : [];
   const diceLine = result.reputation > 0 ? dicePoolHtml(rolls) : "0к6";
   const eventBlocks = external.length
     ? external.map((item) => `
       <div class="fbls-chat-reputation-event">
-        <p><strong>Успех ${item.index}.</strong> Новый житель: ${item.newcomer ? "да" : "нет"} (d100: ${item.arrivalRoll}, шанс 66%${item.newcomerCapped ? "; лимит одного новичка за десятник уже использован" : ""}).</p>
+        <p><strong>Успех ${item.index}.</strong> ${arrivalOutcomeLine(item)}</p>
         ${eventResultHtml(item.event, { gmDetails: isGmOnlyEvent(item.event) })}
       </div>
     `).join("")
     : "<p>Шестерок нет: внешнее событие репутации не приходит.</p>";
+  const groupsSummary = groups.length
+    ? `<p><strong>Черновики прибывших (${groups.length}):</strong> ${groups.map((group) => escapeHtml(group.title)).join("; ")}.</p>`
+    : "";
   return `
     <section class="fbls-chat-reputation-roll">
       <h4>Проверка репутации</h4>
       <p><strong>Репутация:</strong> ${result.reputation}к6</p>
       <p><strong>Кости:</strong> ${diceLine}</p>
       <p><strong>Успехи:</strong> ${result.successes}</p>
+      ${groupsSummary}
       ${eventBlocks}
     </section>
   `;
@@ -410,6 +487,7 @@ async _postReputationEventRoll(holding) {
     await SkyholdData.updateHolding(holding.id, (freshHolding) => {
       if (!freshHolding.gm) freshHolding.gm = {};
       appendEventHistory(freshHolding, result.external.map((item) => item.event));
+      if (result.arrivals?.groups?.length) appendArrivalGroups(freshHolding, result.arrivals.groups);
       freshHolding.gm.lastRoll = {
         kind: "reputation",
         title: "Проверка репутации",

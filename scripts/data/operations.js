@@ -14,6 +14,7 @@ const OPERATION_TYPES = new Set([
   "transport-v2",
   "ship-operation",
   "politics",
+  "arrivals",
   "system",
   "content-import"
 ]);

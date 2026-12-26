@@ -32,6 +32,7 @@ import { normalizeFinanceObligationsState } from "./finance/obligations.js";
 import { normalizeInternalDemandConfig } from "./economy/internal-demand.js";
 import { holdingDaysOffPerTenday } from "./labor-budget.js";
 import { normalizeWorkforcePlan } from "./workforce-plan.js";
+import { normalizeArrivalArchive, normalizeArrivalsList } from "./arrivals-state.js";
 import { normalizeShipsState } from "./ships.js";
 import { ensureTransportState, transportCargoReservations } from "./transport/state.js";
 import { indexStorageRows } from "../engines/storage/row-identity.js";
@@ -307,6 +308,8 @@ export function mergeHoldingDefaults(holding) {
 
   if (!Array.isArray(merged.people.list)) merged.people.list = [];
   for (const person of merged.people.list) normalizePerson(person);
+  merged.people.arrivals = normalizeArrivalsList(merged.people.arrivals);
+  merged.people.arrivalArchive = normalizeArrivalArchive(merged.people.arrivalArchive);
   const peopleById = new Map(merged.people.list.map((person) => [String(person?.id ?? ""), person]));
   for (const crew of merged.constructionCrews) {
     const leaderId = String(crew?.leaderId ?? "");

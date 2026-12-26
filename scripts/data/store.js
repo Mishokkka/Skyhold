@@ -269,6 +269,10 @@ const socketApi = createSkyholdSocketApi({
     const { executePoliticsOperation } = await import("../apps/politics-operation-executor.js");
     return executePoliticsOperation(operation, context);
   },
+  executeArrivalOperation: async (operation, context) => {
+    const { executeArrivalOperation } = await import("../apps/arrival-operation-executor.js");
+    return executeArrivalOperation(operation, context);
+  },
   executeShipOperation: async (operation, context) => {
     const { executeShipOperation } = await import("../apps/ship-operation-executor.js");
     return executeShipOperation(operation, context);
@@ -328,6 +332,18 @@ export function requestShipOperation(operation) {
 
 export function requestPoliticsOperation(operation) {
   return socketApi.requestPoliticsOperation(operation);
+}
+
+export function requestArrivalOperation(operation) {
+  return socketApi.requestArrivalOperation(operation);
+}
+
+export function emitArrivalsPublished(payload) {
+  return socketApi.emitArrivalsPublished(payload);
+}
+
+export function setArrivalsPublishedListener(listener) {
+  return socketApi.setArrivalsPublishedListener(listener);
 }
 
 export function requestWorkforceOperation(operation) {
