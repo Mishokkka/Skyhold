@@ -1324,4 +1324,42 @@ for (const useWorkerQualification of [true, false]) {
   }
 }
 
+{
+  // PR #68 Astra audit finding #3: exact fuel retains priority over grouped inputs regardless of FIFO batch age (AND & OR modes),
+  // and OR mode falls back cleanly when option 1 would starve a grouped input.
+  const olderStoneNewerBricks = holding([], [], [
+    stock("stone", 1, { id: "row-stone", batches: [{ id: "lot-stone-old", qty: 1, ageQd: 20 }] }),
+    stock("bricks", 1, { id: "row-bricks", batches: [{ id: "lot-bricks-new", qty: 1, ageQd: 0 }] })
+  ]);
+  const olderBricksNewerStone = holding([], [], [
+    stock("stone", 1, { id: "row-stone", batches: [{ id: "lot-stone-new", qty: 1, ageQd: 0 }] }),
+    stock("bricks", 1, { id: "row-bricks", batches: [{ id: "lot-bricks-old", qty: 1, ageQd: 20 }] })
+  ]);
+  const andRecipe = { inputs: [{ resourceId: "group:masonry", qty: 1 }], fuel: [{ resourceId: "stone", qty: 1 }], fuelMode: "and" };
+  const orRecipe = { inputs: [{ resourceId: "group:masonry", qty: 1 }], fuel: [{ resourceId: "stone", qty: 1 }, { resourceId: "wood", qty: 2 }], fuelMode: "or" };
+
+  for (const owner of [olderStoneNewerBricks, olderBricksNewerStone]) {
+    const andReserved = reserveProductionInputs(owner, andRecipe);
+    assert.ok(andReserved, "AND recipe reserves exact fuel stone before grouped masonry input regardless of batch age");
+    assert.equal(andReserved.receipt.fuelConsumedOnStart[0].resourceId, "stone");
+    assert.equal(andReserved.receipt.refundableInputs[0].resourceId, "bricks");
+
+    const orReserved = reserveProductionInputs(owner, orRecipe);
+    assert.ok(orReserved, "OR recipe reserves exact fuel stone before grouped masonry input regardless of batch age");
+    assert.equal(orReserved.receipt.fuelConsumedOnStart[0].resourceId, "stone");
+    assert.equal(orReserved.receipt.refundableInputs[0].resourceId, "bricks");
+  }
+
+  // Only stone + wood available (no bricks): OR option 1 (stone fuel) would starve group:masonry, so option 2 (wood fuel) must succeed.
+  const fallbackOwner = holding([], [], [
+    stock("stone", 1, { id: "row-stone", batches: [{ id: "lot-stone-only", qty: 1, ageQd: 10 }] }),
+    stock("wood", 2, { id: "row-wood", batches: [{ id: "lot-wood", qty: 2, ageQd: 0 }] })
+  ]);
+  const orFallback = reserveProductionInputs(fallbackOwner, orRecipe);
+  assert.ok(orFallback, "OR recipe falls back to wood fuel when primary fuel option would starve grouped input");
+  assert.equal(orFallback.receipt.refundableInputs[0].resourceId, "stone");
+  assert.equal(orFallback.receipt.fuelConsumedOnStart[0].resourceId, "wood");
+  assert.equal(orFallback.receipt.fuelConsumedOnStart[0].qty, 2);
+}
+
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

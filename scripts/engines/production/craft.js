@@ -71,43 +71,37 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     return receipt;
   };
   const exact = (row) => !grouped(row);
-  const fuelRows = recipe.fuel ?? [];
-  const fuelOr = recipe.fuelMode === "or" && fuelRows.length > 1;
-  const refundableInputs = reserve(groups.length ? recipe.inputs.filter(exact) : recipe.inputs);
-  if (!refundableInputs) return null;
-  if (groups.length) {
-    const groupedInputs = reserve(recipe.inputs.filter(grouped));
-    if (!groupedInputs) return null;
-    refundableInputs.push(...groupedInputs);
-  }
-  let fuelConsumedOnStart;
-  if (fuelOr) {
-    fuelConsumedOnStart = null;
-    for (const option of fuelRows) {
-      const trialPool = candidates.map((candidate) => ({ ...candidate }));
-      const trialDebits = new Map();
-      const trialReceipt = reserve([option], trialDebits, trialPool);
-      if (!trialReceipt) continue;
-      for (let i = 0; i < candidates.length; i++) candidates[i].available = trialPool[i].available;
-      for (const [row, lots] of trialDebits) {
-        if (!debits.has(row)) debits.set(row, new Map());
-        const target = debits.get(row);
-        for (const [lotId, qty] of lots) target.set(lotId, (target.get(lotId) ?? 0) + qty);
-      }
-      fuelConsumedOnStart = trialReceipt;
-      break;
-    }
+  const reserveSet = (inputs, fuel, pool, targetDebits) => {
+    const hasGroups = groups.length > 0;
+    const refundableInputs = reserve(hasGroups ? inputs.filter(exact) : inputs, targetDebits, pool);
+    if (!refundableInputs) return null;
+    const fuelConsumedOnStart = reserve(hasGroups ? fuel.filter(exact) : fuel, targetDebits, pool);
     if (!fuelConsumedOnStart) return null;
-  } else {
-    fuelConsumedOnStart = reserve(groups.length ? fuelRows.filter(exact) : fuelRows);
-    if (!fuelConsumedOnStart) return null;
-    if (groups.length) {
-      const groupedFuel = reserve(fuelRows.filter(grouped));
+    if (hasGroups) {
+      const groupedInputs = reserve(inputs.filter(grouped), targetDebits, pool);
+      if (!groupedInputs) return null;
+      refundableInputs.push(...groupedInputs);
+      const groupedFuel = reserve(fuel.filter(grouped), targetDebits, pool);
       if (!groupedFuel) return null;
       fuelConsumedOnStart.push(...groupedFuel);
     }
+    return { refundableInputs, fuelConsumedOnStart };
+  };
+  const fuelRows = recipe.fuel ?? [];
+  const fuelOr = recipe.fuelMode === "or" && fuelRows.length > 1;
+  if (fuelOr) {
+    for (const option of fuelRows) {
+      const trialPool = candidates.map((candidate) => ({ ...candidate }));
+      const trialDebits = new Map();
+      const trial = reserveSet(recipe.inputs, [option], trialPool, trialDebits);
+      if (!trial) continue;
+      return { receipt: inputReceipt(trial), debits: trialDebits };
+    }
+    return null;
   }
-  return { receipt: inputReceipt({ refundableInputs, fuelConsumedOnStart }), debits };
+  const reserved = reserveSet(recipe.inputs, fuelRows, candidates, debits);
+  if (!reserved) return null;
+  return { receipt: inputReceipt(reserved), debits };
 }
 
 export function debitProductionInputs(debits) {

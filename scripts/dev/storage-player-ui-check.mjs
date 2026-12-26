@@ -227,7 +227,7 @@ assert.deepEqual(data, afterOtherEdit, "an absolute edit in a stale field must n
       assert.equal(row(0).resourceId, "wood", "the picker cannot change a row transferred from its rendered room");
       data.holdings[0].storage.resources[0].roomId = "small-room";
       open();
-      row(0).batches[0].ageQd = 8;
+      row(0).batches[0].ageQd = 16;
       const aged = structuredClone(data);
       await select({ id: "stone" });
       assert.deepEqual(data, aged, "a changed batch needs a new material selection");

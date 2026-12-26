@@ -3,6 +3,7 @@ import { COMMAND_ERROR } from "../data/command-result.js";
 import { stableDataHash } from "../data/storage-commit.js";
 import { hasResidentSettlementWork, isResidentAway } from "../data/resident-presence.js";
 import { appendHoldingOperation, findHoldingOperation } from "../data/operations.js";
+import { appendStorageLogEntries } from "../data/storage-log.js";
 import { createShipRecord } from "../data/ships.js";
 import { quoteShipDeparture, departShip, adjustShipFunds, resolveShipContract } from "../engines/ships/runtime.js";
 import { generateShipOffers } from "../engines/ships/contracts.js";
@@ -14,6 +15,7 @@ import { removeSettlementShip } from "../engines/ships/removal.js";
 import { installMagnifiqueCrewRoster, isMagnifiqueShip } from "../engines/ships/crew-roster.js";
 import { buildShipWorldContext, configureWorldShipEconomy, generateWorldShipOffers, quoteWorldShipReturn, quoteWorldShipRelocation, quoteWorldShipBundle, quoteWorldShipRemittance, repriceWorldShipOffer } from "../engines/ships/world-market.js";
 import { initializeWorldShip, departWorldShip, departWorldShipBundle, continueWorldShipBundle, resolveWorldShip, resolveWorldShipBundleStop, adjustWorldShipFunds, remitWorldShipFunds, advanceWorldShips, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
+import { remittanceDeliveryStorageEntry } from "../engines/ships/world-economy.js";
 import {
   gmMoveWorldShip,
   gmSetShipCondition,
@@ -86,6 +88,9 @@ function catchUpShip(holding, ship, settlementQd) {
   const result = advanceWorldShips(holding, settlementQd, { shipId: ship.id });
   if (result.blocked.length) throw new Error(result.blocked[0].message);
   for (const row of result.returned) disembarkShipCrew(holding, ship, row.arrivalQd);
+  if (result.remittances?.length) {
+    appendStorageLogEntries(holding, result.remittances.map(remittanceDeliveryStorageEntry));
+  }
   return result;
 }
 
@@ -428,7 +433,7 @@ export function createShipOperationExecutor({
           const quote = quoteWorldShipRemittance(data, holding, ship, {
             channel: operation.channel, amountCopper: operation.amountCopper, context, isGM: user.isGM === true
           });
-          payload = remitWorldShipFunds(holding, ship, { operationId: operation.operationId, quote, clockQd: shipClockQd });
+          payload = remitWorldShipFunds(holding, ship, { operationId: operation.operationId, quote, clockQd });
           const caught = catchUpShip(holding, ship, clockQd);
           if (caught.remittances?.length) payload.deliveredRemittances = caught.remittances;
         } else if (operation.type === "adjust") {

@@ -40,6 +40,20 @@ export function worldShipPresenceDays(holding, startQd, endQd) {
   return days;
 }
 
+export function remittanceDeliveryStorageEntry(row) {
+  return {
+    kind: "transfer",
+    resourceId: "money",
+    name: "Пересылка денег с корабля",
+    qty: row.amountCopper,
+    roomId: "treasury",
+    sourceId: row.shipId,
+    source: row.shipName,
+    operationId: `${row.id}:deliver`,
+    note: `${row.channelLabel}: внутренний перевод с борта (комиссия ${row.feeCopper} ММ оплачена с борта).`
+  };
+}
+
 export function advanceWorldShipEconomy(holding, targetQd, report, appendLedger, { shipId = null } = {}) {
   const result = advanceWorldShips(holding, targetQd, { shipId });
   for (const row of result.returned) {
@@ -51,12 +65,12 @@ export function advanceWorldShipEconomy(holding, targetQd, report, appendLedger,
     appendLedger(report, { domain: "treasury", kind: "money", resourceId: "money", name: "Возврат бортовой казны", qty: returnedCopper, roomId: "treasury", source: row.name, operationId: `${row.summary?.id}:return`, note: "Остаток бортовой казны переведён домой.", meta: { internalTransfer: true, storageKind: "transfer" } });
   }
   for (const row of result.remittances ?? []) {
-    report.work.push(`${row.shipName}: доставлена пересылка денег (${row.channelLabel}, ${row.from?.label || "порт"}) — +${row.amountCopper} ММ в казну поселения.`);
+    const entry = remittanceDeliveryStorageEntry(row);
+    report.work.push(`${row.shipName}: доставлена пересылка денег (${row.channelLabel}) — +${row.amountCopper} ММ в казну поселения.`);
     appendLedger(report, {
-      domain: "treasury", kind: "money", resourceId: "money", name: "Пересылка денег с корабля",
-      qty: row.amountCopper, roomId: "treasury", sourceId: row.shipId, source: row.shipName,
-      operationId: `${row.id}:deliver`,
-      note: `${row.channelLabel} из порта ${row.from?.label || "—"} (комиссия ${row.feeCopper} ММ оплачена с борта).`,
+      domain: "treasury", kind: "money", resourceId: entry.resourceId, name: entry.name,
+      qty: entry.qty, roomId: entry.roomId, sourceId: entry.sourceId, source: entry.source,
+      operationId: entry.operationId, note: entry.note,
       meta: { internalTransfer: true, storageKind: "transfer" }
     });
   }

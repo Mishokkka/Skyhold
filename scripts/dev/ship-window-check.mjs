@@ -5,7 +5,8 @@ import { shipOperationIntent } from "../apps/domains/events/ship-events.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
 import { departWorldShip } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
-import { quoteWorldShipRelocation } from "../engines/ships/world-market.js";
+import { quoteWorldShipRelocation, quoteWorldShipReturn } from "../engines/ships/world-market.js";
+import { shipMoneySummary } from "../engines/ships/summary.js";
 import { createShipOperationExecutor } from "../apps/ship-operation-executor.js";
 import { shipRemovalBlocker } from "../engines/ships/removal.js";
 import { SkyholdData } from "../data/store.js";
@@ -372,27 +373,85 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     assert.equal(bankRes.onboardCopper, 6870);
     assert.ok(bankRes.delayQd <= courierRes.delayQd, "bank remittance is at least as fast as courier");
 
-    // Pending remittance view masks hidden GM port names for players
+    // Pending remittance view masks hidden GM port names for players (visibility lives on country)
+    stored.catalog.marketEconomy ??= {};
+    stored.catalog.marketEconomy.countries = [
+      ...(stored.catalog.marketEconomy.countries ?? []),
+      { id: "secret-realm", name: "Тайное королевство", visibility: "gm" }
+    ];
     const portRegion = stored.catalog.eventRegions.find((r) => r.value === "a");
-    if (portRegion) portRegion.visibility = "gm";
+    if (portRegion) {
+      portRegion.countryId = "secret-realm";
+      portRegion.label = "Тайная бухта";
+    }
+    stored.holdings[0].special.ships.list[0].location.label = "Тайная бухта";
+    for (const r of stored.holdings[0].special.ships.list[0].remittances) r.from.label = "Тайная бухта";
     SkyholdData.view = () => stored;
     const viewApp = new SkyholdShipApp({ holdingId: f.holding.id, shipId: f.ship.id });
     game.user.isGM = false;
     const playerPending = (await viewApp._prepareContext({})).shipsContext.rows[0].pendingRemittances;
     assert.equal(playerPending.length, 2);
-    assert.doesNotMatch(playerPending[0].fromLabel, /Порт А/, "hidden port name must not leak in player pending remittances");
+    assert.equal(playerPending[0].fromLabel, "Скрытый рынок", "hidden country port must resolve to exact 'Скрытый рынок' for players");
+    assert.equal(playerPending[1].fromLabel, "Скрытый рынок");
 
-    // Advancing world ship economy delivers both remittances exactly once and logs internal transfer
+    // Advancing world ship economy delivers both remittances exactly once and logs internal transfer without leaking hidden port name
     const targetQd = Math.max(courierRes.arrivalQd, bankRes.arrivalQd);
     const report = { work: [], skipped: [], ledger: [], treasury: { spent: 0 } };
     const delivered = advanceWorldShipEconomy(stored.holdings[0], targetQd, report, (r, entry) => r.ledger.push(entry));
     assert.equal(delivered.remittances.length, 2);
     assert.equal(stored.holdings[0].storage.moneyCopper, 1000 + 2000 + 1000, "exact remitted funds credited to settlement treasury");
-    assert.ok(report.ledger.filter((e) => e.meta?.internalTransfer && e.qty > 0).length >= 2);
+    const transferEntries = report.ledger.filter((e) => e.meta?.internalTransfer && e.qty > 0);
+    assert.ok(transferEntries.length >= 2);
+    assert.doesNotMatch(report.work.join("\n"), /Тайная бухта/, "hidden port name must not leak into tenday report.work");
+    assert.doesNotMatch(transferEntries.map((e) => e.note).join("\n"), /Тайная бухта/, "hidden port name must not leak into storage transfer note");
     // Repeated advance does not credit again
     const repeat = advanceWorldShipEconomy(stored.holdings[0], targetQd + 4, report, (r, entry) => r.ledger.push(entry));
     assert.equal(repeat.remittances.length, 0);
     assert.equal(stored.holdings[0].storage.moneyCopper, 4000);
+
+    // PR #68 Astra audit finding #2: lagging ship timelineQd=0 while settlement lastQd=40 sends remittance at lastQd=40 (never retroactively),
+    // and catchUpShip delivery appends an internal transfer entry to holding.storage.log without leaking port name.
+    stored.holdings[0].gm.calendaria = { ...(stored.holdings[0].gm.calendaria ?? {}), lastQd: 40 };
+    stored.holdings[0].special.ships.list[0].timelineQd = 0;
+    stored.holdings[0].special.ships.list[0].portBilling = { scope: "market", sinceQd: 40, lastCalculatedQd: 40, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
+    const laggedRes = await execute({
+      type: "remit-home", operationId: "remit-lagged-clock", holdingId: f.holding.id, shipId: f.ship.id,
+      expectedRevision: stored.meta.revision, channel: "courier", amountCopper: 1000, locationKind: "market", locationId: "a"
+    }, { userId: "player", remote: true });
+    assert.equal(laggedRes.arrivalQd, 40 + laggedRes.delayQd, "new remittance starts from current settlement date, not lagging ship timeline");
+    assert.equal(laggedRes.deliveredRemittances, undefined, "new remittance is not retroactively delivered on send");
+    assert.equal(stored.holdings[0].storage.moneyCopper, 4000, "treasury unchanged until remittance arrivalQd");
+    const inTransitRow = stored.holdings[0].special.ships.list[0].remittances.find((row) => row.id === "remit-lagged-clock");
+    assert.equal(inTransitRow?.status, "in-transit");
+    assert.equal(inTransitRow?.sentAtQd, 40);
+
+    // Advance settlement clock past arrivalQd and trigger catchUpShip via return-home: delivers once and logs into holding.storage.log.
+    stored.holdings[0].gm.calendaria.lastQd = laggedRes.arrivalQd + 4;
+    stored.holdings[0].special.ships.list[0].portBilling.lastCalculatedQd = laggedRes.arrivalQd + 4;
+    const logCountBefore = (stored.holdings[0].storage.log ?? []).length;
+    const returnRes = await execute({
+      type: "return-home", operationId: "remit-catchup-return", holdingId: f.holding.id, shipId: f.ship.id,
+      expectedRevision: stored.meta.revision, locationKind: "market", locationId: "a"
+    }, { userId: "gm", remote: false });
+    assert.equal(returnRes.ok, true);
+    assert.ok(stored.holdings[0].storage.moneyCopper >= 5000, "catchUpShip delivers due remittance to treasury");
+    const deliveredLogEntries = (stored.holdings[0].storage.log ?? []).slice(logCountBefore)
+      .filter((row) => row.operationId === "remit-lagged-clock:deliver");
+    assert.equal(deliveredLogEntries.length, 1, "catchUpShip writes exactly one storage log entry for delivered remittance");
+    assert.equal(deliveredLogEntries[0].kind, "transfer");
+    assert.equal(deliveredLogEntries[0].qty, 1000);
+    assert.doesNotMatch(deliveredLogEntries[0].note, /Тайная бухта/, "catchUpShip storage log note must not leak hidden port name");
+
+    // PR #68 Astra audit finding #4: shipMoneySummary with quoteWorldShipReturn knows reserve for an ordinary foreign port dock.
+    const fReserve = worldMarketFixture();
+    fReserve.ship.status = "away";
+    fReserve.ship.location = { kind: "market", id: "a", regionId: "a", label: "Порт А" };
+    fReserve.ship.onboardCopper = 5000;
+    fReserve.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
+    const retOffer = quoteWorldShipReturn(fReserve.data, fReserve.holding, fReserve.ship);
+    const reserveSummary = shipMoneySummary(fReserve.holding, fReserve.ship, { returnOffer: retOffer, clockQd: 0 });
+    assert.equal(reserveSummary.reserveKnown, true, "ordinary foreign port dock must know its return+idle reserve when returnOffer is supplied");
+    assert.ok(reserveSummary.reserveCopper > 0, "foreign port reserve includes return trip + idle margin");
   } finally {
     SkyholdData.view = priorView;
     game.user.isGM = priorGM;
