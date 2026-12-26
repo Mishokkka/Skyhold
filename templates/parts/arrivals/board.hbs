@@ -1,0 +1,264 @@
+<section class="fbls-arrivals-board fbls-stack" aria-label="Прибывшие и голосование">
+  <header class="fbls-arrivals-summary fbls-toolbar">
+    <div class="fbls-cluster">
+      <span class="fbls-chip {{#if housing.shortage}}fbls-arrivals-chip-warn{{/if}}">
+        <i class="fa-solid fa-bed" aria-hidden="true"></i> {{housing.label}}
+      </span>
+      <span class="fbls-chip">
+        <i class="fa-solid fa-check-to-slot" aria-hidden="true"></i> На голосовании: {{openCount}}
+      </span>
+      {{#if canManage}}
+        <span class="fbls-chip fbls-arrivals-chip-draft">
+          <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Черновики ГМа: {{draftCount}}
+        </span>
+      {{/if}}
+    </div>
+
+    {{#if canManage}}
+      <div class="fbls-action-group">
+        <button type="button" class="fbls-button compact" data-action="arrival-add-custom" {{#if busy}}disabled{{/if}} title="Добавить сюжетного НПС или неделимую группу">
+          <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Добавить сюжетного
+        </button>
+        {{#if hasDrafts}}
+          <button type="button" class="fbls-button compact primary" data-action="arrival-publish" data-publish-all="1" data-notify-players="1" {{#if busy}}disabled{{/if}} title="Опубликовать все черновики и открыть голосование игрокам">
+            <i class="fa-solid fa-bullhorn" aria-hidden="true"></i> Опубликовать все ({{draftCount}})
+          </button>
+        {{/if}}
+        {{#if hasOpen}}
+          <button type="button" class="fbls-button compact" data-action="arrival-notify-players" {{#if busy}}disabled{{/if}} title="Отправить игрокам приглашение открыть голосование">
+            <i class="fa-solid fa-bell" aria-hidden="true"></i> Показать игрокам
+          </button>
+        {{/if}}
+        {{#if hasExpired}}
+          <button type="button" class="fbls-button compact" data-action="arrival-expire" {{#if busy}}disabled{{/if}} title="Перенести просроченные заявки в архив">
+            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Закрыть истёкшие ({{expiredCount}})
+          </button>
+        {{/if}}
+        {{#if hasArchive}}
+          <button type="button" class="fbls-button compact" data-action="arrival-toggle-archive" aria-pressed="{{showArchive}}" title="Показать или скрыть архив решений ГМа">
+            <i class="fa-solid fa-box-archive" aria-hidden="true"></i> Архив ({{archiveCount}})
+          </button>
+        {{/if}}
+      </div>
+    {{/if}}
+  </header>
+
+  {{#if outcomesLocked}}
+    <div class="fbls-arrivals-banner is-info" role="status">
+      <i class="fa-solid fa-lock" aria-hidden="true"></i>
+      <span>Новые заявки от бросков Репутации и Агентства Найма появятся в черновике ГМа после проведения десятника. Ниже показаны уже ожидающие группы.</span>
+    </div>
+  {{/if}}
+
+  {{#if authorityUnavailable}}
+    <div class="fbls-arrivals-banner is-warn" role="status">
+      <i class="fa-solid fa-plug-circle-xmark" aria-hidden="true"></i>
+      <span>Голосование временно недоступно: требуется активный ГМ и подключение к серверу.</span>
+    </div>
+  {{/if}}
+
+  {{#if hasError}}
+    <div class="fbls-arrivals-banner is-error" role="alert">
+      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+      <span>{{error}}</span>
+      {{#if canRetry}}
+        <button type="button" class="fbls-button compact" data-action="arrival-retry" title="Повторить проверку того же действия без дублирования">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i> Повторить проверку
+        </button>
+      {{/if}}
+    </div>
+  {{/if}}
+
+  {{#if canManage}}
+    {{#if hasDrafts}}
+      <section class="fbls-arrivals-section fbls-stack" aria-label="Черновики ГМа">
+        <div class="fbls-arrivals-section-head">
+          <h2><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Черновики ГМа</h2>
+          <span class="fbls-muted-text">Игроки не видят эти заявки, пока вы их не опубликуете.</span>
+        </div>
+        <div class="fbls-arrivals-grid">
+          {{#each draftGroups}}
+            <article class="fbls-arrival-card is-draft fbls-stack" data-arrival-id="{{id}}">
+              <header class="fbls-card-header">
+                <div class="fbls-arrival-title-wrap">
+                  <div class="fbls-cluster">
+                    <span class="fbls-chip fbls-arrivals-chip-draft">Черновик ГМа</span>
+                    <span class="fbls-chip">{{kindLabel}} · {{memberCount}} чел.</span>
+                    <span class="fbls-chip">{{sourceBadge}}</span>
+                    {{#if indivisible}}<span class="fbls-chip fbls-arrivals-chip-indivisible"><i class="fa-solid fa-link" aria-hidden="true"></i> {{indivisibleLabel}}</span>{{/if}}
+                  </div>
+                  <h3>{{title}}</h3>
+                </div>
+                <span class="fbls-chip {{#if expired}}fbls-arrivals-chip-warn{{/if}}">{{expiresText}}</span>
+              </header>
+
+              {{#if publicHook}}<p class="fbls-arrival-hook">{{publicHook}}</p>{{/if}}
+              {{#if hasRollMeta}}<p class="fbls-arrival-meta"><i class="fa-solid fa-dice" aria-hidden="true"></i> {{rollMetaText}}</p>{{/if}}
+              {{#if hasGmSecret}}<div class="fbls-arrival-secret"><strong>Секрет ГМа:</strong> {{gmSecret}}</div>{{/if}}
+              {{#if hasHousingWarning}}<div class="fbls-arrival-housing-warn"><i class="fa-solid fa-bed" aria-hidden="true"></i> {{housingWarning}}</div>{{/if}}
+
+              <ul class="fbls-arrival-members">
+                {{#each members}}
+                  <li class="fbls-arrival-member">
+                    <div class="fbls-arrival-member-top">
+                      <strong>{{name}}</strong>
+                      <span>{{sex}} · {{ageLine}} · {{raceLine}}</span>
+                      <span class="fbls-chip">{{background}}</span>
+                    </div>
+                    <div class="fbls-arrival-member-stats">{{attributesText}}</div>
+                    {{#if hasTraits}}
+                      <div class="fbls-cluster">
+                        {{#each traits}}<span class="fbls-chip">{{this}}</span>{{/each}}
+                      </div>
+                    {{/if}}
+                    {{#if appearance}}<small class="fbls-muted-text">{{appearance}}</small>{{/if}}
+                  </li>
+                {{/each}}
+              </ul>
+
+              <footer class="fbls-action-group fbls-arrival-actions">
+                <button type="button" class="fbls-button compact primary" data-action="arrival-publish" data-group-id="{{id}}" data-notify-players="1" {{#if ../busy}}disabled{{/if}} title="Опубликовать заявку и показать игрокам">
+                  <i class="fa-solid fa-bullhorn" aria-hidden="true"></i> Опубликовать и показать
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-publish" data-group-id="{{id}}" {{#if ../busy}}disabled{{/if}} title="Опубликовать заявку без всплывающего оповещения">
+                  <i class="fa-solid fa-eye" aria-hidden="true"></i> Открыть без оповещения
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-edit" data-group-id="{{id}}" {{#if ../busy}}disabled{{/if}} title="Отредактировать описание, секрет или состав">
+                  <i class="fa-solid fa-pen" aria-hidden="true"></i> Изменить
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-decide" data-group-id="{{id}}" data-decision="accept" {{#if ../busy}}disabled{{/if}} title="Сразу принять группу в поселение">
+                  <i class="fa-solid fa-user-check" aria-hidden="true"></i> Принять
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-decide" data-group-id="{{id}}" data-decision="reject" {{#if ../busy}}disabled{{/if}} title="Отклонить и перенести в архив">
+                  <i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Отклонить
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-dismiss" data-group-id="{{id}}" {{#if ../busy}}disabled{{/if}} aria-label="Удалить черновик {{title}}" title="Удалить без записи в архив">
+                  <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                </button>
+              </footer>
+            </article>
+          {{/each}}
+        </div>
+      </section>
+    {{/if}}
+  {{/if}}
+
+  {{#if hasOpen}}
+    <section class="fbls-arrivals-section fbls-stack" aria-label="Открыты для голосования">
+      <div class="fbls-arrivals-section-head">
+        <h2><i class="fa-solid fa-check-to-slot" aria-hidden="true"></i> Голосование совета</h2>
+        <span class="fbls-muted-text">Игроки голосуют «За», «Против» или «Воздержаться»; финальное решение принимает ГМ.</span>
+      </div>
+      <div class="fbls-arrivals-grid">
+        {{#each openGroups}}
+          <article class="fbls-arrival-card is-open fbls-stack" data-arrival-id="{{id}}">
+            <header class="fbls-card-header">
+              <div class="fbls-arrival-title-wrap">
+                <div class="fbls-cluster">
+                  <span class="fbls-chip">{{kindLabel}} · {{memberCount}} чел.</span>
+                  <span class="fbls-chip">{{sourceBadge}}</span>
+                  {{#if indivisible}}<span class="fbls-chip fbls-arrivals-chip-indivisible"><i class="fa-solid fa-link" aria-hidden="true"></i> {{indivisibleLabel}}</span>{{/if}}
+                </div>
+                <h3>{{title}}</h3>
+              </div>
+              <span class="fbls-chip {{#if expired}}fbls-arrivals-chip-warn{{/if}}">{{expiresText}}</span>
+            </header>
+
+            {{#if publicHook}}<p class="fbls-arrival-hook">{{publicHook}}</p>{{/if}}
+            {{#if hasRollMeta}}<p class="fbls-arrival-meta"><i class="fa-solid fa-dice" aria-hidden="true"></i> {{rollMetaText}}</p>{{/if}}
+            {{#if hasGmSecret}}<div class="fbls-arrival-secret"><strong>Секрет ГМа:</strong> {{gmSecret}}</div>{{/if}}
+            {{#if hasHousingWarning}}<div class="fbls-arrival-housing-warn"><i class="fa-solid fa-bed" aria-hidden="true"></i> {{housingWarning}}</div>{{/if}}
+
+            <ul class="fbls-arrival-members">
+              {{#each members}}
+                <li class="fbls-arrival-member">
+                  <div class="fbls-arrival-member-top">
+                    <strong>{{name}}</strong>
+                    <span>{{sex}} · {{ageLine}} · {{raceLine}}</span>
+                    <span class="fbls-chip">{{background}}</span>
+                  </div>
+                  <div class="fbls-arrival-member-stats">{{attributesText}}</div>
+                  {{#if hasTraits}}
+                    <div class="fbls-cluster">
+                      {{#each traits}}<span class="fbls-chip">{{this}}</span>{{/each}}
+                    </div>
+                  {{/if}}
+                  {{#if appearance}}<small class="fbls-muted-text">{{appearance}}</small>{{/if}}
+                </li>
+              {{/each}}
+            </ul>
+
+            <div class="fbls-arrival-vote-panel fbls-stack">
+              <div class="fbls-action-group" role="group" aria-label="Голосование по группе {{title}}">
+                <button type="button" class="fbls-button compact fbls-arrival-vote-btn is-accept {{#if votedAccept}}is-selected{{/if}}" data-action="arrival-vote" data-group-id="{{id}}" data-choice="accept" data-current-vote="{{myVote}}" aria-pressed="{{votedAccept}}" {{#unless canVote}}disabled{{/unless}} title="{{#if voteDisabledTitle}}{{voteDisabledTitle}}{{else}}Проголосовать «За» (повторное нажатие снимает голос){{/if}}">
+                  <i class="fa-solid fa-thumbs-up" aria-hidden="true"></i> За ({{votes.accept}})
+                </button>
+                <button type="button" class="fbls-button compact fbls-arrival-vote-btn is-reject {{#if votedReject}}is-selected{{/if}}" data-action="arrival-vote" data-group-id="{{id}}" data-choice="reject" data-current-vote="{{myVote}}" aria-pressed="{{votedReject}}" {{#unless canVote}}disabled{{/unless}} title="{{#if voteDisabledTitle}}{{voteDisabledTitle}}{{else}}Проголосовать «Против» (повторное нажатие снимает голос){{/if}}">
+                  <i class="fa-solid fa-thumbs-down" aria-hidden="true"></i> Против ({{votes.reject}})
+                </button>
+                <button type="button" class="fbls-button compact fbls-arrival-vote-btn is-abstain {{#if votedAbstain}}is-selected{{/if}}" data-action="arrival-vote" data-group-id="{{id}}" data-choice="abstain" data-current-vote="{{myVote}}" aria-pressed="{{votedAbstain}}" {{#unless canVote}}disabled{{/unless}} title="{{#if voteDisabledTitle}}{{voteDisabledTitle}}{{else}}Воздержаться (повторное нажатие снимает голос){{/if}}">
+                  <i class="fa-solid fa-minus" aria-hidden="true"></i> Воздержаться ({{votes.abstain}})
+                </button>
+              </div>
+              {{#if votersLine}}
+                <small class="fbls-muted-text">{{votersLine}}</small>
+              {{else}}
+                <small class="fbls-muted-text">Пока никто не голосовал.</small>
+              {{/if}}
+            </div>
+
+            {{#if ../canManage}}
+              <footer class="fbls-action-group fbls-arrival-actions">
+                <button type="button" class="fbls-button compact primary" data-action="arrival-decide" data-group-id="{{id}}" data-decision="accept" {{#if ../busy}}disabled{{/if}} title="Принять всю группу в поселение">
+                  <i class="fa-solid fa-user-check" aria-hidden="true"></i> Принять в поселение
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-decide" data-group-id="{{id}}" data-decision="reject" {{#if ../busy}}disabled{{/if}} title="Отклонить заявку и перенести в архив">
+                  <i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Отклонить
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-edit" data-group-id="{{id}}" {{#if ../busy}}disabled{{/if}} title="Отредактировать заявку">
+                  <i class="fa-solid fa-pen" aria-hidden="true"></i> Изменить
+                </button>
+                <button type="button" class="fbls-button compact" data-action="arrival-dismiss" data-group-id="{{id}}" {{#if ../busy}}disabled{{/if}} aria-label="Удалить заявку {{title}}" title="Удалить без записи в архив">
+                  <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                </button>
+              </footer>
+            {{/if}}
+          </article>
+        {{/each}}
+      </div>
+    </section>
+  {{/if}}
+
+  {{#unless hasAnyGroups}}
+    <div class="fbls-arrivals-empty">
+      <i class="fa-solid fa-users-viewfinder" aria-hidden="true"></i>
+      <div>
+        <strong>{{emptyTitle}}</strong>
+        <span>{{emptyText}}</span>
+      </div>
+    </div>
+  {{/unless}}
+
+  {{#if showArchive}}
+    <section class="fbls-arrivals-section fbls-stack" aria-label="Архив решений ГМа">
+      <div class="fbls-arrivals-section-head">
+        <h2><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Архив решений ГМа</h2>
+        <span class="fbls-muted-text">Только для ГМа. Хранятся последние 40 записей.</span>
+      </div>
+      <div class="fbls-arrivals-archive-list">
+        {{#each archiveGroups}}
+          <article class="fbls-arrival-archive-row">
+            <div class="fbls-cluster">
+              <span class="fbls-chip fbls-arrival-archive-status {{statusClass}}">{{statusLabel}}</span>
+              <strong>{{title}}</strong>
+              <span class="fbls-muted-text">({{memberCount}} чел. · {{sourceBadge}})</span>
+            </div>
+            {{#if memberNames}}<small class="fbls-muted-text">{{memberNames}}</small>{{/if}}
+            {{#if decisionNote}}<small>{{decisionNote}}</small>{{/if}}
+            {{#if gmSecret}}<small class="fbls-arrival-secret-inline">Секрет ГМа: {{gmSecret}}</small>{{/if}}
+          </article>
+        {{/each}}
+      </div>
+    </section>
+  {{/if}}
+</section>

@@ -1,0 +1,25 @@
+<section class="fbls-arrivals-shell">
+  <header class="fbls-arrivals-hero">
+    <div class="fbls-arrivals-hero-copy">
+      <span class="fbls-arrivals-kicker">Прибывшие и совет</span>
+      <h1>{{holdingName}}</h1>
+    </div>
+    <button type="button" class="fbls-button compact" data-action="arrivals-close" title="Закрыть окно прибывших">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i> Закрыть
+    </button>
+  </header>
+
+  <main class="fbls-arrivals-scroll" data-render-scroll-key="arrivals-board">
+    {{#if hasHolding}}
+      {{> "modules/fbl-skyhold/templates/parts/arrivals/board.hbs" board}}
+    {{else}}
+      <div class="fbls-arrivals-empty">
+        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+        <div>
+          <strong>Поселение недоступно</strong>
+          <span>Проверьте доступ к поселению или выберите другое в основном окне Skyhold.</span>
+        </div>
+      </div>
+    {{/if}}
+  </main>
+</section>

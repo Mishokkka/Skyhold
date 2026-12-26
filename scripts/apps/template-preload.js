@@ -41,6 +41,9 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
   bankWindow: Object.freeze([
     template("parts/save-status.hbs")
   ]),
+  arrivalsWindow: Object.freeze([
+    template("parts/arrivals/board.hbs")
+  ]),
   buildingsV74: Object.freeze([
     template("buildings/tab-cards.hbs"),
     template("buildings/building-window.hbs"),

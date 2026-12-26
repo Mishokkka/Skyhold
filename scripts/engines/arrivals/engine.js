@@ -3,11 +3,13 @@ import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { generateResidents } from "../../generators/resident-generator.js";
 import {
+  HIRING_AGENCY_PROFILE_LABELS,
   MAX_ARRIVAL_ARCHIVE,
   MAX_ARRIVAL_GROUPS,
   MAX_ARRIVAL_MEMBERS_PER_GROUP,
   normalizeArrivalGroup,
-  normalizeArrivalMember
+  normalizeArrivalMember,
+  normalizeHiringProfile
 } from "../../data/arrivals-state.js";
 
 export const ARRIVAL_BASE_CHANCE = 66;
@@ -459,4 +461,96 @@ export function appendArrivalGroups(holding, groups = []) {
     added.push(group);
   }
   return { added, droppedIds };
+}
+
+function hiringProfileGeneratorConfig(profile, random) {
+  if (profile === "workers") return { arrival: "workers", ageMode: "adults", traitMode: "normal" };
+  if (profile === "settlers") return { arrival: "settlers", ageMode: "normal", traitMode: "normal" };
+  if (profile === "specialists") return { arrival: "specialists", ageMode: "adults", traitMode: "soft" };
+  if (profile === "crew") return { arrival: "crew", ageMode: "adults", traitMode: "normal" };
+  const roll = random();
+  const arrival = roll < 0.45 ? "workers" : (roll < 0.8 ? "settlers" : "specialists");
+  return { arrival, ageMode: arrival === "specialists" ? "adults" : "normal", traitMode: arrival === "specialists" ? "soft" : "normal" };
+}
+
+/**
+ * Generate 1-2 targeted monthly draft arrival groups from a working Hiring Agency.
+ * Strictly idempotent per (agency.id, monthIndex) across active queue and archive,
+ * and never inserts residents directly into holding.people.list.
+ */
+export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
+  monthIndex = 1,
+  periodKey = "",
+  currentQd = 0,
+  ttlQd = ARRIVAL_DEFAULT_TTL_QD,
+  createdAt = new Date().toISOString(),
+  random = Math.random,
+  generateMembers = null
+} = {}) {
+  const profile = normalizeHiringProfile(agency?.hiringProfile);
+  const profileLabel = HIRING_AGENCY_PROFILE_LABELS[profile] ?? HIRING_AGENCY_PROFILE_LABELS.any;
+  const agencyId = String(agency?.id ?? "hiring-agency").trim() || "hiring-agency";
+  const safeAgencyId = agencyId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) || "agency";
+  const agencyName = String(agency?.name ?? "").trim() || "Агентство Найма";
+  const month = Math.max(1, whole(monthIndex, 1));
+  const idPrefix = `hiring:${safeAgencyId}:m${month}:`;
+  const housing = holdingHousingAvailability(holding);
+
+  const existing = [
+    ...(Array.isArray(holding?.people?.arrivals) ? holding.people.arrivals : []),
+    ...(Array.isArray(holding?.people?.arrivalArchive) ? holding.people.arrivalArchive : [])
+  ];
+  if (existing.some((group) => String(group?.id ?? "").startsWith(idPrefix))) {
+    return { profile, profileLabel, housing, groups: [], skippedDuplicate: true };
+  }
+
+  const makeMembers = typeof generateMembers === "function" ? generateMembers : defaultMemberGenerator;
+  const groupCount = random() < 0.45 ? 2 : 1;
+  const nowQd = Math.max(0, whole(currentQd, 0));
+  const expiresAtQd = ttlQd > 0 ? nowQd + whole(ttlQd, ARRIVAL_DEFAULT_TTL_QD) : 0;
+  const groups = [];
+
+  for (let index = 1; index <= groupCount; index += 1) {
+    const config = hiringProfileGeneratorConfig(profile, random);
+    const isFamily = profile === "settlers" && random() < 0.25;
+    const quantity = isFamily ? 2 : 1;
+    const generated = (makeMembers({
+      holding,
+      quantity,
+      arrival: config.arrival,
+      ageMode: isFamily ? "families" : config.ageMode,
+      traitMode: config.traitMode
+    }) ?? []).slice(0, MAX_ARRIVAL_MEMBERS_PER_GROUP).map((entry) => normalizeArrivalMember(entry));
+    if (!generated.length) continue;
+
+    const kind = isFamily && generated.length > 1 ? "family" : (generated.length > 1 ? "party" : "solo");
+    const surname = kind === "family" ? applySharedFamilySurname(generated) : "";
+    const backgrounds = [...new Set(generated.map((member) => String(member.background ?? "").trim()).filter(Boolean))].slice(0, 3);
+    const bgText = backgrounds.length ? ` (${backgrounds.join(", ")})` : "";
+    const publicHook = kind === "family"
+      ? `Семья подобрана через ${agencyName} по профилю «${profileLabel}»${bgText}.`
+      : `Кандидат подобран через ${agencyName} по профилю «${profileLabel}»${bgText}.`;
+
+    const group = normalizeArrivalGroup({
+      id: `${idPrefix}${index}`,
+      source: "hiring-agency",
+      sourceLabel: `${agencyName} · ${profileLabel}`,
+      kind,
+      indivisible: generated.length > 1,
+      title: groupTitleFor(kind, generated, surname),
+      publicHook,
+      gmSecret: "",
+      housingNote: buildHousingNote(generated.length, housing.freeBeds),
+      status: "draft",
+      createdAtQd: nowQd,
+      expiresAtQd,
+      periodKey: String(periodKey ?? "").trim(),
+      createdAt,
+      members: generated,
+      votes: {}
+    });
+    if (group) groups.push(group);
+  }
+
+  return { profile, profileLabel, housing, groups, skippedDuplicate: false };
 }

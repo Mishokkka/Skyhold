@@ -61,7 +61,10 @@ export async function openWorkforcePlanner(options = {}) {
 }
 
 export async function openTendayApp(options = {}) {
-  await ensureSkyholdStylesheet("secondary");
+  await Promise.all([
+    ensureSkyholdStylesheet("secondary"),
+    ensureSkyholdTemplateGroup("arrivalsWindow")
+  ]);
   const [{ SkyholdTendayApp }, { getSkyholdWorkflowService }] = await Promise.all([
     import("./tenday-app.js"),
     import("../workflows/skyhold-workflow-service.js")
@@ -71,13 +74,25 @@ export async function openTendayApp(options = {}) {
 }
 
 export async function openTendayHistory(options = {}) {
-  await ensureSkyholdStylesheet("secondary");
+  await Promise.all([
+    ensureSkyholdStylesheet("secondary"),
+    ensureSkyholdTemplateGroup("arrivalsWindow")
+  ]);
   const [{ SkyholdTendayApp }, { getSkyholdWorkflowService }] = await Promise.all([
     import("./tenday-app.js"),
     import("../workflows/skyhold-workflow-service.js")
   ]);
   rememberAppClass(SkyholdTendayApp);
   return SkyholdTendayApp.openHistory({ ...options, workflow: getSkyholdWorkflowService() });
+}
+
+export async function openArrivalsApp(options = {}) {
+  await Promise.all([
+    ensureSkyholdStylesheet("secondary"),
+    ensureSkyholdTemplateGroup("arrivalsWindow")
+  ]);
+  const module = await import("./arrivals-app.js");
+  return rememberAppClass(module.SkyholdArrivalsApp).open(options);
 }
 
 export async function openRouteGraphApp(options = {}) {

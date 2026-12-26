@@ -9,9 +9,14 @@
         <p><i class="fa-regular fa-clock"></i> Подготовка изолированного расчёта</p>
       {{/if}}
     </div>
-    {{#if hasPrepared}}
-      <div class="fbls-tenday-status {{status.css}}"><i class="{{status.icon}}"></i><span>{{status.label}}</span></div>
-    {{/if}}
+    <div class="fbls-tenday-hero-actions">
+      {{#if hasPrepared}}
+        <div class="fbls-tenday-status {{status.css}}"><i class="{{status.icon}}" aria-hidden="true"></i><span>{{status.label}}</span></div>
+      {{/if}}
+      <button type="button" class="fbls-button compact" data-action="tenday-toggle-fullscreen" aria-pressed="{{isFullscreen}}" title="Переключить полноэкранный режим Совета десятника">
+        <i class="{{fullscreenIcon}}" aria-hidden="true"></i> {{fullscreenLabel}}
+      </button>
+    </div>
   </header>
 
   {{#if isLoading}}
@@ -79,7 +84,7 @@
       <nav class="fbls-tenday-tabs" data-fbls-tablist="tenday" role="tablist" aria-label="Разделы отчёта десятника">
         {{#each tabs}}
           <button type="button" class="fbls-tenday-tab {{#if active}}active{{/if}}" data-action="tenday-tab" data-tab="{{id}}" data-fbls-tab-value="{{id}}" role="tab" aria-selected="{{active}}">
-            <i class="{{icon}}"></i><span>{{label}}</span>
+            <i class="{{icon}}" aria-hidden="true"></i><span>{{stepNumber}}. {{label}}</span>{{#if hasBadge}}<span class="fbls-tenday-tab-badge">{{badgeCount}}</span>{{/if}}
           </button>
         {{/each}}
       </nav>
@@ -197,7 +202,7 @@
                       <header><div><span>{{kindLabel}} · {{stepLabel}}</span><h2>{{title}}</h2></div><div class="fbls-tenday-event-badges"><em>{{visibilityLabel}}</em><strong>{{rollText}}</strong></div></header>
                       <p>{{text}}</p>
                       {{#if hasGmText}}<div class="fbls-tenday-gm-note"><strong>GM</strong><span>{{gmText}}</span></div>{{/if}}
-                      {{#if isExternal}}<div class="fbls-tenday-newcomer"><i class="fa-solid fa-user-plus"></i><span>{{arrivalSummaryText}}</span></div>{{/if}}
+                      {{#if showArrivalSummary}}<div class="fbls-tenday-newcomer"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><span>{{arrivalSummaryText}}</span></div>{{/if}}
                       {{#if hasEffects}}
                         <div class="fbls-tenday-event-effects"><strong>Декларативные эффекты</strong><ul>{{#each effects}}<li>{{text}}</li>{{/each}}</ul></div>
                       {{/if}}
@@ -224,6 +229,12 @@
                 </div>
               </article>
             {{/if}}
+          </section>
+        {{/if}}
+
+        {{#if activeArrivals}}
+          <section class="fbls-tenday-view" data-fbls-tab-panel="tenday" role="tabpanel">
+            {{> "modules/fbl-skyhold/templates/parts/arrivals/board.hbs" arrivalsBoard}}
           </section>
         {{/if}}
 
@@ -261,7 +272,18 @@
   {{/if}}
 
   <footer class="fbls-tenday-footer">
-    <button type="button" class="fbls-button fbls-button-role" data-action="tenday-close"><i class="fa-solid fa-xmark"></i> Закрыть</button>
+    <button type="button" class="fbls-button fbls-button-role" data-action="tenday-close"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Закрыть</button>
+    {{#if hasPrepared}}
+      <div class="fbls-tenday-step-nav" aria-label="Навигация по шагам Совета">
+        <button type="button" class="fbls-button compact" data-action="tenday-step-prev" {{#unless hasPrevStep}}disabled{{/unless}} title="{{#if hasPrevStep}}Перейти к разделу: {{prevStepLabel}}{{else}}Первый раздел{{/if}}">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Назад
+        </button>
+        <span class="fbls-muted-text">{{stepPositionText}}</span>
+        <button type="button" class="fbls-button compact" data-action="tenday-step-next" {{#unless hasNextStep}}disabled{{/unless}} title="{{#if hasNextStep}}Перейти к разделу: {{nextStepLabel}}{{else}}Последний раздел{{/if}}">
+          Далее <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    {{/if}}
     <div class="fbls-tenday-footer-actions">
       {{#if isPreview}}
         <button type="button" class="fbls-button fbls-button-role primary" data-action="tenday-apply" {{#unless canApply}}disabled{{/unless}}><i class="fa-solid fa-check"></i> Провести десятник</button>

@@ -1,6 +1,7 @@
 import { economyLedgerTotals, normalizeEconomyLedger } from "../economy/ledger.js";
 
 export const SCHOOL_MILESTONE_REPORT_PREFIX = "Школьная веха: ";
+export const HIRING_AGENCY_REPORT_PREFIX = "Агентство Найма (черновик ГМа): ";
 
 function copyValue(value) {
   if (value === undefined) return undefined;

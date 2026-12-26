@@ -5,15 +5,17 @@ import { WindowFrameMixin } from "./common/window-frame.js";
 import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
-import { hydrateTendayOperation, SCHOOL_MILESTONE_REPORT_PREFIX } from "../engines/tenday/operation-payload.js";
+import { HIRING_AGENCY_REPORT_PREFIX, hydrateTendayOperation, SCHOOL_MILESTONE_REPORT_PREFIX } from "../engines/tenday/operation-payload.js";
 import { projectTendayReportV74, tendayProductionReportRows, tendayWorkAttention } from "../engines/production/projection.js";
 import { normalizeFoodRationUnits } from "../engines/economy/food-rations.js";
+import { buildArrivalsBoardContext, handleArrivalsBoardAction } from "./arrivals-board.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const TABS = Object.freeze([
   { id: "summary", label: "Сводка", icon: "fa-solid fa-gauge-high" },
   { id: "economy", label: "Хозяйство", icon: "fa-solid fa-industry" },
   { id: "events", label: "События", icon: "fa-solid fa-dice" },
+  { id: "arrivals", label: "Прибывшие", icon: "fa-solid fa-user-plus" },
   { id: "changes", label: "Изменения", icon: "fa-solid fa-code-compare" }
 ]);
 
@@ -221,6 +223,15 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     return app;
   }
 
+  static rerenderOpen(options = {}) {
+    for (const app of this.instances.values()) {
+      if (app._tendayClosed) continue;
+      if (["result", "history"].includes(app.phase) || app.activeTab === "arrivals") {
+        app.requestRender({ focus: false, ...options });
+      }
+    }
+  }
+
   constructor({ workflow = null, holdingId = "", qd = 40, instanceKey = "" } = {}, options = {}) {
     super(options);
     this.workflow = workflow;
@@ -228,6 +239,12 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     this.qd = Math.max(40, Number(qd) || 40);
     this.instanceKey = String(instanceKey || `live:${this.holdingId}`);
     this.activeTab = "summary";
+    this.fullscreen = false;
+    this._savedNormalPosition = null;
+    this.showArrivalArchive = false;
+    this._arrivalsBusy = false;
+    this._arrivalsError = "";
+    this._pendingArrivalRetry = null;
     this.phase = "loading";
     this.prepared = null;
     this.result = null;
@@ -333,8 +350,14 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
   }
 
   _onDataChanged() {
-    if (!this.rendered || !this.prepared || !["preview", "transport"].includes(this.phase)) return;
-    if (this._isStale()) this.requestRender({ focus: false });
+    if (!this.rendered || !this.prepared) return;
+    if (["preview", "transport"].includes(this.phase)) {
+      if (this._isStale()) this.requestRender({ focus: false });
+      return;
+    }
+    if (["result", "history"].includes(this.phase)) {
+      this.requestRender({ focus: false });
+    }
   }
 
   async _prepareContext(options) {
@@ -356,7 +379,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         const text = String(row).replace(/^Десятник №?\d+: /u, "");
         if (text.startsWith(SCHOOL_MILESTONE_REPORT_PREFIX)) return false;
         if (!canViewPolitics && (text.startsWith("Политика:") || text.includes(": Политика (") || text.includes(": возврат сырья — "))) return false;
-        if (text.includes("создана подсказка для решения ГМа о кандидатах")) return false;
+        if (text.startsWith(HIRING_AGENCY_REPORT_PREFIX) || text.includes("создана подсказка для решения ГМа о кандидатах")) return false;
         return true;
       })
     };
@@ -402,6 +425,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       generalAvailable: Boolean(entry?.general)
     }));
     const liveDecisions = new Map((currentHolding?.gm?.lastRoll?.events ?? []).map((event) => [String(event?.decisionId ?? ""), event]));
+    const liveArrivalsById = new Map((currentHolding?.people?.arrivals ?? []).map((group) => [String(group?.id ?? ""), group]));
+    const archivedArrivalsById = new Map((currentHolding?.people?.arrivalArchive ?? []).map((group) => [String(group?.id ?? ""), group]));
     const eventResults = (prepared?.events?.events ?? []).filter((event) => isGM || event.visibility !== "gm").map((event) => {
       const decisionId = String(event?.decisionId ?? "");
       const liveDecision = liveDecisions.get(decisionId) ?? null;
@@ -413,18 +438,15 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         scheduled: { label: "Отложено", css: "is-scheduled", icon: "fa-solid fa-calendar-plus" },
         none: { label: "Без автоэффектов", css: "is-none", icon: "fa-solid fa-minus" }
       }[effectStatus] ?? { label: "Статус неизвестен", css: "is-none", icon: "fa-solid fa-minus" };
-      return {
-        ...event,
-        stepLabel: tendayStepLabel(prepared, event.period),
-        decisionId,
-        effectStatus,
-        decisionStatus,
-        isExternal: event.kind === "external",
-        isControl: event.kind === "control",
-        kindLabel: event.kind === "external" ? "Внешнее событие" : event.kind === "control" ? "Инцидент Контроля" : "Общее событие",
-        visibilityLabel: event.visibility === "gm" ? "Только GM" : "Публичное",
-        newcomerText: event.newcomer ? "да" : "нет",
-        arrivalSummaryText: (() => {
+      const groupId = String(event.arrivalGroupId ?? "").trim();
+      const liveGroup = groupId ? liveArrivalsById.get(groupId) ?? null : null;
+      const archivedGroup = groupId ? archivedArrivalsById.get(groupId) ?? null : null;
+      const isExternal = event.kind === "external";
+      let showArrivalSummary = false;
+      let arrivalSummaryText = "";
+      if (isExternal) {
+        if (isGM) {
+          showArrivalSummary = true;
           const chancePart = Number.isFinite(Number(event.arrivalChance)) ? `шанс ${event.arrivalChance}%` : "";
           const rollPart = event.arrivalRoll !== null && event.arrivalRoll !== undefined
             ? `d100 ${event.arrivalRoll}`
@@ -432,10 +454,39 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
           const upgradePart = event.arrivalUpgraded === "family" ? "семья"
             : event.arrivalUpgraded === "specialist" ? "специалист" : "";
           const details = [rollPart, chancePart, upgradePart].filter(Boolean).join(" · ");
-          const hasDraftGroup = Boolean(String(event.arrivalGroupId ?? "").trim());
-          if (event.newcomer) return `Прибывшие: да${details ? ` (${details})` : ""}${hasDraftGroup ? " — добавлено в черновик ГМа" : ""}`;
-          return `Прибывшие: нет${details ? ` (${details})` : ""}`;
-        })(),
+          const statusSuffix = liveGroup?.status === "draft" ? " — в черновике ГМа"
+            : liveGroup?.status === "open" ? " — на голосовании"
+              : archivedGroup?.status === "accepted" ? " — приняты в поселение"
+                : archivedGroup?.status === "rejected" ? " — отклонены"
+                  : archivedGroup?.status === "expired" ? " — срок ожидания истёк"
+                    : "";
+          arrivalSummaryText = event.newcomer
+            ? `Прибывшие: да${details ? ` (${details})` : ""}${statusSuffix}`
+            : `Прибывшие: нет${details ? ` (${details})` : ""}`;
+        } else if (liveGroup?.status === "open") {
+          showArrivalSummary = true;
+          arrivalSummaryText = "Прибывшие: открыто голосование (см. раздел «Прибывшие»).";
+        }
+      }
+      const baseEvent = isGM ? event : (() => {
+        const {
+          arrivalRoll: _r, arrivalChance: _c, arrivalUpgraded: _u, arrivalGroupId: _g, newcomer: _n,
+          ...publicEvent
+        } = event;
+        return publicEvent;
+      })();
+      return {
+        ...baseEvent,
+        stepLabel: tendayStepLabel(prepared, event.period),
+        decisionId,
+        effectStatus,
+        decisionStatus,
+        isExternal,
+        isControl: event.kind === "control",
+        kindLabel: event.kind === "external" ? "Внешнее событие" : event.kind === "control" ? "Инцидент Контроля" : "Общее событие",
+        visibilityLabel: event.visibility === "gm" ? "Только GM" : "Публичное",
+        showArrivalSummary,
+        arrivalSummaryText,
         gmText: game.user?.isGM ? event.gmText : "",
         hasGmText: Boolean(game.user?.isGM && String(event.gmText ?? "").trim()),
         hasEffects,
@@ -462,6 +513,20 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const transportPending = this.constructor.transportSessions.get(this.holdingId);
     const transportBusy = this._transportBusy || this.constructor.transportInFlight.has(transportPending?.operationId);
     const hasPrepared = Boolean(prepared && !prepared.transportReview);
+    const outcomesLocked = phase === "preview" || phase === "stale" || phase === "applying";
+    const arrivalsBoard = buildArrivalsBoardContext(currentHolding, {
+      user: game.user,
+      revision: Number(data?.meta?.revision ?? 0),
+      showArchive: this.showArrivalArchive,
+      busy: this._arrivalsBusy,
+      error: this._arrivalsError,
+      canRetry: Boolean(this._pendingArrivalRetry),
+      inTenday: true,
+      outcomesLocked
+    });
+    const activeTabIndex = Math.max(0, TABS.findIndex((tab) => tab.id === this.activeTab));
+    const prevTab = activeTabIndex > 0 ? TABS[activeTabIndex - 1] : null;
+    const nextTab = activeTabIndex < TABS.length - 1 ? TABS[activeTabIndex + 1] : null;
     return {
       ...context,
       phase,
@@ -505,11 +570,27 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       attention,
       workAttention,
       hasAttention: attention.length > 0 || workAttention.length > 0,
-      tabs: TABS.map((tab) => ({ ...tab, active: tab.id === this.activeTab })),
+      tabs: TABS.map((tab, index) => ({
+        ...tab,
+        stepNumber: index + 1,
+        active: tab.id === this.activeTab,
+        badgeCount: tab.id === "arrivals" ? arrivalsBoard.totalPendingCount : 0,
+        hasBadge: tab.id === "arrivals" && arrivalsBoard.totalPendingCount > 0
+      })),
       activeSummary: this.activeTab === "summary",
       activeEconomy: this.activeTab === "economy",
       activeEvents: this.activeTab === "events",
+      activeArrivals: this.activeTab === "arrivals",
       activeChanges: this.activeTab === "changes",
+      arrivalsBoard,
+      isFullscreen: Boolean(this.fullscreen),
+      fullscreenLabel: this.fullscreen ? "Обычное окно" : "На весь экран",
+      fullscreenIcon: this.fullscreen ? "fa-solid fa-compress" : "fa-solid fa-expand",
+      hasPrevStep: Boolean(prevTab),
+      prevStepLabel: prevTab?.label ?? "",
+      hasNextStep: Boolean(nextTab),
+      nextStepLabel: nextTab?.label ?? "",
+      stepPositionText: `${activeTabIndex + 1} / ${TABS.length}`,
       economySections: sections,
       hasEconomySections: sections.length > 0,
       changeGroups,
@@ -524,7 +605,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         hasEffects: Boolean(event?.hasEffects || (event?.effects ?? []).some((effect) => Math.abs(finiteNumber(effect?.amount, 0)) > 0.0001))
       })),
       showEventResults: phase === "result" || phase === "history",
-      outcomesLocked: phase === "preview" || phase === "stale" || phase === "applying",
+      outcomesLocked,
       metrics: {
         clock: prepared?.clock ? `${prepared.clock.before} → ${prepared.clock.after} QD` : "—",
         moneyBefore: isGM ? owner?._formatCopperCurrency?.(changeSet?.money?.before ?? 0) ?? String(changeSet?.money?.before ?? 0) : "—",
@@ -552,6 +633,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const root = this.element;
     if (!root) return;
     this._bindWindowFrameSync(root);
+    this._getWindowFrameElement?.(root)?.classList?.toggle?.("is-fullscreen", Boolean(this.fullscreen));
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();
     this._delegatedAbortController = controller;
@@ -561,6 +643,14 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       if (!element || !root.contains(element)) return;
       const action = String(element.dataset.action ?? "");
       if (action === "tenday-tab") return this._onTab(event, element);
+      if (action === "tenday-toggle-fullscreen") return this._toggleFullscreen(event);
+      if (action === "tenday-step-prev") return this._stepTab(event, -1);
+      if (action === "tenday-step-next") return this._stepTab(event, 1);
+      if (action.startsWith("arrival-")) {
+        event.preventDefault();
+        event.stopPropagation();
+        return handleArrivalsBoardAction(this, action, element, { holdingId: this.holdingId });
+      }
       if (action === "tenday-apply") return this._onApply(event);
       if (action === "tenday-transport-decision") return this._onTransportDecision(event, element);
       if (action === "tenday-transport-retry") return this._submitTransportDecision();
@@ -601,6 +691,43 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const tab = String(element?.dataset?.tab ?? "summary");
     if (!TABS.some((row) => row.id === tab) || tab === this.activeTab) return;
     this.activeTab = tab;
+    this.requestRender({ focus: false });
+  }
+
+  _stepTab(event, delta) {
+    event?.preventDefault?.();
+    const index = TABS.findIndex((row) => row.id === this.activeTab);
+    const next = TABS[index + delta];
+    if (!next) return;
+    this.activeTab = next.id;
+    this.requestRender({ focus: false });
+  }
+
+  _toggleFullscreen(event) {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    const frame = this._getWindowFrameElement?.();
+    if (!this.fullscreen) {
+      const live = this._captureWindowFrame?.();
+      if (live) this._savedNormalPosition = { ...live };
+      this.fullscreen = true;
+      frame?.classList?.add?.("is-fullscreen");
+      const vw = Number(globalThis.window?.innerWidth);
+      const vh = Number(globalThis.window?.innerHeight);
+      if (Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0 && typeof this.setPosition === "function") {
+        this.setPosition({
+          left: 16,
+          top: 16,
+          width: Math.max(820, Math.floor(vw - 32)),
+          height: Math.max(560, Math.floor(vh - 32))
+        });
+      }
+    } else {
+      this.fullscreen = false;
+      frame?.classList?.remove?.("is-fullscreen");
+      const restore = this._savedNormalPosition ?? this.constructor.DEFAULT_OPTIONS?.position;
+      if (restore && typeof this.setPosition === "function") this.setPosition(restore);
+    }
     this.requestRender({ focus: false });
   }
 

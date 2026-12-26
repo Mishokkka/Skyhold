@@ -138,7 +138,7 @@ export function nativeEditor(snapshot, source, tab, draft, blueprint = false) {
   const group = (title, ...keys) => ({ title, fields: fields.filter(({ path }) => keys.includes(path.split(".")[0])) });
   const blocks = [];
   if (tab === "overview") {
-    const info = group("Описание", "name", "description", "notes", "img", "icon");
+    const info = group("Описание", "name", "description", "notes", "hiringProfile", "img", "icon");
     if (blueprint && !source.id) info.fields.unshift(field("id", "ID чертежа", building.id));
     blocks.push(info, group("Роли здания", "functions"), group("Финансы", "baseUpkeepMonthlyCopper", "operatingUpkeepMonthlyCopper", "wageDailyCopper"));
   } else if (tab === "construction") blocks.push(...constructionBlocks(building, catalog));

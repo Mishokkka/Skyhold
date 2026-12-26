@@ -9,7 +9,7 @@
 | Область | Документы |
 |---|---|
 | Хозяйство и десятник | [Экономика](economy-contract.md), [окно десятника](tenday-window-contract.md) |
-| Люди и труд | [Труд, штат, типажи и планировщик](labor-contract.md) |
+| Люди и труд | [Труд, штат, типажи и планировщик](labor-contract.md), [прибывшие, Репутация и Совет десятника](arrivals-contract.md) |
 | Здания и службы | [Каталог зданий v22](building-catalog.md), [довольство, Репутация и службы](building-social-contract.md) |
 | Производство | [Операции v74, партии, выдержка и возврат сырья](production-contract.md) |
 | Ресурсы и цены | [Каталог ресурсов v5](economy-resource-catalog.md), [единицы и калибровка](resource-pricing.md) |
@@ -28,7 +28,6 @@
 |---|---|
 | [Шаг 5: Довольство, Контроль и выпуск](step-5-morale-control-plan.md) | Реализовано (PR #57–#59) и проверено в Foundry: шкала `−30…+30`, выпуск `−30%…+15%`, двухкомпонентный Контроль и UI |
 | [Реестр будущих механик](mechanics-expansion-roadmap.md) | P01–P27, отложенные решения труда, Политики и флота |
-| [Регулярные приезжие](newcomer-arrival-proposal.md) | Не подключено к runtime; таблица ожиданий сверяется тестом, шанс требует калибровки |
 
 ## Проверки и методика
 
@@ -50,3 +49,4 @@
 | Нормы ТО и кадров v15 (`building-maintenance-proposal.md`, `building-worker-affinity-proposal.md`) | [Труд и штат](labor-contract.md), [экономика](economy-contract.md), `building-development-reachability-check.mjs` и `npm run development:workers:check` |
 | Дамп маршрутов (`building-development-reachability.md`) | Проверка и отчёт по запросу: `node scripts/dev/building-development-reachability-check.mjs --route <id>` |
 | Разрозненные транспортные, рыночные и viewer-планы (`transport-*.md`, `parallel-market-routes-contract.md`, `public-viewer-implementation-plan.md`) | [Перевозки](transport-contract.md), [внешний рынок](external-market-contract.md), [карта и регионы](route-network-smoke.md), [реестр механик](mechanics-expansion-roadmap.md) |
+| Черновое предложение по регулярным приезжим (`newcomer-arrival-proposal.md`) | [Прибывшие, Репутация и Совет десятника](arrivals-contract.md) и `npm run arrivals:check` |

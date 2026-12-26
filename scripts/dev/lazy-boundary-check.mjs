@@ -90,6 +90,8 @@ assert.ok(![...transportRuntime].some(file => normalize(file) === "scripts/engin
   "the new transport executor must not load the retired shipment executor");
 
 const lazyModules = [
+  "scripts/apps/arrivals-app.js",
+  "scripts/apps/arrivals-board.js",
   "scripts/apps/mass-combat.js",
   "scripts/apps/market-app.js",
   "scripts/apps/politics-app.js",

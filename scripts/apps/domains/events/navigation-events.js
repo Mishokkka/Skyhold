@@ -5,7 +5,7 @@ import { daysOffConflictSummary } from "../../../data/labor-budget.js";
 import { findReadableHoldingEntry, readableHeaderHolding } from "../../../data/access-guard.js";
 import { normalizeBelief } from "../../../generators/resident-rules.js";
 import { SkyholdCrewEditor } from "../../editors/crew-editor.js";
-import { openMarketApp, openBankApp, openMassCombatApp, openPoliticsApp, openPoliticsBalanceEditor } from "../../lazy-apps.js";
+import { openArrivalsApp, openMarketApp, openBankApp, openMassCombatApp, openPoliticsApp, openPoliticsBalanceEditor } from "../../lazy-apps.js";
 import { escapeHtml, fieldValue, rollD6Pool } from "../../../core/helpers.js";
 import { createHoldingChatMessage, foundryChatSpeaker, foundryDialogV2, renderFoundryFilePicker } from "../../../integrations/foundry-runtime.js";
 import { filterStorageSearchRows } from "../../../engines/storage/search.js";
@@ -41,6 +41,7 @@ export const NavigationEventActions = {
     "special-subtab": "_onSpecialSubtab",
     "open-market": "_onOpenMarket",
     "open-banks": "_onOpenBanks",
+    "open-arrivals": "_onOpenArrivals",
     "open-politics": "_onOpenPolitics",
     "open-politics-balance": "_onOpenPoliticsBalance",
     "roll-holding-stat": "_onRollHoldingStat",
@@ -61,6 +62,7 @@ export const NavigationEventActions = {
     "special-subtab",
     "open-market",
     "open-banks",
+    "open-arrivals",
     "open-politics",
     "roll-holding-stat",
     "show-morale-help",
@@ -72,6 +74,13 @@ export const NavigationEventActions = {
 };
 
 export const NavigationEventDomain = {
+async _onOpenArrivals(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (!this.activeHoldingId) return;
+  await openArrivalsApp({ holdingId: this.activeHoldingId });
+},
+
 async _onOpenPolitics(event) {
   event.preventDefault();
   event.stopPropagation();

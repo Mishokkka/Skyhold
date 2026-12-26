@@ -26,6 +26,7 @@
               </select>
             </div>
             <div class="fbls-resident-actions fbls-action-group" aria-label="Действия с жителями">
+              <button type="button" class="fbls-button compact" data-action="open-arrivals" title="{{arrivalsSummary.title}}"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Прибывшие{{#if arrivalsSummary.hasBadge}} <span class="fbls-chip">{{arrivalsSummary.badgeCount}}</span>{{/if}}</button>
               <button type="button" class="fbls-button compact" data-action="open-workforce-planner" title="Распределить QD жителей между работами"><i class="fa-solid fa-list-check" aria-hidden="true"></i> План работ</button>
               {{#if canEdit}}
                 <button type="button" class="fbls-button compact" data-action="add-row" data-collection="holdings.{{holdingIndex}}.people.list">
