@@ -192,4 +192,80 @@ assert.match(template, /data-action="market-outbound-book"/);
 assert.doesNotMatch(template, /data-market-outbound-ship/, "ship selection belongs to transport checkout");
 assert.ok(template.indexOf('data-action="market-transport-orders"') < template.indexOf("{{#if outboundShowSection}}"), "transport tracking is always reachable without for-sale stock");
 assert.doesNotMatch(template.match(/<details[^>]+data-market-outbound-compose[^>]*>/)?.[0] ?? "", /\sopen(?:\s|>)/);
-console.log("Market outbound UI: conditional stock, GM/player controls, capped Max, independent tracking, retained folds and ship navigation passed.");
+
+// UX-1: Live livestock inbound placement preview & effective room (pure vs mixed cart).
+{
+  const holding = mergeHoldingDefaults({
+    id: "village", name: "Поселение", visibility: "public",
+    gm: { playersCanUseStorage: true },
+    buildings: { list: [{ id: "barn", name: "Амбар", constructionStatus: "built", status: "Построено", visibility: "public", functions: { storage: true }, storage: { capacity: 200 } }] }
+  });
+  const inboundQuote = {
+    marketId: "port", marketLabel: "Порт",
+    offers: [
+      { id: "offer-sheep", sourceOfferId: "src-sheep", providerId: "p1", providerLabel: "Фермер", resourceId: "live-sheep", name: "Овца", stock: 5, unit: "гол.", unitPriceCopper: 40, kind: "resource" },
+      { id: "offer-wood", sourceOfferId: "src-wood", providerId: "p1", providerLabel: "Фермер", resourceId: "wood", name: "Древесина", stock: 10, unit: "ед.", unitPriceCopper: 5, kind: "material" }
+    ]
+  };
+  const app = new SkyholdMarketApp({ holdingId: holding.id });
+  app.targetRoomId = "barn";
+  app.quantities = { "offer-sheep": 2 };
+  app._marketSnapshot = () => ({ data: { catalog: {} }, holding, markets: [{ id: "port", label: "Порт" }], market: { id: "port", label: "Порт" }, quote: inboundQuote, outbound: null });
+  let sent = null;
+  app._showTransport = async (opts) => { sent = opts; return opts; };
+  const pureCtx = await app._prepareContext({});
+  assert.equal(pureCtx.onlyLivestockSelected, true);
+  assert.equal(pureCtx.mixedLivestockSelected, false);
+  assert.equal(app.targetRoomId, "barn", "pure livestock selection must preserve the user's preferred room");
+  await app._openTransport("inbound");
+  assert.equal(sent.request.targetRoomId, "outdoors", "pure livestock checkout passes outdoors as targetRoomId");
+
+  app.quantities = { "offer-sheep": 2, "offer-wood": 3 };
+  const mixedCtx = await app._prepareContext({});
+  assert.equal(mixedCtx.onlyLivestockSelected, false);
+  assert.equal(mixedCtx.mixedLivestockSelected, true);
+  assert.equal(mixedCtx.roomFieldLabel, "Помещение для остальных товаров");
+  await app._openTransport("inbound");
+  assert.equal(sent.request.targetRoomId, "barn", "mixed cart keeps chosen covered room for non-livestock goods");
+}
+
+// UX-2: Fractional quantity disables only the matching submit button and restores baseCanConfirm.
+{
+  const makeField = (value, selector, badInput = false) => {
+    const hint = { hidden: true };
+    const attrs = {};
+    return {
+      value,
+      validity: { badInput },
+      matches: (sel) => sel.split(",").map((s) => s.trim()).includes(selector),
+      closest: (sel) => sel === ".fbls-market-quantity" ? { querySelector: () => hint } : null,
+      setAttribute: (k, v) => { attrs[k] = v; },
+      hint, attrs
+    };
+  };
+  const inbound1 = makeField("1.5", "[data-market-quantity]");
+  const inbound2 = makeField("2.5", "[data-market-quantity]");
+  const outbound1 = makeField("2", "[data-market-outbound-quantity]");
+  const buyButton = { disabled: false, dataset: { marketCanConfirm: "true" } };
+  const outboundButton = { disabled: false, dataset: { marketCanConfirm: "true" } };
+  const root = {
+    querySelector: (sel) => sel === "[data-action='market-buy']" ? buyButton : sel === "[data-action='market-outbound-book']" ? outboundButton : null,
+    querySelectorAll: (sel) => sel === "[data-market-quantity]" ? [inbound1, inbound2] : sel === "[data-market-outbound-quantity]" ? [outbound1] : []
+  };
+  const app = new SkyholdMarketApp({ holdingId: "village" });
+  app._invalidQuantity(inbound1, root);
+  assert.equal(inbound1.hint.hidden, false);
+  assert.equal(buyButton.disabled, true, "fractional inbound quantity disables buy button immediately");
+  assert.equal(outboundButton.disabled, false, "inbound invalid input must not disable outbound button");
+  inbound1.value = "2";
+  app._invalidQuantity(inbound1, root);
+  assert.equal(buyButton.disabled, true, "fixing only one of two invalid fields keeps buy button disabled");
+  inbound2.value = "3";
+  app._invalidQuantity(inbound2, root);
+  assert.equal(buyButton.disabled, false, "fixing all invalid fields restores enabled state when baseCanConfirm is true");
+  buyButton.dataset.marketCanConfirm = "false";
+  app._invalidQuantity(inbound2, root);
+  assert.equal(buyButton.disabled, true, "fixing invalid input must not enable button when baseCanConfirm is false");
+}
+
+console.log("Market outbound UI: conditional stock, GM/player controls, capped Max, independent tracking, retained folds, livestock room preview and fractional submit guard passed.");

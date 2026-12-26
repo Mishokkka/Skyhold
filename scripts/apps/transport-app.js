@@ -19,8 +19,9 @@ import { requestSkyholdAppRender } from "./registry.js";
 import { transportHistoryPage, transportRiskLabel, transportStageRiskLabel, transportStageSchedule } from "./domains/transport-view.js";
 import { createMarketVisibility } from "../data/market/visibility.js";
 import { escapeHtml } from "../core/helpers.js";
+import { isLiveLivestockResource } from "../core/resources.js";
 import { embarkingCrewResidents } from "../engines/ships/crew.js";
-import { advanceWorldShips } from "../engines/ships/world-voyage.js";
+import { advanceWorldShips, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import { reviewCrewLaborWithdrawal } from "./common/crew-labor-confirmation.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -225,14 +226,26 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
     const holdingTreasuryCopper = Math.max(0, Number(holding.storage?.moneyCopper ?? 0));
     const marketLabel = quote?.commercial?.marketLabel || "Рынок";
     const roomId = quote?.commercial?.targetRoomId;
-    const room = quote?.plan && this.request.direction !== "outbound" && !hiddenStorageRoomIds(holding, permissions.isGM).has(roomId)
-      ? getSkyholdWorkflowService()._storageRooms(holding, { includeUnavailable: false }).find((row) => row.id === roomId) : null;
+    const storageRooms = quote?.plan && this.request.direction !== "outbound"
+      ? getSkyholdWorkflowService()._storageRooms(holding, { includeUnavailable: false })
+      : [];
+    const hiddenRooms = hiddenStorageRoomIds(holding, permissions.isGM);
+    const room = !hiddenRooms.has(roomId) ? storageRooms.find((row) => row.id === roomId) : null;
+    const outdoorsLabel = storageRooms.find((row) => row.id === "outdoors")?.label || "Под открытым небом";
+    const cargoLots = quote?.plan?.cargo ?? [];
+    const hasLivestockCargo = cargoLots.some((lot) => lot?.sourceType !== "item" && isLiveLivestockResource(lot?.resourceId));
+    const hasNonLivestockCargo = cargoLots.some((lot) => lot?.sourceType === "item" || !isLiveLivestockResource(lot?.resourceId));
+    const destinationLabel = hasLivestockCargo && !hasNonLivestockCargo
+      ? outdoorsLabel
+      : hasLivestockCargo && room?.id && room.id !== "outdoors"
+        ? `${room.label} (живой скот → ${outdoorsLabel})`
+        : (room?.label || "Склад");
     const date = holding.gm?.calendaria?.lastDateTime;
     const arrival = quote?.plan && date ? addCalendariaQd(date, quote.plan.arrivalQd - transportHoldingQd(data, holding)) : null;
     const selected = quote?.plan ? {
       arrivalDate: arrival ? formatCalendariaDateTime(arrival) : "",
       route: this.request.direction === "outbound" ? `Склад → ${holding.name} → ${marketLabel}`
-        : `${marketLabel} → ${holding.name} → ${room?.label || "Склад"}`,
+        : `${marketLabel} → ${holding.name} → ${destinationLabel}`,
       arrivalQd: quote.plan.arrivalQd,
       delivery: money(quote.totalCopper),
       value: money(quote.valueCopper),
@@ -347,12 +360,28 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
           : quote.ship && !permissions.canManageShips ? "Нет прав отправлять собственный корабль."
             : "";
 
+    const ownedOption = bundle?.options?.owned ?? null;
+    const canSyncShipTime = Boolean(permissions.isGM && ownedOption?.needsTimeSync && !ownedOption?.shipAhead);
+    const canPayShipPort = Boolean(permissions.isGM && ownedOption?.needsPortPayment);
+    const needsShipTimeSync = canSyncShipTime || canPayShipPort;
+    const isOwnedMode = bundle?.activeMode === "owned";
+    const shipSyncShipName = bundle?.chosenShip?.name || "Свой корабль";
+    const shipSyncButtonLabel = canSyncShipTime ? "Довести время и оплатить содержание" : "Оплатить содержание корабля";
+    const shipSyncBannerMessage = canSyncShipTime
+      ? `Свой корабль «${shipSyncShipName}»: ${ownedOption?.error || "время корабля отстаёт от даты поселения."}`
+      : canPayShipPort
+        ? `Свой корабль «${shipSyncShipName}»: накопилось неоплаченное содержание стоянки (${money(ownedOption?.portDebtCopper ?? 0)}).`
+        : "";
+
     return {
       ...base, hasHolding: true, holdingName: holding.name, isGM: permissions.isGM, canUse: permissions.canUseStorage,
       canConfirm, confirmBlocker,
-      choices, selected, isOwnedMode: bundle?.activeMode === "owned",
+      choices, selected, isOwnedMode,
       showShipPicker: worldShips.length > 1,
-      needsShipTimeSync: Boolean(permissions.isGM && bundle?.options?.owned?.needsTimeSync),
+      needsShipTimeSync,
+      showShipSyncBanner: Boolean(needsShipTimeSync && !isOwnedMode),
+      shipSyncButtonLabel,
+      shipSyncBannerMessage,
       history: page.history, quoteError, error: this._error,
       busy: this._busy || this.constructor.inFlight.has(this._pending?.operationId),
       pending: Boolean(this._pending),
@@ -466,8 +495,11 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
         const shipId = bundle?.chosenShip?.id || this.request?.ownShipId || "";
         const ship = holding.special?.ships?.list?.find((row) => row.id === shipId);
         if (!ship || ship.activeVoyage || ship.orderBundle || ship.transportOrderId) throw new Error("Сначала завершите текущий рейс корабля.");
+        const targetClockQd = Number(holding.gm?.calendaria?.lastQd ?? 0);
+        const shipQd = worldShipTimelineQd(holding, ship);
+        if (shipQd > targetClockQd) throw new Error("Время корабля опережает дату поселения. Выровняйте часы в настройках корабля.");
         const previewHolding = structuredClone(holding);
-        const preview = advanceWorldShips(previewHolding, Number(holding.gm?.calendaria?.lastQd ?? 0), { shipId: ship.id });
+        const preview = advanceWorldShips(previewHolding, targetClockQd, { shipId: ship.id });
         if (preview.blocked.length) throw new Error(preview.blocked.map((row) => row.message).join(" "));
         const onboardPaid = preview.expenses.reduce((sum, row) => sum + (row.onboardPaidCopper ?? 0), 0);
         const treasuryPaid = preview.expenses.reduce((sum, row) => sum + (row.treasuryPaidCopper ?? 0), 0);
@@ -476,10 +508,15 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
         const billText = totalPaid
           ? `Предварительный счёт стоянки и содержания: ${money(totalPaid)} (с борта — ${money(onboardPaid)}, из казны — ${money(treasuryPaid)}). После оплаты на борту останется ${money(previewShip?.onboardCopper ?? 0)}.`
           : "Дополнительных начислений за стоянку нет.";
+        const paymentOnly = shipQd === targetClockQd;
+        const dialogTitle = paymentOnly ? `Оплатить содержание «${ship.name}»` : `Выровнять время «${ship.name}»`;
+        const dialogLead = paymentOnly
+          ? `Оплатить накопленное содержание стоянки корабля «${escapeHtml(ship.name)}»?`
+          : `Синхронизировать корабельное время «${escapeHtml(ship.name)}» с датой поселения?`;
         this._busy = true;
         try {
-          if (!await foundryDialogV2().confirm({ classes: ["fbl-skyhold"], modal: true, window: { title: `Выровнять время «${ship.name}»` },
-            content: `<p>Синхронизировать корабельное время «${escapeHtml(ship.name)}» с датой поселения?</p><p>${billText} Рекомендуемый запас в счёт не входит.</p>` })) return;
+          if (!await foundryDialogV2().confirm({ classes: ["fbl-skyhold"], modal: true, window: { title: dialogTitle },
+            content: `<p>${dialogLead}</p><p>${billText} Рекомендуемый запас в счёт не входит.</p>` })) return;
         } finally {
           this._busy = false;
           this.requestRender({ focus: false });

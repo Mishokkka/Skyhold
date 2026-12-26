@@ -298,10 +298,27 @@ function buildOwnedOption(env, ship, request) {
       const date = delta ? addCalendariaQd(anchor?.lastDateTime, delta) : anchor?.lastDateTime;
       return (date && formatCalendariaDateTime(date)) || (!delta && anchor?.lastDateText) || `день ${Math.floor(qd / 4) + 1}, ${qd % 4 + 1}-я четверть (${qd} QD)`;
     };
-    const instruction = isGM ? "Синхронизируйте время корабля." : "Попросите ГМа синхронизировать время корабля (или провести следующий десятник).";
-    return { ok: false, needsTimeSync: true, error: `Корабль: ${dateAt(found.shipQd)}. Поселение: ${dateAt(found.clockQd)}. ${instruction}` };
+    const instruction = found.shipAhead
+      ? (isGM ? "Синхронизируйте часы в настройках корабля: время корабля опережает поселение." : "Попросите ГМа синхронизировать время корабля.")
+      : (isGM ? "Синхронизируйте время корабля и оплатите содержание." : "Попросите ГМа синхронизировать время корабля (или провести следующий десятник).");
+    return {
+      ok: false,
+      needsTimeSync: true,
+      shipAhead: Boolean(found.shipAhead),
+      needsPortPayment: false,
+      error: `Корабль: ${dateAt(found.shipQd)}. Поселение: ${dateAt(found.clockQd)}. ${instruction}`
+    };
   }
-  if (!found.ok) return { ok: false, error: found.reason, needsTimeSync: false };
+  if (!found.ok) {
+    return {
+      ok: false,
+      error: found.reason,
+      needsTimeSync: false,
+      shipAhead: false,
+      needsPortPayment: Boolean(found.needsPortPayment),
+      portDebtCopper: found.portDebtCopper ?? 0
+    };
+  }
   if (!found.services?.length
     || found.services[0].from !== env.from
     || found.services.at(-1).to !== env.to
@@ -381,7 +398,10 @@ export function prepareTransportContext({ data, holding, request = {}, isGM = fa
       return {
         plan: null, services: [], from: env.from, to: env.to, ship: null, lines: env.lines,
         search: { plans: [], limited: false, limits: { ports: false, routes: false, plans: false }, failures: [result.error] },
-        error: result.error, needsTimeSync: Boolean(result.needsTimeSync),
+        error: result.error,
+        needsTimeSync: Boolean(result.needsTimeSync),
+        shipAhead: Boolean(result.shipAhead),
+        needsPortPayment: Boolean(result.needsPortPayment),
         affordable: false, sourceToken: env.sourceToken
       };
     }

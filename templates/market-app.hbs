@@ -96,8 +96,13 @@
         <header class="fbls-market-cart-head"><div><i class="fa-solid fa-cart-shopping"></i><span><small>Оформление</small><h3>Заказ</h3></span></div><strong>{{selectedCount}} ед.</strong></header>
 
         <section class="fbls-market-cart-section"><p>Выберите товары. В следующем окне можно сравнить срок и цену доставки и добавить собственный корабль.</p>
-          <label class="fbls-field"><span>Помещение для прибытия</span><select data-market-room {{#unless canOrder}}disabled{{/unless}}>{{#each rooms}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-          <button type="button" class="fbls-button primary" data-action="market-buy" {{#unless canConfirm}}disabled{{/unless}}>Рассчитать перевозку</button>
+          {{#if onlyLivestockSelected}}
+            <p class="fbls-field"><span>Помещение для прибытия</span><strong>{{outdoorsRoomLabel}}</strong><small>Живой скот размещается только под открытым небом.</small></p>
+          {{else}}
+            <label class="fbls-field"><span>{{roomFieldLabel}}</span><select data-market-room {{#unless canOrder}}disabled{{/unless}}>{{#each rooms}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            {{#if mixedLivestockSelected}}<small class="fbls-market-outbound-note">Живой скот → {{outdoorsRoomLabel}}</small>{{/if}}
+          {{/if}}
+          <button type="button" class="fbls-button primary" data-action="market-buy" data-market-can-confirm="{{#if canConfirm}}true{{else}}false{{/if}}" {{#unless canConfirm}}disabled{{/unless}}>Рассчитать перевозку</button>
         </section>
 
       </aside>
@@ -143,7 +148,7 @@
             <strong>2. Доставка и итог</strong>
 
             <p>Цена, сроки и выбор своего корабля рассчитываются для всего выбранного груза.</p>
-            <button type="button" class="fbls-button primary" data-action="market-outbound-book" {{#unless outboundCanBook}}disabled{{/unless}}>Рассчитать перевозку</button>
+            <button type="button" class="fbls-button primary" data-action="market-outbound-book" data-market-can-confirm="{{#if outboundCanBook}}true{{else}}false{{/if}}" {{#unless outboundCanBook}}disabled{{/unless}}>Рассчитать перевозку</button>
 
           </div>
         </div>
