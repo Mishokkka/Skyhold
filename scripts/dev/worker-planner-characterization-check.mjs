@@ -57,7 +57,10 @@ export async function checkWorkerPlannerCharacterization() {
   const model = buildWorkforceModel(original, createWorkforceDraft(original), service, { isGM: true });
   const workshopTask = model.taskMap.get("workshop::culture");
   assert.ok(workshopTask?.assignable, "built buildings with labor capacity accept workers");
-  assert.equal(model.taskMap.has("ruin::culture"), false, "planned buildings cannot accept workers");
+  const planned = clone(original);
+  Object.assign(planned.buildings.list[0], { status: "planned", constructionStatus: "planned", lifecycle: "planned" });
+  const plannedModel = buildWorkforceModel(planned, createWorkforceDraft(planned), service, { isGM: true });
+  assert.ok(!plannedModel.taskMap.get("workshop::culture")?.assignable, "planned buildings cannot accept workers");
   const noCapacity = clone(original);
   noCapacity.buildings.list[0].labor = { version: 2, capacityQd: 0 };
   const noSlots = buildWorkforceModel(noCapacity, createWorkforceDraft(noCapacity), service, { isGM: true });
