@@ -197,7 +197,7 @@ export const ShipEventDomain = {
       "ship-gm-clear-bills": "gm-clear-bills", "ship-gm-sync-clock": "gm-sync-clock"
     })[action];
     if (!type) return;
-    const managerOperation = ["generate-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "depart", "resolve"].includes(type)
+    const managerOperation = ["generate-world", "depart-world", "depart-bundle", "continue-bundle", "resolve-bundle", "return-home", "relocate-world", "resolve-world", "remit-home", "depart", "resolve"].includes(type)
       || (type === "adjust" && ["deposit", "withdraw"].includes(button.closest("[data-ship-card]")?.querySelector("[data-ship-kind]")?.value));
     if (managerOperation ? !permissions.canManageShips : !permissions.isGM) return;
     const shipless = type === "generate" || type === "create-profile";

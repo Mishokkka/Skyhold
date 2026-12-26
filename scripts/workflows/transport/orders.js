@@ -6,6 +6,7 @@ import { internalDemandBatchClockQd, isResourceBatchPeriodActive, nextInternalDe
 import { cargoValue } from "../../engines/transport/quantities.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { beginTransportShip, advanceTransportShip, recordTransportShipIncome } from "./ships.js";
+import { remittanceDeliveryStorageEntry } from "../../engines/ships/world-economy.js";
 import { ensureTransportState, outboundStorageLotConflicts, pruneCompletedTransportRuns } from "../../data/transport/state.js";
 import { storageExpiresInQd } from "../../engines/economy/perishable-storage.js";
 import { sharedMarketEventTenday, advanceSharedMarketClock } from "../../data/market/shared-context.js";
@@ -46,6 +47,7 @@ export function advanceTransportShipments(data, holding, targetQd, workflow, { l
           roomId, source: expense.name, operationId: order.id });
       }
     }
+    for (const row of result?.remittances ?? []) entries.push(remittanceDeliveryStorageEntry(row));
     return result;
   };
   let sourceConflicts;
