@@ -105,12 +105,23 @@ export function checkAgricultureCharacterization() {
     phase: "growing", phaseProgressQd: 2, crops: [fastCrop()] });
   const noWorkerGrowth = runPlotSteps(growing, { elapsedQd: 1, workQd: 0 });
   assert.equal(growing.phase, "ready", "growth must advance with calendar time and no permanent worker");
+  assert.equal(growing.harvestTotalQty, 7);
   assert.equal(noWorkerGrowth.harvestedQty, 0, "becoming ready must not create warehouse resources");
 
   const outOfSeasonOp = normalizeAgricultureOperation({ id: "plot", kind: "agriculture", enabled: true, autoSow: true, cropId: "vegetables", crops: [fastCrop()] });
   const outOfSeason = runPlotSteps(outOfSeasonOp, { elapsedQd: 40, workQd: 40, ...calendar("autumn") });
   assert.equal(outOfSeasonOp.phase, "empty", "work cannot create a crop outside configured sowing seasons");
   assert.equal(outOfSeason.harvestedQty, 0, "out-of-season work must produce nothing");
+
+  const unfinished = normalizeAgricultureOperation({ id: "plot", kind: "agriculture", enabled: true, autoSow: true,
+    cropId: "vegetables", phase: "sowing", phaseProgressQd: 1, crops: [fastCrop()] });
+  const paused = stepAgricultureOperation({}, { id: "field", lifecycle: "active", condition: "intact" }, unfinished,
+    { workQd: 4, funded: true, ...calendar("summer") });
+  assert.equal(paused.blockedReason, "season");
+  assert.equal(paused.workQdUsed, 0);
+  assert.equal(paused.harvestedQty, 0);
+  assert.equal(unfinished.phase, "sowing");
+  assert.equal(unfinished.phaseProgressQd, 1);
 }
 
 {

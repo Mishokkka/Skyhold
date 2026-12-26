@@ -58,20 +58,33 @@ export async function checkWorkerPlannerCharacterization() {
   const workshopTask = model.taskMap.get("workshop::culture");
   assert.ok(workshopTask?.assignable, "built buildings with labor capacity accept workers");
   assert.equal(model.taskMap.has("ruin::culture"), false, "planned buildings cannot accept workers");
-  const candidateFor = (person) => workforceCandidate(model, { ...model.people[0], ...person,
-    capacity: person.age === 11 ? { normalQd: 0, overtimeQd: 0 } : { normalQd: 18, overtimeQd: 6 },
-    free: person.age === 11 ? 0 : 18 }, workshopTask, service);
+  const noCapacity = clone(original);
+  noCapacity.buildings.list[0].labor = { version: 2, capacityQd: 0 };
+  const noSlots = buildWorkforceModel(noCapacity, createWorkforceDraft(noCapacity), service, { isGM: true });
+  assert.equal(noSlots.taskMap.has("workshop::culture"), false, "zero labor capacity must remove the staffing target");
+  const candidateFor = (changes) => {
+    const holding = clone(original);
+    Object.assign(holding.people.list.find((person) => person.id === "alice"), changes);
+    const rebuilt = buildWorkforceModel(holding, createWorkforceDraft(holding), service, { isGM: true });
+    const person = rebuilt.people.find((row) => row.id === "alice");
+    if (!person) return null;
+    const task = rebuilt.taskMap.get("workshop::culture");
+    return { person, reason: workforceCandidate(rebuilt, person, task, service).reason };
+  };
   assert.ok(workforceCandidate(model, model.people.find((p) => p.id === "soldier"), workshopTask, service).reason,
     "military workers cannot fill civilian jobs");
-  for (const person of [
-    { dead: true, unavailable: "Житель умер." },
-    { injuredDays: 1, unavailable: "Житель ранен." },
-    { age: 11, ageGroup: "Ре", unavailable: "Житель не может работать по возрасту." },
-    { shipAssignment: { shipId: "away", away: true }, unavailable: "Житель вне поселения." }
-  ]) {
-    assert.ok(candidateFor(person).reason, "dead, injured, young or absent residents cannot be suggested");
-  }
-  assert.equal(candidateFor({ age: 12, ageGroup: "Ре", unavailable: "" }).reason, "", "the existing twelve-year eligibility boundary must remain intact");
+  assert.equal(candidateFor({ dead: true }), null);
+  assert.equal(candidateFor({ shipAssignment: { shipId: "away", away: true } }), null);
+  const injured = candidateFor({ injuredDays: 1 });
+  assert.equal(injured.reason, "Житель ранен.");
+  assert.equal(injured.person.free, 0);
+  const young = candidateFor({ age: 11, ageGroup: "Ре" });
+  assert.equal(young.reason, "Житель не может работать по возрасту.");
+  assert.deepEqual(young.person.capacity, { normalQd: 0, overtimeQd: 0 });
+  const eligible = candidateFor({ age: 12, ageGroup: "Ре" });
+  assert.equal(eligible.reason, "", "the existing twelve-year eligibility boundary must remain intact");
+  assert.deepEqual(eligible.person.capacity, { normalQd: 9, overtimeQd: 0 });
+  assert.equal(eligible.person.free, 9);
   const previewHolding = clone(original);
   const preview = manualAssignmentDraft(previewHolding);
   assert.equal(preview.changes.length, 2, "the scoped assignment must fill two normal QD budgets");

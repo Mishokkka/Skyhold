@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { buildWorkforceModel, createWorkforceDraft } from "../apps/domains/workforce-planner.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { pathToFileURL } from "node:url";
 import { isResidentAway, isResidentPresent } from "../data/resident-presence.js";
 import { buildingStaffingWorkerIds, explicitWorkerIdsForBuilding, validateHoldingWorkAllocations } from "../data/work-allocations.js";
@@ -135,6 +137,9 @@ export function checkShipCrewPresenceCharacterization() {
   assert.deepEqual(explicitWorkerIdsForBuilding(holding, "workshop"), []);
   assert.equal(validateHoldingWorkAllocations(holding).ok, true);
   assert.ok(residentLaborUnavailableReason(holding, alice), "away crew must be unavailable for settlement labor");
+  const planner = buildWorkforceModel(holding, createWorkforceDraft(holding), getSkyholdWorkflowService(), { isGM: true });
+  assert.ok(planner.people.some((person) => person.id === "clara"));
+  assert.ok(!planner.people.some((person) => person.id === alice.id), "away sailors must not enter the planner");
   assert.equal(ResidentDomain._canResidentWork.call({
     _isResidentInjured: () => false,
     _isChildResident: () => false,

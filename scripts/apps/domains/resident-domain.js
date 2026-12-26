@@ -112,19 +112,17 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
     const shipPresenceLabel = awayOnShip
       ? `На корабле «${String(assignedShip?.name || shipAssignment?.shipId || "неизвестный корабль")}»`
       : restingOnShip ? `Отдых на корабле «${assignedShip?.name || "корабль"}»` : "";
-    const workHidden = residentHasHiddenWork(holding, row, workOptionsContext.hiddenBuildingIds);
+    const hiddenTarget = residentHasHiddenWork(holding, row, workOptionsContext.hiddenBuildingIds);
+    const reserved = hiddenTarget ? null : reservedOccupation(holding, row);
+    const workHidden = hiddenTarget || (reserved?.kind === "construction"
+      && workOptionsContext.hiddenCrewResidentIds.has(String(row.id)));
     const workDetail = workDetails?.get(String(row.id)) ?? null;
     const rawWorkLabel = workHidden ? "Назначение скрыто" : (workDetail?.label ?? (String(row.role ?? "") === "План QD" ? "" : row.role) ?? "");
     const settlementWorkLabel = rawWorkLabel && !["Свободен", "Без работы"].includes(String(rawWorkLabel)) ? rawWorkLabel : (isChild ? "Ребенок" : (rawWorkLabel || "Без работы"));
-    const reserved = workHidden ? null : reservedOccupation(holding, row);
-    const hiddenCrew = reserved?.kind === "construction"
-      && (holding?.constructionCrews ?? []).some((crew) => (String(crew?.leaderId ?? "") === String(row.id)
-        || (crew?.memberIds ?? []).map(String).includes(String(row.id)))
-        && !canReadConstructionCrew(holding, crew));
-    const unavailable = residentLaborUnavailableReason(holding, row) || (hiddenCrew ? "" : reserved?.label);
-    const workLabel = shipPresenceLabel || (hiddenCrew ? "Назначение скрыто"
-      : unavailable ? `Недоступен (${unavailable.replace(/\.$/, "")})` : settlementWorkLabel);
-    const workTooltip = workHidden || hiddenCrew
+    const unavailable = residentLaborUnavailableReason(holding, row) || reserved?.label;
+    const workLabel = workHidden ? "Назначение скрыто" : shipPresenceLabel
+      || (unavailable ? `Недоступен (${unavailable.replace(/\.$/, "")})` : settlementWorkLabel);
+    const workTooltip = workHidden
       ? "Назначение скрыто"
       : (shipPresenceLabel || workDetail?.tooltip || settlementWorkLabel);
     const homeHidden = Boolean(workOptionsContext.hiddenBuildingIds?.size
@@ -134,7 +132,7 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
     const injuredDays = Math.max(0, this._safeNumber(row.injuredDays, 0));
     const isInjured = this._isResidentInjured(row);
     const inMedicalCare = injuredDays > 0 && medicalIds.has(String(row.id ?? ""));
-    const hasWorkAssignment = Boolean(shipPresenceLabel || workHidden || hiddenCrew
+    const hasWorkAssignment = Boolean(shipPresenceLabel || workHidden || reserved
       || !["Без работы", "Свободен", "Ребенок"].includes(settlementWorkLabel));
     const filterRow = { workerTypeLabel, workLabel, hasWorkAssignment, homeLabel, moraleValue: morale.total, restingOnShip };
     if (applyFilters && !this._personMatchesResidentFilters(filterRow)) continue;
@@ -200,7 +198,7 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
       moraleValue: morale.total,
       moraleTooltip: morale.breakdown.join("\n"),
       searchText: [row.name, raceLine, row.culture, workerTypeLabel, workLabel,
-        ...(workHidden || hiddenCrew ? [] : [settlementWorkLabel, row.role]),
+        ...(workHidden ? [] : [settlementWorkLabel, row.role]),
         shipPresenceLabel, homeLabel, traits.join(" "), row.belief, row.background]
         .map((value) => String(value ?? "").toLowerCase())
         .join(" "),
@@ -509,7 +507,12 @@ _beliefOptions(current = "") {
 _residentWorkOptionsContext(holding) {
   const hidden = hiddenBuildingIds(holding);
   const allBuildings = (holding?.buildings?.list ?? []).filter((building) => !hidden.has(String(building.id)));
-  const crews = this._constructionCrews(holding);
+  const hiddenCrewResidentIds = new Set();
+  const crews = this._constructionCrews(holding).filter((crew) => {
+    if (canReadConstructionCrew(holding, crew)) return true;
+    for (const id of [crew.leaderId, ...(crew.memberIds ?? [])]) if (id) hiddenCrewResidentIds.add(String(id));
+    return false;
+  });
   const buildingsById = new Map();
   const crewsById = new Map();
   const availableBuildingIds = new Set();
@@ -541,7 +544,7 @@ _residentWorkOptionsContext(holding) {
 
   const targetLabelsByKey = new Map(targets.map((target) => [target.key, target]));
 
-  return { holding, allBuildings, buildingsById, crews, crewsById, availableBuildingIds, buildingRoleNames,
+  return { holding, allBuildings, buildingsById, crews, crewsById, hiddenCrewResidentIds, availableBuildingIds, buildingRoleNames,
     targetLabelsByKey, hiddenBuildingIds: hidden, buildingOptionsCache: new Map(),
     allocatedQdByBuilding, buildingsWithAvailableTarget };
 },

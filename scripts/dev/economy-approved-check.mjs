@@ -101,9 +101,13 @@ export function checkApprovedEconomy() {
     }
     return { workUsed, harvested };
   };
-  assert.equal(stepOrchard(4, "spring", 10).workUsed, 3);
+  const firstSpring = stepOrchard(4, "spring", 10);
+  assert.equal(firstSpring.workUsed, 3);
+  assert.ok(firstSpring.harvested > 0);
   assert.equal(stepOrchard(4, "summer", 10).harvested, 0, "a second allowed season does not bypass the annual harvest limit");
-  assert.equal(stepOrchard(4, "spring", 11).workUsed, 1, "established perennial stock is harvested without paying establishment labor again");
+  const nextSpring = stepOrchard(4, "spring", 11);
+  assert.equal(nextSpring.workUsed, 1, "established perennial stock is harvested without paying establishment labor again");
+  assert.ok(nextSpring.harvested > 0);
 
   for (const id of ["milk", "meat", "fish", "vegetables", "grain", "bread"]) assert.equal(isPerishableFoodDefinition(resourceDef(id)), true, id);
   assert.equal(isPerishableFoodDefinition({ category: "luxury", shelfLifeQd: 4 }), false);

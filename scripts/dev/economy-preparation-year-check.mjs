@@ -213,6 +213,8 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
       tradeActive, wages, upkeep, foodInputsCopper, inputsCopper, revenue: trade.revenueCopper, cumulativeCash, load, workers });
   }
   assert.equal(totalHarvest, 4800);
+  assert.ok(periods.slice(0, 13).every((entry) => entry.harvest === 0) && periods[13].harvest > 0,
+    "the 2640 starting grain must bridge the gap to the first harvest in period 14");
   const expiredFood = periods.reduce((sum, entry) => sum + entry.expired, 0);
   // A stable buffer is an observed outcome, not an assumption: integer bread
   // batches can leave prepared food or losses instead of identical seed stock.

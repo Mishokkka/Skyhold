@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { buildWorkforceModel, createWorkforceDraft, workforceCandidate } from "../apps/domains/workforce-planner.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { isResidentInPopulation, isResidentRestingOnShip } from "../data/resident-presence.js";
 import { assignResidentsToFreeHousing } from "../engines/housing/assignment.js";
 import { settlementControlSummary } from "../engines/settlement/control.js";
@@ -19,6 +21,9 @@ function presenceAndSettlementAccounting() {
   assert.equal(isResidentInPopulation(sailor, holding), false);
   assert.equal(reservedOccupation(holding, sailor)?.kind, "ship", "automatic staffing must skip resting crew");
   assert.equal(reservedOccupation(holding, resident), null);
+  const service = getSkyholdWorkflowService();
+  const workforce = () => buildWorkforceModel(holding, createWorkforceDraft(holding), service, { isGM: true });
+  assert.deepEqual(workforce().people.map((person) => person.id), [resident.id], "resting crew must not enter the planner");
 
   holding.buildings.list = [{ id: "house", name: "Дом", housing: { capacity: 2, comfort: 0, quality: 0 } }];
   const housing = assignResidentsToFreeHousing(holding, { isResidentialBuilding: () => true });
@@ -30,6 +35,12 @@ function presenceAndSettlementAccounting() {
   sailor.shipAssignment = { shipId: ship.id, away: false, shoreDuty: true };
   assert.equal(isResidentInPopulation(sailor, holding), true);
   assert.equal(reservedOccupation(holding, sailor), null, "shore duty restores ordinary work eligibility");
+  holding.buildings.list.push({ id: "hall", name: "Зал", constructionStatus: "built", functions: { culture: true },
+    wageDailyCopper: 12, labor: { version: 2, capacityQd: 18 } });
+  const model = workforce();
+  const worker = model.people.find((person) => person.id === sailor.id);
+  assert.ok(worker?.free > 0);
+  assert.equal(workforceCandidate(model, worker, model.taskMap.get("hall::culture"), service).reason, "");
   assert.equal(settlementControlSummary(holding).population, 2);
 }
 
