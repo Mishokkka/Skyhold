@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../data/constants.js";
 import { requestWorkforceOperation, SkyholdData } from "../data/store.js";
-import { canReadWorkTarget, findReadableHoldingEntry } from "../data/access-guard.js";
+import { canReadStorageRow, canReadWorkTarget, findReadableHoldingEntry } from "../data/access-guard.js";
 import { allocationSourceId } from "../data/labor-primitives.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
@@ -208,12 +208,22 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const error = this.dirty ? workforceDraftError(this.base, this.draft, this.permissions) : "";
     const adultCapacity = workforceCapacity({ ageGroup: "Вз" }, holding);
     const readonlyReason = this.permissions.mayEditBuildings ? this.permissions.authorityStatus.detail : editUnavailableMessage;
+    const upkeepHolding = this.permissions.isGM ? display : {
+      ...display,
+      storage: {
+        ...(display.storage ?? {}),
+        resources: (display.storage?.resources ?? []).filter((row) => canReadStorageRow(display, row, game.user)),
+        items: (display.storage?.items ?? []).filter((row) => canReadStorageRow(display, row, game.user))
+      }
+    };
     const buildingUpkeep = (display.buildings?.list ?? []).reduce((sum, building) => {
       if (!(building?.lifecycle === "active" || building?.built === true)) return sum;
-      if (holding.finance?.buildingStates?.[String(building?.id ?? "")]?.mothballed) return sum;
+      const state = holding.finance?.buildingStates?.[String(building?.id ?? "")];
+      if (state?.mothballed) return sum;
       if (!this.permissions.isGM && building?.visibility === "gm") return sum;
-      const monthly = buildingBaseUpkeepMonthlyCopper(display, building);
-      return sum + Math.ceil(monthly / 3);
+      const monthly = buildingBaseUpkeepMonthlyCopper(upkeepHolding, building);
+      const remainderThirds = Math.min(2, Math.max(0, Math.floor(Number(state?.upkeepAccrual?.base?.remainderThirds) || 0)));
+      return sum + Math.floor((remainderThirds + monthly) / 3);
     }, 0);
     const estimatedTotalCost = (Number(model?.wage) || 0) + buildingUpkeep;
     return { ...context, hasHolding: true, holdingName: holding.name, isGM: this.permissions.isGM, canEdit,

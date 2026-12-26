@@ -446,8 +446,12 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     let homeIdleRunwayText = "";
     let homeIdleRunwayTooltip = "";
     if (atHome && ship.homeUpkeepEnabled !== false && homeUpkeepCopperPerDay > 0 && moneySummary?.calculationValid) {
-      const walletCopper = Math.max(0, Number(moneySummary.walletCopper ?? ship.onboardCopper ?? 0));
-      const settlementCopper = Math.max(0, Number(moneySummary.settlementCopper ?? holding.storage?.moneyCopper ?? 0));
+      const portDebtCopper = Math.max(0, Number(moneySummary.portDebtCopper ?? 0));
+      const walletRaw = Math.max(0, Number(moneySummary.walletCopper ?? ship.onboardCopper ?? 0));
+      const settlementRaw = Math.max(0, Number(moneySummary.settlementCopper ?? holding.storage?.moneyCopper ?? 0));
+      const debtFromWallet = Math.min(walletRaw, portDebtCopper);
+      const walletCopper = walletRaw - debtFromWallet;
+      const settlementCopper = Math.max(0, settlementRaw - (portDebtCopper - debtFromWallet));
       const walletDays = Math.floor(walletCopper / homeUpkeepCopperPerDay);
       const totalDays = Math.floor((walletCopper + settlementCopper) / homeUpkeepCopperPerDay);
       homeIdleRunwayText = walletCopper > 0

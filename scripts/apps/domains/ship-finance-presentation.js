@@ -79,7 +79,12 @@ export function prepareShipFinancePresentation(holding, ship, { money, outingRep
       && (row.id === outingReport.lastCompletedLegId || row.startedAtQd >= startQd
         && (outingReport.ongoing || row.startedAtQd < outingReport.completedAtQd)));
     const currentRoutes = outingReport.ongoing ? [ship.activeVoyage?.quote, ...(ship.orderBundle?.orders ?? []).map(order => order.offer), { from: ship.location }] : [];
-    const remittanceRoutes = (ship.remittances ?? []).map(row => ({ from: row?.from }));
+    const remittanceRoutes = (ship.remittances ?? [])
+      .filter((row) => {
+        const sentAt = Number(row?.sentAtQd);
+        return Number.isFinite(sentAt) && sentAt >= startQd && (outingReport.ongoing || sentAt <= outingReport.completedAtQd);
+      })
+      .map((row) => ({ from: row?.from }));
     const hideRoutes = transport.hideOutingRoutes || sale && visibility.marketHidden(sale)
       || [...relatedPassages, ...currentRoutes, ...remittanceRoutes].some(visibility.routeHidden);
     const details = [...(outingReport.details ?? []).map(row => detailRow(row, { hideRoutes, isGM })), ...transport.details];

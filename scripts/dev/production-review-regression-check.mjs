@@ -32,7 +32,7 @@ function craftMarginCopper(op, building) {
   }
   const fuelRows = op.recipe?.fuel ?? [];
   const fuelCost = op.recipe?.fuelMode === "or" && fuelRows.length > 1
-    ? Math.min(...fuelRows.map((cost) => (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId)))
+    ? (fuelRows[0].qty ?? 0) * resourceBasePriceCopper(fuelRows[0].resourceId)
     : fuelRows.reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0);
   const inputCost = (op.recipe?.inputs ?? []).reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0) + fuelCost;
   const dailyRate = op.finance?.dailyRateCopper ?? building.wageDailyCopper ?? 0;

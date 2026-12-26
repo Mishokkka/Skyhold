@@ -150,7 +150,7 @@ export async function prepareSingleTenday(input, deps) {
     (preparedHolding.people?.list ?? []).filter((person) => person?.volunteerLabor === true).map((person) => String(person.id))
   );
   const blockedWorkers = report?.finance?.skippedWorkers instanceof Set
-    ? report.finance.skippedWorkers.size
+    ? [...report.finance.skippedWorkers].filter((workerId) => !volunteerIds.has(String(workerId))).length
     : Object.entries(report?.finance?.blockers?.workers ?? {})
       .filter(([id, row]) => row?.blocked && !volunteerIds.has(String(id))).length;
   if (blockedWorkers > 0) {

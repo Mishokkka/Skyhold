@@ -228,6 +228,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       canPurchase: Boolean(holding && permissions.canUseStorage),
       canOrder: Boolean(holding && permissions.canUseStorage),
       canEditTreasury: Boolean(holding && permissions.isGM),
+      isGM: Boolean(permissions.isGM),
       readOnlyReason: permissions.isGM ? "" : "Сделки на внешнем рынке подтверждает GM.",
       logisticsOk: routeLogistics?.ok !== false,
       logisticsReason: (routeLogistics?.reasons ?? []).join(" "),
@@ -281,12 +282,16 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       outboundHasOffers: outboundOffers.length > 0,
       outboundHasForSaleStock: Boolean(outbound?.hasForSaleStock),
       outboundShowSection: Boolean(outbound?.hasForSaleStock),
-      outboundNeedsForSaleHint: Boolean(!outbound?.hasForSaleStock && permissions.canUseStorage && (holding?.storage?.resources ?? []).some((row) => {
-        const qty = Math.max(0, Number(row?.qty ?? row?.quantity) || 0);
-        if (qty <= 0 || row?.resourceId === "money" || row?.isMoney) return false;
-        if (!canReadStorageRow(holding, row, game.user)) return false;
-        return !row?.forSale;
-      })),
+      outboundNeedsForSaleHint: Boolean(!outbound?.hasForSaleStock && permissions.canUseStorage && (() => {
+        const workflow = getSkyholdWorkflowService();
+        return (holding?.storage?.resources ?? []).some((row) => {
+          const qty = Math.max(0, Number(row?.qty ?? row?.quantity) || 0);
+          if (qty <= 0 || row?.resourceId === "money" || row?.isMoney) return false;
+          if (!canReadStorageRow(holding, row, game.user)) return false;
+          if (row?.forSale) return false;
+          return workflow._resourcePriceCopper(row) > 0;
+        });
+      })()),
       outboundStockCount: Math.max(0, Number(outbound?.forSaleResourceCount) || 0),
       outboundUnavailableForSaleCount: Math.max(0, Number(outbound?.unavailableForSaleCount) || 0),
       outboundSelectedUnits: Math.max(0, Number(outbound?.selectedUnits) || 0),

@@ -772,7 +772,16 @@ export function advanceWorldShips(holding, targetQd, { shipId = null, transportO
         const arrivalQd = integer(remittance.arrivalQd, "прибытие пересылки", 0, Number.MAX_SAFE_INTEGER);
         if (arrivalQd > target) continue;
         const amount = integer(remittance.amountCopper, "сумма пересылки", 1);
-        holding.storage.moneyCopper = integer(holding.storage.moneyCopper, "казна поселения") + amount;
+        const nextTreasury = integer(holding.storage.moneyCopper, "казна поселения") + amount;
+        if (nextTreasury > MAX_MONEY) {
+          report.blocked.push({
+            shipId: ship.id,
+            name: ship.name,
+            message: "Казна поселения достигла предельного лимита для зачисления пересылки."
+          });
+          continue;
+        }
+        holding.storage.moneyCopper = nextTreasury;
         remittance.status = "delivered";
         remittance.deliveredAtQd = arrivalQd;
         report.remittances.push({ ...clone(remittance), shipName: ship.name });

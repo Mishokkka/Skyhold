@@ -258,7 +258,7 @@ export const ShipEventDomain = {
           content: `<p>${escapeHtml(offer.from.label)} → ${escapeHtml(offer.to.label)} · ${quote.distanceKm} км · ${quote.durationQd / 4} дн.</p><p>Плановые расходы: ${formatShipMoneyHtml(quote.operatingCopper)}. ${ship.location?.kind === "home" ? `На борт с запасом: ${formatShipMoneyHtml(quote.recommendedBudgetCopper)} (путь и запас на возвращение и стоянку).` : `Расходы спишутся с бортового кошелька; на борту ${formatShipMoneyHtml(ship.onboardCopper ?? 0)}.`} Платы заказчика нет.</p>${shoreText}`
         })) { this._shipRetries.delete(key); return; }
       }
-      if (type === "remit-home") {
+      if (type === "remit-home" && !retry) {
         const isGM = game.user.isGM === true;
         const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
         const quote = quoteWorldShipRemittance(data, holding, ship, {
