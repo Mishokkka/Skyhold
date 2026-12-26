@@ -405,6 +405,47 @@ export function checkContentPackCharacterization() {
     "«Крепость» → Обзор → Регион",
     "clean-install region blocker must format readable holding and field guidance"
   );
+  const labelFixture = {
+    holdings: [{
+      name: "Крепость",
+      gm: {
+        eventTables: {
+          general: { rows: [{ title: "Торговый караван" }] },
+          external: { rows: [{ title: "Посол" }] }
+        }
+      }
+    }],
+    catalog: {
+      eventRegions: [{ label: "Столица" }],
+      marketEconomy: { countries: [{ name: "Королевство" }] }
+    }
+  };
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.general.rows.0.regions"),
+    "«Крепость» → Общие события → «Торговый караван» → Регионы"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "holdings.0.gm.eventTables.external.rows.0.region"),
+    "«Крепость» → Внешние события → «Посол» → Регион"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "catalog.eventRegions.0.countryId"),
+    "Каталог регионов → «Столица» → Государство"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "catalog.marketEconomy.countries.0.specialtyIds"),
+    "Экономика рынков → Государства → «Королевство» → specialtyIds"
+  );
+  assert.equal(
+    contentPackDependencyLabel(labelFixture, "unknown.raw.path"),
+    "unknown.raw.path",
+    "unknown paths preserve raw diagnostic text"
+  );
+  assert.match(importer, /WindowFrameMixin/, "content pack importer must use WindowFrameMixin to stay above the manager");
+  assert.match(importer, /focusApplicationContent\(/, "content pack importer must focus and raise its frame on open");
+  assert.match(readFileSync(path.join(root, "scripts/data/content-packs.js"), "utf8"),
+    /contentPackDependencyLabel\(draft,\s*row\.path\)/,
+    "dependency labels must resolve indices against draft rather than pre-edit data");
 }
 
 async function checkImporterErrors() {

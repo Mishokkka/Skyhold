@@ -5,11 +5,16 @@ import { politicsEffects, politicsPeriodIndex } from "../engines/politics/rules.
 import { setPoliticsRuntimeEffectsResolver } from "../engines/politics/runtime-effects.js";
 
 let SkyholdAppClass = null;
+let calculationOwner = null;
 
 export function registerSkyholdAppClass(cls) {
   SkyholdAppClass = cls;
-  if (!cls) { setPoliticsRuntimeEffectsResolver(null); return; }
-  const calculationOwner = Object.create(cls.prototype);
+  if (!cls) {
+    calculationOwner = null;
+    setPoliticsRuntimeEffectsResolver(null);
+    return;
+  }
+  calculationOwner = Object.create(cls.prototype);
   setPoliticsRuntimeEffectsResolver((holding) => politicsEffects(holding, {
     ...politicsDecisionContext(holding, cls.instance ?? calculationOwner),
     periodIndex: politicsPeriodIndex(holding?.gm?.calendaria?.lastQd)
@@ -22,6 +27,10 @@ export function getSkyholdAppClass() {
 
 export function getSkyholdManager() {
   return SkyholdAppClass?.instance ?? null;
+}
+
+export function getSkyholdDomainOwner() {
+  return SkyholdAppClass?.instance ?? calculationOwner;
 }
 
 export function requestSkyholdAppRender(options = {}) {

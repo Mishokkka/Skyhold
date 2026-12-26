@@ -429,7 +429,7 @@ async _postReputationEventRoll(holding) {
         ${reputationRollHtml(result)}
       </div>
     `
-  }, eventChatOptions(result.external.map((item) => item.event)));
+  }, { gmOnly: true });
   this.requestRender?.();
   return result;
 },

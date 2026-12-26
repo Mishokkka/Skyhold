@@ -1,4 +1,5 @@
 const WINDOW_FRAME_SELECTOR = ".application, .app, .window-app";
+const MANAGER_WINDOW_SELECTOR = ".fbl-skyhold-app";
 const PROTECTED_SKYHOLD_WINDOW_SELECTOR = [
   ".fbl-skyhold:not(.fbl-skyhold-app)",
   ".fbls-person-editor.v2",
@@ -38,6 +39,10 @@ function protectedWindowForElement(element = null) {
   return element?.closest?.(PROTECTED_SKYHOLD_WINDOW_SELECTOR) ?? null;
 }
 
+function managerWindowForElement(element = null) {
+  return element?.closest?.(MANAGER_WINDOW_SELECTOR) ?? null;
+}
+
 export function rememberProtectedSkyholdWindow(target = null) {
   const protectedWindow = protectedWindowForElement(target);
   const frame = windowFrameForElement(protectedWindow ?? target);
@@ -69,6 +74,10 @@ export function getActiveProtectedSkyholdWindow({ recentMs = 5000 } = {}) {
   if (activeProtected) {
     const frame = windowFrameForElement(activeProtected);
     if (frame) return { protectedWindow: activeProtected, frame, target: active, time: now(), active: true };
+  }
+  if (managerWindowForElement(active)) {
+    lastProtectedWindow = null;
+    return null;
   }
 
   const remembered = rememberedProtectedWindow();
@@ -161,8 +170,15 @@ export function restoreApplicationFocus(app, { root = null } = {}) {
 export function installSkyholdWindowFocusKeeper() {
   if (installed || !globalThis.document?.addEventListener) return;
   installed = true;
+  const trackFocus = (event) => {
+    if (protectedWindowForElement(event.target)) {
+      rememberProtectedSkyholdWindow(event.target);
+    } else if (managerWindowForElement(event.target)) {
+      forgetProtectedSkyholdWindow();
+    }
+  };
   const remember = (event) => rememberProtectedSkyholdWindow(event.target);
-  globalThis.document.addEventListener("focusin", remember, true);
-  globalThis.document.addEventListener("pointerdown", remember, true);
+  globalThis.document.addEventListener("focusin", trackFocus, true);
+  globalThis.document.addEventListener("pointerdown", trackFocus, true);
   globalThis.document.addEventListener("change", remember, true);
 }

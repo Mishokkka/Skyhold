@@ -721,10 +721,26 @@ export function findOptimalOwnShipServices({
   if (!readiness.ready) return { ok: false, reason: readiness.issues.map((row) => row.message).join(" ") };
   const shipQd = worldShipTimelineQd(holding, ship);
   if (shipQd !== clockQd) {
-    return { ok: false, reason: "Сначала доведите время корабля до текущей даты.", needsTimeSync: true, shipQd, clockQd };
+    return {
+      ok: false,
+      reason: "Сначала доведите время корабля до текущей даты.",
+      needsTimeSync: true,
+      shipAhead: shipQd > clockQd,
+      shipQd,
+      clockQd
+    };
   }
-  if (worldShipPortDebtCopper(ship, clockQd) > 0) {
-    return { ok: false, reason: "Сначала оплатите накопленное содержание корабля." };
+  const portDebtCopper = worldShipPortDebtCopper(ship, clockQd);
+  if (portDebtCopper > 0) {
+    const canSettlePortDebt = Boolean(ship.portBilling);
+    return {
+      ok: false,
+      reason: canSettlePortDebt
+        ? "Сначала оплатите накопленное содержание корабля."
+        : "У корабля есть непогашенный долг стоянки без активного расчёта. Спишите его в настройках корабля (ГМ).",
+      needsPortPayment: canSettlePortDebt,
+      portDebtCopper
+    };
   }
 
   const cargoAccessLimit = accessLimit - difficulty;

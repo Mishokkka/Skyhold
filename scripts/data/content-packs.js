@@ -331,11 +331,104 @@ function targetRows(data, holding, kind) {
   return kind === "events.external" ? holding.gm.eventTables.external.rows : holding.gm.eventTables.general.rows;
 }
 
+const MARKET_ECONOMY_DICTIONARY_LABELS = Object.freeze({
+  countries: "Государства",
+  organizations: "Организации",
+  specialties: "Специализации",
+  sizeProfiles: "Размеры рынков",
+  conditions: "Состояния рынков",
+  locations: "Рыночные локации",
+  routes: "Маршруты",
+  links: "Связи"
+});
+
+const DEPENDENCY_TAIL_LABELS = Object.freeze({
+  region: "Регион",
+  regions: "Регионы",
+  regionId: "Регион",
+  marketId: "Рынок",
+  countryId: "Государство",
+  resourceId: "Материал"
+});
+
+function formatDependencyTail(segments = []) {
+  if (!segments.length) return "";
+  if (segments.length === 1 && DEPENDENCY_TAIL_LABELS[segments[0]]) {
+    return ` → ${DEPENDENCY_TAIL_LABELS[segments[0]]}`;
+  }
+  return ` → ${segments.join(".")}`;
+}
+
+function namedEntryLabel(row, fallbackIndex, fallbackNoun = "запись") {
+  const title = String(row?.title ?? row?.name ?? row?.label ?? row?.value ?? row?.id ?? "").trim();
+  return title ? `«${title}»` : `${fallbackNoun} #${fallbackIndex + 1}`;
+}
+
 export function contentPackDependencyLabel(data, path) {
-  const match = /^holdings\.(\d+)\.overview\.region$/.exec(path);
-  if (!match) return path;
-  const holding = data.holdings?.[Number(match[1])];
-  return `«${holding?.name || "Поселение"}» → Обзор → Регион`;
+  const raw = String(path ?? "");
+  const parts = raw.split(".").filter(Boolean);
+  if (!parts.length) return raw;
+
+  if (parts[0] === "holdings" && /^\d+$/.test(parts[1] ?? "")) {
+    const holdingIndex = Number(parts[1]);
+    const holding = data?.holdings?.[holdingIndex];
+    const holdingLabel = `«${holding?.name || "Поселение"}»`;
+    const rest = parts.slice(2);
+    if (rest.length === 2 && rest[0] === "overview" && rest[1] === "region") {
+      return `${holdingLabel} → Обзор → Регион`;
+    }
+    if (rest[0] === "gm" && rest[1] === "eventTables" && rest[2] && rest[3] === "rows" && /^\d+$/.test(rest[4] ?? "")) {
+      const tableId = rest[2];
+      const rowIndex = Number(rest[4]);
+      const tableLabel = tableId === "external"
+        ? "Внешние события"
+        : tableId === "general" ? "Общие события" : `Таблица событий (${tableId})`;
+      const row = holding?.gm?.eventTables?.[tableId]?.rows?.[rowIndex];
+      return `${holdingLabel} → ${tableLabel} → ${namedEntryLabel(row, rowIndex, "событие")}${formatDependencyTail(rest.slice(5))}`;
+    }
+    if (rest[0] === "buildings" && rest[1] === "list" && /^\d+$/.test(rest[2] ?? "")) {
+      const idx = Number(rest[2]);
+      const row = holding?.buildings?.list?.[idx];
+      return `${holdingLabel} → Здания → ${namedEntryLabel(row, idx, "здание")}${formatDependencyTail(rest.slice(3))}`;
+    }
+    if (rest[0] === "storage" && rest[1] === "resources" && /^\d+$/.test(rest[2] ?? "")) {
+      const idx = Number(rest[2]);
+      const row = holding?.storage?.resources?.[idx];
+      return `${holdingLabel} → Склад → ${namedEntryLabel(row, idx, "запас")}${formatDependencyTail(rest.slice(3))}`;
+    }
+    if (rest[0] === "special" && rest[1] === "ships" && rest[2] === "list" && /^\d+$/.test(rest[3] ?? "")) {
+      const idx = Number(rest[3]);
+      const row = holding?.special?.ships?.list?.[idx];
+      return `${holdingLabel} → Корабли → ${namedEntryLabel(row, idx, "корабль")}${formatDependencyTail(rest.slice(4))}`;
+    }
+    return rest.length ? `${holdingLabel} → ${rest.join(".")}` : holdingLabel;
+  }
+
+  if (parts[0] === "catalog") {
+    const rest = parts.slice(1);
+    const simpleCatalog = {
+      eventRegions: ["Каталог регионов", "регион"],
+      markets: ["Каталог рынков", "рынок"],
+      buildings: ["Каталог чертежей", "чертёж"],
+      resources: ["Каталог материалов", "материал"]
+    };
+    if (simpleCatalog[rest[0]] && /^\d+$/.test(rest[1] ?? "")) {
+      const [sectionLabel, noun] = simpleCatalog[rest[0]];
+      const idx = Number(rest[1]);
+      const row = data?.catalog?.[rest[0]]?.[idx];
+      return `${sectionLabel} → ${namedEntryLabel(row, idx, noun)}${formatDependencyTail(rest.slice(2))}`;
+    }
+    if (rest[0] === "marketEconomy" && rest[1] && /^\d+$/.test(rest[2] ?? "")) {
+      const dictKey = rest[1];
+      const idx = Number(rest[2]);
+      const dictLabel = MARKET_ECONOMY_DICTIONARY_LABELS[dictKey] ?? dictKey;
+      const row = data?.catalog?.marketEconomy?.[dictKey]?.[idx];
+      return `Экономика рынков → ${dictLabel} → ${namedEntryLabel(row, idx)}${formatDependencyTail(rest.slice(3))}`;
+    }
+    return rest.length ? `Каталог → ${rest.join(".")}` : raw;
+  }
+
+  return raw;
 }
 
 export function applyContentPackImport({ data, plan, resolutions = {} } = {}) {
@@ -344,7 +437,7 @@ export function applyContentPackImport({ data, plan, resolutions = {} } = {}) {
   if (!result.ok) return result;
   const dependencies = removedCatalogDependencies(data, draft);
   if (dependencies.length) return { ok: false, dependencies,
-    message: `Импорт удаляет используемые записи: ${dependencies.slice(0, 5).map((row) => `${row.id} (${contentPackDependencyLabel(data, row.path)})`).join("; ")}. Сначала замените ссылки или используйте пакет без полной замены.` };
+    message: `Импорт удаляет используемые записи: ${dependencies.slice(0, 5).map((row) => `${row.id} (${contentPackDependencyLabel(draft, row.path)})`).join("; ")}. Сначала замените ссылки или используйте пакет без полной замены.` };
   Object.assign(data, draft);
   return result;
 }

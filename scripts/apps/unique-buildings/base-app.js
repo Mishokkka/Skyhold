@@ -12,7 +12,7 @@ import { buildingAppearance } from "../../core/building-appearance.js";
 import { isMedicalBuilding } from "../../core/building-specials.js";
 import { fieldValue } from "../../core/helpers.js";
 import { bindGlobalInputGuard, bindInputGuards, replaceTabs, unbindGlobalInputGuard } from "../../utils/input-guards.js";
-import { getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
+import { getSkyholdDomainOwner, getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
 import { confirmBuildingWorkerAdmission } from "../common/building-worker-admission.js";
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
 import { bindFloatingTooltips, hideFloatingTooltip } from "../common/floating-tooltip.js";
@@ -98,17 +98,20 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const { holding, index: holdingIndex } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
     const { buildingIndex, building } = this._readableBuilding(holding);
     this.revision = data.meta.revision;
-    const manager = getSkyholdManager();
+    const manager = getSkyholdDomainOwner();
     const permissions = holdingPermissionContext(holding);
     const canEdit = permissions.canEditBuildings;
+    const projectedBuilding = building && manager
+      ? uniqueBuildingView(holding, building, `holdings.${holdingIndex}.buildings.list.${buildingIndex}`,
+        data.catalog?.buildings ?? [], manager, permissions)
+      : null;
     return {
       ...context,
       holding,
       holdingIndex,
-      building: building && manager ? uniqueBuildingView(holding, building, `holdings.${holdingIndex}.buildings.list.${buildingIndex}`,
-        data.catalog?.buildings ?? [], manager, permissions) : building,
+      building: projectedBuilding,
       buildingIndex,
-      hasBuilding: Boolean(building),
+      hasBuilding: Boolean(projectedBuilding),
       canEdit,
       canOpenWorkforcePlanner: permissions.canEditBuildings,
       isGM: permissions.isGM,
@@ -224,7 +227,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     event.preventDefault();
     if (!this._canEditBuilding()) return;
     const personId = String(event.currentTarget?.dataset?.personId ?? "").trim();
-    const manager = getSkyholdManager();
+    const manager = getSkyholdDomainOwner();
     if (!manager || !personId) return;
     const isGM = game.user?.isGM === true;
     const data = SkyholdData.get();
@@ -347,7 +350,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     const personId = String(field?.value ?? "").trim();
     if (!personId) return;
     const functionId = field.dataset.buildingWorkerField === "medical" ? "medical" : undefined;
-    const manager = getSkyholdManager();
+    const manager = getSkyholdDomainOwner();
     if (!manager) return;
     const isGM = game.user?.isGM === true;
     const data = SkyholdData.get();

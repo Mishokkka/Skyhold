@@ -24,7 +24,7 @@
     <button type="button" class="fbls-button compact" data-action="ship-gm-arrive" data-fbls-tooltip="Мгновенно завершить текущий перелёт или задержку в порту." {{#unless gmControl.canArrive}}disabled{{/unless}}><i class="fa-solid fa-forward-fast" aria-hidden="true"></i> Прибыть сейчас</button>
     <button type="button" class="fbls-button compact danger" data-action="ship-gm-cancel-voyage" data-fbls-tooltip="Отменить активный рейс или составной заказ без броска исходов и вернуть корабль в порт." {{#unless gmControl.canCancelVoyage}}disabled{{/unless}}><i class="fa-solid fa-ban" aria-hidden="true"></i> Отменить рейс</button>
     <button type="button" class="fbls-button compact" data-action="ship-gm-clear-bills" data-fbls-tooltip="Списать накопленный долг стоянки и начать отсчёт заново." {{#unless gmControl.canClearBills}}disabled{{/unless}}><i class="fa-solid fa-file-circle-xmark" aria-hidden="true"></i> Списать долг стоянки</button>
-    <button type="button" class="fbls-button compact" data-action="ship-gm-sync-clock" data-fbls-tooltip="Выровнять время корабля ({{gmControl.timelineDays}} дн.) с текущей датой поселения ({{gmControl.settlementDays}} дн.)." {{#unless gmControl.canSyncClock}}disabled{{/unless}}><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Синхронизировать время</button>
+    <button type="button" class="fbls-button compact" data-action="ship-gm-sync-clock" data-fbls-tooltip="Выровнять время корабля ({{gmControl.timelineDays}} дн.) с текущей датой поселения ({{gmControl.settlementDays}} дн.) без оплаты стоянки." {{#unless gmControl.canSyncClock}}disabled{{/unless}}><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Выровнять часы без оплаты</button>
   </div>
 </section>
 {{/if}}

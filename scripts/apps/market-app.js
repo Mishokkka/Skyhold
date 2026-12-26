@@ -7,7 +7,7 @@ import { findReadableHoldingEntry, hiddenStorageRoomIds } from "../data/access-g
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { normalizeMarketEconomy } from "../data/market/economy.js";
 import { normalizeWorldResourceImage, STANDARD_ITEM_ICON } from "../data/resources/world-resource-bindings.js";
-import { allResourceDefs } from "../core/resources.js";
+import { allResourceDefs, isLiveLivestockResource } from "../core/resources.js";
 import { copperCurrencyParts, copperDenominations, formatCopperCurrencyCompact, formatCopperCurrencyCompact as formatCopperCurrency } from "../core/currency.js";
 
 import { foundryDialogV2, resolveFoundryUuid } from "../integrations/foundry-runtime.js";
@@ -198,6 +198,8 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
 
     const selectedCount = Object.values(this.quantities).reduce((sum, qty) => sum + Math.max(0, Number(qty) || 0), 0);
+    const livestockSelection = this._selectedInboundLivestockState(quote?.offers);
+    const outdoorsRoomLabel = rooms.find((room) => room.id === "outdoors")?.label || "Под открытым небом";
 
     const outboundPlan = outbound?.plan ?? null;
     const outboundOffers = (outbound?.offers ?? []).map((offer) => ({
@@ -263,6 +265,10 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       }),
       hiddenOfferCount: Math.max(0, Number(quote?.hiddenOfferCount) || 0),
       rooms: rooms.map((room) => ({ ...room, selected: room.id === this.targetRoomId })),
+      onlyLivestockSelected: livestockSelection.onlyLivestock,
+      mixedLivestockSelected: livestockSelection.mixedLivestock,
+      outdoorsRoomLabel,
+      roomFieldLabel: livestockSelection.mixedLivestock ? "Помещение для остальных товаров" : "Помещение для прибытия",
       search: this.search,
       kind: this.kind,
       kindAll: this.kind === "all",
@@ -410,7 +416,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
     const outboundQuantity = event.target?.closest?.("[data-market-outbound-quantity]");
     if (outboundQuantity && root.contains(outboundQuantity)) {
-      if (this._invalidQuantity(outboundQuantity)) return;
+      if (this._invalidQuantity(outboundQuantity, root)) return;
       const resourceId = String(outboundQuantity.dataset.resourceId ?? "");
       const available = Math.max(0, Number(outboundQuantity.max) || 0);
       this._setOutboundQuantity(resourceId, outboundQuantity.value, available);
@@ -418,7 +424,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
     const quantity = event.target?.closest?.("[data-market-quantity]");
     if (quantity && root.contains(quantity)) {
-      if (this._invalidQuantity(quantity)) return;
+      if (this._invalidQuantity(quantity, root)) return;
       const offerId = String(quantity.dataset.offerId ?? "");
       const stock = Math.max(0, Number(quantity.max) || 0);
       this._setMarketQuantity(offerId, quantity.value, stock);
@@ -437,17 +443,45 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
   }
 
-  _invalidQuantity(field) {
+  _selectedInboundLivestockState(offers = []) {
+    const selectedOffers = (offers ?? []).filter((offer) => (Number(this.quantities[offer.id]) || 0) > 0);
+    const hasLivestock = selectedOffers.some((offer) => offer?.sourceType !== "item" && isLiveLivestockResource(offer?.resourceId));
+    const hasNonLivestock = selectedOffers.some((offer) => offer?.sourceType === "item" || !isLiveLivestockResource(offer?.resourceId));
+    return {
+      hasLivestock,
+      onlyLivestock: hasLivestock && !hasNonLivestock,
+      mixedLivestock: hasLivestock && hasNonLivestock
+    };
+  }
+
+  _isFieldQuantityInvalid(field) {
     const raw = String(field.value ?? "").trim();
-    const invalid = Boolean(field.validity?.badInput || (raw !== "" && (!Number.isFinite(Number(raw)) || !Number.isInteger(Number(raw)))));
+    return Boolean(field.validity?.badInput || (raw !== "" && (!Number.isFinite(Number(raw)) || !Number.isInteger(Number(raw)))));
+  }
+
+  _syncSubmitDisabled(root, direction) {
+    const isOutbound = direction === "outbound";
+    const button = root?.querySelector?.(isOutbound ? "[data-action='market-outbound-book']" : "[data-action='market-buy']");
+    if (!button) return;
+    const selector = isOutbound ? "[data-market-outbound-quantity]" : "[data-market-quantity]";
+    const hasInvalid = [...(root.querySelectorAll?.(selector) ?? [])].some((field) => this._isFieldQuantityInvalid(field));
+    const baseCanConfirm = button.dataset?.marketCanConfirm === "true";
+    button.disabled = hasInvalid || !baseCanConfirm;
+  }
+
+  _invalidQuantity(field, root = this.element) {
+    const invalid = this._isFieldQuantityInvalid(field);
     const hint = field.closest(".fbls-market-quantity")?.querySelector?.("[data-market-integer-hint]");
     if (hint) hint.hidden = !invalid;
     field.setAttribute?.("aria-invalid", String(invalid));
+    if (root) {
+      this._syncSubmitDisabled(root, field.matches?.("[data-market-outbound-quantity]") ? "outbound" : "inbound");
+    }
     return invalid;
   }
 
   _onInput(event, root) {
-    if (event.target?.matches?.("[data-market-quantity], [data-market-outbound-quantity]")) this._invalidQuantity(event.target);
+    if (event.target?.matches?.("[data-market-quantity], [data-market-outbound-quantity]")) this._invalidQuantity(event.target, root);
     const search = event.target?.closest?.("[data-market-search]");
     if (!search || !root.contains(search)) return;
     this.search = String(search.value ?? "");
@@ -508,8 +542,11 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     try {
       const snapshot = this._marketSnapshot();
       if (!holdingPermissionContext(snapshot.holding).canUseStorage) return;
+      const effectiveRoomId = direction === "inbound" && this._selectedInboundLivestockState(snapshot.quote?.offers).onlyLivestock
+        ? "outdoors"
+        : this.targetRoomId;
       return await this._showTransport({ holdingId: this.holdingId, request: { direction, marketId: snapshot.market?.id,
-        quantities: structuredClone(direction === "inbound" ? this.quantities : this.outboundQuantities), targetRoomId: this.targetRoomId,
+        quantities: structuredClone(direction === "inbound" ? this.quantities : this.outboundQuantities), targetRoomId: effectiveRoomId,
         ownShipId: this.ownShipId || "" } });
     } finally { this._buyOperationPending = false; }
   }

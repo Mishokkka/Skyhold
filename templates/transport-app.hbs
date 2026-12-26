@@ -35,6 +35,22 @@
     </section>
     {{/if}}
 
+    {{#if showShipSyncBanner}}
+    <section class="fbls-toolbar fbls-callout is-warning" aria-label="Подготовка своего корабля">
+      <span>{{shipSyncBannerMessage}}</span>
+      <div class="fbls-toolbar-group">
+        {{#if showShipPicker}}
+        <label class="fbls-field"><span>Корабль</span>
+          <select class="fbls-control" data-transport-field="ownShipId">
+            {{#each ships}}<option value="{{id}}" {{#if selected}}selected{{/if}} {{#if busy}}disabled{{/if}}>{{name}}{{#if busy}} (занят){{/if}}</option>{{/each}}
+          </select>
+        </label>
+        {{/if}}
+        <button type="button" class="fbls-button fbls-button-role" data-action="transport-ship-sync" {{#if busy}}disabled{{/if}}>{{shipSyncButtonLabel}}</button>
+      </div>
+    </section>
+    {{/if}}
+
     {{#if isOwnedMode}}
     <section class="fbls-panel fbls-transport-fields" aria-label="Параметры своего корабля">
       {{#if showShipPicker}}
@@ -46,7 +62,7 @@
       {{/if}}
       <label class="fbls-checkbox-label fbls-choice-toggle"><input type="checkbox" data-transport-field="returnHome" {{checked request.returnHome}} /> <span>Вернуть корабль домой</span></label>
       <label class="fbls-field"><span>Запас денег на борту, ММ</span><input class="fbls-control" type="number" min="0" step="1" data-transport-field="reserveCopper" value="{{request.reserveCopper}}" /></label>
-      {{#if needsShipTimeSync}}<button type="button" class="fbls-button fbls-button-role" data-action="transport-ship-sync">Довести время корабля</button>{{/if}}
+      {{#if needsShipTimeSync}}<button type="button" class="fbls-button fbls-button-role" data-action="transport-ship-sync" {{#if busy}}disabled{{/if}}>{{shipSyncButtonLabel}}</button>{{/if}}
     </section>
     {{/if}}
 

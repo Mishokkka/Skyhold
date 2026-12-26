@@ -118,7 +118,9 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
       && workOptionsContext.hiddenCrewResidentIds.has(String(row.id)));
     const workDetail = workDetails?.get(String(row.id)) ?? null;
     const rawWorkLabel = workHidden ? "Назначение скрыто" : (workDetail?.label ?? (String(row.role ?? "") === "План QD" ? "" : row.role) ?? "");
-    const settlementWorkLabel = rawWorkLabel && !["Свободен", "Без работы"].includes(String(rawWorkLabel)) ? rawWorkLabel : (isChild ? "Ребенок" : (rawWorkLabel || "Без работы"));
+    const settlementWorkLabel = rawWorkLabel && !["Свободен", "Без работы"].includes(String(rawWorkLabel))
+      ? rawWorkLabel
+      : (isChild ? "Ребенок" : "Свободен");
     const unavailable = residentLaborUnavailableReason(holding, row) || reserved?.label;
     const workLabel = workHidden ? "Назначение скрыто" : shipPresenceLabel
       || (unavailable ? `Недоступен (${unavailable.replace(/\.$/, "")})` : settlementWorkLabel);

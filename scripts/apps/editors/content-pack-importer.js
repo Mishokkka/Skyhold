@@ -5,6 +5,8 @@ import { applyContentPackImport, planContentPackImport } from "../../data/conten
 import { appendHoldingOperation } from "../../data/operations.js";
 import { makeId } from "../../data/utils.js";
 import { RenderSchedulerMixin } from "../common/render-scheduler.js";
+import { WindowFrameMixin } from "../common/window-frame.js";
+import { focusApplicationContent } from "../common/window-focus-keeper.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const MAX_PACK_BYTES = 5 * 1024 * 1024;
@@ -42,7 +44,7 @@ function importError(error) {
     ? "Неподдерживаемая схема набора данных. Выберите файл набора для этой версии модуля." : message;
 }
 
-export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2)) {
+export class SkyholdContentPackImporter extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
   constructor({ holdingId = "", owner = null } = {}, options = {}) {
     super(options);
     this.holdingId = String(holdingId ?? "");
@@ -86,6 +88,7 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
+    this._bindWindowFrameSync(root);
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();
     this._delegatedAbortController = controller;
@@ -101,6 +104,7 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
       else if (action === "content-pack-clear") dispatchDelegatedAction(this, event, element, "_onClear");
       else if (action === "content-pack-bundled") dispatchDelegatedAction(this, event, element, (e) => this._onBundledPack(e, element));
     }, { signal: controller.signal });
+    focusApplicationContent(this, { root, options, preferredSelector: "[data-action='content-pack-bundled']" });
   }
 
   async _onFileChange(event) {
@@ -267,6 +271,7 @@ export class SkyholdContentPackImporter extends RenderSchedulerMixin(HandlebarsA
   async _onClose(options) {
     this._previewGeneration += 1;
     await super._onClose(options);
+    this._unbindWindowFrameSync();
     this._delegatedAbortController?.abort?.();
     this._delegatedAbortController = null;
   }
