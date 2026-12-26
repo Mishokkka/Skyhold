@@ -264,7 +264,9 @@ export async function checkAuditRegressions() {
     };
     const body = { closest: () => null };
     const prevDoc = globalThis.document;
+    const prevDateNow = Date.now;
     try {
+      Date.now = () => 1_700_000_000_000;
       globalThis.document = { body, documentElement: body, activeElement: body };
       rememberProtectedSkyholdWindow(secondaryWindow);
       assert.equal(hasActiveProtectedSkyholdWindow({ recentMs: 5000 }), true,
@@ -276,6 +278,7 @@ export async function checkAuditRegressions() {
       assert.equal(hasActiveProtectedSkyholdWindow({ recentMs: 5000 }), false,
         "stale protection remains cleared after manager focus");
     } finally {
+      Date.now = prevDateNow;
       forgetProtectedSkyholdWindow();
       globalThis.document = prevDoc;
     }
