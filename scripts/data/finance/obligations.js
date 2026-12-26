@@ -1,11 +1,4 @@
 export const FINANCE_OBLIGATIONS_SCHEMA_VERSION = 1;
-export const FINANCE_OBLIGATION_KINDS = Object.freeze([
-  "loan-payment",
-  "wage",
-  "building-base-upkeep",
-  "building-operating-upkeep",
-  "other"
-]);
 export const FINANCE_OBLIGATION_STATUSES = Object.freeze(["due", "unpaid", "partial", "paid", "waived", "orphaned"]);
 
 const STATUSES = new Set(FINANCE_OBLIGATION_STATUSES);

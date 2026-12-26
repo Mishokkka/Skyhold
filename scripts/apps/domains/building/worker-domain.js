@@ -11,7 +11,6 @@ import {
   buildingCompositionStatus,
   workerAdmission,
   workerProductionQualification,
-  workerProfileSummary,
   WORK_UNITS_PER_QD
 } from "../../../engines/workers/building-qualification.js";
 
@@ -68,17 +67,6 @@ _suitableTypeBadges(current = "", basePath = "") {
 
 _buildingWorkerAdmission(building = {}, person = {}) {
   return workerAdmission(building, person);
-},
-
-_buildingWorkerProfileSummary(building = {}) {
-  return workerProfileSummary(building);
-},
-
-_buildingCompositionStatus(holding = {}, building = {}, assignedPeople = null, options = {}) {
-  const people = assignedPeople ?? buildingWorkerIds(holding, building)
-    .map((id) => (holding?.people?.list ?? []).find((person) => String(person?.id ?? "") === String(id ?? "")))
-    .filter(Boolean);
-  return buildingCompositionStatus(building, people, options);
 },
 
 _workerEfficiencyForPerson(_holding, building, person) {

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isBuiltAssignableBuilding, isCivilianWorkerCandidate, workerAssignmentScore } from "../engines/workers/assignment-planner.js";
-import { applyWorkforceDraft, createWorkforceDraft, proposeWorkforceAssignments } from "../apps/domains/workforce-planner.js";
+import { applyWorkforceDraft, buildWorkforceModel, createWorkforceDraft, proposeWorkforceAssignments, workforceCandidate } from "../apps/domains/workforce-planner.js";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { buildWorkforceCommand, workforceCommandProblem } from "../data/workforce-socket.js";
 import { executeWorkforcePlan } from "../apps/workforce-plan-executor.js";
@@ -45,16 +44,6 @@ function holdingFixture() {
   };
 }
 
-function dependencies() {
-  return {
-    safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback,
-    buildingOperationalState: (building) => ({ operational: building?.status === "built" }),
-    workerEfficiencyForPerson: (_holding, _building, person) => ({ value: Number(person?.aptitude ?? 1) }),
-    isSoldierResident: (person) => String(person?.role ?? "") === "Солдат",
-    isMilitaryResidentLike: (person) => String(person?.workAssignment ?? "") === "soldier"
-  };
-}
-
 function manualAssignmentDraft(holding) {
   const service = getSkyholdWorkflowService();
   const initial = createWorkforceDraft(holding);
@@ -64,21 +53,41 @@ function manualAssignmentDraft(holding) {
 
 export async function checkWorkerPlannerCharacterization() {
   const original = holdingFixture();
-  const deps = dependencies(), workshop = original.buildings.list[0], alice = original.people.list[0], soldier = original.people.list[2];
-  assert.equal(isBuiltAssignableBuilding(workshop, deps), true);
-  assert.equal(isBuiltAssignableBuilding(original.buildings.list[1], deps), false, "planned buildings cannot accept workers");
-  assert.equal(isBuiltAssignableBuilding({ ...workshop, workersMax: 0 }, deps), false, "buildings without slots cannot accept workers");
-  assert.equal(isCivilianWorkerCandidate(soldier, workshop, deps, original), false, "military workers cannot fill civilian jobs");
-  const barracks = { ...workshop, functions: { defense: true } };
-  assert.equal(isCivilianWorkerCandidate(soldier, barracks, deps, original), true, "military workers remain eligible for defense jobs");
-  for (const person of [{ ...alice, dead: true }, { ...alice, injuredDays: 1 }, { ...alice, age: 11, ageGroup: "Ре" },
-    { ...alice, shipAssignment: { shipId: "away", away: true } }]) {
-    assert.equal(isCivilianWorkerCandidate(person, workshop, deps, original), false, "dead, injured, young or absent residents cannot be suggested");
-  }
-  assert.equal(isCivilianWorkerCandidate({ ...alice, age: 12, ageGroup: "Ре" }, workshop, deps, original), true, "the existing twelve-year eligibility boundary must remain intact");
-  assert.equal(workerAssignmentScore(original, workshop, alice, deps), 3);
-  assert.equal(workerAssignmentScore(original, barracks, soldier, deps), 5.5, "defense work retains its military suitability bonus");
-  assert.equal(workerAssignmentScore(original, workshop, { ...alice, aptitude: -2 }, deps), 0, "negative suitability cannot become a candidate score");
+  const service = getSkyholdWorkflowService();
+  const model = buildWorkforceModel(original, createWorkforceDraft(original), service, { isGM: true });
+  const workshopTask = model.taskMap.get("workshop::culture");
+  assert.ok(workshopTask?.assignable, "built buildings with labor capacity accept workers");
+  const planned = clone(original);
+  Object.assign(planned.buildings.list[0], { status: "planned", constructionStatus: "planned", lifecycle: "planned" });
+  const plannedModel = buildWorkforceModel(planned, createWorkforceDraft(planned), service, { isGM: true });
+  assert.ok(!plannedModel.taskMap.get("workshop::culture")?.assignable, "planned buildings cannot accept workers");
+  const noCapacity = clone(original);
+  noCapacity.buildings.list[0].labor = { version: 2, capacityQd: 0 };
+  const noSlots = buildWorkforceModel(noCapacity, createWorkforceDraft(noCapacity), service, { isGM: true });
+  assert.equal(noSlots.taskMap.has("workshop::culture"), false, "zero labor capacity must remove the staffing target");
+  const candidateFor = (changes) => {
+    const holding = clone(original);
+    Object.assign(holding.people.list.find((person) => person.id === "alice"), changes);
+    const rebuilt = buildWorkforceModel(holding, createWorkforceDraft(holding), service, { isGM: true });
+    const person = rebuilt.people.find((row) => row.id === "alice");
+    if (!person) return null;
+    const task = rebuilt.taskMap.get("workshop::culture");
+    return { person, reason: workforceCandidate(rebuilt, person, task, service).reason };
+  };
+  assert.ok(workforceCandidate(model, model.people.find((p) => p.id === "soldier"), workshopTask, service).reason,
+    "military workers cannot fill civilian jobs");
+  assert.equal(candidateFor({ dead: true }), null);
+  assert.equal(candidateFor({ shipAssignment: { shipId: "away", away: true } }), null);
+  const injured = candidateFor({ injuredDays: 1 });
+  assert.equal(injured.reason, "Житель ранен.");
+  assert.equal(injured.person.free, 0);
+  const young = candidateFor({ age: 11, ageGroup: "Ре" });
+  assert.equal(young.reason, "Житель не может работать по возрасту.");
+  assert.deepEqual(young.person.capacity, { normalQd: 0, overtimeQd: 0 });
+  const eligible = candidateFor({ age: 12, ageGroup: "Ре" });
+  assert.equal(eligible.reason, "", "the existing twelve-year eligibility boundary must remain intact");
+  assert.deepEqual(eligible.person.capacity, { normalQd: 9, overtimeQd: 0 });
+  assert.equal(eligible.person.free, 9);
   const previewHolding = clone(original);
   const preview = manualAssignmentDraft(previewHolding);
   assert.equal(preview.changes.length, 2, "the scoped assignment must fill two normal QD budgets");

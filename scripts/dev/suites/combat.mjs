@@ -3,7 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { archiveBattle } from "../../apps/mass-combat/archive.js";
 import { applyDefenderResidentCasualties } from "../../apps/mass-combat/casualties.js";
-import { createRandomDecisionRecorder, createRandomDecisionReplay } from "../../apps/mass-combat/round-resolution.js";
+import { applyPendingBattleRound, createPendingBattleRound, createRandomDecisionRecorder, createRandomDecisionReplay } from "../../apps/mass-combat/round-resolution.js";
+import { stableDataHash } from "../../data/storage-commit.js";
 import { resetMassCombatState } from "../../apps/mass-combat/state.js";
 import { battleTerminalState } from "../../apps/mass-combat/terminal.js";
 import { defenseSquadProfile } from "../../apps/mass-combat/sources.js";
@@ -14,6 +15,31 @@ import { ResidentDomain } from "../../apps/domains/resident-domain.js";
 
 /** Runs deterministic combat, casualty, medical-supply, unique-target damage and shared military-profile contracts. */
 export function runCombatSuite() {
+  for (const [margin, wording] of [
+    [1, "Защитники выигрывают раунд: враг получает 1 Impact и теряет темп."],
+    [-1, "Нападающие выигрывают раунд: защитники получают 1 Impact, цель движется на 0."],
+    [0, "Ничья: позиция удержана, но стороны обмениваются Impact."]
+  ]) {
+    const state = { ...resetMassCombatState(), battleId: "legacy", useDefenseSquads: false, defenseMode: "outside" };
+    const holding = { gm: { massCombat: state }, people: { list: [] }, buildings: { list: [] }, storage: { resources: [] } };
+    const calc = { defenderPool: 1, attackerPool: 1 };
+    const rolls = [margin > 0 ? 0.99 : 0.1, margin < 0 ? 0.99 : 0.1];
+    const { pendingRound } = createPendingBattleRound({ holding, state, calc, random: () => rolls.shift() ?? 0.1 });
+    assert.equal(pendingRound.margin, margin);
+    pendingRound.consequences.result = wording;
+    const fingerprint = () => stableDataHash({
+      round: pendingRound.round, defenderRolls: pendingRound.defenderRolls, attackerRolls: pendingRound.attackerRolls,
+      defenderSuccesses: pendingRound.defenderSuccesses, attackerSuccesses: pendingRound.attackerSuccesses,
+      margin, consequences: pendingRound.consequences, casualties: [], medicalSuppliesUsed: 0, medicinesUsed: 0,
+      militarySuppliesUsed: 0, damage: [], terminal: pendingRound.terminal
+    });
+    const replay = () => applyPendingBattleRound({ holding: structuredClone(holding), calc, pendingRound });
+    pendingRound.fingerprint = fingerprint();
+    assert.equal(replay().ok, true, wording);
+    pendingRound.consequences.attackerLossDelta++;
+    pendingRound.fingerprint = fingerprint();
+    assert.equal(replay().reason, "trace-mismatch");
+  }
   const state = resetMassCombatState({ archive: [] });
   state.battleId = "battle-suite-1";
   state.title = "Проверка боя";

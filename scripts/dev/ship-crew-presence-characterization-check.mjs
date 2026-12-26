@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { buildWorkforceModel, createWorkforceDraft } from "../apps/domains/workforce-planner.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { pathToFileURL } from "node:url";
 import { isResidentAway, isResidentPresent } from "../data/resident-presence.js";
 import { buildingStaffingWorkerIds, explicitWorkerIdsForBuilding, validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { runFoodConsumption } from "../engines/economy/food-consumption.js";
 import { normalizeFoodRationUnits, resolveFoodRation } from "../engines/economy/food-rations.js";
 import { embarkShipCrew, disembarkShipCrew } from "../engines/ships/crew.js";
-import { isCivilianWorkerCandidate } from "../engines/workers/assignment-planner.js";
+import { residentLaborUnavailableReason } from "../data/labor-model.js";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
 
 function clone(value) {
@@ -62,17 +64,6 @@ function fixture() {
     }
   };
 }
-
-const plannerDependencies = {
-  safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback,
-  buildingOperationalState: () => ({ operational: true }),
-  workerEfficiencyForPerson: () => ({ value: 1 }),
-  isSoldierResident: () => false,
-  isMilitaryResidentLike: () => false,
-  setPersonFree: () => {},
-  assignedWorkerSet: () => new Set(),
-  applyPersonSalaryForAssignment: () => {}
-};
 
 function foodDependencies() {
   return {
@@ -145,7 +136,10 @@ export function checkShipCrewPresenceCharacterization() {
   assert.deepEqual(buildingStaffingWorkerIds(holding, "workshop"), []);
   assert.deepEqual(explicitWorkerIdsForBuilding(holding, "workshop"), []);
   assert.equal(validateHoldingWorkAllocations(holding).ok, true);
-  assert.equal(isCivilianWorkerCandidate(alice, holding.buildings.list[0], plannerDependencies), false);
+  assert.ok(residentLaborUnavailableReason(holding, alice), "away crew must be unavailable for settlement labor");
+  const planner = buildWorkforceModel(holding, createWorkforceDraft(holding), getSkyholdWorkflowService(), { isGM: true });
+  assert.ok(planner.people.some((person) => person.id === "clara"));
+  assert.ok(!planner.people.some((person) => person.id === alice.id), "away sailors must not enter the planner");
   assert.equal(ResidentDomain._canResidentWork.call({
     _isResidentInjured: () => false,
     _isChildResident: () => false,

@@ -158,10 +158,6 @@ _assignPersonToBuilding(holding, personId, buildingId, options = {}) {
   return check.ok;
 },
 
-_removePersonFromBuilding(holding, buildingId, personId, { functionId = "" } = {}) {
-  return mutateResidentBuildingLabor(holding, { personId, buildingId, functionId, action: "remove" }).ok;
-},
-
 _assignPersonToCrew(holding, personId, crewId = null, options = {}) {
   const person = this._findPerson(holding, personId);
   if (!person || residentLaborUnavailableReason(holding, person) || (this._canResidentWork && !this._canResidentWork(person, holding))) return false;
@@ -174,21 +170,6 @@ _assignPersonToCrew(holding, personId, crewId = null, options = {}) {
   if (!crew.memberIds.some((id) => String(id) === String(personId))) crew.memberIds.push(String(personId));
   person.workAssignment = `construction:${crew.id}`;
   person.role = crew.name || "Стройбригада";
-  return true;
-},
-
-_setHousingSlot(holding, buildingId, slot, personId) {
-  const building = (holding?.buildings?.list ?? []).find((item) => String(item.id) === String(buildingId));
-  if (!building) return false;
-  const index = Math.max(0, Math.floor(this._safeNumber(slot, 0)));
-  const occupants = this._housingOccupants?.(holding, building) ?? [];
-  const oldPerson = occupants[index] ?? null;
-  const nextId = String(personId ?? "");
-  if (oldPerson && String(oldPerson.id) !== nextId) oldPerson.home = "";
-  if (!nextId) return true;
-  const person = this._findPerson(holding, nextId);
-  if (!person || person.dead) return false;
-  person.home = String(building.id ?? building.name ?? "");
   return true;
 },
 

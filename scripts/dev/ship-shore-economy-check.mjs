@@ -1,36 +1,29 @@
 import assert from "node:assert/strict";
+import { buildWorkforceModel, createWorkforceDraft, workforceCandidate } from "../apps/domains/workforce-planner.js";
+import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { isResidentInPopulation, isResidentRestingOnShip } from "../data/resident-presence.js";
 import { assignResidentsToFreeHousing } from "../engines/housing/assignment.js";
 import { settlementControlSummary } from "../engines/settlement/control.js";
-import { isCivilianWorkerCandidate } from "../engines/workers/assignment-planner.js";
+import { reservedOccupation } from "../data/labor-model.js";
 import { configureWorldShipEconomy, generateWorldShipOffers, quoteWorldShipReturn } from "../engines/ships/world-market.js";
 import { advanceWorldShipEconomy, refreshWorldShipHomeEconomy, worldShipPresenceDays } from "../engines/ships/world-economy.js";
 import { advanceWorldShips, departWorldShip, resolveWorldShip } from "../engines/ships/world-voyage.js";
 import { embarkShipCrew } from "../engines/ships/crew.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
 
-const plannerDependencies = {
-  safeNumber: (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback,
-  buildingOperationalState: () => ({ operational: true }),
-  workerEfficiencyForPerson: () => ({ value: 1 }),
-  isSoldierResident: () => false,
-  isMilitaryResidentLike: () => false,
-  setPersonFree: () => {},
-  assignedWorkerSet: () => new Set(),
-  applyPersonSalaryForAssignment: () => {}
-};
-
 function presenceAndSettlementAccounting() {
   const { holding, ship } = worldMarketFixture();
   const sailor = holding.people.list[0];
   const resident = { id: "resident", name: "Житель", salary: 7 };
   holding.people.list.push(resident);
-  const building = { id: "workshop", name: "Мастерская", workersMax: 2 };
 
   assert.equal(isResidentRestingOnShip(sailor, holding), true);
   assert.equal(isResidentInPopulation(sailor, holding), false);
-  assert.equal(isCivilianWorkerCandidate(sailor, building, plannerDependencies, holding), false, "automatic staffing must skip resting crew");
-  assert.equal(isCivilianWorkerCandidate(resident, building, plannerDependencies, holding), true);
+  assert.equal(reservedOccupation(holding, sailor)?.kind, "ship", "automatic staffing must skip resting crew");
+  assert.equal(reservedOccupation(holding, resident), null);
+  const service = getSkyholdWorkflowService();
+  const workforce = () => buildWorkforceModel(holding, createWorkforceDraft(holding), service, { isGM: true });
+  assert.deepEqual(workforce().people.map((person) => person.id), [resident.id], "resting crew must not enter the planner");
 
   holding.buildings.list = [{ id: "house", name: "Дом", housing: { capacity: 2, comfort: 0, quality: 0 } }];
   const housing = assignResidentsToFreeHousing(holding, { isResidentialBuilding: () => true });
@@ -41,7 +34,13 @@ function presenceAndSettlementAccounting() {
 
   sailor.shipAssignment = { shipId: ship.id, away: false, shoreDuty: true };
   assert.equal(isResidentInPopulation(sailor, holding), true);
-  assert.equal(isCivilianWorkerCandidate(sailor, building, plannerDependencies, holding), true, "shore duty restores ordinary work eligibility");
+  assert.equal(reservedOccupation(holding, sailor), null, "shore duty restores ordinary work eligibility");
+  holding.buildings.list.push({ id: "hall", name: "Зал", constructionStatus: "built", functions: { culture: true },
+    wageDailyCopper: 12, labor: { version: 2, capacityQd: 18 } });
+  const model = workforce();
+  const worker = model.people.find((person) => person.id === sailor.id);
+  assert.ok(worker?.free > 0);
+  assert.equal(workforceCandidate(model, worker, model.taskMap.get("hall::culture"), service).reason, "");
   assert.equal(settlementControlSummary(holding).population, 2);
 }
 

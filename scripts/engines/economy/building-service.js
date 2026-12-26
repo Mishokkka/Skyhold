@@ -424,13 +424,6 @@ export function buildingConfirmedLeisureCapacity(holding = {}, building = {}) {
   return Math.max(0, Math.min(nominalCapacity, laborCapacity));
 }
 
-export function buildingNominalMorale(building = {}) {
-  const leisure = building?.service?.leisure;
-  if (leisure && text(leisure.kind)) return whole(leisure.capacity);
-  const value = Number(building?.moraleDelta);
-  return Number.isFinite(value) ? value : 0;
-}
-
 export function buildingWonderworkingActive(holding = {}, building = {}) {
   const profile = building?.workerProfile;
   if (!(profile?.composition ?? []).some((row) => Number(row?.count ?? 0) > 0 && String(row?.group ?? "").toUpperCase() === "ЧУДОТВОРЕЦ")) return false;

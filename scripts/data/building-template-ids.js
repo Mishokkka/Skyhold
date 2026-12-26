@@ -138,8 +138,4 @@ export const APPROVED_BUILDING_TEMPLATE_ID_BY_NAME = Object.freeze({
   "Дом собраний": "meeting-house"
 });
 
-export const APPROVED_BUILDING_TEMPLATE_NAME_BY_ID = Object.freeze(Object.fromEntries(
-  Object.entries(APPROVED_BUILDING_TEMPLATE_ID_BY_NAME).map(([name, id]) => [id, name])
-));
-
 export const APPROVED_BUILDING_TEMPLATE_IDS = Object.freeze(Object.values(APPROVED_BUILDING_TEMPLATE_ID_BY_NAME));

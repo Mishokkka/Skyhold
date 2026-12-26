@@ -9,7 +9,6 @@ import {
 } from "../data/agriculture.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { normalizeBuilding } from "../data/normalizers/building.js";
-import { planAgriculturePlot } from "../engines/economy/agriculture.js";
 import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
 
 function calendar(seasonId = "spring", seasonKey = `1165:${seasonId}`) {
@@ -19,9 +18,10 @@ function calendar(seasonId = "spring", seasonKey = `1165:${seasonId}`) {
 function fastCrop(overrides = {}) {
   return {
     id: "vegetables",
-    label: "Овощи",
+    name: "Овощи",
     resourceId: "vegetables",
     outputQty: 7,
+    seeds: [],
     sowingSeasons: ["spring"],
     sowingWorkQd: 2,
     growingQd: 3,
@@ -30,6 +30,25 @@ function fastCrop(overrides = {}) {
     readyExpiryQd: 20,
     ...overrides
   };
+}
+
+function runPlotSteps(op, { elapsedQd = 1, workQd = 0, seasonId = "spring", seasonKey = `1165:${seasonId}`, yearKey = 1165, funded = true } = {}) {
+  const holding = { buildings: { list: [] }, storage: { resources: [] } };
+  const building = { id: "plot-bld", lifecycle: "active", condition: "intact", visibility: "public" };
+  let remainingWork = workQd;
+  let totalWorkUsed = 0;
+  let totalHarvested = 0;
+  let totalExpired = 0;
+  const deps = { storeOutput: (_draft, _resource, qty) => { totalHarvested += qty; return [{ roomId: "outdoors", qty }]; } };
+  for (let tick = 0; tick < elapsedQd; tick++) {
+    const step = stepAgricultureOperation(holding, building, op, {
+      workQd: remainingWork, seasonId, seasonKey, yearKey, funded
+    }, deps);
+    remainingWork = Math.max(0, remainingWork - step.workQdUsed);
+    totalWorkUsed += step.workQdUsed;
+    totalExpired += step.spoiledQty;
+  }
+  return { workQdUsed: totalWorkUsed, harvestedQty: totalHarvested, expiredQty: totalExpired };
 }
 
 export function checkAgricultureCharacterization() {
@@ -68,117 +87,61 @@ export function checkAgricultureCharacterization() {
 }
 
 {
-  const first = planAgriculturePlot({
-    state: { phase: "empty" },
-    crop: fastCrop(),
-    operations: { sow: true, harvest: true },
-    elapsedQd: 3,
-    availableWorkQd: 3,
-    operationId: "plot-one",
-    calendarContextForOffset: () => calendar()
-  });
-  assert.equal(first.stateAfter.phase, "harvesting", "a ready crop with partial collection work must stay on the plot");
-  assert.equal(first.workQdUsed, 3, "sowing and harvesting must consume only allocated worker QD");
-  assert.deepEqual(first.resourceChanges, [{ resourceId: "vegetables", qty: 1 }], "partial harvest must transfer only the whole cumulative share");
-  assert.equal(first.stateAfter.readyQty, 6, "the uncollected whole harvest must remain on the plot");
+  const op = normalizeAgricultureOperation({ id: "plot", kind: "agriculture", enabled: true, autoSow: true, cropId: "vegetables", crops: [fastCrop()] });
+  const sown = runPlotSteps(op, { elapsedQd: 6, workQd: 3 });
+  assert.equal(op.phase, "harvesting", "a ready crop with partial collection work must stay on the plot");
+  assert.equal(sown.workQdUsed, 3, "sowing and harvesting must consume only allocated worker QD");
+  assert.equal(sown.harvestedQty, 1, "partial harvest must transfer only the whole cumulative share");
+  assert.equal(op.harvestTotalQty - op.harvestedQty, 6, "the uncollected whole harvest must remain on the plot");
 
-  const second = planAgriculturePlot({
-    state: first.stateAfter,
-    crop: fastCrop(),
-    operations: { sow: true, harvest: true },
-    elapsedQd: 1,
-    availableWorkQd: 4,
-    operationId: "plot-two",
-    calendarContextForOffset: () => calendar()
-  });
-  assert.equal(second.stateAfter.phase, "empty", "the plot must return to empty after collection completes");
-  assert.deepEqual(second.resourceChanges, [{ resourceId: "vegetables", qty: 6 }], "later collection must transfer the exact whole remainder without fractions");
-  assert.equal(first.resourceChanges[0].qty + second.resourceChanges[0].qty, 7, "gradual transfers must sum to the configured integer yield");
+  const finished = runPlotSteps(op, { elapsedQd: 1, workQd: 4 });
+  assert.equal(op.phase, "empty", "the plot must return to empty after collection completes");
+  assert.equal(finished.harvestedQty, 6, "later collection must transfer the exact whole remainder without fractions");
+  assert.equal(sown.harvestedQty + finished.harvestedQty, 7, "gradual transfers must sum to the configured integer yield");
 }
 
 {
-  const noWorkerGrowth = planAgriculturePlot({
-    state: { phase: "growing", cropId: "vegetables", growingElapsedQd: 2, lastSownSeasonKey: "1165:spring" },
-    crop: fastCrop(),
-    operations: { sow: true, harvest: true },
-    elapsedQd: 1,
-    availableWorkQd: 0,
-    operationId: "growth-without-worker",
-    calendarContextForOffset: () => calendar()
-  });
-  assert.equal(noWorkerGrowth.stateAfter.phase, "ready", "growth must advance with calendar time and no permanent worker");
-  assert.equal(noWorkerGrowth.stateAfter.readyQty, 7, "ready yield must stay on the plot rather than entering storage");
-  assert.deepEqual(noWorkerGrowth.resourceChanges, [], "becoming ready must not create warehouse resources");
+  const growing = normalizeAgricultureOperation({ id: "plot", kind: "agriculture", enabled: true, autoSow: true, cropId: "vegetables",
+    phase: "growing", phaseProgressQd: 2, crops: [fastCrop()] });
+  const noWorkerGrowth = runPlotSteps(growing, { elapsedQd: 1, workQd: 0 });
+  assert.equal(growing.phase, "ready", "growth must advance with calendar time and no permanent worker");
+  assert.equal(growing.harvestTotalQty, 7);
+  assert.equal(noWorkerGrowth.harvestedQty, 0, "becoming ready must not create warehouse resources");
 
-  const missed = planAgriculturePlot({
-    state: { phase: "sowing", cropId: "vegetables", sowingProgressQd: 1, sowingSeasonKey: "1165:spring", lastSownSeasonKey: "1165:spring" },
-    crop: fastCrop(),
-    operations: { sow: true, harvest: true },
-    elapsedQd: 1,
-    availableWorkQd: 10,
-    operationId: "missed-season",
-    calendarContextForOffset: () => calendar("summer")
-  });
-  assert.equal(missed.stateAfter.phase, "empty", "unfinished sowing must be lost after its allowed season");
-  assert.equal(missed.events.some((event) => event.kind === "missed-sowing"), true, "missed sowing must be explicit in Preview");
-  assert.deepEqual(missed.resourceChanges, [], "missed sowing must never create a crop");
+  const outOfSeasonOp = normalizeAgricultureOperation({ id: "plot", kind: "agriculture", enabled: true, autoSow: true, cropId: "vegetables", crops: [fastCrop()] });
+  const outOfSeason = runPlotSteps(outOfSeasonOp, { elapsedQd: 40, workQd: 40, ...calendar("autumn") });
+  assert.equal(outOfSeasonOp.phase, "empty", "work cannot create a crop outside configured sowing seasons");
+  assert.equal(outOfSeason.harvestedQty, 0, "out-of-season work must produce nothing");
 
-  const outOfSeason = planAgriculturePlot({
-    state: { phase: "empty" },
-    crop: fastCrop(),
-    operations: { sow: true, harvest: true },
-    elapsedQd: 40,
-    availableWorkQd: 40,
-    operationId: "out-of-season",
-    calendarContextForOffset: () => calendar("autumn")
-  });
-  assert.equal(outOfSeason.stateAfter.phase, "empty", "work cannot create a crop outside configured sowing seasons");
-  assert.deepEqual(outOfSeason.resourceChanges, [], "out-of-season work must produce nothing");
+  const unfinished = normalizeAgricultureOperation({ id: "plot", kind: "agriculture", enabled: true, autoSow: true,
+    cropId: "vegetables", phase: "sowing", phaseProgressQd: 1, crops: [fastCrop()] });
+  const paused = stepAgricultureOperation({}, { id: "field", lifecycle: "active", condition: "intact" }, unfinished,
+    { workQd: 4, funded: true, ...calendar("summer") });
+  assert.equal(paused.blockedReason, "season");
+  assert.equal(paused.workQdUsed, 0);
+  assert.equal(paused.harvestedQty, 0);
+  assert.equal(unfinished.phase, "sowing");
+  assert.equal(unfinished.phaseProgressQd, 1);
 }
 
 {
-  const qdExpired = planAgriculturePlot({
-    state: {
-      phase: "ready",
-      cropId: "vegetables",
-      readyAgeQd: 1,
-      harvestProgressQd: 0,
-      harvestWorkQdTotal: 5,
-      harvestTotalQty: 4,
-      harvestedQty: 0,
-      readyQty: 4,
-      readySeasonKey: "1165:spring",
-      lastSownSeasonKey: "1165:spring"
-    },
-    crop: fastCrop({ outputQty: 4, readyExpiryQd: 2 }),
-    operations: { sow: false, harvest: false },
-    elapsedQd: 1,
-    availableWorkQd: 0,
-    operationId: "qd-expiry",
-    calendarContextForOffset: () => calendar()
+  const qdOp = normalizeAgricultureOperation({
+    id: "plot", kind: "agriculture", enabled: true, cropId: "vegetables",
+    phase: "ready", readyAgeQd: 1, harvestTotalQty: 4, harvestedQty: 0, readySeasonKey: "1165:spring",
+    crops: [fastCrop({ outputQty: 4, readyExpiryQd: 2 })]
   });
-  assert.equal(qdExpired.stateAfter.phase, "empty", "ready crop must die at its configured QD boundary");
-  assert.equal(qdExpired.events.find((event) => event.kind === "expired")?.qty, 4, "Preview must show the whole lost harvest");
+  const qdExpired = runPlotSteps(qdOp, { elapsedQd: 1, workQd: 0 });
+  assert.equal(qdOp.phase, "empty", "ready crop must die at its configured QD boundary");
+  assert.equal(qdExpired.expiredQty, 4, "expiry must report the whole lost harvest");
 
-  const seasonExpired = planAgriculturePlot({
-    state: {
-      phase: "ready",
-      cropId: "herbs",
-      harvestWorkQdTotal: 2,
-      harvestTotalQty: 3,
-      readyQty: 3,
-      readySeasonKey: "1165:spring",
-      lastSownSeasonKey: "1165:spring"
-    },
-    crop: fastCrop({ id: "herbs", resourceId: "herbs", outputQty: 3, expiryRule: "season-end", readyExpiryQd: 0 }),
-    operations: { sow: false, harvest: false },
-    elapsedQd: 1,
-    availableWorkQd: 0,
-    operationId: "season-expiry",
-    calendarContextForOffset: () => calendar("summer")
+  const seasonOp = normalizeAgricultureOperation({
+    id: "plot", kind: "agriculture", enabled: true, cropId: "herbs",
+    phase: "ready", harvestTotalQty: 3, harvestedQty: 0, readySeasonKey: "1165:spring",
+    crops: [fastCrop({ id: "herbs", resourceId: "herbs", outputQty: 3, expiryRule: "season-end", readyExpiryQd: 0 })]
   });
-  assert.equal(seasonExpired.stateAfter.phase, "empty", "season-end expiry must follow the calendar season key");
-  assert.equal(seasonExpired.events.some((event) => event.kind === "expired"), true, "season-end loss must be visible in the plan");
+  const seasonExpired = runPlotSteps(seasonOp, { elapsedQd: 1, workQd: 0, ...calendar("summer") });
+  assert.equal(seasonOp.phase, "empty", "season-end expiry must follow the calendar season key");
+  assert.equal(seasonExpired.expiredQty, 3, "season-end loss must report the expired harvest");
 
   // Unfunded v74 crop still matures from growing -> ready, while unpaid harvest spends 0 QD and stores nothing.
   const holding = { buildings: { list: [] }, storage: { resources: [] } };
@@ -206,7 +169,7 @@ export function checkAgricultureCharacterization() {
 }
 
 {
-  const engineSource = fs.readFileSync(new URL("../engines/economy/agriculture.js", import.meta.url), "utf8");
+  const engineSource = fs.readFileSync(new URL("../engines/production/agriculture.js", import.meta.url), "utf8");
   assert.doesNotMatch(engineSource, /Math\.random|game\.|foundry\.|Date\.now/, "pure agriculture planning must remain deterministic and Foundry-independent");
 
   const fieldTemplate = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "grain-field");

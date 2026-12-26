@@ -22,17 +22,6 @@ function text(value = "") {
   return String(value ?? "").trim();
 }
 
-function bool(value, fallback = false) {
-  if (value === undefined || value === null || value === "") return fallback;
-  if (typeof value === "string") return ["1", "true", "yes", "on", "да"].includes(value.trim().toLocaleLowerCase("ru"));
-  return Boolean(value);
-}
-
-function list(value = []) {
-  const rows = Array.isArray(value) ? value : String(value ?? "").split(/[,;\n]/);
-  return [...new Set(rows.map((row) => text(row).toLowerCase()).filter(Boolean))];
-}
-
 function clamp(value, min, max, fallback) {
   return Math.min(max, Math.max(min, finite(value, fallback)));
 }
@@ -73,36 +62,6 @@ export function internalDemandTradeDefaults(building = {}) {
     demandBudgetPerWorkerCopper: 0,
     throughputUnitsPerWorker: 5,
     service: { enabled: false, categoryTag: "", basePriceCopper: 0, unitsPerWorker: 0 }
-  };
-}
-
-export function normalizeInternalDemandTrade(value = {}, { building = {} } = {}) {
-  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  const defaults = internalDemandTradeDefaults(building);
-  const serviceSource = source.service && typeof source.service === "object" && !Array.isArray(source.service) ? source.service : {};
-  const sourceIds = list(source.sourceIds);
-  const allowedTags = list(source.allowedTags);
-  const kind = ["all", "resources", "items"].includes(text(source.kind ?? source.saleKind)) ? text(source.kind ?? source.saleKind) : "all";
-  return {
-    enabled: bool(source.enabled, false),
-    sourceIds: sourceIds.length ? sourceIds : [...defaults.sourceIds],
-    allowedTags: allowedTags.length ? allowedTags : [...defaults.allowedTags],
-    demandSource: text(source.demandSource || defaults.demandSource),
-    demandBudgetBaseCopper: whole(source.demandBudgetBaseCopper, defaults.demandBudgetBaseCopper),
-    demandBudgetPerWorkerCopper: whole(source.demandBudgetPerWorkerCopper, defaults.demandBudgetPerWorkerCopper),
-    throughputUnitsPerWorker: whole(source.throughputUnitsPerWorker, defaults.throughputUnitsPerWorker),
-    gmPriority: whole(source.gmPriority, 500),
-    roomId: text(source.roomId ?? source.storageRoomId ?? "all") || "all",
-    kind,
-    service: {
-      enabled: bool(serviceSource.enabled, defaults.service.enabled),
-      categoryTag: text(serviceSource.categoryTag || defaults.service.categoryTag),
-      basePriceCopper: whole(serviceSource.basePriceCopper, defaults.service.basePriceCopper),
-      unitsPerWorker: whole(serviceSource.unitsPerWorker, defaults.service.unitsPerWorker)
-    },
-    notes: text(source.notes),
-    legacyBudgetFormula: text(source.legacyBudgetFormula ?? source.budgetFormula),
-    legacyMaxLotsPerBuyer: whole(source.legacyMaxLotsPerBuyer ?? source.maxLotsPerBuyer, 1)
   };
 }
 

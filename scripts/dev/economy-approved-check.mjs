@@ -3,7 +3,6 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
 import { nutritionBalance } from "../engines/economy/nutrition.js";
-import { sellerQualification } from "../engines/workers/seller-qualification.js";
 import { buildingServiceBlockReasons } from "../engines/economy/building-service.js";
 import { militaryDailyWage } from "../engines/economy/military-wages.js";
 import { calculatePlannedWorkerWage, financeBuildingFunctionBlockState } from "../engines/economy/finance-obligations.js";
@@ -11,7 +10,7 @@ import { prepareFinancePeriod } from "../engines/economy/finance-period.js";
 import { normalizeWorkAllocation } from "../data/work-allocations.js";
 import { planLivestockTenday } from "../engines/economy/livestock.js";
 import { livestockProfileForSpecies } from "../data/livestock.js";
-import { planAgriculturePlot } from "../engines/economy/agriculture.js";
+import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { appendEconomyLedger, economyLedgerTotals } from "../engines/economy/ledger.js";
 import { summarizeEconomyReport } from "../engines/economy/report.js";
 import { combineTendayReports } from "../engines/tenday/sequential.js";
@@ -34,8 +33,6 @@ export function checkApprovedEconomy() {
   assert.equal(nutritionBalance({ effectiveUnits: 10, eaten: 100, foodGroups: { grain: 99, fruit: 1 } }).diversityBonus, 0);
   assert.equal(nutritionBalance({ effectiveUnits: 10, eaten: 100, foodGroups: { grain: 60, protein: 20, fruit: 20 } }).diversityBonus, 7);
   assert.equal(nutritionBalance({ effectiveUnits: 5, eaten: 100, foodGroups: { grain: 60, protein: 20, fruit: 20 } }).diversityBonus, 0);
-  assert.equal(sellerQualification({ attributes: { wits: 3, empathy: 3 } }).efficiency, 1);
-  assert.ok(sellerQualification({ attributes: { wits: 5, empathy: 5 }, traits: ["Бережливый", "Грамотный"] }).efficiency >= 2);
   const service = { id: "hall", constructionStatus: "built", functions: { culture: true }, wageDailyCopper: 12,
     labor: { version: 2, capacityQd: 36 }, activation: { minOperationalQd: 24 } };
   const worker = (id, dead = false) => ({ id, dead, workAllocations: [{ id, sourceId: "hall", functionId: "culture", normalQd: 12 }] });
@@ -88,15 +85,29 @@ export function checkApprovedEconomy() {
     seasonId: "winter", elapsedQd: 40, availableFeedUnits: 0, availableWorkQd: 10 });
   assert.equal(unfed.matured, 0, "young animals cannot grow to maturity without food");
 
-  const crop = { id: "fruit", resourceId: "fruits", outputQty: 10, sowingSeasons: ["spring", "summer"], sowingWorkQd: 2, growingQd: 1,
-    harvestWorkQd: 1, annualHarvestLimit: 1, perennial: true, expiryRule: "never" };
-  const agriculturalArgs = { crop, operations: { sow: true, harvest: true }, elapsedQd: 3, availableWorkQd: 10 };
-  const first = planAgriculturePlot({ ...agriculturalArgs, calendarContextForOffset: () => ({ year: 10, seasonId: "spring" }) });
-  assert.equal(first.workQdUsed, 3);
-  const second = planAgriculturePlot({ ...agriculturalArgs, state: first.stateAfter, calendarContextForOffset: () => ({ year: 10, seasonId: "summer" }) });
-  assert.equal(second.resourceChanges.length, 0, "a second allowed season does not bypass the annual harvest limit");
-  const nextYear = planAgriculturePlot({ ...agriculturalArgs, state: second.stateAfter, calendarContextForOffset: () => ({ year: 11, seasonId: "spring" }) });
-  assert.equal(nextYear.workQdUsed, 1, "established perennial stock is harvested without paying establishment labor again");
+  const crop = { id: "fruit", name: "Фрукты", resourceId: "fruits", outputQty: 10, seeds: [], sowingSeasons: ["spring", "summer"],
+    sowingWorkQd: 2, growingQd: 1, harvestWorkQd: 1, annualHarvestLimit: 1, perennial: true, expiryRule: "never" };
+  const orchardOp = normalizeAgricultureOperation({ id: "orchard", kind: "agriculture", enabled: true, autoSow: true, cropId: "fruit", crops: [crop] });
+  const orchardHolding = { buildings: { list: [] }, storage: { resources: [] } };
+  const orchardBuilding = { id: "orchard-bld", lifecycle: "active", condition: "intact", visibility: "public" };
+  const stepOrchard = (ticks, seasonId, yearKey) => {
+    let workUsed = 0, harvested = 0;
+    const deps = { storeOutput: (_d, _r, qty) => { harvested += qty; return [{ roomId: "outdoors", qty }]; } };
+    for (let i = 0; i < ticks; i++) {
+      const step = stepAgricultureOperation(orchardHolding, orchardBuilding, orchardOp, {
+        workQd: 10, seasonId, seasonKey: `${yearKey}:${seasonId}`, yearKey
+      }, deps);
+      workUsed += step.workQdUsed;
+    }
+    return { workUsed, harvested };
+  };
+  const firstSpring = stepOrchard(4, "spring", 10);
+  assert.equal(firstSpring.workUsed, 3);
+  assert.ok(firstSpring.harvested > 0);
+  assert.equal(stepOrchard(4, "summer", 10).harvested, 0, "a second allowed season does not bypass the annual harvest limit");
+  const nextSpring = stepOrchard(4, "spring", 11);
+  assert.equal(nextSpring.workUsed, 1, "established perennial stock is harvested without paying establishment labor again");
+  assert.ok(nextSpring.harvested > 0);
 
   for (const id of ["milk", "meat", "fish", "vegetables", "grain", "bread"]) assert.equal(isPerishableFoodDefinition(resourceDef(id)), true, id);
   assert.equal(isPerishableFoodDefinition({ category: "luxury", shelfLifeQd: 4 }), false);

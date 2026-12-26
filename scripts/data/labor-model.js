@@ -139,9 +139,3 @@ export function newLaborIssues(previous = [], current = []) {
 export function buildingReservedQd(holding, buildingId, options) {
   return buildingWorkReservations(holding, options).get(text(buildingId)) ?? 0;
 }
-
-export function uncollectibleProductionLine(building) {
-  if (!building || buildingAcceptsWorkers(building) || building.functions?.production === false) return null;
-  return (building.productionLines ?? []).find((line) => line.active !== false && line.requiresCollection
-    && whole(line.collectQd) > 0 && line.autoCollect !== true) ?? null;
-}

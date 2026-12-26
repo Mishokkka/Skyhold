@@ -39,22 +39,6 @@ export function isMilitaryResident(person = {}) {
   return /(guard|soldier|veteran|mercenary|militia|ranger|scout|musketeer|gunner|sapper|warden|bodyguard|страж|солдат|ветеран|наемник|наёмник|ополчен|дозор|егерь|разведчик|мушкетер|мушкетёр|канонир|сап[её]р|тюремщик|телохранитель|охран)/i.test(text);
 }
 
-export function hasResidentWords(person = {}, pattern) {
-  return pattern.test(personText(person));
-}
-
-export function residentCombatTrait(person = {}) {
-  const attrs = person?.attributes && typeof person.attributes === "object" ? person.attributes : {};
-  const strength = asNumber(attrs.strength, 0);
-  const agility = asNumber(attrs.agility, 0);
-  const wits = asNumber(attrs.wits, 0);
-  return {
-    military: isMilitaryResident(person) ? 1 : 0,
-    strong: strength >= 5 || agility >= 5 ? 1 : 0,
-    competent: strength >= 4 || agility >= 4 || wits >= 4 ? 1 : 0
-  };
-}
-
 export function isSoldierResident(person = {}) {
   const attrs = person?.attributes && typeof person.attributes === "object" ? person.attributes : {};
   const strongEnough = asNumber(attrs.strength, 0) >= 3 && asNumber(attrs.agility, 0) >= 3;

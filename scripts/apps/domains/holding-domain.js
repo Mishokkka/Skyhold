@@ -175,14 +175,6 @@ _marketCatalogContext(data) {
   };
 },
 
-_holdingIndex(holding) {
-  if (holding?.id && this._contextHoldingId === holding.id && Number.isInteger(this._contextHoldingIndex)) {
-    return this._contextHoldingIndex;
-  }
-  const data = this._contextData ?? SkyholdData.view();
-  return data.holdings.findIndex((item) => item.id === holding?.id);
-},
-
 _emptyRowFor(collection, data = null) {
   const id = makeId("row", 12);
 

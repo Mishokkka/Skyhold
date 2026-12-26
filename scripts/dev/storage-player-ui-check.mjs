@@ -11,6 +11,7 @@ import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
 import { economyLedgerStorageRows } from "../engines/economy/ledger.js";
 import { buildTendayOperationPayload } from "../engines/tenday/operation-payload.js";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
+import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { BuildingDomain } from "../apps/domains/building-domain.js";
 import { resourceUnitLoad } from "../core/resources.js";
 import { appendHoldingOperation } from "../data/operations.js";
@@ -832,6 +833,51 @@ for (const isGM of [true, false]) {
   assert.equal(rows.people[0].workLabel, isGM ? "Закрытый арсенал" : "Назначение скрыто");
   assert.equal(rows.people[0].workInlineValue, isGM ? "secret-work" : undefined);
   assert.equal(rows.people[0].moraleTooltip.includes("Закрытый арсенал"), isGM, "the player tooltip must not disclose a prior workplace");
+}
+const crewApp = { ...residents, ...AssignmentDomain, _personMatchesResidentFilters: ResidentDomain._personMatchesResidentFilters };
+const crewHolding = structuredClone(staffing);
+crewHolding.constructionCrews = [
+  { id: "private", name: "Каменщики", visibility: "gm", memberIds: ["builder"] },
+  { id: "mixed", name: "Зодчие", memberIds: ["secret"], leaderId: "leader" },
+  { id: "mixed-lead", name: "Плотники", memberIds: ["member"], leaderId: "secret-lead" },
+  { id: "open", name: "Маляры", memberIds: [] }
+];
+crewHolding.people.list = [
+  { id: "builder", workAssignment: "construction:private", role: "Каменщики" },
+  { id: "leader", workAssignment: "construction-leader:mixed", role: "Зодчие" },
+  { id: "member", workAssignment: "construction:mixed-lead", role: "Плотники" },
+  { id: "secret", visibility: "gm" }, { id: "secret-lead", visibility: "gm" },
+  { id: "sheriff", workAssignment: "sheriff" }, { id: "injured", injuredDays: 2 }, { id: "child", age: 8 },
+  { id: "absent", absent: true }
+].map((person) => ({ age: 30, name: person.id, ...person }));
+for (const [isGM, canEditBuildings] of [[true, true], [false, false], [false, true]]) {
+  game.user.isGM = isGM;
+  crewHolding.gm.playersCanEditBuildings = canEditBuildings;
+  const rows = crewApp._prepareRows(crewHolding, false, "people", { canEditBuildings });
+  const context = crewApp._residentWorkOptionsContext(crewHolding);
+  const options = crewApp._workOptions(crewHolding, { age: 30 }, context);
+  assert.ok(options.some((entry) => entry.label === "Маляры"));
+  assert.equal(rows.residentWorkOptionCatalog.some((entry) => entry.label === "Маляры"), canEditBuildings);
+  for (const person of crewHolding.people.list.slice(0, 3)) {
+    const row = rows.people.find((entry) => entry.id === person.id);
+    assert.equal(row.workHidden, !isGM);
+    for (const label of [row.workLabel, row.workTooltip]) {
+      if (isGM) assert.ok(label.includes(person.role));
+      else assert.equal(label, "Назначение скрыто");
+    }
+    assert.equal(row.searchText.includes(person.role.toLowerCase()), isGM);
+    if (isGM) assert.ok(row.workInlineLabel.includes(person.role));
+    else assert.equal(row.workInlineLabel, undefined);
+    for (const list of [options, rows.residentWorkOptionCatalog]) {
+      assert.equal(list.some((entry) => entry.label === person.role), isGM);
+    }
+  }
+}
+for (const work of ["assigned", "free"]) {
+  crewApp.residentFilters = { work };
+  const ids = crewApp._prepareRows(crewHolding, false, "people").people.map((row) => row.id);
+  assert.equal(ids.includes("sheriff"), work === "assigned");
+  for (const id of ["injured", "child", "absent"]) assert.equal(ids.includes(id), work === "free");
 }
 const visibleAtRender = { meta: { revision: 1 }, holdings: [structuredClone(staffing)] };
 visibleAtRender.holdings[0].buildings.list[0].visibility = "public";

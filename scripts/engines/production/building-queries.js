@@ -4,7 +4,7 @@ import { completedTendayIndex } from "../economy/building-service.js";
 import { buildingProductionStatus, canonicalFunctionProviders } from "./work-targets.js";
 
 export { buildingProductionOperations, canReadWorkTarget };
-export { buildingProductionStatus, canonicalFunctionProviders, SHELL_WORK_FUNCTIONS } from "./work-targets.js";
+export { buildingProductionStatus, canonicalFunctionProviders } from "./work-targets.js";
 
 export function resolveCanonicalFunctionProvider(building, canonicalFn) {
   return canonicalFunctionProviders(building).get(canonicalFn) ?? null;

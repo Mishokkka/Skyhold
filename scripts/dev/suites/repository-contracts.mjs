@@ -165,16 +165,12 @@ function checkEconomyEngineBoundaries() {
   const reportEngineFile = path.join(root, "scripts/engines/economy/report.js");
   const productionEngineFile = path.join(root, "scripts/engines/production/cycle.js");
   const foodEngineFile = path.join(root, "scripts/engines/economy/food-consumption.js");
-  const treasuryEngineFile = path.join(root, "scripts/engines/economy/treasury-costs.js");
-  const tradeEngineFile = path.join(root, "scripts/engines/economy/trade.js");
   const constructionEngineFile = path.join(root, "scripts/engines/economy/construction.js");
   const domainFile = path.join(root, "scripts/apps/domains/finance/economy-domain.js");
   const eventDomainFile = path.join(root, "scripts/apps/domains/events/economy-events.js");
   const reportEngine = readFileSync(reportEngineFile, "utf8");
   const productionEngine = readFileSync(productionEngineFile, "utf8");
   const foodEngine = readFileSync(foodEngineFile, "utf8");
-  const treasuryEngine = readFileSync(treasuryEngineFile, "utf8");
-  const tradeEngine = readFileSync(tradeEngineFile, "utf8");
   const constructionEngine = readFileSync(constructionEngineFile, "utf8");
   const domain = readFileSync(domainFile, "utf8");
   const eventDomain = readFileSync(eventDomainFile, "utf8");
@@ -184,8 +180,6 @@ function checkEconomyEngineBoundaries() {
     ["production cycle v74", productionEngine],
     ["morale yield", readFileSync(path.join(root, "scripts/engines/production/morale-yield.js"), "utf8")],
     ["food consumption", foodEngine],
-    ["treasury costs", treasuryEngine],
-    ["trade", tradeEngine],
     ["construction", constructionEngine]
   ]) {
     assertNoEngineGlobals(engine, `economy ${name} engine must not access Foundry or DOM globals`);
@@ -206,7 +200,7 @@ function checkEconomyEngineBoundaries() {
     "scripts/engines/settlement/morale-scale.js",
     "scripts/engines/politics/runtime-effects.js", "scripts/data/resident-presence.js",
     "scripts/data/labor-primitives.js",
-    "scripts/engines/economy/nutrition.js", "scripts/core/production-expenses.js"
+    "scripts/engines/economy/nutrition.js"
   ]) {
     const source = readFileSync(path.join(root, helper), "utf8");
     assertNoEngineGlobals(source, `${helper} must remain independent of platform globals`);
@@ -234,11 +228,7 @@ function checkEconomyEngineBoundaries() {
   assert.match(domain, /_foodConsumptionDependencies\(\)/, "FinanceEconomyDomain must pass explicit food consumption dependencies");
   assert.doesNotMatch(domain, /_runFoodConsumptionForQd[\s\S]{0,500}const days\s*=/, "FinanceEconomyDomain must not regain food consumption orchestration");
   const tendayV74 = readFileSync(path.join(root, "scripts/engines/production/tenday-v74.js"), "utf8");
-  assert.match(treasuryEngine, /export function runTreasuryCosts\b/, "economy treasury engine must export runTreasuryCosts");
   assert.doesNotMatch(domain, /_runTreasuryCostsForQd[\s\S]{0,700}const salaryCost\s*=/, "FinanceEconomyDomain must not regain treasury cost orchestration");
-  assert.match(tradeEngine, /export async function runTrade\b/, "economy trade engine must export runTrade");
-  assert.match(tradeEngine, /deps\.random\(\)/, "economy trade engine must use its injected random source");
-  assert.doesNotMatch(tradeEngine, /Math\.random/, "economy trade engine must not use global random");
   assert.doesNotMatch(domain, /_runTradeForQd[\s\S]{0,1200}candidatePools/, "FinanceEconomyDomain must not regain trade orchestration");
   assert.match(constructionEngine, /export function runConstruction\b/, "economy construction engine must export runConstruction");
   assert.match(constructionEngine, /deps\.rollDice\(dicePool\)/, "economy construction engine must use its injected dice roller");
@@ -577,13 +567,13 @@ function checkMassCombatCalculationBoundaries() {
 }
 
 function checkWorkerPlannerBoundaries() {
-  const engine = readFileSync(path.join(root, "scripts/engines/workers/assignment-planner.js"), "utf8");
+  const engine = readFileSync(path.join(root, "scripts/apps/domains/workforce-planner.js"), "utf8");
   const adapter = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
   const planner = readFileSync(path.join(root, "scripts/apps/workforce-planner-app.js"), "utf8");
   const plannerTemplate = readFileSync(path.join(root, "templates/workforce-planner.hbs"), "utf8");
-  assert.doesNotMatch(engine, /\b(?:ApplicationV2|ChatMessage|document|foundry|game|ui|window)\b/, "worker assignment planner must remain independent from Foundry and DOM globals");
-  for (const helper of ["isBuiltAssignableBuilding", "isCivilianWorkerCandidate", "workerAssignmentScore"]) {
-    assert.match(engine, new RegExp(`export function ${helper}\\b`), `worker assignment must retain its live ${helper} helper`);
+  assert.doesNotMatch(engine, /\b(?:ApplicationV2|ChatMessage|document|foundry|game|ui|window)\b/, "workforce planner must remain independent from Foundry and DOM globals");
+  for (const helper of ["workforceCandidate", "proposeWorkforceAssignments", "reviseWorkforceAssignment"]) {
+    assert.match(engine, new RegExp(`export function ${helper}\\b`), `workforce planner must retain its live ${helper} helper`);
   }
   assert.match(adapter, /openBuildingWindow/);
   assert.match(readFileSync(path.join(root, "scripts/apps/buildings/building-window.js"), "utf8"), /openWorkforcePlanner[\s\S]{0,120}sourceId[\s\S]{0,80}functionId/);
@@ -1489,7 +1479,6 @@ export async function runRepositoryContracts() {
   const holdingPermissions = await import(pathToFileURL(path.join(root, "scripts/data/holding-permissions.js")));
   const guard = await import(pathToFileURL(path.join(root, "scripts/data/player-write-guard.js")));
   const store = await import(pathToFileURL(path.join(root, "scripts/data/store.js")));
-  const formula = await import(pathToFileURL(path.join(root, "scripts/core/formula.js")));
   const buildingSpecials = await import(pathToFileURL(path.join(root, "scripts/core/building-specials.js")));
   const resources = await import(pathToFileURL(path.join(root, "scripts/core/resources.js")));
   const storageItemQuantity = await import(pathToFileURL(path.join(root, "scripts/engines/storage/item-quantity.js")));
@@ -3658,9 +3647,6 @@ export async function runRepositoryContracts() {
     writeOrder.push("next");
   });
   assert.deepEqual(writeOrder, ["failed", "next"], "write queue must continue after a failed operation");
-  assert.equal(formula.evaluateArithmeticExpression("2 + 3 * (4 - 1)"), 11, "formula evaluator must respect arithmetic precedence");
-  assert.equal(formula.evaluateArithmeticExpression("-2 + 6 / 3"), 0, "formula evaluator must support unary minus and division");
-  assert.equal(formula.rollInlineDice("1d6 + 2d4", () => 0.5), "3 + 4", "inline dice roller must replace dice expressions deterministically when injected");
 
   const previousAnimationFrame = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);

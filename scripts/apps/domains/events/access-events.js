@@ -33,10 +33,6 @@ _activeHoldingPermissionContext() {
 
 _canManagePeople() {
   return this._activeHoldingPermissionContext().canEditResidents;
-},
-
-_canManageDefense() {
-  return this._activeHoldingPermissionContext().canEditDefense;
-},
+}
 
 };

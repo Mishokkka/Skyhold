@@ -10,7 +10,6 @@ import {
   resourceIcon,
   resourceLabel,
   resourceUnit,
-  parseResourceCosts,
   storageResourceId,
   storageResourceStackKey
 } from "../../../core/resources.js";
@@ -223,10 +222,6 @@ _storageLogKindLabel(kind = "") {
     case "move-in": return "Перемещение";
     default: return "Запись";
   }
-},
-
-_parseResourceCosts(text = "") {
-  return parseResourceCosts(text);
 },
 
 _storageResourceIdentity(resource = {}) {

@@ -1,5 +1,4 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
-import { SkyholdData } from "../../../data/store.js";
 import { isMedicalBuilding, SPECIAL_BUILDING_KINDS } from "../../../core/building-specials.js";
 import { buildingOperationalState } from "../../../core/building-state.js";
 import { buildingServiceBlockReasons } from "../../../engines/economy/building-service.js";
@@ -136,11 +135,6 @@ _medicalBuildingSummary(holding, building, _workerEfficiency = null, assignments
   };
 },
 
-_holdingIndexForBuilding(building) {
-  const data = this._contextData ?? SkyholdData.get();
-  return data.holdings.findIndex((holding) => (holding.buildings?.list ?? []).some((item) => item.id === building?.id));
-},
-
 _buildingStatus(building) {
   return buildingOperationalState(building);
 },
@@ -174,10 +168,5 @@ _medicalDoctorOptions(holding, building, options = {}) {
     });
   }
   return optionsList;
-},
-
-_findHoldingForBuilding(building) {
-  const data = SkyholdData.get();
-  return data.holdings.find((holding) => (holding.buildings?.list ?? []).some((item) => item.id === building?.id)) ?? null;
 }
 };

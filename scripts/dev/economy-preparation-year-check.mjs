@@ -8,7 +8,7 @@ import { buildingDevelopmentRoute as preparationRoute } from "./building-develop
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { allResourceDefs } from "../core/resources.js";
 import { addResourceBatches, beginResourceBatchPeriod, finishResourceBatchPeriod, takeResourceBatches } from "../core/resource-batches.js";
-import { planAgriculturePlot } from "../engines/economy/agriculture.js";
+import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
 import { buildInternalDemandPools, planInternalDemand } from "../engines/economy/internal-demand.js";
 import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
@@ -59,11 +59,16 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
   let batchId = 0;
   const add = (id, qty, ageQd = 0) => addResourceBatches(row(id), { qty, ageQd }, { holding, makeId: () => `year-batch-${String(++batchId).padStart(8, "0")}` });
   const take = (id, qty) => takeResourceBatches(row(id), qty, { holding });
-  add("grain", 2400, 480);
-  const initialStockValue = 2400 * price("grain");
+  // v74 stepAgricultureOperation transitions sowing -> growing on its own tick, so
+  // a 20 QD/tenday field finishes 480 QD of growth at the start of period 14 (1 QD after period 13).
+  const initialGrain = 2640;
+  add("grain", initialGrain, 480);
+  const initialStockValue = initialGrain * price("grain");
   const fields = buildings.filter((entry) => entry.templateId === "grain-field");
   const crop = agCrops(byId.get("grain-field")).find((entry) => entry.resourceId === "grain");
-  const fieldStates = new Map(fields.map((entry) => [entry.id, {}]));
+  const fieldOps = new Map(fields.map((entry) => [entry.id, normalizeAgricultureOperation({
+    id: "plot", kind: "agriculture", enabled: true, autoSow: true, cropId: crop.id, crops: [structuredClone(crop)]
+  })]));
   const periods = [];
   let cumulativeCash = 0;
   let cashRequired = 0;
@@ -92,19 +97,21 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
     const tasks = [];
     let harvest = 0;
     for (const field of fields) {
-      const plan = planAgriculturePlot({
-        state: fieldStates.get(field.id), crop, operations: { sow: true, harvest: true }, elapsedQd: 40,
-        availableWorkQd: 20, operationId: `year-${period}-${field.id}`,
-        calendarContextForOffset: (offset) => {
-          const elapsed = (period - 1) * 40 + offset;
-          const season = ["spring", "summer", "autumn", "winter"][Math.floor(elapsed / 240)];
-          return { seasonId: season, seasonKey: `year-1-${season}`, year: 1 };
-        }
-      });
-      fieldStates.set(field.id, plan.stateAfter);
-      const quantity = plan.resourceChanges.reduce((sum, entry) => sum + (entry.qty ?? entry.delta ?? 0), 0);
+      const op = fieldOps.get(field.id);
+      const builtField = { ...field, lifecycle: "active", condition: "intact" };
+      let remainingWork = 20, workUsed = 0, quantity = 0;
+      const deps = { storeOutput: (_d, _r, qty) => { quantity += qty; return [{ roomId: "outdoors", qty }]; } };
+      for (let offset = 0; offset < 40; offset++) {
+        const elapsed = (period - 1) * 40 + offset;
+        const season = ["spring", "summer", "autumn", "winter"][Math.floor(elapsed / 240)];
+        const step = stepAgricultureOperation(holding, builtField, op, {
+          workQd: remainingWork, seasonId: season, seasonKey: `year-1-${season}`, yearKey: 1
+        }, deps);
+        remainingWork = Math.max(0, remainingWork - step.workQdUsed);
+        workUsed += step.workQdUsed;
+      }
       harvest += quantity;
-      if (plan.workQdUsed) tasks.push({ source: field.id, qd: plan.workQdUsed, wage: field.wageDailyCopper });
+      if (workUsed) tasks.push({ source: field.id, qd: workUsed, wage: field.wageDailyCopper });
     }
     totalHarvest += harvest;
     add("grain", harvest);
@@ -206,18 +213,20 @@ export function yearlyPlan({ demandFactor = 1, productionToDemand = false, extra
       tradeActive, wages, upkeep, foodInputsCopper, inputsCopper, revenue: trade.revenueCopper, cumulativeCash, load, workers });
   }
   assert.equal(totalHarvest, 4800);
+  assert.ok(periods.slice(0, 13).every((entry) => entry.harvest === 0) && periods[13].harvest > 0,
+    "the 2640 starting grain must bridge the gap to the first harvest in period 14");
   const expiredFood = periods.reduce((sum, entry) => sum + entry.expired, 0);
   // A stable buffer is an observed outcome, not an assumption: integer bread
   // batches can leave prepared food or losses instead of identical seed stock.
-  assert.equal(row("grain").qty + row("bread").qty + expiredFood, 2400, "All grain must resolve to consumed food, closing stock, or explicit spoilage");
-  assert.equal(row("grain").qty, 2400, "The funded plan must restore next spring's grain buffer");
+  assert.equal(row("grain").qty + row("bread").qty + expiredFood, initialGrain, "All grain must resolve to consumed food, closing stock, or explicit spoilage");
+  assert.equal(row("grain").qty, initialGrain, "The funded plan must restore next spring's grain buffer");
   assert.equal(periods.reduce((sum, entry) => sum + entry.foodConsumed, 0), 4800);
   assert.ok(peakLoad <= storageCapacity, `Peak load ${peakLoad} exceeds built storage ${storageCapacity}`);
   const finalStockValue = holding.storage.resources.reduce((sum, entry) => sum + entry.qty * price(entry.resourceId), 0);
   return { productionToDemand, demandFactor, constructionRoute: route.order, buildings: buildings.map((entry) => entry.id),
-    housingCapacity, initialGrain: 2400, initialGrainAgeQd: 480, initialStockValue,
+    housingCapacity, initialGrain, initialGrainAgeQd: 480, initialStockValue,
     annualHarvest: totalHarvest, finalGrain: row("grain").qty, finalBread: row("bread").qty, expiredFood,
-    grainBufferRestorationQty: Math.max(0, 2400 - row("grain").qty),
+    grainBufferRestorationQty: Math.max(0, initialGrain - row("grain").qty),
     finalTools: row("tools-simple").qty, cashNet: cumulativeCash,
     requiredStartingCash: cashRequired, annualExternalFundingForStableCash: Math.max(0, -cumulativeCash),
     economicNetIncludingConsumedFoodAndStock: cumulativeCash + finalStockValue - initialStockValue + 4800 * price("bread"),

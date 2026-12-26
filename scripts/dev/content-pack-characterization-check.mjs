@@ -407,7 +407,31 @@ export function checkContentPackCharacterization() {
   );
 }
 
+async function checkImporterErrors() {
+  globalThis.foundry = { applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: (Base) => Base } } };
+  globalThis.game = { user: { isGM: true } };
+  const { SkyholdContentPackImporter } = await import("../apps/editors/content-pack-importer.js");
+  const importer = new SkyholdContentPackImporter();
+  importer.requestRender = () => {};
+  const buildingError = "FBL Skyhold | Invalid building id: Unsupported content pack schema-123";
+  const originalError = console.error;
+  try {
+    console.error = () => {};
+    for (const [message, expected] of [
+      ["FBL Skyhold | Unsupported content pack schema: other", "Неподдерживаемая схема набора данных. Выберите файл набора для этой версии модуля."],
+      [buildingError, buildingError]
+    ]) {
+      importer._preparePlan = () => { throw new Error(message); };
+      await importer._onFileChange({ currentTarget: { files: [{ text: async () => "{}" }] } });
+      assert.equal(importer.error, expected);
+    }
+  } finally {
+    console.error = originalError;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkContentPackCharacterization();
+  await checkImporterErrors();
   console.log(`FBL Skyhold content packs: clean market reset, ${ECONOMY_RESOURCE_CATALOG_SIZE - 1} canonical goods, unlinked calibrated map, 16 country characters, 69 locations and 22 organizations passed.`);
 }
