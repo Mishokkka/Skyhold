@@ -20,10 +20,12 @@ import { checkPoliticsAvailability } from "../politics-availability-check.mjs";
 import { checkPoliticsRules } from "../politics-rules-check.mjs";
 import { checkAuditRegressions } from "../audit-regression-check.mjs";
 import { checkCoreSafety } from "../core-safety-check.mjs";
+import { checkDemographicsResolver } from "../demographics-resolver-check.mjs";
 
 /** Runs data, catalog, normalization and socket/context safety checks, awaiting checks that use asynchronous fixtures. */
 export async function runDataSuite() {
   checkCoreSafety();
+  checkDemographicsResolver();
   checkBuildingCatalogCharacterization();
   checkWorkerProfileQualification();
   checkPoliticsAvailability();

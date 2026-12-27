@@ -1,3 +1,4 @@
+import { refreshCatalogWindows, watchCatalog, unwatchCatalog } from "./catalog-windows.js";
 import { FloatingTooltipsMixin } from "../common/floating-tooltip.js";
 import { DisclosureState } from "../common/disclosure-state.js";
 import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
@@ -7,99 +8,24 @@ import { assertMarketConditionUnused } from "../../data/catalog-dependencies.js"
 import { SkyholdData } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
 import { marketEconomySummary, normalizeMarketEconomy } from "../../data/market/economy.js";
-import { allResourceDefs, resourceBasePriceCopper, resourceLoadPoints } from "../../core/resources.js";
+import { allResourceDefs } from "../../core/resources.js";
 import { fieldValue } from "../../core/helpers.js";
 import { requestSkyholdAppRender } from "../registry.js";
 import { SkyholdMarketApp } from "../market-app.js";
 import { RenderSchedulerMixin } from "../common/render-scheduler.js";
 import { bindGlobalInputGuard, bindInputGuards, sanitizeTextBlock, unbindGlobalInputGuard } from "../../utils/input-guards.js";
 import { SkyholdResourceCatalogEditor } from "./resource-catalog-editor.js";
-import { openRouteGraphApp } from "../lazy-apps.js";
+import { VISIBILITY_OPTIONS, UBIQUITY_OPTIONS, selectedOptions, textList, prepareOffer, prepareRule, defaultOffer, defaultRule, setOfferResource } from "../domains/market-editor-fields.js";
+import { openCountryHubApp, openRouteGraphApp } from "../lazy-apps.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-const SECTIONS = new Set(["base", "countries", "specialties", "organizations", "system"]);
-const VISIBILITY_OPTIONS = [
-  { value: "public", label: "Игрокам и GM" },
-  { value: "gm", label: "Только GM" }
-];
-const KIND_OPTIONS = [
-  { value: "material", label: "Материал" },
-  { value: "resource", label: "Ресурс" },
-  { value: "consumable", label: "Расходник" }
-];
-const UBIQUITY_OPTIONS = [
-  { value: "essential", label: "Повсеместный" },
-  { value: "common", label: "Обычный" },
-  { value: "ordinary", label: "Развитый рынок" },
-  { value: "specialized", label: "Крупный рынок" },
-  { value: "restricted", label: "Мировой узел / особый" }
-];
-const RULE_MODE_OPTIONS = [
-  { value: "produce", label: "Производит: больше и дешевле" },
-  { value: "consume", label: "Потребляет: меньше и дороже" },
-  { value: "adjust", label: "Ручная корректировка" },
-  { value: "restrict", label: "Исключает из ассортимента" }
-];
+const SECTIONS = new Set(["base", "specialties", "organizations", "system"]);
 const TRANSPORT_OPTIONS = [
   { value: "caravan", label: "Караван", icon: "fa-solid fa-cart-flatbed" },
   { value: "rail", label: "Железная дорога", icon: "fa-solid fa-train" },
   { value: "airship", label: "Воздушный корабль", icon: "fa-solid fa-ship" }
 ];
-
-function selectedOptions(options, value) {
-  return options.map((row) => ({ ...row, selected: row.value === String(value ?? "") }));
-}
-
-function textList(value) {
-  return (Array.isArray(value) ? value : String(value ?? "").split(","))
-    .map((row) => String(row ?? "").trim())
-    .filter(Boolean);
-}
-
-function prepareOffer(offer = {}, resourcesById = new Map()) {
-  const resource = resourcesById.get(String(offer.resourceId ?? "")) ?? {};
-  const displayName = String(offer.name ?? "").trim() || String(resource.label ?? offer.resourceId ?? "Товар");
-  const isItemOffer = offer.sourceType === "item";
-  const canonicalPriceCopper = isItemOffer ? null : resourceBasePriceCopper(resource, offer.resourceId);
-  const canonicalLoadPoints = isItemOffer ? null : resourceLoadPoints(resource, offer.resourceId);
-  const hasPriceOverride = offer.priceOverrideCopper !== null && offer.priceOverrideCopper !== undefined && offer.priceOverrideCopper !== "";
-  const hasLoadOverride = isItemOffer && offer.loadOverridePoints !== null && offer.loadOverridePoints !== undefined && offer.loadOverridePoints !== "";
-  const priceFactor = Number(offer.priceFactor) > 0 ? Number(offer.priceFactor) : 1;
-  const effectivePriceCopper = Math.max(1, Math.round((hasPriceOverride ? Number(offer.priceOverrideCopper) : Number(canonicalPriceCopper)) * priceFactor) || 1);
-  const effectiveLoadPoints = Math.max(0, Math.round(hasLoadOverride ? Number(offer.loadOverridePoints) : Number(canonicalLoadPoints)) || 0);
-  return {
-    ...offer,
-    displayName,
-    displayIcon: String(offer.icon ?? "").trim() || String(resource.icon ?? "fa-solid fa-box"),
-    tagsText: (offer.tags ?? []).join(", "),
-    searchText: `${displayName} ${offer.id ?? ""} ${offer.resourceId ?? ""} ${offer.kind ?? ""} ${offer.ubiquity ?? ""} ${(offer.tags ?? []).join(" ")}`.toLocaleLowerCase("ru"),
-    kindOptions: selectedOptions(KIND_OPTIONS, offer.kind),
-    ubiquityOptions: selectedOptions(UBIQUITY_OPTIONS, offer.ubiquity),
-    visibilityOptions: selectedOptions(VISIBILITY_OPTIONS, offer.visibility),
-    isItemOffer,
-    isResourceOffer: !isItemOffer,
-    hasPriceOverride,
-    hasLoadOverride,
-    priceOverrideValue: hasPriceOverride ? offer.priceOverrideCopper : "",
-    loadOverrideValue: hasLoadOverride ? offer.loadOverridePoints : "",
-    canonicalPriceCopper,
-    canonicalLoadPoints,
-    canonicalLoadText: canonicalLoadPoints === null ? "—" : `${canonicalLoadPoints} п. (${canonicalLoadPoints / 4} нагрузки)`,
-    effectivePriceCopper,
-    effectiveLoadPoints,
-    effectiveLoadText: `${effectiveLoadPoints} п. (${effectiveLoadPoints / 4} нагрузки)`
-  };
-}
-
-function prepareRule(rule = {}) {
-  return {
-    ...rule,
-    targetTagsText: (rule.targetTags ?? []).join(", "),
-    resourceIdsText: (rule.resourceIds ?? []).join(", "),
-    modeOptions: selectedOptions(RULE_MODE_OPTIONS, rule.mode)
-  };
-}
 
 function presenceRow(rows = [], countryId = "") {
   return rows.find((row) => String(row.countryId ?? "") === String(countryId ?? "")) ?? {
@@ -158,10 +84,6 @@ function economyTarget(economy, scope, ownerId = "", rowId = "") {
   if (scope === "size") return economy.sizeProfiles.find((row) => row.id === rowId);
   if (scope === "condition") return economy.conditions.find((row) => row.id === rowId);
   if (scope === "condition-rule") return economy.conditions.find((row) => row.id === ownerId)?.rules?.find((row) => row.id === rowId);
-  const country = economy.countries.find((row) => row.id === ownerId);
-  if (scope === "country") return country;
-  if (scope === "country-rule") return country?.rules?.find((row) => row.id === rowId);
-  if (scope === "country-offer") return country?.offers?.find((row) => row.id === rowId);
   const specialty = economy.specialties.find((row) => row.id === ownerId);
   if (scope === "specialty") return specialty;
   if (scope === "specialty-rule") return specialty?.rules?.find((row) => row.id === rowId);
@@ -174,47 +96,28 @@ function economyTarget(economy, scope, ownerId = "", rowId = "") {
   return null;
 }
 
-function defaultOffer(id = makeId("offer", 12)) {
-  return {
-    id,
-    active: true,
-    visibility: "public",
-    sourceType: "resource",
-    resourceId: "custom",
-    name: "Новый товар",
-    unit: "ед.",
-    icon: "fa-solid fa-box",
-    img: "",
-    kind: "material",
-    ubiquity: "common",
-    forceAvailable: false,
-    priceFactor: 1,
-    priceOverrideCopper: null,
-    loadOverridePoints: null,
-    volatility: 0.2,
-    baseStock: 10,
-    accessDifficulty: 0,
-    origin: "",
-    tags: []
-  };
-}
-
-function defaultRule(id = makeId("rule", 12)) {
-  return { id, label: "Новое правило", active: true, mode: "adjust", targetTags: [], resourceIds: [], stockFactor: 1, priceFactor: 1, volatilityFactor: 1, notes: "" };
-}
 
 export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFieldSavesMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2)))) {
   constructor(options = {}) {
     super(options);
-    this.activeSection = "base";
-    this.countryId = "";
+    this.activeSection = options.organizationId ? "organizations" : "base";
     this.specialtyId = "";
-    this.organizationId = "";
-    this.searches = { base: "", country: "", specialty: "", organization: "" };
+    this.organizationId = options.organizationId ?? "";
+    this.searches = { base: "", specialty: "", organization: "" };
     this._disclosures = new DisclosureState();
   }
 
   static open(options = {}) {
+    const existing = foundry.applications?.instances?.get?.(this.DEFAULT_OPTIONS.id);
+    if (existing) {
+      if (options.organizationId) {
+        existing.activeSection = "organizations";
+        existing.organizationId = options.organizationId;
+      }
+      existing.render({ force: true, focus: true });
+      existing.bringToFront?.();
+      return existing;
+    }
     const app = new this(options);
     app.render({ force: true, focus: true });
     return app;
@@ -222,24 +125,17 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    if (!game.user?.isGM) return context;
     const data = SkyholdData.view();
     const locations = data?.catalog?.eventRegions ?? [];
     const economy = normalizeMarketEconomy(data?.catalog?.marketEconomy, { locations });
     const resources = allResourceDefs({ catalogRows: data?.catalog?.resources });
     const resourcesById = new Map(resources.map((row) => [String(row.id ?? ""), row]));
-    if (!economy.countries.some((row) => row.id === this.countryId)) this.countryId = economy.countries[0]?.id ?? "";
     if (!economy.specialties.some((row) => row.id === this.specialtyId)) this.specialtyId = economy.specialties[0]?.id ?? "";
     if (!economy.organizations.some((row) => row.id === this.organizationId)) this.organizationId = economy.organizations[0]?.id ?? "";
 
-    const selectedCountry = economy.countries.find((row) => row.id === this.countryId) ?? null;
     const selectedSpecialty = economy.specialties.find((row) => row.id === this.specialtyId) ?? null;
     const selectedOrganization = economy.organizations.find((row) => row.id === this.organizationId) ?? null;
-    const conditionOptions = (value) => selectedOptions(
-      economy.conditions
-        .filter((row) => row.active !== false || row.id === String(value ?? ""))
-        .map((row) => ({ value: row.id, label: row.active === false ? `${row.label} (откл.)` : row.label })),
-      value
-    );
     const summary = marketEconomySummary(economy, locations);
 
     return {
@@ -249,16 +145,6 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
       summary,
       settings: economy.settings,
       baseOffers: economy.baseOffers.map((row) => prepareOffer(row, resourcesById)),
-      countries: economy.countries.map((row) => ({ ...row, selected: row.id === this.countryId, searchText: `${row.label} ${row.id} ${(row.tags ?? []).join(" ")}`.toLocaleLowerCase("ru") })),
-      selectedCountry: selectedCountry ? {
-        ...selectedCountry,
-        tagsText: (selectedCountry.tags ?? []).join(", "),
-        conditionOptions: conditionOptions(selectedCountry.conditionId),
-        visibilityOptions: selectedOptions(VISIBILITY_OPTIONS, selectedCountry.visibility),
-        rules: selectedCountry.rules.map(prepareRule),
-        offers: selectedCountry.offers.map((row) => prepareOffer(row, resourcesById)),
-        locationCount: locations.filter((row) => String(row.countryId ?? row.value ?? "") === selectedCountry.id).length
-      } : null,
       specialties: economy.specialties.map((row) => ({ ...row, selected: row.id === this.specialtyId, searchText: `${row.label} ${row.category} ${row.id}`.toLocaleLowerCase("ru") })),
       selectedSpecialty: selectedSpecialty ? {
         ...selectedSpecialty,
@@ -281,6 +167,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
 
   async _onRender(context, options) {
     await super._onRender(context, options);
+    watchCatalog(this);
     const root = this.element;
     if (!root) return;
     bindInputGuards(root, { textareaSanitizer: sanitizeTextBlock });
@@ -300,14 +187,11 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     const element = event.target?.closest?.("[data-action]");
     if (!element || !root.contains(element)) return;
     const action = String(element.dataset.action ?? "");
+    if (action === "open-country-hub") return openCountryHubApp();
     if (action === "market-economy-section") {
       event.preventDefault();
       const section = String(element.dataset.section ?? "base");
       this.activeSection = SECTIONS.has(section) ? section : "base";
-      this.requestRender({ focus: false });
-    } else if (action === "market-country-select") {
-      event.preventDefault();
-      this.countryId = String(element.dataset.countryId ?? "");
       this.requestRender({ focus: false });
     } else if (action === "market-specialty-select") {
       event.preventDefault();
@@ -372,6 +256,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     if (!saved) return false;
     requestSkyholdAppRender();
     refreshOpenMarketWindows();
+    refreshCatalogWindows(this);
     if (rerender) this.requestRender({ focus: false });
     return true;
   }
@@ -437,18 +322,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     let selectedId = "";
     const saved = await this._mutate(`add:${kind}`, (economy) => {
       if (kind === "base-offer") economy.baseOffers.push(defaultOffer());
-      else if (kind === "country") {
-        selectedId = makeId("country", 12);
-        economy.countries.push({ id: selectedId, label: "Новое государство", active: true, visibility: "public", description: "", conditionId: "stable", tradeRegime: "open", taxRate: 0, exportTaxRate: 0, priceFactor: 1, stockFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, rules: [], offers: [], tags: [] });
-      } else if (kind === "country-rule") {
-        const country = economy.countries.find((row) => row.id === this.countryId);
-        if (!country) return false;
-        country.rules.push(defaultRule());
-      } else if (kind === "country-offer") {
-        const country = economy.countries.find((row) => row.id === this.countryId);
-        if (!country) return false;
-        country.offers.push({ ...defaultOffer(), forceAvailable: true, ubiquity: "specialized" });
-      } else if (kind === "specialty") {
+      else if (kind === "specialty") {
         selectedId = makeId("specialty", 12);
         economy.specialties.push({ id: selectedId, label: "Новая специализация", category: "Прочее", description: "", active: true, rules: [], offers: [] });
       } else if (kind === "specialty-rule") {
@@ -474,7 +348,6 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
       return true;
     }, { rerender: true });
     if (!saved) return;
-    if (kind === "country") this.countryId = selectedId;
     if (kind === "specialty") this.specialtyId = selectedId;
     if (kind === "organization") this.organizationId = selectedId;
     if (selectedId) this.requestRender({ focus: false });
@@ -485,30 +358,13 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     const kind = String(element.dataset.kind ?? "");
     const ownerId = String(element.dataset.ownerId ?? "");
     const rowId = String(element.dataset.rowId ?? "");
-    if (["country", "specialty", "organization"].includes(kind)) {
+    if (["specialty", "organization"].includes(kind)) {
       const confirmed = await this._confirm("Удалить выбранную запись? Ссылки на неё будут очищены.");
       if (!confirmed) return;
     }
     await this._mutate(`delete:${kind}`, (economy, data) => {
       if (kind === "base-offer") economy.baseOffers = economy.baseOffers.filter((row) => row.id !== rowId);
-      else if (kind === "country") {
-        const fallback = economy.countries.find((row) => row.id !== rowId)?.id ?? "";
-        economy.countries = economy.countries.filter((row) => row.id !== rowId);
-        for (const location of data.catalog.eventRegions ?? []) if (String(location.countryId ?? "") === rowId) location.countryId = fallback || String(location.value ?? "");
-        for (const organization of economy.organizations) {
-          organization.merchant.countryShares = organization.merchant.countryShares.filter((row) => row.countryId !== rowId);
-          organization.buyer.countryShares = organization.buyer.countryShares.filter((row) => row.countryId !== rowId);
-          organization.carrier.countryShares = organization.carrier.countryShares.filter((row) => row.countryId !== rowId);
-        }
-      } else if (kind === "country-rule") {
-        const country = economy.countries.find((row) => row.id === ownerId);
-        if (!country) return false;
-        country.rules = country.rules.filter((row) => row.id !== rowId);
-      } else if (kind === "country-offer") {
-        const country = economy.countries.find((row) => row.id === ownerId);
-        if (!country) return false;
-        country.offers = country.offers.filter((row) => row.id !== rowId);
-      } else if (kind === "specialty") {
+      else if (kind === "specialty") {
         economy.specialties = economy.specialties.filter((row) => row.id !== rowId);
         for (const location of data.catalog.eventRegions ?? []) location.marketSpecialtyIds = (location.marketSpecialtyIds ?? []).filter((id) => id !== rowId);
       } else if (kind === "specialty-rule") {
@@ -550,19 +406,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
         await this._mutate("pick-resource", (economy) => {
           const offer = economyTarget(economy, scope, ownerId, rowId);
           if (!offer) return false;
-          const wasItemOffer = offer.sourceType === "item";
-          offer.sourceType = "resource";
-          offer.resourceId = String(resource.id ?? "custom");
-          if (wasItemOffer) {
-            offer.priceOverrideCopper = null;
-            offer.loadOverridePoints = null;
-            delete offer.basePriceCopper;
-            delete offer.load;
-          }
-          if (!String(offer.name ?? "").trim() || offer.name === "Новый товар") offer.name = String(resource.label ?? "");
-          offer.icon = String(resource.icon ?? offer.icon ?? "fa-solid fa-box");
-          offer.img = String(resource.img ?? offer.img ?? "");
-          offer.unit = "ед.";
+          setOfferResource(offer, resource);
           return true;
         }, { rerender: true });
       }
@@ -576,6 +420,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
   }
 
   async _onClose(options) {
+    unwatchCatalog(this);
     await super._onClose(options);
     this._disclosures.close();
     this._marketEconomyAbortController?.abort?.();

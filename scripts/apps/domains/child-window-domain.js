@@ -1,3 +1,4 @@
+import { openCountryHubApp, openRacesEditorApp, openMarketCatalogEditor } from "../lazy-apps.js";
 import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { HoldingService } from "../../data/holding-service.js";
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
@@ -49,12 +50,16 @@ async _onOpenRandomEventEditor(event) {
   new SkyholdRandomEventEditor({ holdingId }).render({ force: true, focus: true });
 },
 
-async _onOpenRegionCatalogEditor(event) {
+async _onOpenCountryHub(event) {
   stopEvent(event);
   if (!game.user?.isGM) return;
-  await ensureSkyholdStylesheet("secondary");
-  const { SkyholdRegionCatalogEditor } = await import("../editors/region-catalog-editor.js");
-  new SkyholdRegionCatalogEditor({ owner: this }).render({ force: true, focus: true });
+  return openCountryHubApp({ owner: this });
+},
+
+async _onOpenRacesEditor(event) {
+  stopEvent(event);
+  if (!game.user?.isGM) return;
+  return openRacesEditorApp();
 },
 
 async _onOpenResourceCatalogEditor(event) {
@@ -68,9 +73,7 @@ async _onOpenResourceCatalogEditor(event) {
 async _onOpenMarketCatalogEditor(event) {
   stopEvent(event);
   if (!game.user?.isGM) return;
-  await ensureSkyholdStylesheet("secondary");
-  const { SkyholdMarketCatalogEditor } = await import("../editors/market-catalog-editor.js");
-  SkyholdMarketCatalogEditor.open();
+  return openMarketCatalogEditor();
 },
 
 async _onOpenContentPackImporter(event) {

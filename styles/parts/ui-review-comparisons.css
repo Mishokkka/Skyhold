@@ -4,7 +4,7 @@
 .fbl-skyhold-ui-review .fbls-ui-audit-field { display: grid; gap: 2px; margin: 0; min-width: 0; }
 .fbl-skyhold-ui-review .fbls-ui-audit-field input { width: 100%; box-sizing: border-box; min-width: 0; min-height: var(--fbls-control-height); margin: 0; padding: 0.38rem 0.45rem; border: 1px solid var(--fbls-border); border-radius: var(--fbls-radius-sm); background: var(--fbls-overlay); color: var(--fbls-text); font-size: 14px; line-height: 1.25; }
 .fbl-skyhold-ui-review .fbls-ui-audit-field.old-resource { gap: 0.2rem; font-size: var(--fbls-type-compact-xs); color: var(--fbls-muted); }
-/* Current local geometry: building-systems/resource-catalog.css and market/region-catalog.css. */
+/* Current local geometry: building-systems/resource-catalog.css and market/country-hub.css. */
 .fbl-skyhold-ui-review .fbls-ui-audit-field.old-region { gap: 0.2rem; font-size: var(--fbls-type-compact-xs); color: var(--fbls-muted); }
 .fbl-skyhold-ui-review .fbls-ui-audit-field.old-region input { min-height: 2rem; padding: 0.34rem 0.46rem; border-radius: 7px; }
 .fbl-skyhold-ui-review .fbls-ui-audit-search { display: flex; align-items: center; gap: 0.42rem; width: 100%; min-height: var(--fbls-control-height); padding: 0.3rem 0.48rem; border: 1px solid var(--fbls-border); border-radius: var(--fbls-radius-sm); background: var(--fbls-overlay); color: var(--fbls-text); font-size: var(--fbls-type-compact-md); box-sizing: border-box; }

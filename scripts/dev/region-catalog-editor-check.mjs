@@ -1,3 +1,4 @@
+import Handlebars from "handlebars";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SkyholdData } from "../data/store.js";
@@ -8,7 +9,7 @@ import { HeldActionRenderMixin } from "../apps/common/held-action-render.js";
 globalThis.foundry = { applications: { api: {
   ApplicationV2: class { get state() { return 0; } async _prepareContext() { return {}; } async _preClose() {} async _onClose() {} }, HandlebarsApplicationMixin: (Base) => Base
 } } };
-const { SkyholdRegionCatalogEditor } = await import("../apps/editors/region-catalog-editor.js");
+const { SkyholdCountryHubApp } = await import("../apps/editors/country-hub-app.js");
 const data = { catalog: { eventRegions: [{ value: "port", label: "Port", marketSpecialtyIds: [], marketLinks: [] }] } };
 const originalView = SkyholdData.view;
 const originalTransaction = SkyholdData.transaction;
@@ -24,7 +25,9 @@ SkyholdData.transaction = async (callback) => {
 globalThis.game = { user: { isGM: true } };
 let ownerRenders = 0;
 try {
-  const app = new SkyholdRegionCatalogEditor({ owner: { requestRender: () => ownerRenders++ } });
+  const app = new SkyholdCountryHubApp({ owner: { requestRender: () => ownerRenders++ } });
+  app.tab = "locations";
+  app.allLocations = true;
   app.regionId = "port";
   const badge = { lastChild: { textContent: "" } };
   app.element = { querySelector: () => badge, querySelectorAll: () => [] };
@@ -35,7 +38,7 @@ try {
   assert.match(badge.lastChild.textContent, /1 выбрано/);
   await app._onClose({});
   assert.equal(ownerRenders, 1, "closing after edits refreshes the parent once");
-  const template = readFileSync("templates/region-catalog-editor.hbs", "utf8");
+  const template = readFileSync("templates/country-hub-app.hbs", "utf8");
   for (const key of ["region-list", "region-detail", "region-specialties"]) {
     assert.ok(template.includes('data-render-scroll-key="' + key + '"'), key + " scroll must survive renders");
   }
@@ -86,11 +89,116 @@ try {
   assert.ok(context.selectedRegion.marketSpecialtyGroups.length > 1);
   assert.ok(context.selectedRegion.marketSpecialtyGroups.every((group) => group.rows.every((row) => row.category === group.label)));
   globalThis.game.user.isGM = false;
+  const { SkyholdRacesEditorApp } = await import("../apps/editors/races-editor-app.js");
+  const races = new SkyholdRacesEditorApp();
+  assert.deepEqual(await app._prepareContext({}), {});
+  assert.deepEqual(await races._prepareContext({}), {});
   const playerBefore = JSON.stringify(data);
+  await races._save({ dataset: { raceField: "label" }, value: "Denied" });
+  await app._saveCountry(() => assert.fail("player country write"));
   await app._saveOrder((current) => moveCatalogRegion(current, "b", -1));
   await app._onRegionCatalogFieldChange({ preventDefault() {} }, { dataset: { regionId: "b", regionCatalogField: "catalogFolder" }, type: "text", value: "Чужая папка" });
   assert.equal(JSON.stringify(data), playerBefore, "players cannot reorganize the world catalog");
   globalThis.game.user.isGM = true;
+  const hub = new SkyholdCountryHubApp();
+  const fixture = { catalog: { eventRegions: [{ value: "port", countryId: "home" }], marketEconomy: { baseOffers: [{ id: "local-good", resourceId: "wood", baseStock: 12, baseDemand: 5, forceAvailable: true }], countries: [
+    { id: "home", tradeRegime: "regulated-open", population: { races: { human: 100 }, faiths: { Local: 1 } }, arrivals: { localSharePct: 60, neighborSharePct: 25 } },
+    { id: "secret", visibility: "gm", population: { faiths: { Hidden: 1 } } }
+  ] } } };
+  const { collectFaithSuggestions, resolveRaceFaithDistribution } = await import("../engines/demographics/resolver.js");
+  SkyholdData.view = () => fixture;
+  hub.countryId = races.countryId = "home";
+  const renderHub = Handlebars.compile(template);
+  const tabMarkers = { general: 'data-economy-field="conditionId"', economy: 'data-view-field="previewId"', locations: 'data-region-catalog-field="countryId"', population: 'data-weight-group="races"', arrivals: 'data-arrival="localSharePct"' };
+  for (const tab of ["general", "economy", "locations", "population", "arrivals"]) {
+    hub.tab = tab;
+    const model = await hub._prepareContext({});
+    assert.ok(model.page[tab] && template.includes(`page.${tab}`));
+    assert.equal(model.tabs.length, 5);
+    assert.ok(renderHub(model).includes(tabMarkers[tab]), `missing ${tab} controls`);
+    if (tab === "general") {
+      assert.ok(model.selectedCountry.conditionOptions.length);
+      assert.equal(model.selectedCountry.tradeRegime, "regulated-open", "custom tradeRegime must be preserved verbatim");
+      assert.ok(renderHub(model).includes('value="regulated-open"'), "general tab must render custom tradeRegime without resetting to default");
+    }
+    if (tab === "locations") assert.equal(model.selectedRegion.value, "port");
+    if (tab === "population") assert.match(model.overallFaiths, /Local/);
+    if (tab === "arrivals") assert.equal(model.arrivals.distantSharePct, 15);
+    if (tab === "economy") {
+      assert.equal(model.previewLocations[0].value, "port");
+      assert.ok(model.previewRows.some((row) => row.stock > row.demand && row.demand > 0 && row.price > 0));
+    }
+  }
+  const model = await races._prepareContext({});
+  assert.equal(model.races.length, 9);
+  assert.ok(model.exampleBars.length >= 1, "races editor must build proportional faith bars");
+  const raceMarkup = Handlebars.compile(readFileSync("templates/races-editor-app.hbs", "utf8"))(model);
+  assert.match(raceMarkup, /data-action="race-select"/);
+  assert.match(raceMarkup, /data-race-field="countrySharePct"/);
+  assert.match(raceMarkup, /data-weight-group="ownFaithWeights"/);
+  assert.match(raceMarkup, /data-new-weight/);
+  const example = resolveRaceFaithDistribution({ countryFaithWeights: { Local: 1 }, race: model.race });
+  assert.ok(model.example.includes(`Local ${(example.Local * 100).toFixed(1)}%`));
+  const hubOpen = new SkyholdCountryHubApp();
+  hubOpen.render = () => {};
+  assert.equal(hubOpen.openRegion("port"), true);
+  assert.equal(hubOpen.countryId, "home", "openRegion must focus the owning country");
+  assert.equal(hubOpen.allLocations, false, "openRegion for a country-owned location must stay scoped to that country");
+  const { weightEdit, weightGroup } = await import("../apps/domains/demographic-fields.js");
+  const cultureGroup = weightGroup("cultures", "Культуры", { "Нованд": 60, "Сангрен": 40 }, ["Нованд", "Сангрен", "Тиробор"], { draft: { name: "Тиробор", weight: "25" } });
+  assert.deepEqual(cultureGroup.choices.map((row) => row.value), ["Тиробор"], "culture selector must exclude already-added cultures");
+  assert.equal(cultureGroup.draftWeight, "25", "unsaved weight draft must survive rerenders");
+  assert.equal(cultureGroup.entries[0].shareText, "60.0%");
+  // M1, M2, m3 regressions: canonical collision check, capacity guard, and invalid weight rejection.
+  const makeAddButton = (groupKey, nameValue, weightValue) => {
+    const groupEl = {
+      dataset: { weightGroup: groupKey },
+      querySelector: (sel) => sel === "[data-new-name]" ? { value: nameValue } : sel === "[data-new-weight]" ? { value: weightValue } : null
+    };
+    return { dataset: { action: "weight-add" }, closest: () => groupEl };
+  };
+  const faithTarget = { faiths: { "Sun God": 90 } };
+  assert.equal(weightEdit(makeAddButton("faiths", "Sun  God", "10"))(faithTarget), false, "whitespace-colliding faith must not overwrite existing weight");
+  assert.equal(faithTarget.faiths["Sun God"], 90);
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "0"))(faithTarget), false, "zero initial weight must be rejected instead of silently defaulting to 10");
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", ""))(faithTarget), false, "empty initial weight must be rejected instead of silently defaulting to 10");
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "-5"))(faithTarget), false, "negative initial weight must be rejected");
+  assert.equal(Object.hasOwn(faithTarget.faiths, "New Faith"), false);
+  const fullSubraces = { subraces: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Sub ${i + 1}`, 1])) };
+  assert.equal(weightEdit(makeAddButton("subraces", "Sub 31", "5"))(fullSubraces), false, "adding a 31st subrace above the 30-entry cap must fail cleanly");
+  assert.equal(Object.keys(fullSubraces.subraces).length, 30);
+  const roomForSubrace = { subraces: Object.fromEntries(Array.from({ length: 29 }, (_, i) => [`Sub ${i + 1}`, 1])) };
+  assert.equal(weightEdit(makeAddButton("subraces", "Sub 30", "5"))(roomForSubrace), true, "adding the 30th subrace at exact boundary must succeed");
+  assert.equal(roomForSubrace.subraces["Sub 30"], 5);
+  races._weightDrafts[`${model.race.id}:ownFaithWeights`] = { name: "Новая вера", weight: "30" };
+  const draftModel = await races._prepareContext({});
+  const ownFaithGroup = draftModel.weightGroups.find((row) => row.key === "ownFaithWeights");
+  assert.equal(ownFaithGroup.draftName, "Новая вера", "races editor must preserve unsaved faith draft across sibling window refreshes");
+  assert.equal(ownFaithGroup.draftWeight, "30");
+  const { rememberApplicationFocusReturn } = await import("../apps/common/window-focus-keeper.js");
+  const focusApp = {};
+  const descriptor = rememberApplicationFocusReturn(focusApp, {
+    tagName: "BUTTON",
+    getAttribute: (attr) => ({ "data-action": "race-select", "data-race-id": "elf" }[attr] ?? null)
+  });
+  assert.equal(descriptor.selector, 'button[data-action="race-select"][data-race-id="elf"]', "focus return selector must distinguish race buttons");
+  const marketCss = readFileSync("styles/parts/market/market-catalog.css", "utf8");
+  assert.match(marketCss, /\.fbls-economy-summary\s+\.fbls-chip\s*\{\s*display:\s*none;\s*\}/, "narrow market editor must hide summary chips without hiding the open-country-hub button");
+  const market = readFileSync("templates/market-catalog-editor.hbs", "utf8");
+  assert.doesNotMatch(market, /section.countries|selectedCountry/);
+  assert.match(market, /open-country-hub/);
+  for (const name of ["skyhold-tab-gm", "skyhold-resident-editor"]) {
+    const markup = readFileSync(`templates/parts/${name}.hbs`, "utf8");
+    assert.match(markup, /<input type="text" list="{{beliefListId}}" value="{{belief}}"/);
+    assert.match(markup, /<datalist id="{{beliefListId}}">{{#each beliefSuggestions}}/);
+  }
+  const holding = { people: { list: [{ belief: "SecretResident", visibility: "gm" }, { belief: "VisibleResident" }] } };
+  for (const isGM of [false, true]) {
+    const suggestions = collectFaithSuggestions({ data: fixture, holding, isGM });
+    assert.ok(suggestions.includes("Local") && suggestions.includes("VisibleResident"));
+    for (const name of ["Hidden", "SecretResident"]) assert.equal(suggestions.includes(name), isGM);
+  }
+  SkyholdData.view = () => data;
   const regularTransaction = SkyholdData.transaction; let finishSave, closed = false;
   SkyholdData.transaction = (callback) => new Promise((resolve) => { finishSave = () => resolve(regularTransaction(callback)); });
   const savingOrder = app._saveOrder((current) => placeCatalogRegion(current, "b", { folder: "После закрытия" }));

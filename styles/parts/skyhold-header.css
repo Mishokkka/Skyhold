@@ -165,9 +165,19 @@
   flex: 0 1 11.5rem;
   min-width: 9.5rem;
   padding: 0;
-  overflow: visible;
+  overflow: hidden;
   border: 0;
   background: transparent;
+}
+
+.fbls-header-calendar-last:has(> span) {
+  height: auto;
+  min-height: var(--fbls-header-control-height, 2.2rem);
+  row-gap: 0.16rem;
+}
+
+.fbls-header-calendar-last:has(> span) > input {
+  grid-column: 1 / -1;
 }
 
 .fbls-header-calendar-box > i,
@@ -179,10 +189,13 @@
 
 .fbls-header-calendar-box span,
 .fbls-header-calendar-last span {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   color: var(--fbls-muted);
   font-size: var(--fbls-type-compact-xs);
   line-height: 1;
+  text-overflow: ellipsis;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -503,8 +516,51 @@
 }
 
 @container skyhold-header (max-width: 760px) {
-  .fbls-header-statline { grid-template-columns: minmax(0, 1fr); }
-  .fbls-header-statline :is(.fbls-development-strip, .fbls-faith-stat, .fbls-right-stats) { grid-column: auto; }
+  .fbls-header-control-band {
+    gap: 0.28rem;
+    margin-bottom: 0.22rem;
+  }
+
+  .fbls-header-select-main.compact-name {
+    flex: 1 1 11rem;
+    max-width: none;
+  }
+
+  .fbls-header-calendar-box,
+  .fbls-header-calendar-last {
+    flex: 1 1 10.5rem;
+    min-width: 9rem;
+    max-width: none;
+  }
+
+  .fbls-header-statline {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.28rem;
+  }
+
+  .fbls-header-statline .fbls-morale-compact {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .fbls-header-statline .fbls-faith-stat {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .fbls-header-statline .fbls-development-strip {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .fbls-header-statline .fbls-right-stats {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
   .fbls-authority-strip {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -512,16 +568,5 @@
   .fbls-authority-strip > span {
     grid-column: 1 / -1;
     white-space: normal;
-  }
-
-  .fbls-header-select-main.compact-name,
-  .fbls-header-calendar-box,
-  .fbls-header-calendar-last {
-    flex-basis: 100%;
-    max-width: none;
-  }
-
-  .fbls-header-statline .fbls-development-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

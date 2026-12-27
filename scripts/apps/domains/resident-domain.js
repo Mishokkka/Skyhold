@@ -1,3 +1,4 @@
+import { collectFaithSuggestions } from "../../engines/demographics/resolver.js";
 import { isPublicSpecialNote } from "../../core/special-effects.js";
 import { normalLaborQdPerTenday, residentLaborCapacity } from "../../data/labor-budget.js";
 import { canReadConstructionCrew, canReadResident, hiddenBuildingIds, residentHasHiddenWork } from "../../data/access-guard.js";
@@ -6,7 +7,7 @@ import { residentTraitTooltip } from "../common/resident-trait-chips.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { traitBadges, traitMorale, traitOptions } from "../../generators/trait-definitions.js";
 import { CULTURE_NAMES } from "../../generators/name-pools.js";
-import { ageGroupFromAge, ageThresholdsFor, attributeSummary, CANONICAL_BELIEFS, normalizeBelief, raceKeyFromResident, socialBackgroundOptions, workerTypeFromAttributes, workerTypeStyleFromAttributes } from "../../generators/resident-rules.js";
+import { ageGroupFromAge, ageThresholdsFor, attributeSummary, normalizeBelief, raceKeyFromResident, socialBackgroundOptions, workerTypeFromAttributes, workerTypeStyleFromAttributes } from "../../generators/resident-rules.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { resourceLabel } from "../../core/resources.js";
 import { stableDataHash } from "../../data/storage-commit.js";
@@ -264,7 +265,7 @@ _preparePersonRows(holding, canEdit = false, mode = "living", applyFilters = tru
         workAllocationIssueText: workAllocationValidation.issues.map((issue) => issue.message).join(" · "),
         isCustomWork: this._isCustomWork(row, holding, workOptionsContext),
         cultureOptions: this._cultureOptions(row.culture),
-        beliefOptions: this._beliefOptions(row.belief),
+        beliefListId: `resident-faith-${holding.id}-${row.id}-${index}`,
         backgroundOptions: socialBackgroundOptions(row.background),
         traitOptions: traitOptions(traits)
       });
@@ -497,14 +498,10 @@ _cultureOptions(current = "") {
   return options;
 },
 
-_beliefOptions(current = "") {
-  const selected = String(current ?? "");
-  const values = ["", ...CANONICAL_BELIEFS, "Другое"];
-  const unique = Array.from(new Set(values));
-  const options = unique.map((value) => ({ value, label: value || "Не указано", selected: value === selected }));
-  if (selected && !options.some((item) => item.value === selected)) options.push({ value: selected, label: selected, selected: true });
-  return options;
+_beliefSuggestions(data, holding, isGM) {
+  return collectFaithSuggestions({ data, holding, isGM });
 },
+
 
 _residentWorkOptionsContext(holding) {
   const hidden = hiddenBuildingIds(holding);

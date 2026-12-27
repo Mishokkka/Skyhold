@@ -1,0 +1,129 @@
+<section class="fbls-body-text fbls-races-editor-shell">
+{{#if canEdit}}
+  <aside class="fbls-races-sidebar">
+    <header class="fbls-races-sidebar-head">
+      <strong>Канонические расы</strong>
+      <span class="fbls-chip is-compact">{{raceCount}}</span>
+    </header>
+    <nav class="fbls-races-list" data-render-scroll-key="races-list" aria-label="Список канонических рас">
+      {{#each races}}
+        <button type="button" class="fbls-race-item {{#if selected}}is-active{{/if}}" data-action="race-select" data-race-id="{{id}}" aria-pressed="{{selected}}">
+          <span class="fbls-race-item-copy">
+            <strong>{{label}}</strong>
+            <small>{{id}}</small>
+          </span>
+          <span class="fbls-race-item-meta">
+            <span class="fbls-chip is-compact">{{sexChip}}</span>
+            <small>{{countrySharePct}}%</small>
+          </span>
+        </button>
+      {{/each}}
+    </nav>
+  </aside>
+
+  <main class="fbls-races-detail" data-render-scroll-key="race-fields">
+    {{#if race}}
+      <header class="fbls-races-hero">
+        <div>
+          <span class="fbls-country-kicker">GM · глобальный профиль расы</span>
+          <div class="fbls-country-hero-line">
+            <h2 class="fbls-heading-title">{{race.label}}</h2>
+            <span class="fbls-chip is-compact">{{race.id}}</span>
+            <span class="fbls-chip is-compact">Пол: {{sexLabel}}</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="fbls-races-panel">
+        <header><div><h4>Основные параметры</h4><p>Название, режим пола и заметки применяются во всех странах и при генерации жителей.</p></div></header>
+        <div class="fbls-races-form-grid">
+          <label class="fbls-field">
+            <span>Название расы</span>
+            <input class="fbls-control" type="text" data-race-field="label" value="{{race.label}}" />
+          </label>
+          <label class="fbls-field">
+            <span>Режим пола</span>
+            <select class="fbls-control" data-race-field="sexMode">
+              <option value="binary" {{#unless neutral}}selected{{/unless}}>М / Ж (бинарный)</option>
+              <option value="neutral" {{#if neutral}}selected{{/if}}>Н (нейтральный)</option>
+            </select>
+          </label>
+          <label class="fbls-field fbls-field-wide">
+            <span>Заметки</span>
+            <textarea class="fbls-control" rows="2" data-race-field="notes">{{race.notes}}</textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="fbls-races-panel">
+        <header>
+          <div><h4>Ассимиляция и верования расы</h4><p>Доля жителей расы, принимающая распределение вер страны проживания; остаток делится по собственным верам расы.</p></div>
+          <output class="fbls-chip is-accent" data-race-share-output>По стране {{race.countrySharePct}}% · Собственные {{ownShare}}%</output>
+        </header>
+        <div class="fbls-origin-bar" aria-hidden="true">
+          <span class="is-local" data-race-split-country style="width: {{race.countrySharePct}}%"></span>
+          <span class="is-neighbor" data-race-split-own style="width: {{ownShare}}%"></span>
+        </div>
+        <label class="fbls-field">
+          <span>Доля следования вере страны (0–100%)</span>
+          <input type="range" min="0" max="100" step="1" value="{{race.countrySharePct}}" data-race-field="countrySharePct" aria-label="Доля верований страны" />
+        </label>
+
+        <div class="fbls-races-preview-box">
+          <div class="fbls-races-preview-head">
+            <strong>Живой пример расчёта</strong>
+            {{#if hasCountries}}
+              <label class="fbls-field fbls-races-country-pick">
+                <span>Проверить на стране</span>
+                <select class="fbls-control" data-view-field="countryId">{{#each countries}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+              </label>
+            {{/if}}
+          </div>
+          <div data-race-example-bars>
+            {{#if exampleBars.length}}
+              <div class="fbls-demo-bars">
+                {{#each exampleBars}}
+                  <div class="fbls-demo-bar-row">
+                    <div class="fbls-demo-bar-head"><span>{{name}}</span><strong>{{pctText}}</strong></div>
+                    <div class="fbls-demo-bar-track"><span style="width: {{barWidth}}"></span></div>
+                  </div>
+                {{/each}}
+              </div>
+            {{else}}
+              <p class="fbls-empty">Нет заданных верований — в карточке жителя будет «Не указано».</p>
+            {{/if}}
+          </div>
+        </div>
+      </section>
+
+      <datalist id="{{beliefListId}}">{{#each suggestions}}<option value="{{this}}"></option>{{/each}}</datalist>
+      <div class="fbls-demo-two-col">
+        {{#each weightGroups}}
+          <section class="fbls-races-panel fbls-stack" data-weight-group="{{key}}">
+            <header><div><h4>{{label}}</h4></div><span class="fbls-chip is-compact">{{entries.length}}</span></header>
+            <div class="fbls-weight-list">
+              {{#each entries}}
+                <div class="fbls-weight-row">
+                  <strong class="fbls-weight-name">{{name}}</strong>
+                  <span class="fbls-chip is-compact fbls-demo-share-chip">{{shareText}}</span>
+                  <input class="fbls-control" type="number" min="0" max="10000" step="any" value="{{weight}}" data-weight-name="{{name}}" aria-label="Вес {{name}}" />
+                  <button type="button" class="fbls-icon-button danger" data-action="weight-remove" data-weight-name="{{name}}" aria-label="Удалить {{name}}" title="Удалить {{name}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                </div>
+              {{else}}
+                <p class="fbls-empty">{{emptyText}}</p>
+              {{/each}}
+            </div>
+            <div class="fbls-weight-add-row">
+              <input class="fbls-control" type="text" data-new-name value="{{draftName}}" aria-label="{{label}}: новое название" placeholder="{{placeholder}}" {{#if faith}}list="{{@root.beliefListId}}"{{/if}} />
+              <input class="fbls-control fbls-weight-new-num" type="number" min="0.01" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+              <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
+            </div>
+          </section>
+        {{/each}}
+      </div>
+    {{/if}}
+  </main>
+{{else}}
+  <div class="fbls-empty-state"><i class="fa-solid fa-lock" aria-hidden="true"></i><h3>Доступно только ГМу</h3></div>
+{{/if}}
+</section>

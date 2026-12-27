@@ -28,11 +28,8 @@
       </label>
       <label class="person-belief">
         <span>Верование</span>
-        <select data-field="holdings.{{@root.holdingIndex}}.people.list.{{_index}}.belief">
-          {{#each beliefOptions}}
-            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
-          {{/each}}
-        </select>
+        <input type="text" list="{{beliefListId}}" value="{{belief}}" data-field="holdings.{{@root.holdingIndex}}.people.list.{{_index}}.belief" />
+        <datalist id="{{beliefListId}}">{{#each beliefSuggestions}}<option value="{{this}}"></option>{{/each}}</datalist>
       </label>
       <label class="person-race">
         <span>Раса</span>

@@ -68,7 +68,8 @@ export function checkReadOnlyViewCharacterization() {
 
   const crewEditor = source("scripts/apps/editors/crew-editor.js");
   const resourceEditor = source("scripts/apps/editors/resource-catalog-editor.js");
-  const regionEditor = source("scripts/apps/editors/region-catalog-editor.js");
+  assert.doesNotMatch(source("scripts/apps/editors/races-editor-app.js"), /SkyholdData\.get\(\)/);
+  const regionEditor = source("scripts/apps/editors/country-hub-app.js");
   const marketEditor = source("scripts/apps/editors/market-catalog-editor.js");
   assert.doesNotMatch(marketEditor, /SkyholdData\.get\(\)/, "market editor must not clone the full root for display");
   const eventEditor = source("scripts/apps/editors/random-event-editor.js");

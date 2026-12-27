@@ -126,6 +126,7 @@ _contextLabels(holding) {
 
 _prepareGeneratorContext(holding) {
   const options = generatorOptionSets(this.generatorConfig);
+  const beliefSuggestions = this.generatorPreview?.length ? this._beliefSuggestions(SkyholdData.view(), holding, Boolean(game.user?.isGM)) : [];
   const preview = (this.generatorPreview ?? []).map((person, index) => {
     const badges = this._traitBadges(person.traitsText ?? person.traits);
     return {
@@ -144,7 +145,8 @@ _prepareGeneratorContext(holding) {
       selected: person._selected !== false,
       editing: this.activeGeneratedPersonIndex === index,
       cultureOptions: this._cultureOptions?.(person.culture) ?? [{ value: person.culture || "", label: person.culture || "—", selected: true }],
-      beliefOptions: this._beliefOptions?.(person.belief) ?? [{ value: person.belief || "", label: person.belief || "—", selected: true }],
+      beliefListId: `generator-faith-${holding.id}-${person.id ?? "draft"}-${index}`,
+      beliefSuggestions,
       backgroundOptions: socialBackgroundOptions(person.background)
     };
   });
