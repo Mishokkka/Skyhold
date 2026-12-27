@@ -379,14 +379,14 @@
                 {{#if isSelect}}
                   {{#if hasChoices}}
                     <select class="fbls-control" aria-label="Выбрать культуру" data-new-name>{{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>{{/each}}</select>
-                    <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+                    <input class="fbls-control fbls-weight-new-num" type="number" min="0.01" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
                     <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
                   {{else}}
                     <p class="fbls-muted-text">Все доступные культуры уже добавлены.</p>
                   {{/if}}
                 {{else}}
                   <input class="fbls-control" type="text" data-new-name value="{{draftName}}" aria-label="{{label}}: новое название" placeholder="{{placeholder}}" {{#if faith}}list="{{@root.beliefListId}}"{{/if}} />
-                  <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+                  <input class="fbls-control fbls-weight-new-num" type="number" min="0.01" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
                   <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
                 {{/if}}
               </div>

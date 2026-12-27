@@ -170,10 +170,15 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       this._refreshOwner();
     }
     if (action === "weight-add" || action === "weight-remove") {
+      const targetCountryId = this.countryId;
       const groupKey = element.closest("[data-weight-group]")?.dataset?.weightGroup;
+      const draftKey = groupKey && targetCountryId ? `${targetCountryId}:${groupKey}` : "";
+      const draftSnapshot = draftKey ? this._weightDrafts[draftKey] : undefined;
       const edit = weightEdit(element);
-      const saved = await this._saveCountry((country) => edit(country.population));
-      if (saved && action === "weight-add" && groupKey) delete this._weightDrafts[`${this.countryId}:${groupKey}`];
+      const saved = await this._saveCountry((country) => edit(country.population), targetCountryId);
+      if (saved && action === "weight-add" && draftKey && this._weightDrafts[draftKey] === draftSnapshot) {
+        delete this._weightDrafts[draftKey];
+      }
       return saved;
     }
     if (action === "arrival-preset") return this._saveCountry(({ arrivals }) => {

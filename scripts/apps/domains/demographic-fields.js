@@ -1,3 +1,18 @@
+const WEIGHT_GROUP_RULES = Object.freeze({
+  subraces: Object.freeze({ limit: 30, maxKeyLen: 80 }),
+  ownFaithWeights: Object.freeze({ limit: 60, maxKeyLen: 120 }),
+  cultures: Object.freeze({ limit: 60, maxKeyLen: 120 }),
+  faiths: Object.freeze({ limit: 60, maxKeyLen: 120 }),
+  races: Object.freeze({ limit: 20, maxKeyLen: 40 })
+});
+
+const DEFAULT_WEIGHT_RULE = Object.freeze({ limit: 60, maxKeyLen: 120 });
+
+export function canonicalWeightKey(value = "", groupKey = "") {
+  const rule = WEIGHT_GROUP_RULES[groupKey] ?? DEFAULT_WEIGHT_RULE;
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, rule.maxKeyLen);
+}
+
 export function formatFaiths(weights) {
   return Object.entries(weights ?? {})
     .filter(([, share]) => Number(share) > 0)
@@ -27,7 +42,7 @@ export function weightGroup(key, label, weights, choices = [], { placeholder = "
   const total = rawEntries.reduce((sum, [, weight]) => sum + Number(weight), 0);
   const availableChoices = choices.filter((choice) => !Object.hasOwn(source, choice));
   const draftName = String(draft?.name ?? "");
-  const draftWeight = draft?.weight !== undefined && draft?.weight !== "" ? String(draft.weight) : "10";
+  const draftWeight = draft && draft.weight !== undefined ? String(draft.weight) : "10";
   return {
     key,
     label,
@@ -51,20 +66,52 @@ export function weightGroup(key, label, weights, choices = [], { placeholder = "
 export function weightEdit(element) {
   const group = element.closest("[data-weight-group]");
   const key = group?.dataset?.weightGroup;
+  const rule = WEIGHT_GROUP_RULES[key] ?? DEFAULT_WEIGHT_RULE;
   const add = element.dataset.action === "weight-add";
   const nameInput = add ? group?.querySelector("[data-new-name]") : null;
   const weightInput = add ? group?.querySelector("[data-new-weight]") : null;
-  const name = add ? String(nameInput?.value ?? "").trim() : String(element.dataset.weightName ?? "").trim();
-  const parsedNewWeight = Number(weightInput?.value);
-  const value = add
-    ? (Number.isFinite(parsedNewWeight) && parsedNewWeight > 0 ? parsedNewWeight : 10)
-    : element.dataset.action === "weight-remove"
-      ? 0
-      : Number(element.value);
+  const rawName = add ? nameInput?.value : element.dataset.weightName;
+  const name = add ? canonicalWeightKey(rawName, key) : String(rawName ?? "").trim();
+
+  let invalidAddWeight = false;
+  let value = 0;
+  if (add) {
+    if (weightInput) {
+      const rawWeight = String(weightInput.value ?? "").trim();
+      const parsed = rawWeight === "" ? Number.NaN : Number(rawWeight);
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 10000) {
+        invalidAddWeight = true;
+      } else {
+        value = Math.round(parsed * 100) / 100;
+      }
+    } else {
+      value = 10;
+    }
+  } else if (element.dataset.action === "weight-remove") {
+    value = 0;
+  } else {
+    value = Number(element.value);
+  }
+
   return (target) => {
     if (!key || !target || !name) return false;
+    if (invalidAddWeight) {
+      weightInput?.reportValidity?.();
+      globalThis.ui?.notifications?.warn?.("Укажите положительный вес (от 0.01 до 10000).");
+      return false;
+    }
     const weights = target[key] && typeof target[key] === "object" ? target[key] : {};
-    if (add && Object.hasOwn(weights, name)) return false;
+    if (add) {
+      const existingKeys = Object.keys(weights);
+      if (existingKeys.some((existing) => canonicalWeightKey(existing, key) === name)) {
+        globalThis.ui?.notifications?.warn?.(`Запись «${name}» уже есть в списке.`);
+        return false;
+      }
+      if (existingKeys.length >= rule.limit) {
+        globalThis.ui?.notifications?.warn?.(`Достигнут предел записей (${rule.limit}).`);
+        return false;
+      }
+    }
     if (Number.isFinite(value) && value > 0) {
       const next = { ...weights };
       Object.defineProperty(next, name, { value, enumerable: true, configurable: true, writable: true });

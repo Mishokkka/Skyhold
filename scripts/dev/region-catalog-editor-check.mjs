@@ -144,11 +144,32 @@ try {
   assert.equal(hubOpen.openRegion("port"), true);
   assert.equal(hubOpen.countryId, "home", "openRegion must focus the owning country");
   assert.equal(hubOpen.allLocations, false, "openRegion for a country-owned location must stay scoped to that country");
-  const { weightGroup } = await import("../apps/domains/demographic-fields.js");
+  const { weightEdit, weightGroup } = await import("../apps/domains/demographic-fields.js");
   const cultureGroup = weightGroup("cultures", "Культуры", { "Нованд": 60, "Сангрен": 40 }, ["Нованд", "Сангрен", "Тиробор"], { draft: { name: "Тиробор", weight: "25" } });
   assert.deepEqual(cultureGroup.choices.map((row) => row.value), ["Тиробор"], "culture selector must exclude already-added cultures");
   assert.equal(cultureGroup.draftWeight, "25", "unsaved weight draft must survive rerenders");
   assert.equal(cultureGroup.entries[0].shareText, "60.0%");
+  // M1, M2, m3 regressions: canonical collision check, capacity guard, and invalid weight rejection.
+  const makeAddButton = (groupKey, nameValue, weightValue) => {
+    const groupEl = {
+      dataset: { weightGroup: groupKey },
+      querySelector: (sel) => sel === "[data-new-name]" ? { value: nameValue } : sel === "[data-new-weight]" ? { value: weightValue } : null
+    };
+    return { dataset: { action: "weight-add" }, closest: () => groupEl };
+  };
+  const faithTarget = { faiths: { "Sun God": 90 } };
+  assert.equal(weightEdit(makeAddButton("faiths", "Sun  God", "10"))(faithTarget), false, "whitespace-colliding faith must not overwrite existing weight");
+  assert.equal(faithTarget.faiths["Sun God"], 90);
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "0"))(faithTarget), false, "zero initial weight must be rejected instead of silently defaulting to 10");
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", ""))(faithTarget), false, "empty initial weight must be rejected instead of silently defaulting to 10");
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "-5"))(faithTarget), false, "negative initial weight must be rejected");
+  assert.equal(Object.hasOwn(faithTarget.faiths, "New Faith"), false);
+  const fullSubraces = { subraces: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Sub ${i + 1}`, 1])) };
+  assert.equal(weightEdit(makeAddButton("subraces", "Sub 31", "5"))(fullSubraces), false, "adding a 31st subrace above the 30-entry cap must fail cleanly");
+  assert.equal(Object.keys(fullSubraces.subraces).length, 30);
+  const roomForSubrace = { subraces: Object.fromEntries(Array.from({ length: 29 }, (_, i) => [`Sub ${i + 1}`, 1])) };
+  assert.equal(weightEdit(makeAddButton("subraces", "Sub 30", "5"))(roomForSubrace), true, "adding the 30th subrace at exact boundary must succeed");
+  assert.equal(roomForSubrace.subraces["Sub 30"], 5);
   races._weightDrafts[`${model.race.id}:ownFaithWeights`] = { name: "Новая вера", weight: "30" };
   const draftModel = await races._prepareContext({});
   const ownFaithGroup = draftModel.weightGroups.find((row) => row.key === "ownFaithWeights");

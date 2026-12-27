@@ -115,7 +115,7 @@
             </div>
             <div class="fbls-weight-add-row">
               <input class="fbls-control" type="text" data-new-name value="{{draftName}}" aria-label="{{label}}: новое название" placeholder="{{placeholder}}" {{#if faith}}list="{{@root.beliefListId}}"{{/if}} />
-              <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+              <input class="fbls-control fbls-weight-new-num" type="number" min="0.01" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
               <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
             </div>
           </section>

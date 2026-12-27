@@ -151,7 +151,8 @@ export function computeCountryDemographics({ data, country, raceCatalog } = {}) 
   const faithsByRace = Object.fromEntries(catalog.map((race) => [race.id,
     resolveRaceFaithDistribution({ countryFaithWeights: faiths, race })
   ]));
-  const overallFaiths = mix(Object.entries(races).map(([id, share]) => [share, faithsByRace[id] ?? {}]));
+  const effectiveRaces = empty(races) ? { human: 1 } : races;
+  const overallFaiths = mix(Object.entries(effectiveRaces).map(([id, share]) => [share, faithsByRace[id] ?? {}]));
   const arrivals = normalizeCountryArrivals(country?.arrivals);
   arrivals.distantSharePct = Math.max(0, 100 - arrivals.localSharePct - arrivals.neighborSharePct);
   return { cultures, races, faiths, faithsByRace, overallFaiths, arrivals, raceCatalog: catalog };

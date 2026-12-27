@@ -94,6 +94,8 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
     const id = this.raceId;
     const { raceField, action } = field.dataset;
     const groupKey = field.closest?.("[data-weight-group]")?.dataset?.weightGroup;
+    const draftKey = groupKey && id ? `${id}:${groupKey}` : "";
+    const draftSnapshot = draftKey ? this._weightDrafts[draftKey] : undefined;
     const value = raceField === "countrySharePct" ? Number(field.value) : field.value;
     const edit = raceField ? null : weightEdit(field);
     const saved = await SkyholdData.transaction((data, { skip }) => {
@@ -107,7 +109,9 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
       return true;
     }, { reason: "races-catalog", scope: "catalog" });
     if (saved) {
-      if (action === "weight-add" && groupKey) delete this._weightDrafts[`${id}:${groupKey}`];
+      if (action === "weight-add" && draftKey && this._weightDrafts[draftKey] === draftSnapshot) {
+        delete this._weightDrafts[draftKey];
+      }
       refreshCatalogWindows(this);
       this.requestRender({ focus: false });
     }

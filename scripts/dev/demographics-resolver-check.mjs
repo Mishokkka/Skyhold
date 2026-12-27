@@ -53,6 +53,11 @@ function checkFaiths() {
     raceCatalog: [{ id: "human", countrySharePct: 50, ownFaithWeights: custom }]
   });
   assert.deepEqual(profile.overallFaiths, result);
+  // New country with custom label, empty cultures/races, and explicit faiths must match sampler fallback ("human").
+  const customOnlyFaiths = computeCountryDemographics({
+    country: { label: "Новая держава", population: { faiths: { "Своя вера": 1 } } }
+  });
+  assert.deepEqual(customOnlyFaiths.overallFaiths, { "Своя вера": 1 }, "overallFaiths must match human fallback when country races/cultures are empty");
   assert.equal(normalizeBelief("Скепсис"), "Критики");
 }
 
