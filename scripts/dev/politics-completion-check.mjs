@@ -185,6 +185,36 @@ function checkEconomyContext() {
   data.catalog.eventRegions[1].marketTransportModes = ["caravan"];
   data.catalog.eventRegions[1].marketEnabled = false;
   assert.equal(politicsRouteAvailable(holding, data), false);
+  data.catalog.eventRegions[1].marketEnabled = true;
+  // Cross-landmass link without airship must not unlock political routes (matches V2 router).
+  const crossData = {
+    catalog: {
+      eventRegions: [
+        { value: "a", marketLandmassId: "west", marketTransportModes: ["caravan", "airship"], marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+        { value: "b", marketLandmassId: "east", marketTransportModes: ["caravan", "airship"] }
+      ]
+    }
+  };
+  assert.equal(politicsRouteAvailable(holding, crossData), false, "cross-landmass link without airship cannot unlock external political route");
+  crossData.catalog.eventRegions[0].marketLinks[0].modes = ["airship"];
+  assert.equal(politicsRouteAvailable(holding, crossData), true, "cross-landmass airship link unlocks external political route");
+  // Public holding cannot unlock political external routes solely via a GM-hidden country.
+  const secretData = {
+    catalog: {
+      eventRegions: [
+        { value: "a", countryId: "pub", marketTransportModes: ["caravan"], marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+        { value: "b", countryId: "sec", marketTransportModes: ["caravan"] }
+      ],
+      marketEconomy: {
+        countries: [
+          { id: "pub", active: true, visibility: "public" },
+          { id: "sec", active: true, visibility: "gm" }
+        ]
+      }
+    }
+  };
+  assert.equal(politicsRouteAvailable(holding, secretData), false, "public holding must not count GM-hidden country as an external route");
+  assert.equal(politicsRouteAvailable({ ...holding, visibility: "gm" }, secretData), true, "GM-only holding may use GM-hidden country route");
   const guild = fixture({ overview: { region: "a" }, politics: { stage: "selfRule", system: "guild-council" },
     buildings: { list: [{ id: "market", templateId: "market", constructionStatus: "built" }] } });
   guild.gm.modifiers.marketConnectionsLevel = 0;

@@ -23,6 +23,7 @@ import { groupMarketOffers, marketOfferGroupTotals, merchantAbbreviation, mercha
 import { prepareMarketOutboundContext } from "./market/outbound-context.js";
 
 import { availableAuthorityMarkets, authorityMarketQuote } from "./market/authority-context.js";
+import { evaluateMarketTransportAvailability } from "./domains/transport-context.js";
 import { editHoldingTreasury } from "./domains/finance/treasury-edit.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -119,24 +120,36 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       const economy = normalizeMarketEconomy(data?.catalog?.marketEconomy, { locations });
       const resources = allResourceDefs({ catalogRows: data?.catalog?.resources });
       const markets = availableAuthorityMarkets(data, { holding, isGM, economy, resources, offerLocationIds: [] });
-      this._marketCache = { data, userId, isGM, holding, economy, resources, markets, quotes: new Map() };
+      this._marketCache = { data, userId, isGM, holding, economy, resources, markets, quotes: new Map(), availability: new Map() };
     }
-    const { holding, economy, resources, markets, quotes } = this._marketCache;
+    const { holding, economy, resources, markets, quotes, availability } = this._marketCache;
     const market = markets.find((row) => row.id === this.marketId) ?? markets[0] ?? null;
-    if (!market) return { data, holding, markets, market, quote: null, outbound: null };
+    if (!market) return { data, holding, markets, market, quote: null, outbound: null, transportAvailability: null };
     this.marketId = market.id;
+    const canManageShips = Boolean(holding && holdingPermissionContext(holding).canManageShips);
+    const availabilityKey = `${market.id}:${canManageShips ? 1 : 0}`;
     if (!quotes.has(market.id)) {
       const catalog = availableAuthorityMarkets(data, { holding, isGM, economy, resources, offerLocationIds: [market.id] });
       const selected = catalog.find((row) => row.id === market.id);
-      quotes.set(market.id, authorityMarketQuote({ data, holding, market: selected, isGM, economy, resources, discoverTransport: true }));
+      quotes.set(market.id, authorityMarketQuote({
+        data, holding, market: selected, isGM, economy, resources, discoverTransport: true, skipRouteDiscovery: true
+      }));
+      availability.set(availabilityKey, evaluateMarketTransportAvailability({
+        data, holding, market: selected, economy, isGM, canManageShips
+      }));
+    } else if (!availability.has(availabilityKey)) {
+      availability.set(availabilityKey, evaluateMarketTransportAvailability({
+        data, holding, market, economy, isGM, canManageShips
+      }));
     }
     const quote = quotes.get(market.id);
+    const transportAvailability = availability.get(availabilityKey);
     // This list shows stock, demand and gross proceeds. Transport V2 builds
     // and validates the actual shipment when the user opens checkout.
     const outbound = prepareMarketOutboundContext({
       holding, quote, resourceDefinitions: resources, quantities: this.outboundQuantities, isGM
     });
-    return { data, holding, markets, market, quote, outbound };
+    return { data, holding, markets, market, quote, outbound, transportAvailability };
   }
 
   async _enrichMarketQuoteItems(quote) {
@@ -170,7 +183,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    let { holding, markets, market, quote, outbound } = this._marketSnapshot();
+    let { holding, markets, market, quote, outbound, transportAvailability } = this._marketSnapshot();
     const permissions = holdingPermissionContext(holding);
     const workflow = getSkyholdWorkflowService();
     const hiddenRooms = hiddenStorageRoomIds(holding, permissions.isGM);
@@ -211,8 +224,6 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }));
     this.outboundQuantities = Object.fromEntries(outboundOffers.filter((offer) => offer.qty > 0).map((offer) => [offer.resourceId, offer.qty]));
 
-    const routeLogistics = quote?.logistics;
-
     const merchantTones = new Map((quote?.merchantProviders ?? []).map((provider, index) => [String(provider.id ?? ""), index % 6]));
     return {
       ...context,
@@ -230,8 +241,8 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       canEditTreasury: Boolean(holding && permissions.isGM),
       isGM: Boolean(permissions.isGM),
       readOnlyReason: permissions.isGM ? "" : "Сделки на внешнем рынке подтверждает GM.",
-      logisticsOk: routeLogistics?.ok !== false,
-      logisticsReason: (routeLogistics?.reasons ?? []).join(" "),
+      logisticsOk: transportAvailability?.ok !== false,
+      logisticsReason: String(transportAvailability?.reason ?? ""),
       treasuryText: formatCopperCurrencyCompact(holding?.storage?.moneyCopper ?? 0),
       treasuryParts: copperCurrencyParts(holding?.storage?.moneyCopper ?? 0),
       offers: offerGroups.map((group) => {

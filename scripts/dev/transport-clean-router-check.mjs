@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { performance } from "node:perf_hooks";
 import { transportFixture, transportRequest, transportHarness } from "./fixtures/transport-v2.mjs";
-import { prepareTransportContext, prepareTransportOptions } from "../apps/domains/transport-context.js";
+import { evaluateMarketTransportAvailability, prepareTransportContext, prepareTransportOptions } from "../apps/domains/transport-context.js";
 import { availableAuthorityMarkets, authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
@@ -245,6 +245,9 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   const bopts = prepareTransportOptions({ data: blockedData, holding: bh, isGM: true, request: { direction: "inbound", marketId: bm.id, quantities: { [bo.id]: 1 } } });
   assert.equal(bopts.options.regular.ok, false);
   assert.match(bopts.options.regular.error, /Южные воздушные порты.*нет общего вида транспорта/);
+  const availBlocked = evaluateMarketTransportAvailability({ data: blockedData, holding: bh, market: bm, isGM: true });
+  assert.equal(availBlocked.ok, false);
+  assert.match(availBlocked.reason, /Южные воздушные порты.*нет общего вида транспорта/);
 
   // Enabling caravan on the port immediately unlocks the route even if legacy marketAirshipOnly was true.
   const portNode = blockedData.catalog.eventRegions.find((r) => r.value === "port");
@@ -252,6 +255,8 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   portNode.marketTransportModes = ["airship", "caravan"];
   const unlocked = prepareTransportOptions({ data: blockedData, holding: bh, isGM: true, request: { direction: "inbound", marketId: bm.id, quantities: { [bo.id]: 1 } } });
   assert.equal(unlocked.options.regular.ok, true, "legacy marketAirshipOnly no longer overrides explicit transport modes");
+  assert.equal(evaluateMarketTransportAvailability({ data: blockedData, holding: bh, market: bm, isGM: true }).ok, true,
+    "MarketApp V2 availability unlocks immediately alongside V2 checkout");
 
   // 6. Fast skipRouteDiscovery quote matches MarketApp stock & prices 1:1 (prevents "больше доступного" on full-stock buy).
   const southMarket = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: ["izuaver-south-ports"] })
@@ -466,6 +471,35 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
     assert.equal(homeOpts.options.regular.ok, true, "regular hired delivery works for dedicated ship-home (marketEnabled: false)");
     assert.equal(homeOpts.options.charter.ok, true, "charter hired delivery works for dedicated ship-home (marketEnabled: false)");
     assert.equal(homeOpts.options.owned.ok, true, "own ship works for dedicated ship-home");
+    const homeMarketA = availableAuthorityMarkets(fHome.data, { holding: fHome.holding, isGM: true, offerLocationIds: ["a"] })
+      .find((row) => row.id === "a");
+    assert.equal(evaluateMarketTransportAvailability({ data: fHome.data, holding: fHome.holding, market: homeMarketA, isGM: true }).ok, true,
+      "MarketApp V2 availability accepts dedicated ship-home (marketEnabled: false) without false warning");
+
+    // When all hired services are disabled, MarketApp banner reports unavailable unless a ready own ship can fly.
+    const fBanner = transportFixture();
+    const marketBanner = availableAuthorityMarkets(fBanner.data, { holding: fBanner.holding, isGM: true, offerLocationIds: ["a"] })
+      .find((row) => row.id === "a");
+    const regularId = prepareTransportContext({
+      ...fBanner, request: transportRequest(fBanner, "a", { mode: "regular" }, true), isGM: true
+    }).plan.stages[0].service.id;
+    const charterId = prepareTransportContext({
+      ...fBanner, request: transportRequest(fBanner, "a", { mode: "charter" }, true), isGM: true
+    }).plan.stages[0].service.id;
+    fBanner.data.catalog.transportV2.overrides = { [regularId]: { enabled: false } };
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: false
+    }).ok, true, "disabling only regular leaves hired charter available");
+    fBanner.data.catalog.transportV2.overrides = { [regularId]: { enabled: false }, [charterId]: { enabled: false } };
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: false
+    }).ok, false, "player without ship permission sees unavailable banner when all hired services are disabled");
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: true
+    }).ok, true, "player with ship permission and ready own ship gets ok availability when all hired services are disabled");
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: true, canManageShips: true
+    }).ok, true, "GM with ready own ship gets ok availability when all hired services are disabled");
   }
 }
 

@@ -1,6 +1,16 @@
 import { stableDataHash } from "../../data/storage-commit.js";
 import { carrierProvidersForRoute } from "../market/providers.js";
-import { MARKET_DEFAULT_TRANSPORT_CAPACITY_LOAD, MARKET_TRANSPORT_TARIFFS, combineRouteEndpointFactor, edgeSeasonalModifier, findHoldingRegion, holdingMarketAccessLevel, requiresAirshipBetweenRegions } from "../market/logistics.js";
+import {
+  MARKET_DEFAULT_TRANSPORT_CAPACITY_LOAD,
+  MARKET_TRANSPORT_TARIFFS,
+  buildMarketRouteGraph,
+  combineRouteEndpointFactor,
+  edgeAllowedTransportModes,
+  edgeSeasonalModifier,
+  findHoldingRegion,
+  holdingMarketAccessLevel,
+  requiresAirshipBetweenRegions
+} from "../market/logistics.js";
 import { marketTransportFreightFactor } from "../market/pricing.js";
 import { localMarketDistanceKm, referenceTransportCosts, configuredTransportCharges, transportPortHandlingQd, transportRiskBps } from "./economics.js";
 import { transportServicesFromRoutes } from "./services.js";
@@ -58,49 +68,8 @@ class MinHeap {
   }
 }
 
-function buildGraph(regions = []) {
-  const byId = new Map();
-  const graph = new Map();
-  const seen = new Set();
-  const ensure = (id) => {
-    if (!graph.has(id)) graph.set(id, []);
-    return graph.get(id);
-  };
-  for (const region of regions ?? []) {
-    const from = String(region?.value ?? "").trim();
-    if (!from) continue;
-    byId.set(from, region);
-    ensure(from);
-    for (const link of region?.marketLinks ?? []) {
-      const to = String(link?.regionId ?? "").trim();
-      if (!to || to === from) continue;
-      const routeId = String(link?.routeId ?? "").trim().slice(0, 128);
-      const key = `${[from, to].sort().join("::")}\u0000${routeId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const distanceKm = Math.max(1, finite(link?.distanceKm, KM_PER_ROUTE_UNIT));
-      const edge = {
-        to, routeId,
-        ursCost: Math.min(99, Math.max(1, Math.floor(finite(link?.ursCost ?? link?.accessCost, 1)))),
-        distanceKm, distance: distanceKm / KM_PER_ROUTE_UNIT,
-        modes: Array.isArray(link?.modes) ? link.modes : [],
-        seasonalModifiers: link?.seasonalModifiers && typeof link.seasonalModifiers === "object" ? link.seasonalModifiers : {}
-      };
-      ensure(from).push(edge);
-      ensure(to).push({ ...edge, to: from });
-    }
-  }
-  return { byId, graph };
-}
-
-function edgeModes(edge, fromRegion, toRegion, { allowedModes = null, fromStop = true, toStop = true } = {}) {
-  const mustFly = requiresAirshipBetweenRegions(fromRegion, toRegion);
-  return (edge.modes?.length ? edge.modes : MODES).filter((mode) => MARKET_TRANSPORT_TARIFFS[mode]
-    && (!allowedModes || allowedModes.has(mode))
-    && (!mustFly || mode === "airship")
-    && (!fromStop || !fromRegion?.marketTransportModes || fromRegion.marketTransportModes.includes(mode))
-    && (!toStop || !toRegion?.marketTransportModes || toRegion.marketTransportModes.includes(mode)));
-}
+const buildGraph = buildMarketRouteGraph;
+const edgeModes = edgeAllowedTransportModes;
 
 function createLegBuilder({ holding, market, byId, organizations, countries, seasonId, regionFactors, isGM }) {
   const companies = new Map((organizations ?? []).map((row) => [String(row.id), row]));

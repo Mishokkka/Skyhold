@@ -188,9 +188,15 @@ try {
     assert.equal(view.quote.logistics.transportMode, "rail"); assert.equal(view.plan.logistics.transportMode, "rail",
       "the priced plan now includes the wagon crew and draft teams, so this train is cheaper");
     const app = new SkyholdMarketApp({ holdingId: holding.id }); app.quantities = quantities; app.marketId = "a";
-    assert.deepEqual(app._marketSnapshot().quote.logistics, view.quote.logistics,
-      "the actual market window uses the same selected route as the authority quote");
+    const snapshot = app._marketSnapshot();
+    assert.equal(snapshot.transportAvailability.ok, true, "the actual market window resolves route availability via V2");
+    assert.deepEqual(
+      snapshot.quote.offers.map((row) => [row.id, row.stock, row.unitPriceCopper]),
+      view.quote.offers.map((row) => [row.id, row.stock, row.unitPriceCopper]),
+      "the actual market window retains identical authoritative stock and prices without V1 route discovery"
+    );
     const context = await app._prepareContext({});
+    assert.equal(context.logisticsOk, true);
     assert.equal(context.canConfirm, true);
     let opened;
     app._showTransport = async options => { opened = options; };

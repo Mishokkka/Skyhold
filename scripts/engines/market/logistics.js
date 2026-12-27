@@ -85,7 +85,8 @@ export function findHoldingRegion(holding = {}, regions = [], resolver = null) {
   return findRegion(holding?.overview?.region, regions, resolver);
 }
 
-function routeGraph(regions = []) {
+export function buildMarketRouteGraph(regions = []) {
+  const byId = new Map();
   const graph = new Map();
   const seen = new Set();
   const ensure = (id) => {
@@ -95,6 +96,7 @@ function routeGraph(regions = []) {
   for (const region of regions ?? []) {
     const from = String(region?.value ?? "").trim();
     if (!from) continue;
+    byId.set(from, region);
     ensure(from);
     for (const link of region?.marketLinks ?? []) {
       const to = String(link?.regionId ?? "").trim();
@@ -117,7 +119,11 @@ function routeGraph(regions = []) {
       ensure(to).push({ ...edge, to: from });
     }
   }
-  return graph;
+  return { byId, graph };
+}
+
+function routeGraph(regions = []) {
+  return buildMarketRouteGraph(regions).graph;
 }
 
 export function requiresAirshipBetweenRegions(fromRegion = null, toRegion = null) {
@@ -128,12 +134,82 @@ export function requiresAirshipBetweenRegions(fromRegion = null, toRegion = null
   );
 }
 
-function edgeTransportModes(edge, fromRegion, toRegion, { allowedModes = null, fromStop = true, toStop = true } = {}) {
+export function edgeAllowedTransportModes(edge, fromRegion, toRegion, { allowedModes = null, fromStop = true, toStop = true } = {}) {
   const mustFly = requiresAirshipBetweenRegions(fromRegion, toRegion);
   return (edge.modes?.length ? edge.modes : Object.keys(TRANSPORT)).filter((mode) => TRANSPORT[mode]
     && (!allowedModes || allowedModes.has(mode)) && (!mustFly || mode === "airship")
     && (!fromStop || !fromRegion?.marketTransportModes || fromRegion.marketTransportModes.includes(mode))
     && (!toStop || !toRegion?.marketTransportModes || toRegion.marketTransportModes.includes(mode)));
+}
+
+const edgeTransportModes = edgeAllowedTransportModes;
+
+/**
+ * Lightweight physical reachability check shared by Politics and V2 rules:
+ * returns true as soon as any open external region is reachable within URS budget,
+ * honoring transport modes, cross-landmass airship requirements, floating last-mile,
+ * and country/condition trade locks without loading V1 or full V2 carrier engines.
+ */
+export function hasReachableExternalMarketRoute({
+  holding = {}, regions = [], accessLevel = null, countries = [], regionFactors = null, isGM = false
+} = {}) {
+  const home = findHoldingRegion(holding, regions);
+  const homeId = String(home?.value ?? "").trim();
+  if (!homeId) return false;
+  const maxAccess = Number.isFinite(accessLevel)
+    ? Math.max(0, Math.floor(accessLevel))
+    : holdingMarketAccessLevel(holding).level;
+  if (maxAccess <= 0) return false;
+
+  const { byId, graph } = buildMarketRouteGraph(regions);
+  if (!byId.has(homeId)) return false;
+  const countryRows = new Map((countries ?? []).map((row) => [String(row?.id ?? ""), row]));
+  const factorsCache = new Map();
+  const factors = (id) => {
+    if (!factorsCache.has(id)) factorsCache.set(id, regionFactors?.(byId.get(id)) ?? {});
+    return factorsCache.get(id);
+  };
+  const regionHidden = (id) => !isGM && countryRows.get(String(byId.get(id)?.countryId ?? id))?.visibility === "gm";
+  const countryDisabled = (id) => countryRows.get(String(byId.get(id)?.countryId ?? id))?.active === false;
+  if (regionHidden(homeId) || countryDisabled(homeId)) return false;
+  if (home.marketEnabled !== false && factors(homeId).enabled === false) return false;
+
+  const floating = ["sky-island", "ship"].includes(String(holding?.type ?? ""));
+  const localAirshipAvailable = Boolean(home.marketTransportModes?.includes("airship"));
+  const bestAccess = new Map([[`${homeId}|`, 0]]);
+  const queue = [{ node: homeId, mode: "", access: 0, hops: 0 }];
+
+  while (queue.length) {
+    let bestIndex = 0;
+    for (let i = 1; i < queue.length; i += 1) {
+      if (queue[i].access < queue[bestIndex].access) bestIndex = i;
+    }
+    const current = queue.splice(bestIndex, 1)[0];
+    const stateKey = `${current.node}|${current.mode}`;
+    if (current.access > (bestAccess.get(stateKey) ?? Infinity)) continue;
+    const fromRegion = byId.get(current.node);
+    for (const edge of graph.get(current.node) ?? []) {
+      const nextAccess = current.access + edge.ursCost;
+      if (nextAccess > maxAccess) continue;
+      if (edge.to === homeId || regionHidden(edge.to)) continue;
+      const toRegion = byId.get(edge.to);
+      if (!toRegion) continue;
+      const modes = edgeAllowedTransportModes(edge, fromRegion, toRegion, { fromStop: true, toStop: true });
+      for (const mode of modes) {
+        if (current.mode && current.mode !== mode) {
+          if (fromRegion?.marketTransportModes && (!fromRegion.marketTransportModes.includes(current.mode) || !fromRegion.marketTransportModes.includes(mode))) continue;
+          if (current.hops > 0 && factors(current.node).enabled === false) continue;
+        }
+        if (floating && current.hops === 0 && mode !== "airship" && !localAirshipAvailable) continue;
+        if (factors(edge.to).enabled !== false && !countryDisabled(edge.to)) return true;
+        const nextKey = `${edge.to}|${mode}`;
+        if (nextAccess >= (bestAccess.get(nextKey) ?? Infinity)) continue;
+        bestAccess.set(nextKey, nextAccess);
+        queue.push({ node: edge.to, mode, access: nextAccess, hops: current.hops + 1 });
+      }
+    }
+  }
+  return false;
 }
 
 export function marketRegionAccessCostMap({ holding = {}, regions = [], dependencies = {} } = {}) {
