@@ -552,6 +552,8 @@ export function mergeHoldingDefaults(holding) {
   merged.gm.playersCanViewPolitics = toBoolean(merged.gm.playersCanViewPolitics, true);
   merged.gm.playersCanUseDirectives = toBoolean(merged.gm.playersCanUseDirectives, false);
   merged.gm.playersCanIssueDecrees = toBoolean(merged.gm.playersCanIssueDecrees, false);
+  merged.gm.arrivalsAllowWithoutRoutes = toBoolean(merged.gm.arrivalsAllowWithoutRoutes, false);
+  merged.gm.arrivalsIsolated = toBoolean(merged.gm.arrivalsIsolated, false);
   merged.gm.politicsCultureThreshold = politicsCultureThreshold(merged);
   merged.gm.politicsIgnoreInstitutionRequirement = toBoolean(merged.gm.politicsIgnoreInstitutionRequirement, false);
   if (!isPlainObject(merged.gm.politicsBalance)) merged.gm.politicsBalance = { version: 1, core: {}, rows: {}, custom: [] };

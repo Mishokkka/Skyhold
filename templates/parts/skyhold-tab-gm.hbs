@@ -103,6 +103,11 @@
             </div>
           </article>
 
+          <article class="fbls-card fbls-gm-card">
+            <h2><i class="fa-solid fa-people-group" aria-hidden="true"></i> Прибывшие</h2>
+            <label class="compact-check fbls-checkbox-label fbls-choice-toggle"><span>Самотёк без маршрутов</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsAllowWithoutRoutes" {{#if holding.gm.arrivalsAllowWithoutRoutes}}checked{{/if}} /></label>
+            <label class="compact-check fbls-checkbox-label fbls-choice-toggle"><span>Изолировать от самотёка</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsIsolated" {{#if holding.gm.arrivalsIsolated}}checked{{/if}} /></label>
+          </article>
           <article class="fbls-card fbls-gm-card fbls-gm-politics-card">
             <h2><i class="fa-solid fa-landmark"></i> Политика</h2>
             <label class="fbls-field"><span data-fbls-tooltip="Минимальное суммарное значение Культуры поселения для открытия разделов Политики. Дополнительно нужен работающий Дом собраний или Ратуша, если требование здания не отключено галочкой ниже.">Культура для открытия</span><input type="number" min="0" max="1000" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.politicsCultureThreshold" value="{{holding.gm.politicsCultureThreshold}}" /></label>

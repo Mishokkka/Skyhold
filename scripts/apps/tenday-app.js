@@ -729,7 +729,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       this.fullscreen = false;
       frame?.classList?.remove?.("is-fullscreen");
       const restore = this._savedNormalPosition ?? this.constructor.DEFAULT_OPTIONS?.position;
-      if (restore && typeof this.setPosition === "function") this.setPosition(restore);
+      if (restore) this._restoreWindowFrame(restore);
+      this._queueWindowFrameSync?.();
     }
     this.requestRender({ focus: false });
   }

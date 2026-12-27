@@ -22,7 +22,10 @@ import { normalizeBuilding } from "../data/normalizers/building.js";
 import { instanceEditCommand } from "../apps/domains/building-commands/instance-edit.js";
 import { describeInstanceFields } from "../apps/domains/building/edit-fields-v74.js";
 import { BUILDING_FIELD_POLICY } from "../apps/domains/building-commands/field-policy.js";
-import { buildArrivalsBoardContext, parseArrivalMemberLines, syncPendingArrivalRetry } from "../apps/arrivals-board.js";
+import { normalizeEventRegionOptions } from "../data/random-events.js";
+import { prepareSequentialTendays } from "../engines/tenday/sequential.js";
+import { COMMAND_ERROR } from "../data/command-result.js";
+import { buildArrivalsBoardContext, handleArrivalsBoardAction, parseArrivalMemberRows, syncPendingArrivalRetry } from "../apps/arrivals-board.js";
 import { executeArrivalOperation } from "../apps/arrival-operation-executor.js";
 import { prepareTendayRandomEvents } from "../apps/domains/events/gm-events.js";
 import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
@@ -124,6 +127,17 @@ export async function checkArrivalsCharacterization() {
   isolatedGraph[0].links = [{ to: "port-a", distanceKm: 180 }];
   assert.equal(holdingHasOpenArrivalRoute(holding, isolatedGraph).open, true, "linked region allows arrivals");
 
+  for (const [outgoing, incoming, open] of [[[], [], false], [["port"], [], true], [[], ["home"], true], [["missing"], [], false]]) {
+    const catalog = normalizeEventRegionOptions([
+      { value: "home", label: "Город", aliases: ["Столица"], marketLinks: outgoing },
+      { value: "port", label: "Порт", marketLinks: incoming },
+      { value: "island", label: "Остров", marketLinks: ["port"] }
+    ]);
+    for (const region of ["HOME", "город", "СТОЛИЦА"]) {
+      assert.equal(holdingHasOpenArrivalRoute({ overview: { region } }, catalog).open, open, region);
+    }
+  }
+
   // 3. Roll engine: guaranteed arrival + family upgrade on excess > 100%, consolidation <= 3 group cards, expiry.
   let genSeq = 0;
   const deterministicGenerator = ({ quantity, arrival }) => Array.from({ length: quantity }, (_, idx) => {
@@ -208,7 +222,20 @@ export async function checkArrivalsCharacterization() {
   assert.equal(populationReputationBonus(readableHeaderHolding(repHolding, { id: "pl", isGM: false })).bonus, 0,
     "player header projection matches GM on excluding hidden and ship-bound residents");
 
-  // Overflow beyond 3 parties of 3 members (10 solos) must not bloat a party to 4 or leave arrived=true with empty groupId
+  // Two ordinary solos within the 3-card budget stay two separate solo cards (never forced into an indivisible party)
+  const twoSolos = rollReputationArrivals(holding, { successes: 2, morale: 17, d100: () => 50,
+    random: () => 0.4, generateMembers: deterministicGenerator });
+  assert.equal(twoSolos.groups.length, 2, "two ordinary solos below cap must remain 2 independent solo cards");
+  assert.equal(twoSolos.groups.every((group) => group.kind === "solo" && group.indivisible === false), true);
+
+  // Late specialist at 4th success gets priority over 3 ordinary solos; only the excess 3rd solo merges into a 2-person party
+  const lateBonus = [90, 90, 90, 10];
+  const prioritized = rollReputationArrivals(holding, { successes: 4, morale: 30, d100: () => lateBonus.shift(),
+    random: () => 0.8, generateMembers: deterministicGenerator });
+  assert.equal(prioritized.groups.length, 3);
+  assert.equal(prioritized.groups[0].rollMeta.upgraded, "specialist");
+  assert.deepEqual(prioritized.groups.map((group) => group.members.length), [1, 2, 1]);
+  assert.equal(prioritized.outcomes.filter((row) => row.arrived).length, 4);
   const overflowRoll = rollReputationArrivals(holding, {
     successes: 10,
     morale: 17, // rawChance = 100%, excess = 0% (all solo)
@@ -594,6 +621,23 @@ export async function checkArrivalsCharacterization() {
     assert.ok(tendayRes.warnings.some((w) => w.includes("Не дождались решения")), "expired open group adds warning");
     assert.equal(tendayHolding.people.arrivalArchive.some((g) => g.id === "old-open" && g.status === "expired"), true);
 
+    const batchSource = clone(tendayHolding);
+    batchSource.gm.calendaria.lastQd = 0;
+    batchSource.people.arrivals = [{ id: "old", status: "open", expiresAtQd: 80, members: [makeFakeMember("А")] }];
+    const batch = await prepareSequentialTendays({ holdingId: batchSource.id, qd: 80, data: { holdings: [batchSource] },
+      prepareSingle: async ({ data }) => {
+        const preparedHolding = clone(data.holdings[0]);
+        const before = preparedHolding.gm.calendaria.lastQd;
+        const after = before + 40;
+        preparedHolding.gm.calendaria.lastQd = after;
+        const events = prepareTendayRandomEvents(fakeApp, preparedHolding, { morale: 20 });
+        if (!before) appendArrivalGroups(preparedHolding, [{ id: "new", status: "draft", expiresAtQd: 80, members: [makeFakeMember("Б")] }]);
+        return { ok: true, preparedHolding, events, clock: { before, after, beforePeriod: before / 40 }, report: { ledger: [] } };
+      } });
+    assert.equal(batch.preparedHolding.people.arrivals.find((group) => group.id === "new").expiresAtQd, 120);
+    assert.deepEqual(batch.events.expiredArrivalGroups.map((group) => group.id), ["old"]);
+    assert.match(batch.events.warnings.join(" "), /Не дождались.*: 1/);
+
     // 8. Step 4: Hiring Agency profile normalization, instance-edit validation, and idempotent monthly candidate generation
     const agencyBuilding = { id: "agency-custom", templateId: "hiring-agency", name: "Агентство Найма", hiringProfile: "invalid-value" };
     normalizeBuilding(agencyBuilding);
@@ -657,7 +701,17 @@ export async function checkArrivalsCharacterization() {
     assert.equal(genDup.skippedDuplicate, true, "repeat generation for same agency and monthIndex is idempotent");
     assert.equal(genDup.groups.length, 0);
 
-    // 9. Step 3: Shared Arrivals board context privacy & member-line parser
+    const hidden = generateHiringAgencyArrivals(agencyRunHolding, { id: "secret", visibility: "gm", name: "Тайное бюро", hiringProfile: "crew" },
+      { monthIndex: 3, generateMembers: deterministicGenerator, random: () => 0.5 });
+    const published = clone(agencyRunHolding);
+    published.people.arrivals = hidden.groups.map((group) => ({ ...group, status: "open" }));
+    assert.equal(published.people.arrivals[0].sourceLabel, "Частный наём");
+    for (const detail of ["Тайное бюро", hidden.profileLabel]) {
+      assert.equal(JSON.stringify(projectArrivalsForUser(published, player1)).includes(detail), false);
+      assert.equal(JSON.stringify(buildArrivalsBoardContext(published, { user: player1 })).includes(detail), false);
+      assert.ok(buildArrivalsBoardContext(published, { user: gmUser }).openGroups[0].gmSecret.includes(detail));
+    }
+
     const boardHolding = mergeHoldingDefaults({
       id: "h-board",
       name: "Лапута",
@@ -719,7 +773,7 @@ export async function checkArrivalsCharacterization() {
     assert.equal(playerBoardJson.includes("СЕКРЕТ_АРХИВА"), false, "player board must never leak archive");
     assert.equal(playerBoardJson.includes("Секретный шпион"), false, "player board must never leak draft group");
 
-    const parsedEdit = parseArrivalMemberLines("Марта Новая | оружейник | 35 | Человек | Упорная", [
+    const parsedEdit = parseArrivalMemberRows([{ memberId: "keep-id", name: "Марта Новая", background: "оружейник", age: 35, traitsText: "А | Б" }], [
       { id: "keep-id", name: "Марта", attributes: { strength: 5, agility: 3, wits: 2, empathy: 2 }, notes: "Особая заметка" }
     ]);
     assert.equal(parsedEdit.ok, true);
@@ -732,16 +786,21 @@ export async function checkArrivalsCharacterization() {
       { id: "m-1", name: "Марта", sex: "Ж", attributes: { strength: 5, agility: 2, wits: 2, empathy: 2 }, notes: "Заметка Марты" },
       { id: "m-2", name: "Отто", sex: "М", attributes: { strength: 2, agility: 2, wits: 5, empathy: 3 }, notes: "Заметка Отто" }
     ];
-    const afterDeleteFirst = parseArrivalMemberLines("Отто | столяр | 31 | Человек", twoMembers);
+    assert.equal(parsedEdit.members[0].traitsText, "А | Б");
+    const renamed = { memberId: "m-2", name: "Марта | Новая", age: 31 };
+    const afterDeleteFirst = parseArrivalMemberRows([renamed], twoMembers);
+    assert.equal(afterDeleteFirst.members[0].notes, "Заметка Отто");
     assert.equal(afterDeleteFirst.ok, true);
     assert.equal(afterDeleteFirst.members[0].id, "m-2", "removing line 1 keeps line 2's own ID");
     assert.equal(afterDeleteFirst.members[0].sex, "М", "removing line 1 never copies line 1's sex");
     assert.equal(afterDeleteFirst.members[0].attributes.wits, 5, "removing line 1 keeps line 2's attributes");
-    const afterReorder = parseArrivalMemberLines("Отто | плотник | 31 | Человек\nМарта | кузнец | 32 | Человек", twoMembers);
+    const afterReorder = parseArrivalMemberRows([renamed, { ...renamed, memberId: "m-1" }, { ...renamed, memberId: "" }], twoMembers);
     assert.equal(afterReorder.ok, true);
-    assert.deepEqual(afterReorder.members.map((m) => m.id), ["m-2", "m-1"], "reordering members matches by name");
-    assert.equal(parseArrivalMemberLines("").ok, false, "empty member lines are rejected");
-    assert.equal(parseArrivalMemberLines("A\nB\nC\nD\nE\nF\nG").ok, false, "more than 6 member lines are rejected");
+    assert.deepEqual(afterReorder.members.map((member) => member.id), ["m-2", "m-1", undefined]);
+    assert.equal(afterReorder.members[2].notes, undefined);
+    assert.equal(parseArrivalMemberRows([]).ok, false);
+    assert.equal(parseArrivalMemberRows(Array(7).fill({ name: "A", age: 25 })).ok, false);
+    for (const age of ["", "oops", 1.5, -1, 121]) assert.match(parseArrivalMemberRows([{ ...renamed, age }], twoMembers).reason, /возраст/);
 
     // syncPendingArrivalRetry clears OUTCOME_UNKNOWN banner once live data confirms the vote
     const retryHost = {
@@ -797,7 +856,8 @@ export async function checkArrivalsCharacterization() {
       const { SkyholdTendayApp } = await import("../apps/tenday-app.js");
       const { SkyholdData } = await import("../data/store.js");
       const origView = SkyholdData.view;
-      SkyholdData.view = () => ({ meta: { revision: 11 }, holdings: [boardHolding] });
+      let revision = 11;
+      SkyholdData.view = () => ({ meta: { revision }, holdings: [boardHolding] });
       try {
         const a1 = SkyholdArrivalsApp.open({ holdingId: boardHolding.id });
         const a2 = SkyholdArrivalsApp.open({ holdingId: boardHolding.id });
@@ -807,6 +867,44 @@ export async function checkArrivalsCharacterization() {
         assert.equal(playerAppCtx.hasHolding, true);
         assert.equal(playerAppCtx.board.draftCount, 0);
         assert.equal(playerAppCtx.board.openCount, 1);
+        const open = boardHolding.people.arrivals.find((group) => group.id === "arr-open");
+        const vote = open.votes[player1.id];
+        delete open.votes[player1.id];
+        let observedBusy;
+        await handleArrivalsBoardAction(a1, "arrival-vote", { dataset: { groupId: open.id, choice: "accept" } }, {
+          holdingId: boardHolding.id, request: async () => {
+            observedBusy = a1._arrivalsBusy;
+            open.votes[player1.id] = vote;
+            for (const hook of hooksMap.values()) if (hook.event === "fblSkyholdDataChanged") hook.fn();
+            throw Object.assign(new Error("timeout"), { code: COMMAND_ERROR.OUTCOME_UNKNOWN });
+          }
+        });
+        assert.equal(observedBusy, true);
+        assert.equal(a1._pendingArrivalRetry, null);
+        assert.equal(a1._arrivalsError, "");
+        globalThis.game.user = gmUser;
+        let unconfirmedWrites = 0;
+        for (const action of ["arrival-decide", "arrival-dismiss"]) {
+          await handleArrivalsBoardAction(a1, action, { dataset: { groupId: open.id, decision: "accept" } }, {
+            holdingId: boardHolding.id, request: async () => { unconfirmedWrites++; }
+          });
+        }
+        assert.equal(unconfirmedWrites, 0);
+        const oldUi = globalThis.ui;
+        let warning, expected;
+        globalThis.ui = { notifications: { warn: (message) => { warning = message; } } };
+        globalThis.foundry.applications.api.DialogV2 = { prompt: async () => { revision++; return { note: "" }; } };
+        try {
+          await handleArrivalsBoardAction(a1, "arrival-decide", { dataset: { groupId: open.id, decision: "accept" } }, {
+            holdingId: boardHolding.id, request: async (operation) => {
+              expected = operation.expectedRevision;
+              if (expected !== revision) throw Object.assign(new Error(), { code: COMMAND_ERROR.CONFLICT });
+              return { ok: true };
+            }
+          });
+          assert.equal(expected, 11);
+          assert.match(warning, /диалог был открыт/);
+        } finally { globalThis.ui = oldUi; }
         await a1.close();
         assert.equal(SkyholdArrivalsApp.instances.has(boardHolding.id), false, "closing SkyholdArrivalsApp removes instance");
         assert.equal(hooksMap.size, 0, "closing SkyholdArrivalsApp cleans up fblSkyholdDataChanged hook");
@@ -891,6 +989,16 @@ export async function checkArrivalsCharacterization() {
         tendayApp._toggleFullscreen();
         assert.equal(tendayApp.fullscreen, false);
         assert.equal(tendayApp.position.width, 940);
+        tendayApp.rendered = true;
+        tendayApp.element = { getBoundingClientRect: () => ({ ...tendayApp.position }) };
+        for (const [width, height] of [[940, 760], [1120, 800]]) {
+          const normal = { width, height, left: 103, top: 62 };
+          tendayApp.position = { ...normal };
+          tendayApp._toggleFullscreen();
+          tendayApp._toggleFullscreen();
+          assert.deepEqual(tendayApp.position, normal);
+        }
+        tendayApp.element = null;
 
         // Preview phase locks new arrivals hint while showing current board
         tendayApp.phase = "preview";

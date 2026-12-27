@@ -329,6 +329,12 @@
   min-width: 420px;
 }
 
+.fbls-arrivals-dialog-form [data-member-list] {
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: var(--fbls-gap-xs);
+}
+
 .fbls-arrivals-dialog-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

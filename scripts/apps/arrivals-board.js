@@ -236,16 +236,6 @@ export function buildArrivalsBoardContext(holding, {
   };
 }
 
-function serializeMembersToLines(members = []) {
-  return (Array.isArray(members) ? members : []).map((member) => [
-    String(member?.name ?? "").trim(),
-    String(member?.background ?? "").trim(),
-    Number.isFinite(Number(member?.age)) ? String(Math.floor(Number(member.age))) : "",
-    String(member?.race ?? "").trim(),
-    String(member?.traitsText ?? "").trim()
-  ].join(" | ")).join("\n");
-}
-
 export function syncPendingArrivalRetry(host, holding, user = globalThis.game?.user) {
   const pending = host?._pendingArrivalRetry;
   if (!pending || host?._arrivalsBusy || !holding) return false;
@@ -269,75 +259,76 @@ export function syncPendingArrivalRetry(host, holding, user = globalThis.game?.u
   return true;
 }
 
-export function parseArrivalMemberLines(rawText = "", existingMembers = []) {
-  const lines = String(rawText ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (!lines.length || lines.length > MAX_ARRIVAL_MEMBERS_PER_GROUP) {
-    return { ok: false, reason: `Укажите от 1 до ${MAX_ARRIVAL_MEMBERS_PER_GROUP} прибывших (по одному в строке).` };
+export function parseArrivalMemberRows(rows, existingMembers = []) {
+  if (!rows.length || rows.length > MAX_ARRIVAL_MEMBERS_PER_GROUP) {
+    return { ok: false, reason: `В группе должно быть от 1 до ${MAX_ARRIVAL_MEMBERS_PER_GROUP} участников.` };
   }
-  const existing = Array.isArray(existingMembers) ? existingMembers : [];
-  const parsedRows = lines.map((line, index) => {
-    const parts = line.split("|").map((part) => part.trim());
-    return { index, parts, name: parts[0] ?? "" };
-  });
-  const missingName = parsedRows.find((row) => !row.name);
-  if (missingName) return { ok: false, reason: `Строка ${missingName.index + 1}: укажите имя прибывшего.` };
-
-  // Match existing members by normalized name first so deleting or reordering rows never transfers
-  // another character's ID, sex, attributes, appearance, or notes. Fall back to positional matching
-  // only for 1-to-1 renames when the group size is unchanged.
-  const usedExisting = new Set();
-  const matchedByRow = new Map();
-  for (const row of parsedRows) {
-    const targetName = row.name.toLocaleLowerCase("ru");
-    const matchIndex = existing.findIndex((member, idx) => !usedExisting.has(idx)
-      && String(member?.name ?? "").trim().toLocaleLowerCase("ru") === targetName);
-    if (matchIndex >= 0) {
-      usedExisting.add(matchIndex);
-      matchedByRow.set(row.index, existing[matchIndex]);
-    }
-  }
-  if (parsedRows.length === existing.length) {
-    for (const row of parsedRows) {
-      if (!matchedByRow.has(row.index) && !usedExisting.has(row.index) && existing[row.index]) {
-        usedExisting.add(row.index);
-        matchedByRow.set(row.index, existing[row.index]);
-      }
-    }
-  }
-
+  const existing = new Map(existingMembers.map((member) => [member.id, member]));
   const members = [];
-  for (const row of parsedRows) {
-    const { parts, name } = row;
-    const prior = matchedByRow.has(row.index) ? clone(matchedByRow.get(row.index)) : {};
-    const background = parts[1] !== undefined && parts[1] !== "" ? parts[1] : (prior.background || "переселенец");
-    const hasPriorAge = prior.age !== undefined && prior.age !== null && prior.age !== "";
-    const parsedAge = parts[2] !== undefined && parts[2] !== "" ? Number(parts[2]) : (hasPriorAge ? Number(prior.age) : NaN);
-    const age = Number.isFinite(parsedAge) && parsedAge >= 0 ? Math.min(120, Math.floor(parsedAge)) : 28;
-    const race = parts[3] !== undefined && parts[3] !== "" ? parts[3] : (prior.race || "Человек");
-    const traitsText = parts[4] !== undefined ? parts[4] : String(prior.traitsText ?? "");
-    members.push({
-      ...prior,
-      name,
-      background,
-      age,
-      race,
-      traitsText
-    });
+  for (const row of rows) {
+    const prior = existing.get(row.memberId);
+    if (row.memberId && !prior) return { ok: false, reason: "Состав группы изменился. Откройте заявку заново." };
+    existing.delete(row.memberId);
+    const name = String(row.name ?? "").trim();
+    if (!name) return { ok: false, reason: "Укажите имя каждого участника." };
+    const age = Number(row.age);
+    if (!String(row.age ?? "").trim() || !Number.isInteger(age) || age < 0 || age > 120) {
+      return { ok: false, reason: `${name}: укажите целый возраст от 0 до 120 лет.` };
+    }
+    members.push({ ...(prior ? clone(prior) : {}), name, age,
+      background: row.background?.trim() || "переселенец", race: row.race?.trim() || "Человек",
+      traitsText: row.traitsText?.trim() ?? "" });
   }
   return { ok: true, members };
+}
+
+function memberRowHtml(member = {}) {
+  const field = (key, label, fallback = "", attributes = 'type="text"') => `
+    <label class="fbls-field"><span>${label}</span>
+      <input ${attributes} name="${key}" value="${escapeHtml(String(member[key] ?? fallback))}" />
+    </label>`;
+  return `<div class="fbls-arrivals-dialog-row" data-member-id="${escapeHtml(member.id ?? "")}">
+    ${field("name", "Имя", "", 'type="text" required')}
+    ${field("background", "Прошлое", "переселенец")}
+    ${field("age", "Возраст", 28, 'type="number" min="0" max="120" step="1" required')}
+    ${field("race", "Раса", "Человек")}
+    ${field("traitsText", "Черты")}
+    <button type="button" class="fbls-button compact" data-remove-member>Удалить участника</button>
+  </div>`;
+}
+
+function bindMemberEditor(event, dialog) {
+  const container = dialog?.element ?? event?.target?.element ?? event?.target;
+  const root = container?.querySelector?.(".fbls-arrivals-dialog-form");
+  const list = root?.querySelector?.("[data-member-list]");
+  const add = root?.querySelector?.("[data-add-member]");
+  if (!list || !add) return;
+  const refresh = () => {
+    add.disabled = list.childElementCount >= MAX_ARRIVAL_MEMBERS_PER_GROUP;
+    for (const button of list.querySelectorAll("[data-remove-member]")) button.disabled = list.childElementCount <= 1;
+  };
+  add.onclick = () => {
+    if (list.childElementCount >= MAX_ARRIVAL_MEMBERS_PER_GROUP) return;
+    list.insertAdjacentHTML("beforeend", memberRowHtml());
+    refresh();
+    list.lastElementChild.querySelector("input").focus();
+  };
+  list.onclick = (click) => {
+    if (!click.target.closest("[data-remove-member]") || list.childElementCount <= 1) return;
+    click.target.closest("[data-member-id]").remove();
+    refresh();
+    add.focus();
+  };
+  refresh();
 }
 
 function arrivalFormHtml({
   mode = "add",
   title = "",
   kind = "solo",
-  indivisible = true,
   publicHook = "",
   gmSecret = "",
-  membersText = "",
+  members = [],
   showResetVotes = false
 } = {}) {
   const kindOptions = [
@@ -356,10 +347,7 @@ function arrivalFormHtml({
           <span>Тип группы</span>
           <select name="kind">${kindOptions}</select>
         </label>
-        <label class="fbls-field fbls-arrivals-checkbox">
-          <input type="checkbox" name="indivisible" ${indivisible ? "checked" : ""} />
-          <span>Неделимая группа (для 2+ чел.)</span>
-        </label>
+        <span>Группы из двух и более участников принимаются или отклоняются целиком.</span>
       </div>
       <label class="fbls-field">
         <span>Публичный повод / описание (видно игрокам)</span>
@@ -369,10 +357,8 @@ function arrivalFormHtml({
         <span>Секрет ГМа (скрыто от игроков)</span>
         <textarea name="gmSecret" rows="2" maxlength="1000" placeholder="Скрытые мотивы, связь с фракцией, сюжетный крючок">${escapeHtml(gmSecret)}</textarea>
       </label>
-      <label class="fbls-field">
-        <span>Участники (1–${MAX_ARRIVAL_MEMBERS_PER_GROUP}, по одному в строке: Имя | Прошлое | Возраст | Раса | Черты)</span>
-        <textarea name="membersLines" rows="4" placeholder="Марта Келлер | кузнец | 32 | Человек | Трудолюбивый">${escapeHtml(membersText)}</textarea>
-      </label>
+      <div class="fbls-stack" data-member-list>${(members.length ? members : [{}]).map(memberRowHtml).join("")}</div>
+      <button type="button" class="fbls-button compact" data-add-member>Добавить участника</button>
       ${mode === "add" ? `
         <div class="fbls-arrivals-dialog-row">
           <label class="fbls-field fbls-arrivals-checkbox">
@@ -396,12 +382,13 @@ function arrivalFormHtml({
 }
 
 async function promptArrivalGroupForm(config = {}) {
-  const DialogV2 = foundryDialogV2();
+  const DialogV2 = foundryDialogV2({ optional: true });
   if (!DialogV2?.prompt) return null;
   return DialogV2.prompt({
     classes: ["fbl-skyhold", "fbl-skyhold-arrival-dialog"],
     window: { title: config.dialogTitle || "Группа прибывших" },
     content: arrivalFormHtml(config),
+    render: bindMemberEditor,
     ok: {
       label: config.okLabel || "Сохранить",
       icon: "fa-solid fa-check",
@@ -410,10 +397,12 @@ async function promptArrivalGroupForm(config = {}) {
         return {
           title: String(form?.elements?.namedItem?.("title")?.value ?? "").trim(),
           kind: String(form?.elements?.namedItem?.("kind")?.value ?? "solo").trim(),
-          indivisible: Boolean(form?.elements?.namedItem?.("indivisible")?.checked),
           publicHook: String(form?.elements?.namedItem?.("publicHook")?.value ?? "").trim(),
           gmSecret: String(form?.elements?.namedItem?.("gmSecret")?.value ?? "").trim(),
-          membersLines: String(form?.elements?.namedItem?.("membersLines")?.value ?? ""),
+          rows: Array.from(form.querySelectorAll("[data-member-id]"), (row) => ({
+            memberId: row.dataset.memberId,
+            ...Object.fromEntries(Array.from(row.querySelectorAll("input"), (input) => [input.name, input.value]))
+          })),
           publish: Boolean(form?.elements?.namedItem?.("publish")?.checked),
           openForPlayers: Boolean(form?.elements?.namedItem?.("openForPlayers")?.checked),
           resetVotes: Boolean(form?.elements?.namedItem?.("resetVotes")?.checked)
@@ -425,8 +414,8 @@ async function promptArrivalGroupForm(config = {}) {
 }
 
 async function promptDecisionDialog(group, decision, housing) {
-  const DialogV2 = foundryDialogV2();
-  if (!DialogV2?.prompt) return { note: "" };
+  const DialogV2 = foundryDialogV2({ optional: true });
+  if (!DialogV2?.prompt) return null;
   const isAccept = decision === "accept";
   const count = group?.members?.length ?? 0;
   const warning = isAccept ? liveHousingWarning(count, housing.freeBeds) : "";
@@ -459,8 +448,8 @@ async function promptDecisionDialog(group, decision, housing) {
 }
 
 async function confirmDismissDialog(group) {
-  const DialogV2 = foundryDialogV2();
-  if (!DialogV2?.confirm) return true;
+  const DialogV2 = foundryDialogV2({ optional: true });
+  if (!DialogV2?.confirm) return false;
   return Boolean(await DialogV2.confirm({
     classes: ["fbl-skyhold", "fbl-skyhold-arrival-dialog"],
     window: { title: "Удалить заявку прибывших" },
@@ -477,7 +466,7 @@ function currentHoldingAndRevision(holdingId) {
   return { data, holding, revision: Number(data?.meta?.revision ?? 0) };
 }
 
-async function submitArrivalOperation(host, { holdingId, action, payload = {}, operationId = "", expectedRevision = null }) {
+async function submitArrivalOperation(host, { holdingId, action, payload = {}, operationId = "", expectedRevision = null }, request) {
   if (host._arrivalsBusy) return null;
   host._arrivalsBusy = true;
   host._arrivalsError = "";
@@ -485,7 +474,7 @@ async function submitArrivalOperation(host, { holdingId, action, payload = {}, o
   const opId = String(operationId || makeId("arrival", 20));
   const revision = Number.isSafeInteger(expectedRevision) ? expectedRevision : currentHoldingAndRevision(holdingId).revision;
   try {
-    const result = await requestArrivalOperation({
+    const result = await request({
       operationId: opId,
       holdingId,
       expectedRevision: revision,
@@ -507,7 +496,9 @@ async function submitArrivalOperation(host, { holdingId, action, payload = {}, o
     } else if (error?.code === COMMAND_ERROR.CONFLICT) {
       host._pendingArrivalRetry = null;
       host._arrivalsError = "";
-      globalThis.ui?.notifications?.warn?.(error.message || "Данные поселения обновились — повторите действие.");
+      globalThis.ui?.notifications?.warn?.(["decide", "dismiss", "edit"].includes(action)
+        ? "Пока диалог был открыт, данные поселения изменились. Проверьте состав и повторите действие."
+        : error.message || "Данные поселения обновились — повторите действие.");
     } else {
       host._pendingArrivalRetry = null;
       host._arrivalsError = String(error?.message || "Не удалось выполнить действие со списком прибывших.");
@@ -515,11 +506,21 @@ async function submitArrivalOperation(host, { holdingId, action, payload = {}, o
     return null;
   } finally {
     host._arrivalsBusy = false;
+    if (host._pendingArrivalRetry) syncPendingArrivalRetry(host, currentHoldingAndRevision(holdingId).holding, globalThis.game?.user);
     host.requestRender?.({ focus: false });
   }
 }
 
-export async function handleArrivalsBoardAction(host, action, element, { holdingId } = {}) {
+function notifyPublished(holdingId, groupIds) {
+  if (!emitArrivalsPublished({ holdingId, groupIds })) {
+    globalThis.ui?.notifications?.warn?.("Опубликовано, но socket недоступен. Игроки не получили всплывающее приглашение.");
+    return false;
+  }
+  return true;
+}
+
+export async function handleArrivalsBoardAction(host, action, element, { holdingId, request = requestArrivalOperation } = {}) {
+  const submit = (operation) => submitArrivalOperation(host, operation, request);
   const id = String(holdingId || host?.holdingId || "").trim();
   if (!id) return false;
   const isGM = Boolean(globalThis.game?.user?.isGM);
@@ -527,7 +528,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
   if (action === "arrival-retry") {
     const pending = host._pendingArrivalRetry;
     if (!pending || String(pending.holdingId ?? "") !== id) return true;
-    await submitArrivalOperation(host, pending);
+    await submit(pending);
     return true;
   }
 
@@ -546,7 +547,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     const current = String(element?.dataset?.currentVote ?? "").trim();
     if (!groupId || !choice) return true;
     const nextChoice = current === choice ? "clear" : choice;
-    await submitArrivalOperation(host, {
+    await submit({
       holdingId: id,
       action: "vote",
       payload: { groupId, choice: nextChoice }
@@ -560,7 +561,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     const publishAll = element?.dataset?.publishAll === "1";
     const groupId = String(element?.dataset?.groupId ?? "").trim();
     const notify = element?.dataset?.notifyPlayers === "1";
-    const result = await submitArrivalOperation(host, {
+    const result = await submit({
       holdingId: id,
       action: "publish",
       payload: {
@@ -570,7 +571,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     });
     if (result?.ok) {
       if (notify && Array.isArray(result.publishedIds) && result.publishedIds.length) {
-        emitArrivalsPublished({ holdingId: id, groupIds: result.publishedIds });
+        if (!notifyPublished(id, result.publishedIds)) return true;
         globalThis.ui?.notifications?.info?.(`Опубликовано групп: ${result.publishedIds.length}. Игрокам отправлено уведомление.`);
       } else {
         globalThis.ui?.notifications?.info?.(result.summary || "Опубликовано для голосования.");
@@ -598,13 +599,14 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     const groupId = String(element?.dataset?.groupId ?? "").trim();
     const decision = String(element?.dataset?.decision ?? "").trim();
     if (!groupId || !["accept", "reject"].includes(decision)) return true;
-    const { holding } = currentHoldingAndRevision(id);
+    const { holding, revision } = currentHoldingAndRevision(id);
     const group = (holding?.people?.arrivals ?? []).find((row) => String(row?.id ?? "") === groupId);
     if (!group) return true;
     const answer = await promptDecisionDialog(group, decision, holdingHousingAvailability(holding));
     if (!answer) return true;
-    const result = await submitArrivalOperation(host, {
+    const result = await submit({
       holdingId: id,
+      expectedRevision: revision,
       action: "decide",
       payload: { groupId, decision, note: answer.note }
     });
@@ -615,13 +617,14 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
   if (action === "arrival-dismiss") {
     const groupId = String(element?.dataset?.groupId ?? "").trim();
     if (!groupId) return true;
-    const { holding } = currentHoldingAndRevision(id);
+    const { holding, revision } = currentHoldingAndRevision(id);
     const group = (holding?.people?.arrivals ?? []).find((row) => String(row?.id ?? "") === groupId);
     if (!group) return true;
     const confirmed = await confirmDismissDialog(group);
     if (!confirmed) return true;
-    const result = await submitArrivalOperation(host, {
+    const result = await submit({
       holdingId: id,
+      expectedRevision: revision,
       action: "dismiss",
       payload: { groupId }
     });
@@ -630,7 +633,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
   }
 
   if (action === "arrival-expire") {
-    const result = await submitArrivalOperation(host, {
+    const result = await submit({
       holdingId: id,
       action: "expire",
       payload: {}
@@ -644,24 +647,23 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
       mode: "add",
       dialogTitle: "Добавить сюжетного прибывшего или группу",
       okLabel: "Добавить",
-      kind: "solo",
-      indivisible: true
+      kind: "solo"
     });
     if (!form) return true;
-    const parsed = parseArrivalMemberLines(form.membersLines);
+    const parsed = parseArrivalMemberRows(form.rows);
     if (!parsed.ok) {
       host._arrivalsError = parsed.reason;
       host.requestRender?.({ focus: false });
       return true;
     }
     const publishNow = Boolean(form.publish || form.openForPlayers);
-    const result = await submitArrivalOperation(host, {
+    const result = await submit({
       holdingId: id,
       action: "add-custom",
       payload: {
         title: form.title,
         kind: parsed.members.length > 1 ? (form.kind === "solo" ? "party" : form.kind) : "solo",
-        indivisible: parsed.members.length > 1 ? form.indivisible : false,
+        indivisible: parsed.members.length > 1,
         publicHook: form.publicHook,
         gmSecret: form.gmSecret,
         source: "gm",
@@ -673,7 +675,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     });
     if (result?.ok) {
       if (form.openForPlayers && result.groupId) {
-        emitArrivalsPublished({ holdingId: id, groupIds: [result.groupId] });
+        if (!notifyPublished(id, [result.groupId])) return true;
       }
       globalThis.ui?.notifications?.info?.(result.summary || "Группа добавлена.");
     }
@@ -683,7 +685,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
   if (action === "arrival-edit") {
     const groupId = String(element?.dataset?.groupId ?? "").trim();
     if (!groupId) return true;
-    const { holding } = currentHoldingAndRevision(id);
+    const { holding, revision } = currentHoldingAndRevision(id);
     const group = (holding?.people?.arrivals ?? []).find((row) => String(row?.id ?? "") === groupId);
     if (!group) return true;
     const voteSummary = summarizeArrivalVotes(group);
@@ -693,27 +695,27 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
       okLabel: "Сохранить",
       title: group.title,
       kind: group.kind,
-      indivisible: (group.members?.length ?? 0) > 1 ? group.indivisible : true,
       publicHook: group.publicHook,
       gmSecret: group.gmSecret,
-      membersText: serializeMembersToLines(group.members),
+      members: group.members,
       showResetVotes: group.status === "open" && voteSummary.total > 0
     });
     if (!form) return true;
-    const parsed = parseArrivalMemberLines(form.membersLines, group.members);
+    const parsed = parseArrivalMemberRows(form.rows, group.members);
     if (!parsed.ok) {
       host._arrivalsError = parsed.reason;
       host.requestRender?.({ focus: false });
       return true;
     }
-    const result = await submitArrivalOperation(host, {
+    const result = await submit({
       holdingId: id,
+      expectedRevision: revision,
       action: "edit",
       payload: {
         groupId,
         title: form.title,
         kind: parsed.members.length > 1 ? (form.kind === "solo" ? "party" : form.kind) : "solo",
-        indivisible: parsed.members.length > 1 ? form.indivisible : false,
+        indivisible: parsed.members.length > 1,
         publicHook: form.publicHook,
         gmSecret: form.gmSecret,
         resetVotes: form.resetVotes,

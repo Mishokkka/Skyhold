@@ -276,12 +276,13 @@ async _runTendayCycleV74(data, holding, options) {
       if (period.periodIndex % 3 !== 0 || !arrivalsEngine) return;
       const monthIndex = period.periodIndex / 3;
       const endQd = Number.isFinite(Number(period.endQd)) ? Number(period.endQd) : (Number(owner?.gm?.calendaria?.lastQd) || 0) + 40;
+      report.expiredArrivals = arrivalsEngine.expireStaleArrivals(owner, endQd, period.preparedAt ? { at: period.preparedAt } : {});
       for (const agency of owner.buildings.list) {
         if (String(agency.templateId || agency.id) !== "hiring-agency") continue;
         const worked = report.production.operations.some((row) => row.sourceId === agency.id && row.workQd > 0
           && row.fulfillsFunctions.includes("culture"));
         if (!worked) continue;
-        const opId = `${period.operationId || "economy"}:hiring-agency:${agency.id}:month-${monthIndex}`;
+        const opId = `hiring-agency:${agency.id}:month-${monthIndex}`;
         if (findHoldingOperation(owner, opId)) continue;
         const generated = arrivalsEngine.generateHiringAgencyArrivals(owner, agency, {
           monthIndex,

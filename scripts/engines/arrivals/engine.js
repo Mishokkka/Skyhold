@@ -68,27 +68,17 @@ export function holdingHasOpenArrivalRoute(holding = {}, regionOptions = []) {
     return { open: false, reason: "Поселение изолировано настройкой ГМа." };
   }
   const regions = Array.isArray(regionOptions) ? regionOptions : [];
-  const hasRouteGraph = regions.some((region) => Array.isArray(region?.links) && region.links.length > 0);
-  if (!hasRouteGraph) {
-    return { open: true, reason: "" };
-  }
-  const regionId = String(holding?.overview?.region ?? "").trim();
-  if (!regionId) {
-    return { open: true, reason: "" };
-  }
-  const current = regions.find((region) => String(region?.value ?? "") === regionId);
-  if (!current) {
-    return { open: true, reason: "" };
-  }
-  const hasDirectLink = Array.isArray(current.links) && current.links.some((link) => {
-    const target = String(link?.to ?? link?.regionId ?? link ?? "").trim();
-    return target && target !== regionId;
-  });
-  if (hasDirectLink) return { open: true, reason: "" };
-  const hasInboundLink = regions.some((region) => String(region?.value ?? "") !== regionId
-    && Array.isArray(region?.links)
-    && region.links.some((link) => String(link?.to ?? link?.regionId ?? link ?? "").trim() === regionId));
-  if (hasInboundLink) return { open: true, reason: "" };
+  const linksOf = (region) => region?.marketLinks ?? region?.links ?? [];
+  if (!regions.some((region) => linksOf(region).length)) return { open: true, reason: "" };
+  const key = (value) => String(value ?? "").trim().toLowerCase();
+  const regionId = key(holding?.overview?.region);
+  const current = regions.find((region) => [region.value, region.label, ...(region.aliases ?? [])]
+    .some((value) => key(value) === regionId));
+  if (!regionId || !current) return { open: true, reason: "" };
+  const connects = (from, to) => linksOf(from).some((link) =>
+    key(typeof link === "string" ? link : link?.regionId ?? link?.to ?? link?.targetId) === key(to.value));
+  if (regions.some((other) => other.value && other.value !== current.value
+    && (connects(current, other) || connects(other, current)))) return { open: true, reason: "" };
   return { open: false, reason: "У региона поселения нет открытых маршрутов: самотёк отключён." };
 }
 
@@ -320,23 +310,28 @@ export function rollReputationArrivals(holding = {}, {
     });
   }
 
-  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per tenday.
-  // Excess non-family, non-specialist solo arrivals merge into ordinary parties up to 3 members;
-  // families and specialists never get forcibly merged with strangers, and overflow beyond capacity
-  // is explicitly recorded as not arrived rather than silently dropped.
+  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per roll.
+  // Upgraded families/specialists get card slots first; ordinary solos fill remaining card slots
+  // individually and ONLY excess solos beyond the 3-card budget merge into ordinary parties (<= 3).
+  const ordinary = (item) => item.kind === "solo" && item.upgraded !== "specialist";
+  const priorityItems = rawGroups.filter((item) => !ordinary(item));
+  const soloItems = rawGroups.filter(ordinary);
   const consolidated = [];
   const overflowIndices = new Set();
-  for (const item of rawGroups) {
+
+  for (const item of priorityItems) {
+    if (consolidated.length < MAX_REPUTATION_GROUPS_PER_PERIOD) consolidated.push(item);
+    else for (const idx of item.successIndices) overflowIndices.add(idx);
+  }
+
+  const soloTargets = [];
+  for (const item of soloItems) {
     if (consolidated.length < MAX_REPUTATION_GROUPS_PER_PERIOD) {
       consolidated.push(item);
+      soloTargets.push(item);
       continue;
     }
-    const canMergeItem = item.kind === "solo" && item.upgraded !== "specialist";
-    const mergeTarget = canMergeItem
-      ? consolidated.find((target) => target.kind !== "family"
-        && target.upgraded !== "specialist"
-        && target.members.length + item.members.length <= 3)
-      : null;
+    const mergeTarget = soloTargets.find((target) => target.members.length + item.members.length <= 3);
     if (mergeTarget) {
       mergeTarget.members.push(...item.members);
       mergeTarget.successIndices.push(...item.successIndices);
@@ -527,19 +522,21 @@ export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
     const surname = kind === "family" ? applySharedFamilySurname(generated) : "";
     const backgrounds = [...new Set(generated.map((member) => String(member.background ?? "").trim()).filter(Boolean))].slice(0, 3);
     const bgText = backgrounds.length ? ` (${backgrounds.join(", ")})` : "";
-    const publicHook = kind === "family"
+    const hidden = agency?.visibility === "gm";
+    const sourceLabel = `${agencyName} · ${profileLabel}`;
+    const publicHook = hidden ? "Заявка на частный наём." : kind === "family"
       ? `Семья подобрана через ${agencyName} по профилю «${profileLabel}»${bgText}.`
       : `Кандидат подобран через ${agencyName} по профилю «${profileLabel}»${bgText}.`;
 
     const group = normalizeArrivalGroup({
       id: `${idPrefix}${index}`,
       source: "hiring-agency",
-      sourceLabel: `${agencyName} · ${profileLabel}`,
+      sourceLabel: hidden ? "Частный наём" : sourceLabel,
       kind,
       indivisible: generated.length > 1,
       title: groupTitleFor(kind, generated, surname),
       publicHook,
-      gmSecret: "",
+      gmSecret: hidden ? sourceLabel : "",
       housingNote: buildHousingNote(generated.length, housing.freeBeds),
       status: "draft",
       createdAtQd: nowQd,

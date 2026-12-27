@@ -118,6 +118,7 @@ export async function prepareSingleTenday(input, deps) {
   const events = typeof deps.prepareEvents === "function"
     ? deps.prepareEvents(previewHolding, {
       periods: eventPeriods,
+      expiredArrivals: rawReport.expiredArrivals,
       operationId,
       regionOptions: data?.catalog?.eventRegions,
       control: eventPeriods === 1 ? (rawReport?.morale?.control ?? null) : null,

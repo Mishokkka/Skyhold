@@ -558,12 +558,21 @@ export async function checkFinanceRuntimeCharacterization() {
       };
     };
     const monthEnd = makeAgencyHolding(80, "specialists"); // periodIndex 3 -> periodIndex % 3 === 0
+    monthEnd.people.arrivals = Array.from({ length: 40 }, (_, index) => ({ id: `old-${index}`, status: "open",
+      expiresAtQd: 120, members: [{ name: `Гость ${index}` }] }));
     const res = await harness._runTendayCycleV74(
       { holdings: [monthEnd], catalog: { resources: [] } },
       monthEnd,
       { operationId: "agency-period-3", preparedAt: "2026-08-11T10:07:00.000Z", rationUnitsPerResident: 0 }
     );
     assert.equal(res.ok, true);
+    assert.equal(res.report.expiredArrivals.expiredGroups.length, 40);
+    assert.equal(res.report.expiredArrivals.openExpiredCount, 40);
+    assert.equal(monthEnd.log[0].payload.droppedCount, 0);
+    const { prepareTendayRandomEvents } = await import("../apps/domains/events/gm-events.js");
+    const events = prepareTendayRandomEvents(harness, monthEnd, { expiredArrivals: res.report.expiredArrivals, morale: 20 });
+    assert.match(events.warnings.join(" "), /Не дождались.*: 40/);
+    assert.equal(events.expiredArrivalGroups.length, 40);
     assert.equal(monthEnd.people.list.length, 1, "Hiring Agency must never create residents automatically");
     assert.ok(monthEnd.people.arrivals.length >= 1 && monthEnd.people.arrivals.length <= 2,
       "monthly v74 tenday (period 3) must generate 1-2 targeted Hiring Agency draft groups");
@@ -577,6 +586,14 @@ export async function checkFinanceRuntimeCharacterization() {
     assert.equal(monthEnd.log[0].payload?.hiringProfile, "specialists");
     assert.ok(res.report.work.some((line) => line.startsWith("Агентство Найма (черновик ГМа): ")),
       "GM tenday work report must include prefixed Hiring Agency draft notice");
+
+    const replay = makeAgencyHolding(80, "specialists");
+    replay.log = structuredClone(monthEnd.log);
+    const replayResult = await harness._runTendayCycleV74({ holdings: [replay], catalog: { resources: [] } }, replay,
+      { operationId: "different-run", preparedAt: "2026-08-11T10:08:00.000Z", rationUnitsPerResident: 0 });
+    assert.equal(replayResult.ok, true);
+    assert.equal(replay.people.arrivals.length, 0, "dismissed agency drafts cannot regenerate within the same month");
+    assert.equal(replay.log.length, 1);
 
     const nonMonthEnd = makeAgencyHolding(0, "workers"); // periodIndex 1 -> not a month boundary
     const firstRes = await harness._runTendayCycleV74(
