@@ -125,7 +125,7 @@ export function generatorOptionSets(config = {}) {
 function generateResident({ sampled, arrival, ageMode, traitMode, random }) {
   const { culture, raceId, raceLabel, sexMode } = sampled;
   const subrace = sampled.subrace || "-";
-  const profile = CULTURE_PROFILES[culture] ?? CULTURE_PROFILES["Нованд"];
+  const profile = Object.hasOwn(CULTURE_PROFILES, culture) ? CULTURE_PROFILES[culture] : CULTURE_PROFILES["Нованд"];
   const sex = sexMode === "neutral" ? "Н" : (chance(50, random) ? "М" : "Ж");
   const namePool = sex === "Н"
     ? [...(profile.male ?? []), ...(profile.female ?? [])]

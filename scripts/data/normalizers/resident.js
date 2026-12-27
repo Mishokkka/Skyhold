@@ -1,4 +1,4 @@
-import { AGE_THRESHOLDS, ageGroupFromAge, detectRaceKeyFromText, normalizeBelief, normalizeResidentAttribute, normalizeStoredAge, representativeAgeForGroup } from "../../generators/resident-rules.js";
+import { AGE_THRESHOLDS, ageGroupFromAge, normalizeBelief, normalizeResidentAttribute, normalizeStoredAge, representativeAgeForGroup } from "../../generators/resident-rules.js";
 import { isPlainObject, makeId, toBoolean, toNumber } from "../utils.js";
 import { normalizePersonWorkAllocations } from "../work-allocations.js";
 import { normalizeWorkerTypeSet } from "./building.js";
@@ -79,9 +79,7 @@ export function normalizePerson(person) {
   let raceId = "";
   if (Object.hasOwn(person, "raceId")) {
     const rawRaceId = String(person.raceId ?? "").trim();
-    const validRaceId = rawRaceId && Object.hasOwn(AGE_THRESHOLDS, rawRaceId) ? rawRaceId : "";
-    const detected = detectRaceKeyFromText(person.race, person.subrace);
-    raceId = detected || validRaceId;
+    raceId = rawRaceId && Object.hasOwn(AGE_THRESHOLDS, rawRaceId) ? rawRaceId : "";
     person.raceId = raceId;
   }
   person.ageGroup = String(person.ageGroup ?? "Вз");

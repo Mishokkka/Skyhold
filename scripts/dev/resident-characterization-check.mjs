@@ -23,6 +23,7 @@ import {
   AGE_GROUP_ATTRIBUTE_BUDGETS,
   normalizeResidentAttribute,
   outstandingAttributeKeys,
+  resolveCatalogRaceId,
   workerTypeFromAttributes
 } from "../generators/resident-rules.js";
 
@@ -189,10 +190,63 @@ function checkRegionalGeneration() {
   normalizePerson(normalizedDwarf);
   assert.equal(normalizedDwarf.ageGroup, "Вз", "normalizePerson must preserve dwarf ageGroup for renamed race labels");
   assert.equal(normalizedDwarf.raceId, "dwarf");
-  normalizedDwarf.race = "Гоблин";
-  normalizePerson(normalizedDwarf);
-  assert.equal(normalizedDwarf.raceId, "goblin", "explicitly editing race to a known race must update raceId");
-  assert.equal(normalizedDwarf.ageGroup, "Ст");
+
+  // M1: substring in custom race label ("Норки" contains "орк") must never hijack canonical raceId.
+  const norkiData = {
+    catalog: {
+      eventRegions: [{ value: "bay", countryId: "woods" }],
+      races: [{ id: "elf", label: "Норки", sexMode: "binary", subraces: { Горка: 1 }, countrySharePct: 100 }],
+      marketEconomy: { countries: [{ id: "woods", population: { cultures: { Нованд: 1 }, races: { elf: 1 }, faiths: { Лес: 1 } } }] }
+    }
+  };
+  const norki = generateResidents({
+    holding, data: norkiData, ageMode: "adults", quantity: 1, random: () => 0.45
+  })[0];
+  assert.equal(norki.race, "Норки");
+  assert.equal(norki.raceId, "elf");
+  assert.ok(norki.age >= 30 && norki.age < 90, "renamed elf adult age must stay within elf range");
+  assert.equal(norki.ageGroup, "Вз", "substring 'орк' in custom race/subrace must not downgrade elf to thinOrc");
+  const normalizedNorki = structuredClone(norki);
+  normalizePerson(normalizedNorki);
+  assert.equal(normalizedNorki.raceId, "elf");
+  assert.equal(normalizedNorki.ageGroup, "Вз");
+
+  // M2: catalog-aware race resolution & generator preview race edit synchronization.
+  const sidyCatalog = [{ id: "elf", label: "Сиды" }, { id: "elf", label: "Норки" }];
+  assert.equal(resolveCatalogRaceId("Сиды", "", [{ id: "elf", label: "Сиды" }]), "elf");
+  assert.equal(resolveCatalogRaceId("Норки", "", sidyCatalog), "elf", "exact catalog label match beats substring detection");
+  const previewHarness = {
+    ...ResidentGeneratorEventDomain,
+    _contextData: { catalog: { races: [{ id: "elf", label: "Сиды" }] } },
+    generatorPreview: [{ name: "Иван", age: 55, ageGroup: "Ст", race: "Человек", raceId: "human", subrace: "Горец" }],
+    requestRender() {}
+  };
+  const oldGameForEdit = globalThis.game;
+  globalThis.game = { user: { isGM: true } };
+  try {
+    previewHarness._onGeneratedPersonFieldChange({
+      preventDefault() {},
+      currentTarget: { dataset: { generatorPersonIndex: "0", generatorPersonField: "race" }, type: "text", value: "Сиды" }
+    });
+  } finally {
+    globalThis.game = oldGameForEdit;
+  }
+  assert.equal(previewHarness.generatorPreview[0].raceId, "elf");
+  assert.equal(previewHarness.generatorPreview[0].ageGroup, "Вз");
+  assert.equal(previewHarness.generatorPreview[0].subrace, "-");
+
+  // m1: prototype property culture names must not crash resident generation.
+  for (const protoCulture of ["constructor", "toString", "__proto__"]) {
+    const protoData = {
+      catalog: {
+        eventRegions: [{ value: "bay", countryId: "proto" }],
+        marketEconomy: { countries: [{ id: "proto", population: { cultures: { [protoCulture]: 1 }, races: { human: 1 } } }] }
+      }
+    };
+    const protoResident = generateResidents({ holding, data: protoData, quantity: 1, random: seededRandom(9) })[0];
+    assert.ok(protoResident.name.includes(" "), `culture '${protoCulture}' must safely fall back to built-in name pool`);
+  }
+
   assert.equal(weightedPick({ good: 1, bad: Number.POSITIVE_INFINITY, nan: Number.NaN }, () => 1), "good",
     "weightedPick must ignore non-finite weights and clamp out-of-range RNG rolls");
   race.countrySharePct = 100;

@@ -114,6 +114,8 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
       }
       refreshCatalogWindows(this);
       this.requestRender({ focus: false });
+    } else if (field.hasAttribute?.("data-weight-name")) {
+      this.requestRender({ focus: false });
     }
   }
 

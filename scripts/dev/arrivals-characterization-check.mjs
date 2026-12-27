@@ -117,6 +117,28 @@ function checkRegionalArrivals(holding) {
     [{ id: "m-dwarf", name: "Торин", age: 70, race: "Камнерождённый", raceId: "dwarf", subrace: "-" }]
   );
   assert.equal(renamedMemberParse.ok, true, "Arrivals Board editor must honor canonical raceId maxAge for renamed races");
+  const sidyRaces = [{ id: "elf", label: "Сиды" }];
+  const humanToSidy = parseArrivalMemberRows(
+    [{ memberId: "m-human", name: "Лира", age: "150", race: "Сиды", background: "охотник", traitsText: "" }],
+    [{ id: "m-human", name: "Лира", age: 40, race: "Человек", raceId: "human", subrace: "Горец" }],
+    { racesCatalog: sidyRaces }
+  );
+  assert.equal(humanToSidy.ok, true, "switching human to renamed elf 'Сиды' must unlock elf maxAge 200");
+  assert.equal(humanToSidy.members[0].raceId, "elf");
+  assert.equal(humanToSidy.members[0].subrace, "-");
+  const sidyToHumanTooOld = parseArrivalMemberRows(
+    [{ memberId: "m-elf", name: "Лира", age: "150", race: "Человек", background: "охотник", traitsText: "" }],
+    [{ id: "m-elf", name: "Лира", age: 150, race: "Сиды", raceId: "elf", subrace: "-" }],
+    { racesCatalog: sidyRaces }
+  );
+  assert.equal(sidyToHumanTooOld.ok, false, "switching renamed elf back to human must enforce human maxAge 70");
+  const sidyToHumanValid = parseArrivalMemberRows(
+    [{ memberId: "m-elf", name: "Лира", age: "55", race: "Человек", background: "охотник", traitsText: "" }],
+    [{ id: "m-elf", name: "Лира", age: 150, race: "Сиды", raceId: "elf", subrace: "-" }],
+    { racesCatalog: sidyRaces }
+  );
+  assert.equal(sidyToHumanValid.ok, true);
+  assert.equal(sidyToHumanValid.members[0].raceId, "human");
   country.arrivals.arrivalWeights = { refugees: 1 };
   const party = roll({ successes: 6, random: stream() }).groups.find((group) => group.kind === "party");
   assert.ok(new Set(party.members.map((person) => [person.culture, person.race, person.subrace, person.belief].join())).size > 1);

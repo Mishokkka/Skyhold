@@ -244,7 +244,7 @@ function isPlayerResidentPath(rest) {
   if (text.startsWith("gm.")) return false;
   if (/^people\.list\.\d+\.workAllocations\.\d+\.(volunteer|volunteerReason)$/.test(text)) return false;
   if (text === "people.notes") return true;
-  if (/^people\.list\.\d+\.(name|sex|culture|belief|race|subrace|appearance|notes)$/.test(text)) return true;
+  if (/^people\.list\.\d+\.(name|sex|culture|belief|race|raceId|subrace|appearance|notes)$/.test(text)) return true;
   return false;
 }
 

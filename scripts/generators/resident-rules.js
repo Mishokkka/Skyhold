@@ -83,15 +83,27 @@ export function detectRaceKeyFromText(race = "", subrace = "") {
   return "";
 }
 
+export function resolveCatalogRaceId(race = "", subrace = "", racesCatalog = null) {
+  const query = String(race ?? "").trim().toLowerCase();
+  if (query && Array.isArray(racesCatalog)) {
+    const matched = racesCatalog.find((entry) => entry && (
+      String(entry.id ?? "").trim().toLowerCase() === query
+      || String(entry.label ?? "").trim().toLowerCase() === query
+    ));
+    if (matched?.id && Object.hasOwn(AGE_THRESHOLDS, matched.id)) return matched.id;
+  }
+  return detectRaceKeyFromText(race, subrace);
+}
+
 export function raceKeyFromResident(person = {}) {
   return raceKeyFromRace(person?.race, person?.subrace, person?.raceId);
 }
 
 export function raceKeyFromRace(race = "", subrace = "", raceId = "") {
-  const detected = detectRaceKeyFromText(race, subrace);
-  if (detected) return detected;
   const canonical = String(raceId ?? "").trim();
   if (canonical && Object.hasOwn(AGE_THRESHOLDS, canonical)) return canonical;
+  const detected = detectRaceKeyFromText(race, subrace);
+  if (detected) return detected;
   return "human";
 }
 

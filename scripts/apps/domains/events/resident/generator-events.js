@@ -1,7 +1,7 @@
 import { SkyholdData } from "../../../../data/store.js";
 import { makeId } from "../../../../data/utils.js";
 import { generateResidents } from "../../../../generators/resident-generator.js";
-import { ageGroupFromAge, detectRaceKeyFromText, normalizeBelief, normalizeResidentAttribute } from "../../../../generators/resident-rules.js";
+import { ageGroupFromAge, normalizeBelief, normalizeResidentAttribute, raceKeyFromRace, resolveCatalogRaceId } from "../../../../generators/resident-rules.js";
 import { fieldValue } from "../../../../core/helpers.js";
 import { foundryActorClass, resolveFoundryUuid } from "../../../../integrations/foundry-runtime.js";
 
@@ -65,9 +65,23 @@ _onGeneratedPersonFieldChange(event) {
     value = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
   }
   if (key === "_selected") value = Boolean(value);
-  if (key.includes(".")) foundry.utils.setProperty(this.generatorPreview[index], key, value);
-  else this.generatorPreview[index][key] = value;
-  if (key === "belief") this.generatorPreview[index].belief = normalizeBelief(value);
+  const person = this.generatorPreview[index];
+  const previousRace = key === "race" ? String(person.race ?? "").trim() : "";
+  const previousRaceKey = key === "race" ? raceKeyFromRace(person.race, person.subrace, person.raceId) : "";
+  if (key.includes(".")) foundry.utils.setProperty(person, key, value);
+  else person[key] = value;
+  if (key === "belief") person.belief = normalizeBelief(value);
+  if (key === "race") {
+    const nextRace = String(value ?? "").trim();
+    if (nextRace.toLowerCase() !== previousRace.toLowerCase()) {
+      const racesCatalog = (globalThis.game?.settings ? SkyholdData.view()?.catalog?.races : null) ?? this._contextData?.catalog?.races;
+      const nextRaceId = resolveCatalogRaceId(nextRace, person.subrace, racesCatalog);
+      person.raceId = nextRaceId;
+      const nextRaceKey = raceKeyFromRace(nextRace, person.subrace, nextRaceId);
+      if (nextRaceKey !== previousRaceKey && person.subrace && person.subrace !== "-") person.subrace = "-";
+      person.ageGroup = ageGroupFromAge(person.age, person.race, person.subrace, nextRaceId);
+    }
+  }
   this.requestRender();
 },
 
@@ -193,12 +207,7 @@ _residentFromActorGenerated(actor, holding = null, data = null) {
   const actorRace = actorString("system.bio.kin", "system.race", "system.details.race");
   const actorSubrace = actorString("system.kin", "system.details.kin", "system.subrace", "system.details.subrace");
   const actorRaceFold = actorRace.toLowerCase();
-  const matchedCatalogRace = actorRaceFold
-    ? (data?.catalog?.races ?? []).find((entry) =>
-      String(entry?.id ?? "").trim().toLowerCase() === actorRaceFold
-      || String(entry?.label ?? "").trim().toLowerCase() === actorRaceFold)
-    : null;
-  const resolvedActorRaceId = matchedCatalogRace?.id || detectRaceKeyFromText(actorRace, actorSubrace);
+  const resolvedActorRaceId = actorRace ? resolveCatalogRaceId(actorRace, actorSubrace, data?.catalog?.races) : "";
   const generated = generateResidents({
     quantity: 1,
     culture: "current",

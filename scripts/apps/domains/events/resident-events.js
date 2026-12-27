@@ -10,7 +10,7 @@ import { holdingPermissionContext } from "../../../data/holding-permissions.js";
 import { isPlayerWritablePath } from "../../../data/player-write-guard.js";
 import { stableDataHash } from "../../../data/storage-commit.js";
 import { isPublicSpecialNote } from "../../../core/special-effects.js";
-import { normalizeBelief } from "../../../generators/resident-rules.js";
+import { normalizeBelief, raceKeyFromRace, resolveCatalogRaceId } from "../../../generators/resident-rules.js";
 import { createSafeIcon, escapeHtml, fieldValue } from "../../../core/helpers.js";
 import { makeId } from "../../../data/utils.js";
 import { isResidentAway, isResidentRestingOnShip, shipForResident } from "../../../data/resident-presence.js";
@@ -1144,6 +1144,10 @@ async _savePersonEditorDraft(event) {
     const holdingBeforeWageMutation = changesWage && !updatesWorkAllocations && !workUpdate ? structuredClone(target.holding) : null;
     const allocationsDraft = updatesWorkAllocations ? { workAllocations: structuredClone(target.person.workAllocations ?? []) } : null;
     const pathIn = (path) => residentScopedPath(target, path);
+    const changesRace = regularUpdates.some(({ path }) => /\.people\.list\.\d+\.race$/.test(String(path ?? "")));
+    const changesSubrace = regularUpdates.some(({ path }) => /\.people\.list\.\d+\.subrace$/.test(String(path ?? "")));
+    const previousRace = String(target.person.race ?? "").trim();
+    const previousRaceKey = raceKeyFromRace(target.person.race, target.person.subrace, target.person.raceId);
     let warnNoSlot = false;
 
     for (const { path, value } of regularUpdates) {
@@ -1157,6 +1161,18 @@ async _savePersonEditorDraft(event) {
         const holding = data.holdings?.[Number(injuredMatch[1])];
         const person = holding?.people?.list?.[Number(injuredMatch[2])];
         if (person) clearRecoveredResidentStatus(person);
+      }
+    }
+
+    if (changesRace) {
+      const nextRace = String(target.person.race ?? "").trim();
+      if (nextRace.toLowerCase() !== previousRace.toLowerCase()) {
+        const nextRaceId = resolveCatalogRaceId(target.person.race, target.person.subrace, data?.catalog?.races);
+        target.person.raceId = nextRaceId;
+        const nextRaceKey = raceKeyFromRace(target.person.race, target.person.subrace, nextRaceId);
+        if (!changesSubrace && nextRaceKey !== previousRaceKey && target.person.subrace && target.person.subrace !== "-") {
+          target.person.subrace = "-";
+        }
       }
     }
 
@@ -1263,6 +1279,10 @@ async _savePersonEditorDraft(event) {
         const value = residentDraftValue(committed, field);
         foundry.utils.setProperty(baseline.person, renderedField, value);
       }
+    }
+    if (Object.hasOwn(committed, "raceId")) baseline.person.raceId = committed.raceId;
+    if (updates.some(({ field }) => field === "race") && !updates.some(({ field }) => field === "subrace")) {
+      baseline.person.subrace = committed.subrace;
     }
     if (superseded) {
       ui.notifications.warn("Смена основной должности заменила несохранённые правки строк QD.");

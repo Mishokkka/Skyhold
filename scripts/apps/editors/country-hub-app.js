@@ -55,9 +55,14 @@ function rewriteRegionReferences(data, fromValue = "", toValue = "") {
   for (const region of data?.catalog?.eventRegions ?? []) {
     if (!Array.isArray(region.marketLinks)) continue;
     if (to) {
-      for (const link of region.marketLinks) {
-        if (String(link?.regionId ?? "") === from) link.regionId = to;
-      }
+      const seen = new Set();
+      region.marketLinks = region.marketLinks.reduce((next, link) => {
+        const targetId = String(link?.regionId ?? "") === from ? to : String(link?.regionId ?? "");
+        if (!targetId || targetId === String(region.value ?? "") || seen.has(targetId)) return next;
+        seen.add(targetId);
+        next.push(targetId === link?.regionId ? link : { ...link, regionId: targetId });
+        return next;
+      }, []);
     } else region.marketLinks = region.marketLinks.filter((link) => String(link?.regionId ?? "") !== from);
   }
 }
@@ -243,7 +248,10 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     }
     if (field.hasAttribute("data-weight-name")) {
       const edit = weightEdit(field);
-      return this._saveCountry((country) => edit(country.population));
+      return this._saveCountry((country) => edit(country.population)).then((saved) => {
+        if (!saved) this.requestRender({ focus: false });
+        return saved;
+      });
     }
     const value = field.hasAttribute("data-list") ? textList(field.value) : fieldValue(field);
     return this._saveCountry((country) => {
@@ -504,6 +512,17 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     if (!game.user?.isGM) return;
     const regionId = String(event.currentTarget?.dataset?.regionId ?? this.regionId);
     if (!regionId) return;
+    const currentRegion = (SkyholdData.view()?.catalog?.eventRegions ?? []).find((row) => String(row?.value ?? "") === regionId);
+    if (currentRegion && foundry.applications?.api?.DialogV2?.confirm) {
+      const rawLabel = currentRegion.label || currentRegion.value;
+      const safeLabel = foundry.utils?.escapeHTML?.(rawLabel) ?? String(rawLabel).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      const confirmed = await foundry.applications.api.DialogV2.confirm({
+        classes: ["fbl-skyhold"],
+        window: { title: "Удаление локации" },
+        content: `<p>Удалить локацию «${safeLabel}»? Входящие маршруты и привязки к ней будут очищены (новые маршруты не создаются).</p>`
+      });
+      if (!confirmed) return;
+    }
     const saved = await SkyholdData.transaction((data, { skip }) => {
       if (!data.catalog || typeof data.catalog !== "object") data.catalog = {};
       const rows = normalizeEventRegionOptions(data.catalog.eventRegions, { fallback: false });
@@ -513,9 +532,11 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       rows.splice(index, 1);
       const nextRows = normalizeEventRegionOptions(rows, { fallback: false });
       data.catalog.eventRegions = nextRows;
-      rewriteRegionReferences(data, removed.value, nextRows[0]?.value ?? "");
-      return nextRows[0]?.value ?? "";
+      rewriteRegionReferences(data, removed.value, "");
+      const sameCountry = removed.countryId ? nextRows.find((row) => row.countryId === removed.countryId) : null;
+      return sameCountry?.value ?? nextRows[0]?.value ?? "";
     }, { reason: "region-catalog:delete", scope: "both" });
+    if (saved === false) return;
     this.regionId = String(saved ?? "");
     this._refreshOwner();
     this.requestRender({ focus: false });
