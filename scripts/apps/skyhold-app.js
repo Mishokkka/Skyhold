@@ -397,7 +397,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     };
 
     const headerContext = this._prepareHeaderContext(activeHolding, holdingIndex, canEdit);
-    const eventRegionCatalog = normalizeEventRegionOptions(data?.catalog?.eventRegions);
+    const eventRegionCatalog = normalizeEventRegionOptions(data?.catalog?.eventRegions, { fallback: false });
     const rawRegionValue = activeHolding?.overview?.region ?? "";
     const currentRegionValue = rawRegionValue ? eventRegionOptionValue(rawRegionValue, eventRegionCatalog) : "";
     const currentRegionLabel = eventRegionCatalog.find((option) => option.value === currentRegionValue)?.label ?? String(rawRegionValue || currentRegionValue || "—");

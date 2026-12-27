@@ -59,13 +59,13 @@
   color: var(--fbls-accent);
 }
 
-@media (max-width: 1180px) {
+@container skyhold-header (max-width: 1180px) {
   .fbls-buildings-topline {
     grid-template-columns: 1fr 1fr;
   }
 }
 
-@media (max-width: 860px) {
+@container skyhold-header (max-width: 860px) {
   .fbls-buildings-topline {
     grid-template-columns: 1fr;
   }

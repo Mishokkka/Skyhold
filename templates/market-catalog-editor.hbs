@@ -297,9 +297,47 @@
           </div>
         </section>
         <section class="fbls-economy-card">
-          <header><div><h4>Состояния государств и локаций</h4><p>Шаблоны временных условий: процветание, война, разруха, блокада, урожай и другие кампанийные изменения.</p></div>{{#if canEdit}}<button type="button" class="fbls-button compact" data-action="market-economy-add" data-kind="condition"><i class="fa-solid fa-plus"></i> Состояние</button>{{/if}}</header>
+          <header><div><h4>Состояния государств и локаций</h4><p>Временные условия кампании: процветание, война, разруха, блокада, урожай. Локация наследует состояние страны, а явное состояние локации замещает его. Правила состояния влияют на цены, запас и спрос без создания новых товаров.</p></div>{{#if canEdit}}<button type="button" class="fbls-button compact" data-action="market-economy-add" data-kind="condition"><i class="fa-solid fa-plus"></i> Состояние</button>{{/if}}</header>
           <div class="fbls-economy-condition-list">
-            {{#each conditions}}<article class="{{#unless active}}is-disabled{{/unless}}" data-economy-card><label class="fbls-economy-check"><input type="checkbox" aria-label="Включить строку {{id}}" data-type="checkbox" data-economy-field="active" data-scope="condition" data-row-id="{{id}}" {{#if active}}checked{{/if}} /><span></span></label><div><input type="text" value="{{label}}" data-economy-field="label" data-scope="condition" data-row-id="{{id}}" /><small>{{id}}</small></div><label class="fbls-field"><span>Цена</span><input type="number" step="0.05" value="{{priceFactor}}" data-type="number" data-economy-field="priceFactor" data-scope="condition" data-row-id="{{id}}" /></label><label class="fbls-field"><span>Запас</span><input type="number" step="0.05" value="{{stockFactor}}" data-type="number" data-economy-field="stockFactor" data-scope="condition" data-row-id="{{id}}" /></label><label class="fbls-field"><span>Доставка</span><input type="number" step="0.05" value="{{deliveryFactor}}" data-type="number" data-economy-field="deliveryFactor" data-scope="condition" data-row-id="{{id}}" /></label><label class="fbls-field"><span>Время</span><input type="number" step="0.05" value="{{timeFactor}}" data-type="number" data-economy-field="timeFactor" data-scope="condition" data-row-id="{{id}}" /></label><label class="fbls-field"><span>Риск</span><input type="number" step="0.05" value="{{riskFactor}}" data-type="number" data-economy-field="riskFactor" data-scope="condition" data-row-id="{{id}}" /></label><button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="condition" data-row-id="{{id}}" aria-label="Удалить состояние {{label}}"><i class="fa-solid fa-trash"></i></button></article>{{/each}}
+            {{#each conditions}}
+              <article class="fbls-economy-condition-card {{#unless active}}is-disabled{{/unless}}" data-economy-card>
+                <header class="fbls-economy-condition-head">
+                  <label class="fbls-economy-check"><input type="checkbox" aria-label="Включить строку {{id}}" data-type="checkbox" data-economy-field="active" data-scope="condition" data-row-id="{{id}}" {{#if active}}checked{{/if}} {{#unless canDelete}}disabled title="Базовое состояние всегда активно"{{/unless}} /><span></span></label>
+                  <label class="fbls-field fbls-economy-condition-name"><span>Название <small>{{id}}</small></span><input type="text" value="{{label}}" data-economy-field="label" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="condition" data-row-id="{{id}}" aria-label="Удалить состояние {{label}}" {{#unless canDelete}}disabled title="Базовое состояние нельзя удалить"{{/unless}}><i class="fa-solid fa-trash"></i></button>
+                </header>
+                <div class="fbls-economy-condition-factors">
+                  <label class="fbls-field"><span>Цена</span><input type="number" min="0.05" max="20" step="0.05" value="{{priceFactor}}" data-type="number" data-economy-field="priceFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <label class="fbls-field"><span>Запас</span><input type="number" min="0" max="20" step="0.05" value="{{stockFactor}}" data-type="number" data-economy-field="stockFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <label class="fbls-field"><span>Спрос</span><input type="number" min="0" max="20" step="0.05" value="{{demandFactor}}" data-type="number" data-economy-field="demandFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <label class="fbls-field"><span>Доставка</span><input type="number" min="0.05" max="20" step="0.05" value="{{deliveryFactor}}" data-type="number" data-economy-field="deliveryFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <label class="fbls-field"><span>Время</span><input type="number" min="0.05" max="20" step="0.05" value="{{timeFactor}}" data-type="number" data-economy-field="timeFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <label class="fbls-field"><span>Риск</span><input type="number" min="0.05" max="20" step="0.05" value="{{riskFactor}}" data-type="number" data-economy-field="riskFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                  <label class="fbls-field"><span>Разброс</span><input type="number" min="0" max="5" step="0.05" value="{{volatilityFactor}}" data-type="number" data-economy-field="volatilityFactor" data-scope="condition" data-row-id="{{id}}" /></label>
+                </div>
+                <details class="fbls-economy-condition-details" data-fbls-disclosure="condition:{{id}}">
+                  <summary><span>Описание и правила</span><span class="fbls-chip is-compact">{{ruleCount}}</span></summary>
+                  <div class="fbls-economy-condition-body">
+                    <label class="fbls-field"><span>Описание</span><textarea rows="2" data-economy-field="description" data-scope="condition" data-row-id="{{id}}">{{description}}</textarea></label>
+                    <div class="fbls-economy-condition-rules-head"><strong>Отраслевые правила состояния</strong>{{#if ../canEdit}}<button type="button" class="fbls-button compact" data-action="market-economy-add" data-kind="condition-rule" data-owner-id="{{id}}"><i class="fa-solid fa-plus"></i> Правило</button>{{/if}}</div>
+                    <div class="fbls-economy-rule-list">
+                      {{#each rules}}
+                        <article class="fbls-economy-rule {{#unless active}}is-disabled{{/unless}}" data-economy-card>
+                          <label class="fbls-economy-check"><input type="checkbox" aria-label="Включить строку {{id}}" data-type="checkbox" data-economy-field="active" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" {{#if active}}checked{{/if}} /><span></span></label>
+                          <label class="fbls-field"><span>Название</span><input type="text" value="{{label}}" data-economy-field="label" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" /></label>
+                          <label class="fbls-field"><span>Режим</span><select data-economy-field="mode" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}">{{#each modeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                          <label class="fbls-field"><span>Теги товаров</span><input type="text" value="{{targetTagsText}}" data-list data-economy-field="targetTags" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" placeholder="food, grain" /></label>
+                          <label class="fbls-field"><span>ID ресурсов</span><input type="text" value="{{resourceIdsText}}" data-list data-economy-field="resourceIds" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" placeholder="ID ресурсов" /></label>
+                          <label class="fbls-field"><span>Запас</span><input type="number" step="0.05" value="{{stockFactor}}" data-type="number" data-economy-field="stockFactor" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" /></label>
+                          <label class="fbls-field"><span>Цена</span><input type="number" step="0.05" value="{{priceFactor}}" data-type="number" data-economy-field="priceFactor" data-scope="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" /></label>
+                          <button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="condition-rule" data-owner-id="{{../id}}" data-row-id="{{id}}" aria-label="Удалить правило {{label}}"><i class="fa-solid fa-trash"></i></button>
+                        </article>
+                      {{else}}<p class="fbls-empty">Только общие коэффициенты состояния.</p>{{/each}}
+                    </div>
+                  </div>
+                </details>
+              </article>
+            {{/each}}
           </div>
         </section>
       </section>

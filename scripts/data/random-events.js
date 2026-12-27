@@ -191,7 +191,6 @@ function slugFromLabel(value = "") {
     || "";
 }
 
-const MARKET_REGION_STATUSES = new Set(["thriving", "stable", "strained", "disrupted", "ruined", "blockaded"]);
 const MARKET_TRANSPORT_MODES = new Set(["caravan", "rail", "airship"]);
 const MARKET_ROUTE_SEASONS = ["spring", "summer", "autumn", "winter"];
 export const LEGACY_MARKET_ROUTE_UNIT_KM = 40;
@@ -266,9 +265,6 @@ export function normalizeEventRegionOption(row = {}, index = 0) {
   const label = String(source.label ?? source.name ?? source.title ?? source.value ?? source.id ?? "").trim() || `Region ${index + 1}`;
   const rawValue = String(source.value ?? source.id ?? source.key ?? "").trim();
   const value = rawValue || slugFromLabel(label) || `region-${index + 1}`;
-  const marketProfile = ["standard", "connected", "remote", "aerial"].includes(String(source.marketProfile ?? ""))
-    ? String(source.marketProfile)
-    : "";
   const marketFactor = (factor) => {
     if (factor === undefined || factor === null || factor === "") return null;
     return Math.min(4, Math.max(0.25, toNumber(factor, 1)));
@@ -292,7 +288,6 @@ export function normalizeEventRegionOption(row = {}, index = 0) {
     marketSpecialtyIds: splitAliases(source.marketSpecialtyIds ?? source.specialtyIds ?? source.specialties ?? "").slice(0, 80),
     marketConditionId: String(source.marketConditionId ?? source.locationConditionId ?? "").trim().slice(0, 160),
     marketTags: splitAliases(source.marketTags ?? source.tags ?? "").slice(0, 80),
-    marketProfile,
     marketPriceFactor: marketFactor(source.marketPriceFactor),
     marketAvailabilityFactor: marketFactor(source.marketAvailabilityFactor),
     marketDeliveryFactor: marketFactor(source.marketDeliveryFactor),
@@ -301,7 +296,6 @@ export function normalizeEventRegionOption(row = {}, index = 0) {
     marketExportFactor: marketFactor(source.marketExportFactor),
     marketImportFactor: marketFactor(source.marketImportFactor),
     marketTaxRate,
-    marketStatus: MARKET_REGION_STATUSES.has(String(source.marketStatus ?? "")) ? String(source.marketStatus) : "stable",
     marketEnabled: toBoolean(source.marketEnabled, true),
     marketLandmassId: String(source.marketLandmassId ?? source.landmassId ?? source.continentId ?? "").trim().slice(0, 120),
     marketAirshipOnly,
@@ -1084,7 +1078,13 @@ export function eventRequirementFacts(holding = {}, { regionOptions = null } = {
   if (/закон|чинов|жандар|провер|документ|law|audit|official/i.test(text)) features.add("law");
 
   const explicitRegion = holding?.overview?.region ?? "";
-  const regions = detectSelectedOption(explicitRegion, normalizeEventRegionOptions(regionOptions ?? holding?.__eventRegionOptions ?? null));
+  const normalizedRegions = normalizeEventRegionOptions(regionOptions ?? holding?.__eventRegionOptions ?? null);
+  const regions = detectSelectedOption(explicitRegion, normalizedRegions);
+  for (const option of normalizedRegions) {
+    if (regions.has(String(option.value)) && option.countryId) {
+      regions.add(String(option.countryId));
+    }
+  }
   const faiths = detectOptions(text, EVENT_FAITH_OPTIONS);
   const factions = detectOptions(text, EVENT_FACTION_OPTIONS);
   if (faiths.size) features.add("faith");

@@ -1,11 +1,91 @@
 import { DEFAULT_EXTERNAL_MARKET } from "./default-market.js";
 import { normalizeMarketOffer } from "./market-catalog.js";
+import { CANONICAL_RACE_IDS, normalizeWeightMap } from "../races.js";
 import { clone, toBoolean, toNumber } from "../utils.js";
 
 const VISIBILITY = new Set(["public", "gm"]);
 const TRANSPORT_MODES = new Set(["caravan", "rail", "airship"]);
 const RULE_MODES = new Set(["produce", "consume", "adjust", "restrict"]);
 const ACCESS_DIFFICULTY_BY_UBIQUITY = Object.freeze({ essential: 0, common: 0, ordinary: 1, specialized: 2, restricted: 4 });
+const CANONICAL_RACE_SET = new Set(CANONICAL_RACE_IDS);
+
+export const COUNTRY_ARRIVAL_KEYS = Object.freeze(["settlers", "workers", "refugees", "specialists", "crew"]);
+export const DEFAULT_COUNTRY_ARRIVALS = Object.freeze({
+  localSharePct: 75,
+  neighborSharePct: 20,
+  arrivalWeights: Object.freeze({
+    settlers: 30,
+    workers: 30,
+    refugees: 15,
+    specialists: 15,
+    crew: 10
+  })
+});
+
+export function marketConditionStatusTone(conditionId = "stable") {
+  return ({
+    ruined: "ruined",
+    "systemic-collapse": "ruined",
+    blockaded: "blockaded",
+    "sealed-borders": "blockaded",
+    "permit-only-isolation": "blockaded",
+    disrupted: "disrupted",
+    "plague-depopulation": "disrupted",
+    "humanitarian-relief": "disrupted",
+    strained: "strained",
+    "labor-shortage": "strained",
+    "criminal-control": "strained",
+    "war-mobilization": "strained",
+    reconstruction: "strained",
+    "poor-harvest": "strained",
+    thriving: "thriving",
+    "good-harvest": "thriving"
+  })[String(conditionId ?? "").trim()] ?? "stable";
+}
+
+export function normalizeCountryPopulation(source = null) {
+  const row = source && typeof source === "object" && !Array.isArray(source) ? source : {};
+  return {
+    cultures: normalizeWeightMap(row.cultures, { limit: 60, maxKeyLen: 120 }),
+    races: normalizeWeightMap(row.races, { limit: 20, maxKeyLen: 40, allowedKeys: CANONICAL_RACE_SET }),
+    faiths: normalizeWeightMap(row.faiths, { limit: 60, maxKeyLen: 120 })
+  };
+}
+
+export function normalizeCountryArrivals(source = null) {
+  const row = source && typeof source === "object" && !Array.isArray(source) ? source : {};
+  const rawLocal = row.localSharePct;
+  const parsedLocal = rawLocal === undefined || rawLocal === null || rawLocal === ""
+    ? DEFAULT_COUNTRY_ARRIVALS.localSharePct
+    : Number(rawLocal);
+  const localSharePct = Math.max(0, Math.min(100, Math.round(Number.isFinite(parsedLocal) ? parsedLocal : DEFAULT_COUNTRY_ARRIVALS.localSharePct)));
+  const maxNeighbor = 100 - localSharePct;
+  const rawNeighbor = row.neighborSharePct;
+  const defaultNeighbor = Math.min(DEFAULT_COUNTRY_ARRIVALS.neighborSharePct, maxNeighbor);
+  const parsedNeighbor = rawNeighbor === undefined || rawNeighbor === null || rawNeighbor === ""
+    ? defaultNeighbor
+    : Number(rawNeighbor);
+  const neighborSharePct = Math.max(0, Math.min(maxNeighbor, Math.round(Number.isFinite(parsedNeighbor) ? parsedNeighbor : defaultNeighbor)));
+  const rawWeights = row.arrivalWeights && typeof row.arrivalWeights === "object" && !Array.isArray(row.arrivalWeights)
+    ? row.arrivalWeights
+    : {};
+  const arrivalWeights = {};
+  let total = 0;
+  for (const key of COUNTRY_ARRIVAL_KEYS) {
+    const raw = rawWeights[key];
+    const fallback = DEFAULT_COUNTRY_ARRIVALS.arrivalWeights[key];
+    const parsed = raw === undefined || raw === null || raw === "" ? fallback : Number(raw);
+    const value = Math.max(0, Math.min(1000, Math.round(Number.isFinite(parsed) ? parsed : fallback)));
+    arrivalWeights[key] = value;
+    total += value;
+  }
+  if (total <= 0) Object.assign(arrivalWeights, DEFAULT_COUNTRY_ARRIVALS.arrivalWeights);
+  return {
+    localSharePct,
+    neighborSharePct,
+    arrivalWeights
+  };
+}
 
 function bounded(value, fallback, min, max) {
   const parsed = Number(value);
@@ -81,17 +161,46 @@ export const DEFAULT_MARKET_SIZE_PROFILES = [
   { id: "world-hub", label: "Международный торговый узел", description: "Мировой перевалочный рынок, где могут появляться ограниченные товары.", maxUbiquity: "restricted", stockFactor: 4, priceFactor: 0.92, handlingFactor: 0.75 }
 ];
 
+function conditionRule(id, label, mode, targetTags = [], stockFactor = 1, priceFactor = 1, volatilityFactor = 1) {
+  return { id, label, active: true, mode, targetTags, resourceIds: [], stockFactor, priceFactor, volatilityFactor, notes: "" };
+}
+
 export const DEFAULT_MARKET_CONDITIONS = [
-  { id: "thriving", label: "Процветает", description: "Высокий оборот и надёжная логистика.", priceFactor: 0.95, stockFactor: 1.2, deliveryFactor: 0.9, timeFactor: 0.9, riskFactor: 0.8, volatilityFactor: 0.85 },
-  { id: "stable", label: "Стабильно", description: "Нормальное состояние без общей надбавки.", priceFactor: 1, stockFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 1 },
-  { id: "strained", label: "Напряжение", description: "Дефицит отдельных товаров и нестабильные поставки.", priceFactor: 1.08, stockFactor: 0.85, deliveryFactor: 1.15, timeFactor: 1.2, riskFactor: 1.25, volatilityFactor: 1.15 },
-  { id: "disrupted", label: "Логистика нарушена", description: "Производство и пути сообщения работают с перебоями.", priceFactor: 1.2, stockFactor: 0.55, deliveryFactor: 1.4, timeFactor: 1.5, riskFactor: 1.6, volatilityFactor: 1.35 },
-  { id: "ruined", label: "Разрушен", description: "Экономика почти уничтожена, доступно лишь четверть обычного предложения.", priceFactor: 1.45, stockFactor: 0.25, deliveryFactor: 1.8, timeFactor: 2, riskFactor: 2.2, volatilityFactor: 1.65 },
-  { id: "blockaded", label: "Блокада", description: "Внешняя торговля почти остановлена.", priceFactor: 1.6, stockFactor: 0.15, deliveryFactor: 2.2, timeFactor: 2.5, riskFactor: 3, volatilityFactor: 1.9 },
-  { id: "good-harvest", label: "Богатый урожай", description: "Временный избыток продовольствия.", priceFactor: 0.92, stockFactor: 1.35, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 0.9 },
-  { id: "poor-harvest", label: "Неурожай", description: "Временный дефицит продовольствия и сырья.", priceFactor: 1.18, stockFactor: 0.68, deliveryFactor: 1.05, timeFactor: 1.1, riskFactor: 1.1, volatilityFactor: 1.35 },
-  { id: "war-mobilization", label: "Военная мобилизация", description: "Стратегические товары поглощаются армией.", priceFactor: 1.16, stockFactor: 0.72, deliveryFactor: 1.25, timeFactor: 1.2, riskFactor: 1.55, volatilityFactor: 1.3 },
-  { id: "reconstruction", label: "Восстановление", description: "Высокий спрос на материалы, инструмент и продовольствие.", priceFactor: 1.12, stockFactor: 0.82, deliveryFactor: 1.15, timeFactor: 1.15, riskFactor: 1.2, volatilityFactor: 1.2 }
+  { id: "thriving", label: "Процветает", description: "Высокий оборот, крепкий спрос и надёжная логистика.", priceFactor: 0.95, stockFactor: 1.2, demandFactor: 1.2, deliveryFactor: 0.9, timeFactor: 0.9, riskFactor: 0.8, volatilityFactor: 0.85, rules: [] },
+  { id: "stable", label: "Стабильно", description: "Нормальное состояние без общей надбавки.", priceFactor: 1, stockFactor: 1, demandFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 1, rules: [] },
+  { id: "strained", label: "Напряжение", description: "Дефицит отдельных товаров и нестабильные поставки.", priceFactor: 1.08, stockFactor: 0.85, demandFactor: 1.05, deliveryFactor: 1.15, timeFactor: 1.2, riskFactor: 1.25, volatilityFactor: 1.15, rules: [] },
+  { id: "disrupted", label: "Логистика нарушена", description: "Производство и пути сообщения работают с перебоями.", priceFactor: 1.2, stockFactor: 0.55, demandFactor: 1.1, deliveryFactor: 1.4, timeFactor: 1.5, riskFactor: 1.6, volatilityFactor: 1.35, rules: [] },
+  { id: "ruined", label: "Разрушен", description: "Инфраструктура и экономика почти уничтожены; острый дефицит еды, лекарств и стройматериалов.", priceFactor: 1.45, stockFactor: 0.25, demandFactor: 0.85, deliveryFactor: 1.8, timeFactor: 2, riskFactor: 2.2, volatilityFactor: 1.65, rules: [
+    conditionRule("ruined-deficit", "Потребность в выживании и ремонте", "consume", ["food", "medicine", "construction", "tools"], 0.65, 1.25, 1.2)
+  ] },
+  { id: "blockaded", label: "Блокада", description: "Внешняя осада или блокада: вывоз почти остановлен, риск велик, но ввоз критически востребован.", priceFactor: 1.6, stockFactor: 0.15, demandFactor: 1.4, deliveryFactor: 2.2, timeFactor: 2.5, riskFactor: 3, volatilityFactor: 1.9, rules: [
+    conditionRule("blockaded-siege", "Осадный дефицит", "consume", ["food", "fuel", "medicine", "ammunition"], 0.55, 1.3, 1.25)
+  ] },
+  { id: "good-harvest", label: "Богатый урожай", description: "Временный избыток продовольствия и зерна; цены на еду снижены.", priceFactor: 0.96, stockFactor: 1.05, demandFactor: 1.05, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 0.92, rules: [
+    conditionRule("good-harvest-food", "Урожайный избыток", "produce", ["food", "grain", "agriculture"], 1.55, 0.82, 0.85)
+  ] },
+  { id: "poor-harvest", label: "Неурожай", description: "Временный дефицит продовольствия и зерна; высокий спрос на привозную пищу.", priceFactor: 1.06, stockFactor: 0.92, demandFactor: 1, deliveryFactor: 1.05, timeFactor: 1.05, riskFactor: 1.1, volatilityFactor: 1.18, rules: [
+    conditionRule("poor-harvest-food", "Продовольственный дефицит", "consume", ["food", "grain", "agriculture"], 0.55, 1.38, 1.3)
+  ] },
+  { id: "war-mobilization", label: "Военная мобилизация", description: "Армия поглощает оружие, боеприпасы, медицину и провиант.", priceFactor: 1.12, stockFactor: 0.8, demandFactor: 1.15, deliveryFactor: 1.25, timeFactor: 1.2, riskFactor: 1.55, volatilityFactor: 1.25, rules: [
+    conditionRule("war-mobilization-supply", "Армейский заказ", "consume", ["weapon", "ammunition", "explosive", "military-supply", "medicine", "food"], 0.6, 1.28, 1.2)
+  ] },
+  { id: "reconstruction", label: "Восстановление", description: "Послевоенное восстановление: высокий спрос на стройматериалы, инструмент и механизмы.", priceFactor: 1.06, stockFactor: 0.9, demandFactor: 1.2, deliveryFactor: 1.12, timeFactor: 1.12, riskFactor: 1.15, volatilityFactor: 1.15, rules: [
+    conditionRule("reconstruction-build", "Восстановительный спрос", "consume", ["construction", "tools", "machine-parts", "food"], 0.68, 1.22, 1.15)
+  ] },
+  { id: "systemic-collapse", label: "Системный коллапс", description: "Крах доверия к деньгам, массовые бедствия и развал управления одновременно.", priceFactor: 1.5, stockFactor: 0.4, demandFactor: 0.7, deliveryFactor: 1.6, timeFactor: 1.5, riskFactor: 1.95, volatilityFactor: 1.75, rules: [
+    conditionRule("systemic-collapse-crisis", "Кризисный дефицит", "consume", ["food", "medicine", "sanitation", "tools"], 0.5, 1.35, 1.3)
+  ] },
+  { id: "plague-depopulation", label: "Эпидемия и нехватка людей", description: "Зараза выкосила работников; медицина, санитария и еда в остром дефиците.", priceFactor: 1.22, stockFactor: 0.58, demandFactor: 0.85, deliveryFactor: 1.25, timeFactor: 1.3, riskFactor: 1.45, volatilityFactor: 1.45, rules: [
+    conditionRule("plague-medical", "Медицинский и пищевой дефицит", "consume", ["medicine", "sanitation", "food"], 0.55, 1.35, 1.25)
+  ] },
+  { id: "labor-shortage", label: "Нехватка рабочих рук", description: "Производство сохранено, но из-за нехватки людей выпуск и перевозки замедлены.", priceFactor: 1.14, stockFactor: 0.65, demandFactor: 1.05, deliveryFactor: 1.18, timeFactor: 1.3, riskFactor: 1.18, volatilityFactor: 1.2, rules: [] },
+  { id: "permit-only-isolation", label: "Торговля по разрешению", description: "Внешняя торговля ограничена лицензиями; ассортимент и спрос узки, цены и риски повышены.", priceFactor: 1.24, stockFactor: 0.55, demandFactor: 0.45, deliveryFactor: 1.35, timeFactor: 1.3, riskFactor: 1.55, volatilityFactor: 1.25, rules: [] },
+  { id: "sealed-borders", label: "Закрытые границы", description: "Политическое закрытие границ: и вывоз, и скупка почти полностью перекрыты.", priceFactor: 1.5, stockFactor: 0.05, demandFactor: 0.05, deliveryFactor: 2, timeFactor: 2, riskFactor: 2.5, volatilityFactor: 1.5, rules: [] },
+  { id: "criminal-control", label: "Криминальный контроль", description: "Торговля работает, но пошлины, разброс цен и риск маршрутов диктуют синдикаты.", priceFactor: 1.12, stockFactor: 0.9, demandFactor: 1.1, deliveryFactor: 1.18, timeFactor: 1.08, riskFactor: 1.5, volatilityFactor: 1.35, rules: [] },
+  { id: "humanitarian-relief", label: "Гуманитарные поставки", description: "Защищённый канал снабжения жизненно важными товарами на фоне острого спроса.", priceFactor: 0.96, stockFactor: 0.45, demandFactor: 1.35, deliveryFactor: 1.05, timeFactor: 1.15, riskFactor: 1.35, volatilityFactor: 1.2, rules: [
+    conditionRule("humanitarian-essentials", "Гуманитарный коридор", "adjust", ["food", "medicine", "sanitation", "preserved-food"], 1.25, 0.88, 0.85)
+  ] }
 ];
 
 function specialtyPreset(id, label, category, outputTags = [], inputTags = [], description = "", options = {}) {
@@ -287,17 +396,20 @@ export function normalizeMarketSizeProfile(row = {}, index = 0) {
 
 export function normalizeMarketCondition(row = {}, index = 0) {
   const source = row && typeof row === "object" ? row : {};
+  const id = String(source.id ?? "").trim() || `market-condition-${index + 1}`;
   return {
-    id: String(source.id ?? "").trim() || `market-condition-${index + 1}`,
+    id,
     label: String(source.label ?? source.name ?? "Состояние рынка").trim().slice(0, 300),
     description: String(source.description ?? "").trim().slice(0, 2000),
-    active: toBoolean(source.active, true),
+    active: id === "stable" ? true : toBoolean(source.active, true),
     priceFactor: bounded(source.priceFactor, 1, 0.05, 20),
     stockFactor: bounded(source.stockFactor, 1, 0, 20),
+    demandFactor: bounded(source.demandFactor, 1, 0, 20),
     deliveryFactor: bounded(source.deliveryFactor, 1, 0.05, 20),
     timeFactor: bounded(source.timeFactor, 1, 0.05, 20),
     riskFactor: bounded(source.riskFactor, 1, 0.05, 20),
-    volatilityFactor: bounded(source.volatilityFactor, 1, 0, 5)
+    volatilityFactor: bounded(source.volatilityFactor, 1, 0, 5),
+    rules: normalizeRules(source.rules)
   };
 }
 
@@ -337,7 +449,7 @@ export function normalizeMarketCountry(row = {}, index = 0) {
     active: toBoolean(source.active, true),
     visibility: VISIBILITY.has(String(source.visibility ?? "")) ? String(source.visibility) : "public",
     description: String(source.description ?? source.marketNotes ?? "").trim().slice(0, 4000),
-    conditionId: String(source.conditionId ?? source.marketConditionId ?? source.marketStatus ?? "stable").trim() || "stable",
+    conditionId: String(source.conditionId ?? source.marketConditionId ?? "stable").trim() || "stable",
     tradeRegime: String(source.tradeRegime ?? "open").trim().slice(0, 120) || "open",
     taxRate: bounded(source.taxRate ?? source.marketTaxRate, 0, 0, 1),
     exportTaxRate: bounded(source.exportTaxRate, 0, 0, 1),
@@ -349,6 +461,8 @@ export function normalizeMarketCountry(row = {}, index = 0) {
     rules: normalizeRules(source.rules ?? source.characterRules),
     offers: normalizeOffers(source.offers),
     tags: stringList(source.tags),
+    population: normalizeCountryPopulation(source.population),
+    arrivals: normalizeCountryArrivals(source.arrivals),
     contentVersion: Math.max(1, Math.floor(toNumber(source.contentVersion ?? source.version, 1))),
     contentSource: String(source.contentSource ?? source.source ?? "").trim().slice(0, 300)
   };
@@ -431,30 +545,7 @@ function uniqueRows(rows, normalizer, limit = 1000) {
   return result.slice(0, limit);
 }
 
-function derivedCountries(locations = []) {
-  const result = [];
-  const seen = new Set();
-  for (const location of Array.isArray(locations) ? locations : []) {
-    const id = String(location?.countryId ?? location?.value ?? "").trim();
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    result.push(normalizeMarketCountry({
-      id,
-      label: String(location?.countryLabel ?? location?.label ?? id),
-      conditionId: String(location?.marketStatus ?? "stable"),
-      taxRate: location?.marketTaxRate,
-      priceFactor: location?.marketPriceFactor,
-      stockFactor: location?.marketAvailabilityFactor,
-      deliveryFactor: location?.marketDeliveryFactor,
-      timeFactor: location?.marketTimeFactor,
-      riskFactor: location?.marketRiskFactor,
-      description: location?.marketNotes
-    }, result.length));
-  }
-  return result;
-}
-
-export function createDefaultMarketEconomy(locations = []) {
+export function createDefaultMarketEconomy() {
   return normalizeMarketEconomy({
     schemaVersion: 3,
     settings: {
@@ -475,33 +566,25 @@ export function createDefaultMarketEconomy(locations = []) {
     sizeProfiles: clone(DEFAULT_MARKET_SIZE_PROFILES),
     conditions: clone(DEFAULT_MARKET_CONDITIONS),
     specialties: clone(DEFAULT_MARKET_SPECIALTIES),
-    countries: derivedCountries(locations),
+    countries: [],
     organizations: []
-  }, { locations });
+  });
 }
 
-export function normalizeMarketEconomy(source = null, { locations = [], includeLegacyLivestockOffers = false } = {}) {
+export function normalizeMarketEconomy(source = null) {
   const hasSource = source && typeof source === "object" && !Array.isArray(source);
   const row = hasSource ? source : {};
   const settings = row.settings && typeof row.settings === "object" ? row.settings : {};
   const baseOffers = normalizeOffers(Array.isArray(row.baseOffers) ? row.baseOffers : DEFAULT_MARKET_BASE_OFFERS);
-  if (includeLegacyLivestockOffers) {
-    const ids = new Set(baseOffers.map((offer) => offer.id));
-    const livestockResourceIds = new Set(DEFAULT_MARKET_BASE_OFFERS
-      .filter((offer) => offer.id.startsWith("market-live-"))
-      .map((offer) => offer.resourceId));
-    const hasStandardOffer = DEFAULT_MARKET_BASE_OFFERS.some((offer) => !offer.id.startsWith("market-live-") && ids.has(offer.id));
-    const hasAnyLivestockOffer = baseOffers.some((offer) => offer.id.startsWith("market-live-") || livestockResourceIds.has(offer.resourceId));
-    if (hasStandardOffer && !hasAnyLivestockOffer) {
-      for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
-        if (offer.id.startsWith("market-live-")) baseOffers.push(normalizeMarketOffer(offer, baseOffers.length));
-      }
-    }
-  }
   const sizeProfiles = Array.isArray(row.sizeProfiles) ? row.sizeProfiles : DEFAULT_MARKET_SIZE_PROFILES;
   const conditions = Array.isArray(row.conditions) ? row.conditions : DEFAULT_MARKET_CONDITIONS;
+  const normalizedConditions = uniqueRows(conditions, normalizeMarketCondition, 100);
+  if (!normalizedConditions.some((entry) => entry.id === "stable")) {
+    const defaultStable = DEFAULT_MARKET_CONDITIONS.find((entry) => entry.id === "stable");
+    normalizedConditions.unshift(normalizeMarketCondition(defaultStable ?? { id: "stable", label: "Стабильно" }));
+  }
   const specialties = Array.isArray(row.specialties) ? row.specialties : DEFAULT_MARKET_SPECIALTIES;
-  const countries = Array.isArray(row.countries) && row.countries.length ? row.countries : derivedCountries(locations);
+  const countries = Array.isArray(row.countries) ? row.countries : [];
   return {
     schemaVersion: 3,
     settings: {
@@ -520,7 +603,7 @@ export function normalizeMarketEconomy(source = null, { locations = [], includeL
     },
     baseOffers,
     sizeProfiles: uniqueRows(sizeProfiles, normalizeMarketSizeProfile, 100),
-    conditions: uniqueRows(conditions, normalizeMarketCondition, 100),
+    conditions: normalizedConditions,
     specialties: uniqueRows(specialties, normalizeMarketSpecialty, 500),
     countries: uniqueRows(countries, normalizeMarketCountry, 300),
     organizations: uniqueRows(Array.isArray(row.organizations) ? row.organizations : [], normalizeMarketOrganization, 500)
@@ -528,7 +611,7 @@ export function normalizeMarketEconomy(source = null, { locations = [], includeL
 }
 
 export function marketEconomySummary(source = null, locations = []) {
-  const economy = normalizeMarketEconomy(source, { locations });
+  const economy = normalizeMarketEconomy(source);
   return {
     baseOfferCount: economy.baseOffers.filter((row) => row.active).length,
     countryCount: economy.countries.filter((row) => row.active).length,

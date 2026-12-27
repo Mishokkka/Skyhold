@@ -6,6 +6,7 @@ import { effectiveMarketLocations, marketLocationFactors } from "../../engines/m
 import {
   findHoldingRegion,
   holdingMarketAccessLevel,
+  marketDirectionalFactors,
   marketRegionAccessCostMap
 } from "../../engines/market/logistics.js";
 import { planMarketPurchase, prepareMarketOutboundQuote, prepareMarketQuote } from "../../engines/market/pricing.js";
@@ -117,26 +118,22 @@ export function authorityMarketQuote({
     const originFactors = marketLocationFactors(originRegion, economy, locations, { normalizedEconomy: true });
     const homeFactors = marketLocationFactors(homeRegion, economy, locations, { normalizedEconomy: true });
     const sameRegion = Boolean(homeRegion?.value && originRegion?.value && String(homeRegion.value) === String(originRegion.value));
-    const num = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
-    const originPrice = Math.max(0.01, num(originFactors.price, 1));
-    const originImport = Math.max(0, num(originFactors.import, 1));
-    const originStock = Math.max(0, num(originFactors.availability, 1) * num(originFactors.export, 1));
-    const originExportTax = Math.max(0, Math.min(1, num(originFactors.exportTaxRate, 0)));
-    const homeImportTax = Math.max(0, Math.min(1, num(homeFactors.taxRate ?? homeRegion?.marketTaxRate, 0)));
+    const originDirectional = marketDirectionalFactors(originFactors);
+    const homeDirectional = marketDirectionalFactors({ ...homeFactors, taxRate: homeFactors.taxRate ?? homeRegion?.marketTaxRate });
     logistics = {
       ok: true,
       sameRegion,
       accessLevel: access.level,
       routeAccessCost: routeAccessCost ?? 0,
       routeAccessLevel: routeAccessCost ?? 0,
-      priceFactor: originPrice,
-      outboundPriceFactor: originPrice * originImport,
-      demandFactor: originImport,
-      stockFactor: originStock,
-      deliveryFactor: Math.max(0.01, num(originFactors.delivery, 1)),
-      importTaxRate: homeImportTax,
-      exportTaxRate: originExportTax,
-      taxRate: homeImportTax + originExportTax
+      priceFactor: originDirectional.priceFactor,
+      outboundPriceFactor: originDirectional.buyPriceFactor,
+      demandFactor: originDirectional.demandFactor,
+      stockFactor: originDirectional.stockFactor,
+      deliveryFactor: originDirectional.deliveryFactor,
+      importTaxRate: homeDirectional.taxRate,
+      exportTaxRate: originDirectional.exportTaxRate,
+      taxRate: homeDirectional.taxRate + originDirectional.exportTaxRate
     };
   } else {
     ({ logistics, carriers, carrier } = authorityMarketLogistics({

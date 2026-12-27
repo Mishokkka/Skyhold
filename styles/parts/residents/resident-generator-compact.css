@@ -36,8 +36,14 @@
   font-size: var(--fbls-type-compact-sm);
 }
 
-@media (max-width: 1180px) {
+@container skyhold-header (max-width: 1180px) {
   .fbls-generator-grid {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+@container skyhold-header (max-width: 640px) {
+  .fbls-generator-grid {
+    grid-template-columns: 1fr;
   }
 }

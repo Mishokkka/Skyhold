@@ -20,7 +20,7 @@ function references(root, kind, ids, path = "", found = []) {
       organization: /^(organizationId|providerId|merchantId|carrierId|buyerId)$/.test(key),
       specialty: /^(specialtyIds?)$|SpecialtyIds?$/.test(key),
       sizeProfile: /^(sizeProfileId|marketSizeId|marketSize)$/.test(key),
-      condition: /^(conditionId|marketConditionId|marketStatus)$/.test(key)
+      condition: /^(conditionId|marketConditionId)$/.test(key)
     }[kind];
     if (dictionaryField) {
       for (const id of Array.isArray(value) ? value : [value]) {
@@ -47,6 +47,32 @@ export function assertResourceCatalogUnused(data, id) {
   const usages = resourceCatalogReferences(data, id);
   if (!usages.length) return;
   const error = new Error(`Ресурс «${id}» используется (${usages[0].path}). Сначала замените ссылки; ресурс можно скрыть вместо удаления.`);
+  error.code = "conflict";
+  throw error;
+}
+
+export function marketConditionReferences(data, id) {
+  const conditionId = String(id ?? "").trim();
+  if (!conditionId) return [];
+  return references({
+    holdings: data?.holdings,
+    catalog: {
+      eventRegions: (data?.catalog?.eventRegions ?? []).map((row) => ({ marketConditionId: row?.marketConditionId })),
+      marketEconomy: { countries: (data?.catalog?.marketEconomy?.countries ?? []).map((row) => ({ conditionId: row?.conditionId })) }
+    }
+  }, "condition", new Set([conditionId]));
+}
+
+export function assertMarketConditionUnused(data, id) {
+  const conditionId = String(id ?? "").trim();
+  if (conditionId === "stable") {
+    const error = new Error("Базовое состояние «Стабильно» нельзя удалить.");
+    error.code = "conflict";
+    throw error;
+  }
+  const usages = marketConditionReferences(data, conditionId);
+  if (!usages.length) return;
+  const error = new Error(`Состояние «${conditionId}» используется (${usages[0].path}). Сначала замените ссылки; состояние можно отключить вместо удаления.`);
   error.code = "conflict";
   throw error;
 }

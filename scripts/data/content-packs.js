@@ -1,8 +1,21 @@
 import { normalizeEventRegionOption, normalizeRandomEventRow, normalizeRandomEventTables } from "./random-events.js";
 import { clone, toNumber } from "./utils.js";
 import { normalizeMarketOffer } from "./market/market-catalog.js";
-import { normalizeMarketCondition, normalizeMarketCountry, normalizeMarketEconomy, normalizeMarketOrganization, normalizeMarketSizeProfile, normalizeMarketSpecialty } from "./market/economy.js";
+import {
+  COUNTRY_ARRIVAL_KEYS,
+  DEFAULT_COUNTRY_ARRIVALS,
+  DEFAULT_MARKET_CONDITIONS,
+  normalizeCountryArrivals,
+  normalizeCountryPopulation,
+  normalizeMarketCondition,
+  normalizeMarketCountry,
+  normalizeMarketEconomy,
+  normalizeMarketOrganization,
+  normalizeMarketSizeProfile,
+  normalizeMarketSpecialty
+} from "./market/economy.js";
 import { normalizeMarketRouteMap } from "./market/route-map.js";
+import { normalizeRaceEntry, normalizeRacesCatalog } from "./races.js";
 import { normalizeResourceCatalogRow } from "../core/resources.js";
 import { validateBuildingContentPackV74 } from "./v74/content-pack-validator.js";
 import { stableDataHash } from "./storage-commit.js";
@@ -10,10 +23,26 @@ import { removedCatalogDependencies } from "./catalog-dependencies.js";
 
 export const CONTENT_PACK_SCHEMA = "fbl-skyhold.content-pack";
 export const CONTENT_PACK_FORMAT_VERSION = 1;
-const CONTENT_KINDS = new Set(["buildings", "resources", "events.general", "events.external", "regions", "market.routeMap", "market.baseOffers", "market.countries", "market.specialties", "market.organizations", "market.sizeProfiles", "market.conditions", "doctrines"]);
-const RETIRABLE_CONTENT_KINDS = new Set([...CONTENT_KINDS].filter((kind) => kind !== "market.routeMap"));
+const CONTENT_KINDS = new Set(["buildings", "resources", "events.general", "events.external", "regions", "races", "market.routeMap", "market.baseOffers", "market.countries", "market.specialties", "market.organizations", "market.sizeProfiles", "market.conditions", "doctrines"]);
+const RETIRABLE_CONTENT_KINDS = new Set([...CONTENT_KINDS].filter((kind) => !["market.routeMap", "races"].includes(kind)));
 const ROUTE_MAP_CONTENT_ID = "world-market-route-map";
 const MAX_CONTENT_PACK_ROWS = 500;
+
+function hasExplicitCountryPopulation(country = {}) {
+  const pop = country?.population;
+  if (!pop || typeof pop !== "object") return false;
+  return Object.keys(pop.cultures ?? {}).length > 0
+    || Object.keys(pop.races ?? {}).length > 0
+    || Object.keys(pop.faiths ?? {}).length > 0;
+}
+
+function hasExplicitCountryArrivals(country = {}) {
+  const arrivals = country?.arrivals;
+  if (!arrivals || typeof arrivals !== "object") return false;
+  if (arrivals.localSharePct !== DEFAULT_COUNTRY_ARRIVALS.localSharePct) return true;
+  if (arrivals.neighborSharePct !== DEFAULT_COUNTRY_ARRIVALS.neighborSharePct) return true;
+  return COUNTRY_ARRIVAL_KEYS.some((key) => arrivals.arrivalWeights?.[key] !== DEFAULT_COUNTRY_ARRIVALS.arrivalWeights[key]);
+}
 
 function boundedVersion(value, fallback = 1) {
   return Math.max(1, Math.min(1_000_000, Math.floor(toNumber(value, fallback))));
@@ -52,6 +81,11 @@ function normalizeResourceEntry(row = {}, source = "", version = 1) {
 function normalizeRegionEntry(row = {}, index = 0, source = "", version = 1) {
   const normalized = normalizeEventRegionOption(row, index);
   return { ...normalized, ...contentMetadata(row, source, version) };
+}
+
+function normalizeRacePackEntry(row = {}, source = "", version = 1) {
+  const normalized = normalizeRaceEntry(row);
+  return normalized ? { ...normalized, ...contentMetadata(row, source, version) } : null;
 }
 
 function normalizeDoctrineEntry(row = {}, source = "", version = 1) {
@@ -93,6 +127,7 @@ function normalizeRetirementEntry(row = null) {
   const kind = String(row.kind ?? "").trim();
   const id = String(row.id ?? "").trim();
   if (!RETIRABLE_CONTENT_KINDS.has(kind) || !id) return null;
+  if (kind === "market.conditions" && id === "stable") return null;
   return {
     kind,
     id,
@@ -157,7 +192,8 @@ export function normalizeContentPack(raw = {}, { data } = {}) {
     install: {
       replaceMarket: installSource.replaceMarket === true,
       replaceResources: installSource.replaceResources === true,
-      overwriteResources: installSource.overwriteResources === true
+      overwriteResources: installSource.overwriteResources === true,
+      replaceRaces: installSource.replaceRaces === true
     },
     content: {
       buildings: mapRows(buildings, (row) => normalizeBuildingEntry(row, source, version)),
@@ -167,6 +203,7 @@ export function normalizeContentPack(raw = {}, { data } = {}) {
         external: mapRows(events.external, (row) => normalizeEventEntry(row, source, version))
       },
       regions: mapRows(content.regions, (row, index) => normalizeRegionEntry(row, index, source, version)),
+      races: mapRows(content.races, (row) => normalizeRacePackEntry(row, source, version)),
       marketRouteMap: normalizeRouteMapEntry(content.marketRouteMap ?? content.routeMap, source, version),
       marketEconomy: {
         settings: normalizedEconomySettings,
@@ -187,6 +224,7 @@ function existingRows(data, holding, kind) {
   if (kind === "buildings") return data?.catalog?.buildings ?? [];
   if (kind === "resources") return data?.catalog?.resources ?? [];
   if (kind === "regions") return data?.catalog?.eventRegions ?? [];
+  if (kind === "races") return data?.catalog?.races ?? [];
   if (kind === "market.routeMap") {
     const routeMap = data?.catalog?.marketRouteMap;
     return routeMap && typeof routeMap === "object" ? [{ id: ROUTE_MAP_CONTENT_ID, ...routeMap }] : [];
@@ -205,6 +243,7 @@ function incomingRows(pack, kind) {
   if (kind === "buildings") return pack.content.buildings;
   if (kind === "resources") return pack.content.resources;
   if (kind === "regions") return pack.content.regions;
+  if (kind === "races") return pack.content.races;
   if (kind === "market.routeMap") return pack.content.marketRouteMap ? [pack.content.marketRouteMap] : [];
   if (kind.startsWith("market.")) return pack.content.marketEconomy[kind.slice(7)] ?? [];
   if (kind === "doctrines") return pack.content.doctrines;
@@ -260,9 +299,23 @@ export function planContentPackImport({ data, holdingId = "", rawPack } = {}) {
       incoming: null
     });
   }
+  if (pack.install.replaceRaces) {
+    changes.push({
+      key: "reset:races",
+      kind: "races.reset",
+      id: "races-reset",
+      label: "Текущие настройки рас мира",
+      status: "remove",
+      reason: "Полная чистая установка рас этого пакета",
+      resetScope: "races",
+      existing: null,
+      incoming: null
+    });
+  }
   for (const kind of CONTENT_KINDS) {
     const replaceKind = (pack.install.replaceMarket && (kind === "regions" || kind === "market.routeMap" || kind.startsWith("market.")))
-      || (pack.install.replaceResources && kind === "resources");
+      || (pack.install.replaceResources && kind === "resources")
+      || (pack.install.replaceRaces && kind === "races");
     const existing = replaceKind ? [] : existingRows(data, holding, kind);
     const byId = new Map(existing.map((row) => [rowId(row, kind), row]).filter(([id]) => Boolean(id)));
     for (const incoming of incomingRows(pack, kind)) {
@@ -320,9 +373,10 @@ function targetRows(data, holding, kind) {
   if (kind === "buildings") return data.catalog.buildings ??= [];
   if (kind === "resources") return data.catalog.resources ??= [];
   if (kind === "regions") return data.catalog.eventRegions ??= [];
+  if (kind === "races") return data.catalog.races ??= [];
   if (kind.startsWith("market.")) {
     data.catalog.markets = [];
-    data.catalog.marketEconomy = normalizeMarketEconomy(data.catalog.marketEconomy, { locations: data.catalog.eventRegions ?? [] });
+    data.catalog.marketEconomy = normalizeMarketEconomy(data.catalog.marketEconomy);
     return data.catalog.marketEconomy[kind.slice(7)] ??= [];
   }
   if (kind === "doctrines") return data.catalog.combatDoctrines ??= [];
@@ -427,6 +481,7 @@ export function contentPackDependencyLabel(data, path) {
     const rest = parts.slice(1);
     const simpleCatalog = {
       eventRegions: ["Каталог регионов", "регион"],
+      races: ["Каталог рас", "раса"],
       markets: ["Каталог рынков", "рынок"],
       buildings: ["Каталог чертежей", "чертёж"],
       resources: ["Каталог материалов", "материал"]
@@ -481,10 +536,26 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
   const holding = (data?.holdings ?? []).find((row) => String(row?.id ?? "") === String(plan.holdingId ?? ""));
   if (!holding) return { ok: false, message: "Целевое владение не найдено." };
   const applied = [];
+  const preservedCountryDemographics = new Map();
+  let racesTouched = false;
+  let marketConditionsTouched = false;
   for (const change of plan.changes ?? []) {
     const resolution = change.status === "conflict" ? String(resolutions[change.key] ?? "existing") : change.status;
     if (["skip", "existing"].includes(resolution)) continue;
     if (change.resetScope === "market") {
+      for (const country of data.catalog?.marketEconomy?.countries ?? []) {
+        if (!country?.id) continue;
+        const hasPopulation = hasExplicitCountryPopulation(country);
+        const hasArrivals = hasExplicitCountryArrivals(country);
+        if (hasPopulation || hasArrivals) {
+          preservedCountryDemographics.set(String(country.id), {
+            hasPopulation,
+            population: hasPopulation ? normalizeCountryPopulation(country.population) : null,
+            hasArrivals,
+            arrivals: hasArrivals ? normalizeCountryArrivals(country.arrivals) : null
+          });
+        }
+      }
       data.catalog ??= {};
       data.catalog.markets = [];
       data.catalog.eventRegions = [];
@@ -499,6 +570,7 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
         sizeProfiles: [],
         conditions: []
       };
+      marketConditionsTouched = true;
       applied.push({ key: change.key, kind: change.kind, id: change.id, resolution: "remove" });
       continue;
     }
@@ -508,11 +580,20 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
       applied.push({ key: change.key, kind: change.kind, id: change.id, resolution: "remove" });
       continue;
     }
+    if (change.resetScope === "races") {
+      data.catalog ??= {};
+      data.catalog.races = [];
+      racesTouched = true;
+      applied.push({ key: change.key, kind: change.kind, id: change.id, resolution: "remove" });
+      continue;
+    }
     if (change.retire) {
       if (!["remove", "incoming"].includes(resolution)) continue;
+      if (change.kind === "market.conditions" && change.id === "stable") continue;
       const rows = targetRows(data, holding, change.kind);
       const index = rows.findIndex((row) => rowId(row, change.kind) === change.id);
       if (index >= 0) rows.splice(index, 1);
+      if (change.kind === "market.conditions") marketConditionsTouched = true;
       applied.push({ key: change.key, kind: change.kind, id: change.id, resolution: "remove" });
       continue;
     }
@@ -525,9 +606,36 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
     }
     const rows = targetRows(data, holding, change.kind);
     const index = rows.findIndex((row) => rowId(row, change.kind) === change.id);
-    if (index >= 0) rows[index] = clone(change.incoming);
-    else rows.push(clone(change.incoming));
+    const nextRow = clone(change.incoming);
+    if (change.kind === "races") racesTouched = true;
+    if (change.kind === "market.conditions") marketConditionsTouched = true;
+    if (change.kind === "market.countries") {
+      const existing = index >= 0 ? rows[index] : null;
+      const saved = preservedCountryDemographics.get(change.id) ?? null;
+      if (!hasExplicitCountryPopulation(nextRow)) {
+        if (existing && hasExplicitCountryPopulation(existing)) nextRow.population = normalizeCountryPopulation(existing.population);
+        else if (saved?.hasPopulation) nextRow.population = clone(saved.population);
+      }
+      if (!hasExplicitCountryArrivals(nextRow)) {
+        if (existing && hasExplicitCountryArrivals(existing)) nextRow.arrivals = normalizeCountryArrivals(existing.arrivals);
+        else if (saved?.hasArrivals) nextRow.arrivals = clone(saved.arrivals);
+      }
+    }
+    if (index >= 0) rows[index] = nextRow;
+    else rows.push(nextRow);
     applied.push({ key: change.key, kind: change.kind, id: change.id, resolution });
+  }
+  if (racesTouched) {
+    data.catalog ??= {};
+    data.catalog.races = normalizeRacesCatalog(data.catalog.races);
+  }
+  if (marketConditionsTouched && data.catalog?.marketEconomy) {
+    const conditions = Array.isArray(data.catalog.marketEconomy.conditions) ? data.catalog.marketEconomy.conditions : [];
+    if (!conditions.some((entry) => entry?.id === "stable")) {
+      const defaultStable = DEFAULT_MARKET_CONDITIONS.find((entry) => entry.id === "stable");
+      conditions.unshift(normalizeMarketCondition(defaultStable ?? { id: "stable", label: "Стабильно" }));
+      data.catalog.marketEconomy.conditions = conditions;
+    }
   }
   return { ok: true, applied, count: applied.length, packId: plan.pack.id, packVersion: plan.pack.version };
 }

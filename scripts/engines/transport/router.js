@@ -1,6 +1,6 @@
 import { stableDataHash } from "../../data/storage-commit.js";
 import { carrierProvidersForRoute } from "../market/providers.js";
-import { MARKET_DEFAULT_TRANSPORT_CAPACITY_LOAD, MARKET_TRANSPORT_TARIFFS, edgeSeasonalModifier, findHoldingRegion, holdingMarketAccessLevel, requiresAirshipBetweenRegions } from "../market/logistics.js";
+import { MARKET_DEFAULT_TRANSPORT_CAPACITY_LOAD, MARKET_TRANSPORT_TARIFFS, combineRouteEndpointFactor, edgeSeasonalModifier, findHoldingRegion, holdingMarketAccessLevel, requiresAirshipBetweenRegions } from "../market/logistics.js";
 import { marketTransportFreightFactor } from "../market/pricing.js";
 import { localMarketDistanceKm, referenceTransportCosts, configuredTransportCharges, transportPortHandlingQd, transportRiskBps } from "./economics.js";
 import { transportServicesFromRoutes } from "./services.js";
@@ -131,7 +131,10 @@ function createLegBuilder({ holding, market, byId, organizations, countries, sea
     const distanceKm = kind === "last-mile" ? localMarketDistanceKm(holding) : Math.max(0, finite(edge.distanceKm));
     const distance = distanceKm / KM_PER_ROUTE_UNIT;
     const delivery = Math.max(0.01, finite(place.delivery, 1));
-    const time = Math.max(0.01, finite(place.time, 1));
+    const sourceTime = Math.max(0.01, finite(place.time, 1));
+    const targetTime = Math.max(0.01, finite(destination.time, 1));
+    const time = combineRouteEndpointFactor(sourceTime, targetTime);
+    const endpointRisk = combineRouteEndpointFactor(place.risk, destination.risk);
     const priceFactor = Math.max(0.5, finite(carrier.priceFactor, 1));
     const timeFactor = Math.max(0.5, finite(carrier.timeFactor, 1));
     const movementQd = distance * tariff.qdPerDistance * finite(season.timeFactor, 1) * time * timeFactor;
@@ -151,17 +154,17 @@ function createLegBuilder({ holding, market, byId, organizations, countries, sea
       kind, distanceKm, movementQd, travelQd: movementQd, transferQd: 0, capacityLoad,
       sourcePriceFactor: Math.max(0.01, finite(place.price, 1)),
       targetPriceFactor: Math.max(0.01, finite(destination.price, 1)),
-      sourceTimeFactor: time, targetTimeFactor: Math.max(0.01, finite(destination.time, 1)),
+      sourceTimeFactor: sourceTime, targetTimeFactor: targetTime,
       operatingFactor: priceFactor * delivery * finite(season.costFactor, 1),
       seasonalTerms: {
         movementQd: distance * tariff.qdPerDistance * time * timeFactor,
         operatingFactor: priceFactor * delivery,
-        riskFactor: finite(place.risk, 1) * finite(destination.risk, 1) * finite(carrier.riskFactor, 1),
+        riskFactor: endpointRisk * finite(carrier.riskFactor, 1),
         seasonalModifiers: edge.seasonalModifiers ?? {}
       },
       ...configuredTransportCharges({ mode, distanceKm, settings: market, dispatchCopper: tariff.dispatchCopper, priceFactor, deliveryFactor: delivery }),
       operatingCopper: movementQd / 4 * reference.dailyCopper * priceFactor * delivery * finite(season.costFactor, 1),
-      riskFactor: Math.max(0.25, finite(place.risk, 1) * finite(destination.risk, 1) * finite(season.riskFactor, 1) * finite(carrier.riskFactor, 1)),
+      riskFactor: Math.max(0.25, endpointRisk * finite(season.riskFactor, 1) * finite(carrier.riskFactor, 1)),
       priceFactor, timeFactor, capacityFactor: Math.max(0.1, finite(carrier.capacityFactor, 1)),
       sharePct: carrier.sharePct,
       freightFactor: marketTransportFreightFactor(mode) * priceFactor * delivery

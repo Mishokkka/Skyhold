@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { mixedMarketRouteFixture } from "./fixtures/mixed-market-route.mjs";
 import { DEFAULT_EXTERNAL_MARKET } from "../data/market/default-market.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
-import { marketLocationForHolding, marketRegionFactors, marketRegionForValue } from "../data/market/region-market.js";
+import { marketRegionForValue } from "../data/market/region-market.js";
+import { DEFAULT_MARKET_CONDITIONS, normalizeMarketEconomy } from "../data/market/economy.js";
+import { marketLocationFactors } from "../engines/market/composition.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
 import { marketRouteDistanceKm, marketRoutePolylineLength, normalizeMarketRouteMap } from "../data/market/route-map.js";
 import { MARKET_CHARTER_ETA_FACTOR, MARKET_DELIVERY_SERVICES, MARKET_EXPRESS_ETA_FACTOR, MARKET_EXPRESS_SURCHARGE_RATE, MARKET_FREIGHT_MAX_RATE, MARKET_FREIGHT_MIN_RATE, MARKET_STANDARD_ETA_FACTOR, marketHistoricalFreightRate, marketHistoricalInsuranceRate, marketLocationText, marketQuotePeriodKey, marketShipmentRiskProfile, planMarketPurchase, prepareMarketQuote, resolveMarketLocation, splitMarketShipmentLines } from "../engines/market/pricing.js";
@@ -119,42 +121,30 @@ assert.notDeepEqual(
 const configuredRegions = normalizeEventRegionOptions([{
   value: "central-port",
   label: "Центральный городской порт",
-  marketProfile: "remote",
   marketPriceFactor: 1.25,
   marketAvailabilityFactor: 0.8,
   marketDeliveryFactor: 1.5
 }], { fallback: false });
 assert.equal(marketRegionForValue("  Центральный городской порт  ", configuredRegions)?.value, "central-port", "catalog resolver must match the Basis region label robustly");
-const migratedBlankRegion = normalizeSkyholdData({
+const unplacedHoldingData = normalizeSkyholdData({
   meta: { ...DEFAULT_SKYHOLD_DATA.meta },
-  holdings: [{ ...holding({ region: "" }), type: "settlement" }],
+  holdings: [
+    { ...holding({ region: "" }), type: "settlement" },
+    { ...holding({ region: "  Центральный городской порт  " }), id: "labeled-region", type: "settlement" }
+  ],
   catalog: { buildings: [], resources: [], markets: [], eventRegions: configuredRegions }
 });
-assert.equal(migratedBlankRegion.holdings[0].overview.region, "central-port", "legacy visually-selected first region must be persisted during migration");
-const configuredLocation = marketLocationForHolding({
-  holding: connected,
-  regionOptions: configuredRegions,
-  profiles: DEFAULT_EXTERNAL_MARKET.locationProfiles,
-  fallbackLocation: resolveMarketLocation(connected, DEFAULT_EXTERNAL_MARKET.locationProfiles)
-});
-assert.equal(configuredLocation.id, "region:central-port:remote");
-assert.equal(configuredLocation.priceFactor, 1.16 * 1.25);
-assert.equal(configuredLocation.availabilityFactor, 0.72 * 0.8);
-assert.equal(configuredLocation.deliveryFlatCopper, 14 * 1.5);
-const configuredQuote = prepareMarketQuote({ holding: connected, market: DEFAULT_EXTERNAL_MARKET, resources, location: configuredLocation });
-assert.equal(configuredQuote.location.id, "region:central-port:remote", "catalog region settings must override keyword route inference");
-assert.notDeepEqual(
-  configuredQuote.offers.map((offer) => offer.unitPriceCopper),
-  quoteA.offers.map((offer) => offer.unitPriceCopper),
-  "explicit regional profile and factors must affect the quote"
-);
+assert.equal(unplacedHoldingData.holdings[0].overview.region, "", "unplaced holdings must keep an empty region instead of silently teleporting to eventRegions[0]");
+assert.equal(unplacedHoldingData.holdings[1].overview.region, "central-port", "a holding whose region matches a catalog label must still reconcile to its canonical region ID");
 
 const logisticsRegions = normalizeEventRegionOptions([
-  { value: "izauver", label: "Изуавер", marketProfile: "connected", marketLandmassId: "griston", marketStatus: "thriving", marketTransportModes: "caravan, rail, airship", marketLinks: ["novand:80km:airship", { regionId: "fletchenrand", distance: 1, distanceMode: "scaled", pathPoints: [{ x: 120, y: 80 }, { x: 240, y: 160 }], modes: ["caravan", "rail"], seasonalModifiers: { winter: { enabled: true, costFactor: 1.4, timeFactor: 1.5, riskFactor: 1.25 } } }] },
-  { value: "fletchenrand", label: "Флеченранд", marketProfile: "connected", marketLandmassId: "griston", marketTaxRate: 0.05, marketTransportModes: ["caravan", "rail", "airship"], marketLinks: [{ regionId: "izauver", distance: 1, modes: ["caravan", "rail"] }] },
-  { value: "novand", label: "Нованд", marketProfile: "aerial", marketLandmassId: "novand", marketStatus: "ruined", marketAirshipOnly: true, marketTransportModes: ["airship"], marketPriceFactor: 1.1, marketAvailabilityFactor: 0.8, marketTimeFactor: 1.2, marketTaxRate: 0.05 }
+  { value: "izauver", label: "Изуавер", countryId: "izauver", marketLandmassId: "griston", marketConditionId: "thriving", marketTransportModes: "caravan, rail, airship", marketLinks: ["novand:80km:airship", { regionId: "fletchenrand", distance: 1, distanceMode: "scaled", pathPoints: [{ x: 120, y: 80 }, { x: 240, y: 160 }], modes: ["caravan", "rail"], seasonalModifiers: { winter: { enabled: true, costFactor: 1.4, timeFactor: 1.5, riskFactor: 1.25 } } }] },
+  { value: "fletchenrand", label: "Флеченранд", countryId: "fletchenrand", marketLandmassId: "griston", marketTaxRate: 0.05, marketTransportModes: ["caravan", "rail", "airship"], marketLinks: [{ regionId: "izauver", distance: 1, modes: ["caravan", "rail"] }] },
+  { value: "novand", label: "Нованд", countryId: "novand", marketLandmassId: "novand", marketConditionId: "ruined", marketAirshipOnly: true, marketTransportModes: ["airship"], marketPriceFactor: 1.1, marketAvailabilityFactor: 0.8, marketTimeFactor: 1.2, marketTaxRate: 0.05 }
 ], { fallback: false });
-assert.equal(logisticsRegions[2].marketStatus, "ruined");
+assert.equal(logisticsRegions[2].marketConditionId, "ruined");
+assert.equal(Object.hasOwn(logisticsRegions[2], "marketStatus"), false, "retired legacy marketStatus must not be emitted on regions");
+assert.equal(Object.hasOwn(logisticsRegions[2], "marketProfile"), false, "retired legacy marketProfile must not be emitted on regions");
 assert.equal(logisticsRegions[2].marketAirshipOnly, true);
 assert.equal(logisticsRegions[0].marketLinks[0].regionId, "novand");
 assert.equal(logisticsRegions[0].marketLinks[0].distanceKm, 80, "explicit kilometer strings must not be remultiplied as legacy route units");
@@ -206,7 +196,14 @@ const novandMarket = marketFixture({
     { id: "novand-licensed-offer", resourceId: "custom", name: "Лицензируемый узел", basePriceCopper: 100, baseStock: 5, load: 1, accessDifficulty: 2 }
   ]
 });
-const logisticsDependencies = { regionFactors: marketRegionFactors, regionResolver: marketRegionForValue };
+const logisticsEconomy = normalizeMarketEconomy({
+  conditions: DEFAULT_MARKET_CONDITIONS,
+  countries: logisticsRegions.map((row) => ({ id: row.countryId, label: row.label, conditionId: "stable" }))
+});
+const logisticsDependencies = {
+  regionFactors: (region) => marketLocationFactors(region, logisticsEconomy, logisticsRegions, { normalizedEconomy: true }),
+  regionResolver: marketRegionForValue
+};
 const novandLogistics = resolveMarketLogistics({ holding: developedHolding, market: novandMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
 assert.equal(novandLogistics.ok, true);
 assert.equal(novandLogistics.transportMode, "multimodal", "different landmasses may combine ground and air legs");

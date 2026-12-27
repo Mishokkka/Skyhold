@@ -64,7 +64,6 @@
         "aliases": [
           "высокие ветра"
         ],
-        "marketProfile": "aerial",
         "marketPriceFactor": 1.1,
         "marketAvailabilityFactor": 0.85,
         "marketDeliveryFactor": 1.25,

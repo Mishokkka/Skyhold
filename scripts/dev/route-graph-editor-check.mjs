@@ -24,6 +24,19 @@ assert.equal(new Set(graph.edges.map((edge) => edge.key)).size, 3);
 assert.equal(new Set(graph.edges.map((edge) => edge.pointsText)).size, 3, "parallel straight lines must be independently selectable");
 assert.deepEqual(graph.edges.map((edge) => edge.distanceKm), [150, 240, 190], "display separation never changes journey lengths");
 
+const conditionedGraph = graphContext(
+  [
+    { value: "c1", label: "C1", countryId: "collapsed", marketConditionId: "", marketMapX: 100, marketMapY: 100 },
+    { value: "c2", label: "C2", countryId: "collapsed", marketConditionId: "good-harvest", marketMapX: 200, marketMapY: 100 }
+  ],
+  "",
+  map,
+  "winter",
+  { economy: { countries: [{ id: "collapsed", label: "Collapsed", conditionId: "systemic-collapse" }] } }
+);
+assert.equal(conditionedGraph.nodes[0].statusClass, "status-ruined", "route-graph node statusClass must inherit country condition tone");
+assert.equal(conditionedGraph.nodes[1].statusClass, "status-thriving", "local condition override must supersede country condition tone on route graph");
+
 const app = new SkyholdRouteGraphEditor();
 const data = { meta: { revision: 1 }, catalog: { eventRegions: rows, marketRouteMap: map } };
 const first = app._graphForView(data);
