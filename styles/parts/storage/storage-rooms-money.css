@@ -93,7 +93,7 @@
 .fbls-storage-room-stats strong {
   font-size: 0.96rem;
 }
-@media (max-width: 620px) {
+@container fbls-storage (max-width: 620px) {
   .fbls-storage-money-counter { width: 100%; }
   .fbls-storage-money-counter label { grid-template-columns: 2.2rem minmax(0, 1fr); }
 }

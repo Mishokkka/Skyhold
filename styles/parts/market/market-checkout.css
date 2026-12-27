@@ -75,6 +75,6 @@
 
 .fbls-market-cart .fbls-action-group button { min-height: 30px; }
 
-@media (max-width: 860px) {
-  .fbls-market-cart { border-top: 1px solid var(--fbls-border); border-left: 0; }
+@container market-window (max-width: 1120px) {
+  .fbls-market-cart { max-height: 16rem; border-top: 1px solid var(--fbls-border); border-left: 0; }
 }

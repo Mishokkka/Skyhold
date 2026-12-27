@@ -478,10 +478,16 @@
   white-space: nowrap;
 }
 
+@container market-window (max-width: 1120px) {
+  .fbls-market-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(12rem, 1fr) minmax(8rem, auto);
+    overflow: auto;
+  }
+}
+
 @container market-window (max-width: 860px) {
   .fbls-market-header { grid-template-columns: 1fr; }
   .fbls-market-identity { grid-template-columns: 1fr; }
   .fbls-market-treasury { justify-items: start; }
-  .fbls-market-layout { grid-template-columns: 1fr; overflow: auto; }
-  .fbls-market-offers { overflow: auto; }
 }
