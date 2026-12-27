@@ -4,6 +4,7 @@ import { normalizeMarketOffer } from "./market/market-catalog.js";
 import {
   COUNTRY_ARRIVAL_KEYS,
   DEFAULT_COUNTRY_ARRIVALS,
+  DEFAULT_MARKET_CONDITIONS,
   normalizeCountryArrivals,
   normalizeCountryPopulation,
   normalizeMarketCondition,
@@ -27,22 +28,20 @@ const RETIRABLE_CONTENT_KINDS = new Set([...CONTENT_KINDS].filter((kind) => !["m
 const ROUTE_MAP_CONTENT_ID = "world-market-route-map";
 const MAX_CONTENT_PACK_ROWS = 500;
 
-function hasExplicitCountryDemographics(country = {}) {
+function hasExplicitCountryPopulation(country = {}) {
   const pop = country?.population;
-  if (pop && typeof pop === "object") {
-    if (Object.keys(pop.cultures ?? {}).length > 0) return true;
-    if (Object.keys(pop.races ?? {}).length > 0) return true;
-    if (Object.keys(pop.faiths ?? {}).length > 0) return true;
-  }
+  if (!pop || typeof pop !== "object") return false;
+  return Object.keys(pop.cultures ?? {}).length > 0
+    || Object.keys(pop.races ?? {}).length > 0
+    || Object.keys(pop.faiths ?? {}).length > 0;
+}
+
+function hasExplicitCountryArrivals(country = {}) {
   const arrivals = country?.arrivals;
-  if (arrivals && typeof arrivals === "object") {
-    if (arrivals.localSharePct !== DEFAULT_COUNTRY_ARRIVALS.localSharePct) return true;
-    if (arrivals.neighborSharePct !== DEFAULT_COUNTRY_ARRIVALS.neighborSharePct) return true;
-    for (const key of COUNTRY_ARRIVAL_KEYS) {
-      if (arrivals.arrivalWeights?.[key] !== DEFAULT_COUNTRY_ARRIVALS.arrivalWeights[key]) return true;
-    }
-  }
-  return false;
+  if (!arrivals || typeof arrivals !== "object") return false;
+  if (arrivals.localSharePct !== DEFAULT_COUNTRY_ARRIVALS.localSharePct) return true;
+  if (arrivals.neighborSharePct !== DEFAULT_COUNTRY_ARRIVALS.neighborSharePct) return true;
+  return COUNTRY_ARRIVAL_KEYS.some((key) => arrivals.arrivalWeights?.[key] !== DEFAULT_COUNTRY_ARRIVALS.arrivalWeights[key]);
 }
 
 function boundedVersion(value, fallback = 1) {
@@ -128,6 +127,7 @@ function normalizeRetirementEntry(row = null) {
   const kind = String(row.kind ?? "").trim();
   const id = String(row.id ?? "").trim();
   if (!RETIRABLE_CONTENT_KINDS.has(kind) || !id) return null;
+  if (kind === "market.conditions" && id === "stable") return null;
   return {
     kind,
     id,
@@ -538,15 +538,21 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
   const applied = [];
   const preservedCountryDemographics = new Map();
   let racesTouched = false;
+  let marketConditionsTouched = false;
   for (const change of plan.changes ?? []) {
     const resolution = change.status === "conflict" ? String(resolutions[change.key] ?? "existing") : change.status;
     if (["skip", "existing"].includes(resolution)) continue;
     if (change.resetScope === "market") {
       for (const country of data.catalog?.marketEconomy?.countries ?? []) {
-        if (country?.id && hasExplicitCountryDemographics(country)) {
+        if (!country?.id) continue;
+        const hasPopulation = hasExplicitCountryPopulation(country);
+        const hasArrivals = hasExplicitCountryArrivals(country);
+        if (hasPopulation || hasArrivals) {
           preservedCountryDemographics.set(String(country.id), {
-            population: normalizeCountryPopulation(country.population),
-            arrivals: normalizeCountryArrivals(country.arrivals)
+            hasPopulation,
+            population: hasPopulation ? normalizeCountryPopulation(country.population) : null,
+            hasArrivals,
+            arrivals: hasArrivals ? normalizeCountryArrivals(country.arrivals) : null
           });
         }
       }
@@ -564,6 +570,7 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
         sizeProfiles: [],
         conditions: []
       };
+      marketConditionsTouched = true;
       applied.push({ key: change.key, kind: change.kind, id: change.id, resolution: "remove" });
       continue;
     }
@@ -582,9 +589,11 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
     }
     if (change.retire) {
       if (!["remove", "incoming"].includes(resolution)) continue;
+      if (change.kind === "market.conditions" && change.id === "stable") continue;
       const rows = targetRows(data, holding, change.kind);
       const index = rows.findIndex((row) => rowId(row, change.kind) === change.id);
       if (index >= 0) rows.splice(index, 1);
+      if (change.kind === "market.conditions") marketConditionsTouched = true;
       applied.push({ key: change.key, kind: change.kind, id: change.id, resolution: "remove" });
       continue;
     }
@@ -599,12 +608,17 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
     const index = rows.findIndex((row) => rowId(row, change.kind) === change.id);
     const nextRow = clone(change.incoming);
     if (change.kind === "races") racesTouched = true;
-    if (change.kind === "market.countries" && !hasExplicitCountryDemographics(nextRow)) {
-      const prior = (index >= 0 && hasExplicitCountryDemographics(rows[index]) ? rows[index] : null)
-        ?? preservedCountryDemographics.get(change.id);
-      if (prior) {
-        nextRow.population = normalizeCountryPopulation(prior.population);
-        nextRow.arrivals = normalizeCountryArrivals(prior.arrivals);
+    if (change.kind === "market.conditions") marketConditionsTouched = true;
+    if (change.kind === "market.countries") {
+      const existing = index >= 0 ? rows[index] : null;
+      const saved = preservedCountryDemographics.get(change.id) ?? null;
+      if (!hasExplicitCountryPopulation(nextRow)) {
+        if (existing && hasExplicitCountryPopulation(existing)) nextRow.population = normalizeCountryPopulation(existing.population);
+        else if (saved?.hasPopulation) nextRow.population = clone(saved.population);
+      }
+      if (!hasExplicitCountryArrivals(nextRow)) {
+        if (existing && hasExplicitCountryArrivals(existing)) nextRow.arrivals = normalizeCountryArrivals(existing.arrivals);
+        else if (saved?.hasArrivals) nextRow.arrivals = clone(saved.arrivals);
       }
     }
     if (index >= 0) rows[index] = nextRow;
@@ -614,6 +628,14 @@ function applyContentPackToDraft({ data, plan, resolutions = {} } = {}) {
   if (racesTouched) {
     data.catalog ??= {};
     data.catalog.races = normalizeRacesCatalog(data.catalog.races);
+  }
+  if (marketConditionsTouched && data.catalog?.marketEconomy) {
+    const conditions = Array.isArray(data.catalog.marketEconomy.conditions) ? data.catalog.marketEconomy.conditions : [];
+    if (!conditions.some((entry) => entry?.id === "stable")) {
+      const defaultStable = DEFAULT_MARKET_CONDITIONS.find((entry) => entry.id === "stable");
+      conditions.unshift(normalizeMarketCondition(defaultStable ?? { id: "stable", label: "Стабильно" }));
+      data.catalog.marketEconomy.conditions = conditions;
+    }
   }
   return { ok: true, applied, count: applied.length, packId: plan.pack.id, packVersion: plan.pack.version };
 }

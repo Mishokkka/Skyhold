@@ -365,6 +365,45 @@ export function checkContentPackCharacterization() {
     assert.deepEqual(preservedCountry.population, { cultures: { "Сиростьен": 99 }, races: { human: 95, elf: 5 }, faiths: { "Ржавый": 100 } }, "replaceMarket without demographics must preserve custom country.population");
     assert.deepEqual(preservedCountry.arrivals, { localSharePct: 60, neighborSharePct: 30, arrivalWeights: { settlers: 10, workers: 50, refugees: 5, specialists: 25, crew: 10 } }, "replaceMarket without demographics must preserve custom country.arrivals");
 
+    // Partial demographics packs must preserve omitted population/arrivals independently, and stable cannot be removed via replaceMarket or retire.
+    const popOnlyPack = {
+      ...marketOnlyPack,
+      id: "pop-only-replace",
+      content: {
+        ...marketOnlyPack.content,
+        marketEconomy: {
+          ...marketOnlyPack.content.marketEconomy,
+          conditions: [],
+          countries: [{ id: "sirosten", label: "Сиростьен", conditionId: "stable", population: { cultures: { "Изуавер": 100 }, races: { human: 100 }, faiths: { "Скепсис": 100 } } }]
+        }
+      }
+    };
+    const popOnlyPlan = planContentPackImport({ data: afterLoad, holdingId: afterLoad.holdings[0].id, rawPack: popOnlyPack });
+    assert.equal(applyContentPackImport({ data: afterLoad, plan: popOnlyPlan }).ok, true);
+    const afterPopOnly = afterLoad.catalog.marketEconomy.countries.find((row) => row.id === "sirosten");
+    assert.deepEqual(afterPopOnly.population, { cultures: { "Изуавер": 100 }, races: { human: 100 }, faiths: { "Скепсис": 100 } }, "population-only pack must update population");
+    assert.deepEqual(afterPopOnly.arrivals, { localSharePct: 60, neighborSharePct: 30, arrivalWeights: { settlers: 10, workers: 50, refugees: 5, specialists: 25, crew: 10 } }, "population-only pack must independently preserve custom country.arrivals");
+    assert.equal(afterLoad.catalog.marketEconomy.conditions.some((row) => row.id === "stable" && row.active), true, "replaceMarket omitting stable must still preserve active canonical stable");
+
+    const arrivalsOnlyPack = {
+      ...marketOnlyPack,
+      id: "arrivals-only-replace",
+      install: { replaceMarket: false },
+      content: {
+        retire: [{ kind: "market.conditions", id: "stable" }],
+        marketEconomy: {
+          countries: [{ id: "sirosten", label: "Сиростьен", conditionId: "stable", contentSource: "market-only", contentVersion: 2, arrivals: { localSharePct: 50, neighborSharePct: 40, arrivalWeights: { settlers: 20, workers: 20, refugees: 20, specialists: 20, crew: 20 } } }]
+        }
+      }
+    };
+    const arrivalsOnlyPlan = planContentPackImport({ data: afterLoad, holdingId: afterLoad.holdings[0].id, rawPack: arrivalsOnlyPack });
+    assert.equal(arrivalsOnlyPlan.changes.some((row) => row.retire && row.id === "stable"), false, "canonical stable must never be retirable by a content pack");
+    assert.equal(applyContentPackImport({ data: afterLoad, plan: arrivalsOnlyPlan }).ok, true);
+    const afterArrivalsOnly = afterLoad.catalog.marketEconomy.countries.find((row) => row.id === "sirosten");
+    assert.deepEqual(afterArrivalsOnly.population, { cultures: { "Изуавер": 100 }, races: { human: 100 }, faiths: { "Скепсис": 100 } }, "arrivals-only update must independently preserve existing country.population");
+    assert.equal(afterArrivalsOnly.arrivals.localSharePct, 50, "arrivals-only update must apply new arrivals");
+    assert.equal(afterLoad.catalog.marketEconomy.conditions.some((row) => row.id === "stable" && row.active), true, "canonical stable must survive pack retirement attempts");
+
     // Partial replaceRaces pack must still immediately leave all 6 canonical races normalized in catalog.races.
     const partialRacesPack = {
       schema: CONTENT_PACK_SCHEMA,

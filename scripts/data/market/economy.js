@@ -578,6 +578,11 @@ export function normalizeMarketEconomy(source = null) {
   const baseOffers = normalizeOffers(Array.isArray(row.baseOffers) ? row.baseOffers : DEFAULT_MARKET_BASE_OFFERS);
   const sizeProfiles = Array.isArray(row.sizeProfiles) ? row.sizeProfiles : DEFAULT_MARKET_SIZE_PROFILES;
   const conditions = Array.isArray(row.conditions) ? row.conditions : DEFAULT_MARKET_CONDITIONS;
+  const normalizedConditions = uniqueRows(conditions, normalizeMarketCondition, 100);
+  if (!normalizedConditions.some((entry) => entry.id === "stable")) {
+    const defaultStable = DEFAULT_MARKET_CONDITIONS.find((entry) => entry.id === "stable");
+    normalizedConditions.unshift(normalizeMarketCondition(defaultStable ?? { id: "stable", label: "Стабильно" }));
+  }
   const specialties = Array.isArray(row.specialties) ? row.specialties : DEFAULT_MARKET_SPECIALTIES;
   const countries = Array.isArray(row.countries) ? row.countries : [];
   return {
@@ -598,7 +603,7 @@ export function normalizeMarketEconomy(source = null) {
     },
     baseOffers,
     sizeProfiles: uniqueRows(sizeProfiles, normalizeMarketSizeProfile, 100),
-    conditions: uniqueRows(conditions, normalizeMarketCondition, 100),
+    conditions: normalizedConditions,
     specialties: uniqueRows(specialties, normalizeMarketSpecialty, 500),
     countries: uniqueRows(countries, normalizeMarketCountry, 300),
     organizations: uniqueRows(Array.isArray(row.organizations) ? row.organizations : [], normalizeMarketOrganization, 500)

@@ -534,6 +534,7 @@ assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "
 // Step 1B contracts: 17 canonical conditions, demandFactor, non-materializing rules, single volatility, endpoint max(o,d), deletion guard, live orders across condition switch.
 {
   assert.equal(normalizeMarketCondition({ id: "stable", active: false }).active, true, "canonical stable condition must remain active");
+  assert.equal(normalizeMarketEconomy({ conditions: [] }).conditions.some((row) => row.id === "stable" && row.active), true, "canonical stable condition must be restored even when normalized with an empty conditions array");
   assert.equal(DEFAULT_MARKET_CONDITIONS.length, 17, "canonical condition catalog must contain 17 non-overlapping conditions");
   const condById = new Map(DEFAULT_MARKET_CONDITIONS.map((row) => [row.id, row]));
   assert.equal(condById.has("bombed-contested"), false, "bombed-contested must be merged into ruined");
