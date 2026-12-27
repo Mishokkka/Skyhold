@@ -58,13 +58,14 @@ function normalizedShares(providers = [], independentLabel = "Независим
 export function merchantProvidersForCountry({ organizations = [], countryId = "", isGM = false } = {}) {
   const providers = [];
   for (const organization of organizations ?? []) {
-    if (organization?.active === false || !organization?.merchant?.enabled || (!isGM && organization.visibility === "gm")) continue;
+    if (organization?.active === false || !organization?.merchant?.enabled) continue;
     const presence = shareRow(organization, "merchant", countryId);
     if (!presence || !(finite(presence.sharePct, 0) > 0)) continue;
     providers.push({
       id: String(organization.id ?? ""),
       label: String(organization.label ?? organization.id ?? "Торговая организация"),
       icon: String(organization.icon ?? "fa-solid fa-building-columns"),
+      visibility: organization.visibility === "gm" ? "gm" : "public",
       independent: false,
       sharePct: finite(presence.sharePct, 0),
       includeTags: organization.merchant.includeTags ?? [],
@@ -74,7 +75,8 @@ export function merchantProvidersForCountry({ organizations = [], countryId = ""
       stockStability: Math.max(0.25, finite(organization.merchant.stockStability, 1))
     });
   }
-  return normalizedShares(providers, "Независимые торговцы");
+  const allocated = normalizedShares(providers, "Независимые торговцы");
+  return isGM ? allocated : allocated.filter((row) => row.visibility !== "gm");
 }
 
 function providerEligible(provider = {}, offer = {}) {
@@ -111,11 +113,12 @@ function allocationRows(stock = 0, providers = [], seed = "") {
 }
 
 export function allocateQuoteToMerchantProviders({ offers = [], organizations = [], countryId = "", quoteKey = "", isGM = false } = {}) {
-  const providers = merchantProvidersForCountry({ organizations, countryId, isGM });
+  const allProviders = merchantProvidersForCountry({ organizations, countryId, isGM: true });
+  const hiddenProviderIds = new Set(allProviders.filter((row) => row.visibility === "gm").map((row) => row.id));
   const result = [];
   for (const offer of offers ?? []) {
-    const eligibleCompanies = providers.filter((provider) => providerEligible(provider, offer));
-    const excludedShare = providers.filter((provider) => !providerEligible(provider, offer)).reduce((sum, row) => sum + row.sharePct, 0);
+    const eligibleCompanies = allProviders.filter((provider) => providerEligible(provider, offer));
+    const excludedShare = allProviders.filter((provider) => !providerEligible(provider, offer)).reduce((sum, row) => sum + row.sharePct, 0);
     let eligible = eligibleCompanies.map((row) => ({ ...row }));
     if (excludedShare > 0) {
       const independent = eligible.find((row) => row.independent);
@@ -148,7 +151,9 @@ export function allocateQuoteToMerchantProviders({ offers = [], organizations = 
       });
     }
   }
-  return { offers: result.filter((offer) => offer.stock > 0), priceOffers: result, providers };
+  const visibleOffers = isGM ? result : result.filter((offer) => !hiddenProviderIds.has(offer.providerId));
+  const providers = isGM ? allProviders : allProviders.filter((row) => row.visibility !== "gm");
+  return { offers: visibleOffers.filter((offer) => offer.stock > 0), priceOffers: result, providers };
 }
 
 function carrierSupports(carrier = {}, transportMode = "", routeModes = []) {

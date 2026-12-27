@@ -98,6 +98,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     this.marketId = "";
     this.merchantSelections = {};
     this.outboundQuantities = {};
+    this._outboundEditSeq = 0;
     this._outboundDisclosures = new DisclosureState();
     this.ownShipId = "";
   }
@@ -193,7 +194,11 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       const preferred = String(holding?.special?.market?.preferredRoomId ?? "outdoors") || "outdoors";
       this.targetRoomId = availableRoomIds.has(preferred) ? preferred : (availableRoomIds.has("outdoors") ? "outdoors" : String(rooms[0]?.id ?? "outdoors"));
     }
+    const outboundEditSeq = this._outboundEditSeq;
     quote = await this._enrichMarketQuoteItems(quote);
+    if (this._outboundEditSeq !== outboundEditSeq) {
+      ({ outbound } = this._marketSnapshot());
+    }
     // Submit exactly the quantities displayed after stock/demand changes.
     this.quantities = Object.fromEntries((quote?.offers ?? []).map((offer) => [offer.id,
       Math.max(0, Math.min(Math.floor(Number(this.quantities[offer.id]) || 0), Number(offer.stock) || 0))]).filter(([, qty]) => qty > 0));
@@ -403,6 +408,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     } else if (action === "market-outbound-clear") {
       event.preventDefault();
       this.outboundQuantities = {};
+      this._outboundEditSeq += 1;
       this.requestRender({ focus: false });
     } else if (action === "market-outbound-book") {
       event.preventDefault();
@@ -419,6 +425,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
   _setOutboundQuantity(resourceId, value, available) {
     if (!resourceId) return;
     this.outboundQuantities[resourceId] = Math.max(0, Math.min(Math.max(0, Number(available) || 0), Math.floor(Number(value) || 0)));
+    this._outboundEditSeq += 1;
     this.requestRender({ focus: false });
   }
 
@@ -432,6 +439,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       this.marketId = String(provider.value ?? "");
       this.quantities = {};
       this.outboundQuantities = {};
+      this._outboundEditSeq += 1;
       this.merchantSelections = {};
       this.requestRender({ focus: false });
       return;

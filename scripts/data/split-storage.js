@@ -93,6 +93,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   let persistedPartitionHashes = null;
   let persistedMetaHash = "";
   let warnedCommitProblem = "";
+  let activeCommitWriteId = "";
   const metrics = {
     cacheHits: 0,
     cacheMisses: 0,
@@ -256,6 +257,11 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   function resolveData({ cloneResult = true } = {}) {
     const rawMeta = readSetting(SETTING_META);
     if (!isEmptySetting(rawMeta)) assertSupportedWorldDataVersion(rawMeta);
+    if (activeCommitWriteId && rawMeta?.storageCommit?.writeId === activeCommitWriteId
+      && rawMeta?.storageCommit?.writeComplete !== true && cachedData) {
+      metrics.cacheHits += 1;
+      return cloneResult ? clone(cachedData) : cachedData;
+    }
     const rawRevision = Math.max(0, toNumber(rawMeta?.revision, 0));
     const rawCommitToken = completeCommitToken(rawMeta);
     if (cachedData && !cachedForwardToken && cachedRevision === rawRevision
@@ -388,6 +394,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     });
 
     let forwardToken = "";
+    activeCommitWriteId = writeId;
     try {
       await writeSetting(SETTING_META, clone(startedMeta));
       if (holdingsDirty) await writeSetting(SETTING_HOLDINGS, clone(next.holdings), nextHashes.holdings);
@@ -404,6 +411,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       });
       await writeSetting(SETTING_META, clone(next.meta));
     } catch (error) {
+      activeCommitWriteId = "";
       // Report the same outcome that a reload will see. A failed final marker
       // must not trigger Actor compensation when both target partitions exist.
       let persisted;
@@ -429,6 +437,8 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       }
       next.meta = durable.meta;
       forwardToken = persisted.forwardToken ?? "";
+    } finally {
+      activeCommitWriteId = "";
     }
 
     persistedPartitionHashes = nextHashes;

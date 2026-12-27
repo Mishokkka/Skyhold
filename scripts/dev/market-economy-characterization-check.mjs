@@ -283,6 +283,32 @@ for (const sourceOffer of quotedOffers) {
 }
 assert.equal(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" && row.providerId === "iron-guild"), false, "company assortment tags must constrain only that provider's stock");
 assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" && row.providerId === "independent-merchants"), "ineligible company share must fall back to independent merchants instead of deleting stock");
+
+// GM-only merchant organizations must stay hidden from players without inflating public/independent merchant stock.
+{
+  const withSecretOrg = [
+    ...economy.organizations,
+    {
+      id: "secret-syndicate",
+      label: "Тайный синдикат",
+      active: true,
+      visibility: "gm",
+      merchant: { enabled: true, countryShares: [{ countryId: "northland", sharePct: 15 }], includeTags: [], excludeTags: [], priceFactor: 0.9, priceVolatility: 0, stockStability: 1 },
+      carrier: { enabled: false, countryShares: [], modes: [], priceFactor: 1, timeFactor: 1, riskFactor: 1, capacityFactor: 1 }
+    }
+  ];
+  const gmAlloc = allocateQuoteToMerchantProviders({ offers: quotedOffers, organizations: withSecretOrg, countryId: "northland", quoteKey: "period-1", isGM: true });
+  const playerAlloc = allocateQuoteToMerchantProviders({ offers: quotedOffers, organizations: withSecretOrg, countryId: "northland", quoteKey: "period-1", isGM: false });
+  assert.ok(gmAlloc.offers.some((row) => row.providerId === "secret-syndicate"), "GM must see hidden GM-only merchant offers");
+  assert.equal(playerAlloc.offers.some((row) => row.providerId === "secret-syndicate"), false, "player must not see hidden GM-only merchant offers");
+  assert.equal(playerAlloc.providers.some((row) => row.id === "secret-syndicate"), false, "player must not see hidden GM-only merchant providers");
+  for (const offer of playerAlloc.offers) {
+    const gmRow = gmAlloc.offers.find((row) => row.id === offer.id);
+    assert.ok(gmRow, `public offer ${offer.id} must exist in GM view`);
+    assert.equal(offer.stock, gmRow.stock, `hiding a GM-only org must not change public/independent stock for ${offer.id}`);
+    assert.equal(offer.unitPriceCopper, gmRow.unitPriceCopper, `hiding a GM-only org must not change public/independent price for ${offer.id}`);
+  }
+}
 const groupedOffers = groupMarketOffers(allocationA.offers);
 assert.equal(groupedOffers.length, quotedOffers.length, "merchant allocations must render as one product row per source offer");
 const grainGroup = groupedOffers.find((row) => row.sourceOfferId === "base-grain");

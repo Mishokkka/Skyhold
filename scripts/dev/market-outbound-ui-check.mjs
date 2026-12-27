@@ -297,4 +297,31 @@ assert.doesNotMatch(template.match(/<details[^>]+data-market-outbound-compose[^>
   }
 }
 
+// Async render guard: an outbound quantity edit arriving during item enrichment must not be wiped back to 0.
+{
+  const holding = mergeHoldingDefaults({
+    id: "village", name: "Поселение", visibility: "public",
+    gm: { playersCanUseStorage: true },
+    storage: { moneyCopper: 1000, resources: [{ id: "wood-row", resourceId: "wood", qty: 20, forSale: true }] }
+  });
+  const app = new SkyholdMarketApp({ holdingId: holding.id });
+  app.requestRender = () => {};
+  app._marketSnapshot = () => ({
+    data: { catalog: {} },
+    holding,
+    markets: [{ id: "port", label: "Порт" }],
+    market: { id: "port", label: "Порт" },
+    quote,
+    outbound: prepareMarketOutboundContext({ holding, quote, quantities: app.outboundQuantities, isGM: false })
+  });
+  app._enrichMarketQuoteItems = async (value) => {
+    app._setOutboundQuantity("wood", 10, 12);
+    return value;
+  };
+  const ctx = await app._prepareContext({});
+  assert.equal(app.outboundQuantities.wood, 10, "outbound quantity edited during async enrichment must survive _prepareContext");
+  assert.equal(ctx.outboundOffers[0].qty, 10, "rendered outbound offer must reflect the latest edited quantity");
+  assert.equal(ctx.outboundCanBook, true, "outbound checkout button must be enabled for the edited quantity");
+}
+
 console.log("Market outbound UI: conditional stock, GM/player controls, capped Max, independent tracking, retained folds, livestock room preview and fractional submit guard passed.");
