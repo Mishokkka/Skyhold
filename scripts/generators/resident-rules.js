@@ -96,10 +96,18 @@ export function clampAgeForRace(age, race = "", subrace = "") {
   return Math.max(0, Math.min(t.max, Math.floor(parsed)));
 }
 
+export function normalizeStoredAge(age, race = "", subrace = "") {
+  const key = raceKeyFromRace(race, subrace);
+  const t = ageThresholdsFor(key);
+  const parsed = Number(age);
+  if (!Number.isFinite(parsed)) return t.adult;
+  return Math.max(0, Math.min(10000, Math.floor(parsed)));
+}
+
 export function ageGroupFromAge(age, race = "", subrace = "") {
   const key = raceKeyFromRace(race, subrace);
   const t = ageThresholdsFor(key);
-  const value = clampAgeForRace(age, race, subrace);
+  const value = normalizeStoredAge(age, race, subrace);
   if (value < t.young) return "Ре";
   if (value < t.adult) return "Мл";
   if (value < t.old) return "Вз";
@@ -226,5 +234,6 @@ const EXACT_BELIEF_ALIASES = Object.freeze({
 export function normalizeBelief(value = "") {
   const raw = String(value ?? "").replace(/\s+/g, " ").trim();
   if (!raw) return "";
-  return EXACT_BELIEF_ALIASES[raw.toLowerCase()] ?? raw;
+  const key = raw.toLowerCase();
+  return Object.hasOwn(EXACT_BELIEF_ALIASES, key) ? EXACT_BELIEF_ALIASES[key] : raw;
 }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { applyContentPackImport, CONTENT_PACK_SCHEMA, contentPackDependencyLabel, normalizeContentPack, planContentPackImport } from "../data/content-packs.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
+import { normalizePerson } from "../data/normalizers/resident.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeResourceCatalogRow } from "../core/resources.js";
 import { ECONOMY_RESOURCE_CATALOG_SIZE } from "../data/resources/resource-base-definitions.js";
@@ -553,6 +554,12 @@ export function checkContentPackCharacterization() {
     assert.equal(normalizeBelief("Реформированное Фаэлиранство"), "Реформированное Фаэлиранство", "custom belief must not be rewritten by substring match");
     assert.equal(normalizeBelief("Народные святыни"), "Народные святыни", "historical distinct belief labels must survive normalization intact");
     assert.equal(normalizeBelief("Культ предков"), "Культ предков", "historical distinct belief labels must survive normalization intact");
+    assert.equal(normalizeBelief("constructor"), "constructor", "Object.prototype property names must not match belief aliases");
+    assert.equal(normalizeBelief("__proto__"), "__proto__", "__proto__ must not match belief aliases");
+    const savedHalfElf = { id: "saved-half-elf", race: "Полуэльф", age: 120 };
+    normalizePerson(savedHalfElf);
+    assert.equal(savedHalfElf.age, 120, "normalizePerson must not silently truncate saved half-elf ages on read");
+    assert.equal(savedHalfElf.ageGroup, "Ст", "saved 120-year-old half-elf must resolve to elder group");
     const beliefSelectOptions = ResidentDomain._beliefOptions("Своя секта");
     for (const belief of CANONICAL_BELIEFS) {
       assert.ok(beliefSelectOptions.some((opt) => opt.value === belief), `resident editor must offer canonical belief ${belief}`);
@@ -560,21 +567,33 @@ export function checkContentPackCharacterization() {
     assert.ok(beliefSelectOptions.some((opt) => opt.value === "Своя секта" && opt.selected), "resident editor must preserve custom selected belief");
     assert.ok(CULTURE_PROFILES["Ройу Сагеки"].surnames.includes("Мацукари"), "Royu Sageki must use Japanese names/surnames");
     assert.ok(CULTURE_PROFILES["Сарройо"].surnames.includes("Ван"), "Sarroyo must use Chinese names/surnames");
-    const tiriborSample = [];
-    for (let i = 0; i < 6; i += 1) tiriborSample.push(...generateResidents({ quantity: 20, culture: "Тиробор" }));
-    const dwarfs = tiriborSample.filter((person) => person.race === "Дварф");
-    assert.ok(dwarfs.length > 0, "Tiribor generation must produce dwarfs");
-    assert.ok(dwarfs.every((person) => person.sex === "Н"), "generated dwarfs must use neutral sex Н");
-    // Verify ageMode: "adults" never produces old (Ст) or child (Ре) mortars.
-    const savedWeights = CULTURE_PROFILES["Флеченранд"].raceWeights;
-    try {
-      CULTURE_PROFILES["Флеченранд"].raceWeights = { mortar: 100 };
-      const adultMortars = generateResidents({ quantity: 20, culture: "Флеченранд", ageMode: "adults" });
-      assert.ok(adultMortars.every((person) => person.race === "Мортар" && person.sex === "Н" && person.ageGroup === "Вз"),
-        "ageMode 'adults' must produce only adult (Вз) neutral-sex mortars");
-    } finally {
-      CULTURE_PROFILES["Флеченранд"].raceWeights = savedWeights;
-    }
+    const withSeededRandom = (seed, fn) => {
+      let state = seed >>> 0;
+      const original = Math.random;
+      Math.random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 0x100000000;
+      };
+      try { return fn(); }
+      finally { Math.random = original; }
+    };
+    withSeededRandom(0x51a7c0de, () => {
+      const tiriborSample = [];
+      for (let i = 0; i < 6; i += 1) tiriborSample.push(...generateResidents({ quantity: 20, culture: "Тиробор" }));
+      const dwarfs = tiriborSample.filter((person) => person.race === "Дварф");
+      assert.ok(dwarfs.length > 0, "Tiribor generation must produce dwarfs");
+      assert.ok(dwarfs.every((person) => person.sex === "Н"), "generated dwarfs must use neutral sex Н");
+      // Verify ageMode: "adults" never produces old (Ст) or child (Ре) mortars.
+      const savedWeights = CULTURE_PROFILES["Флеченранд"].raceWeights;
+      try {
+        CULTURE_PROFILES["Флеченранд"].raceWeights = { mortar: 100 };
+        const adultMortars = generateResidents({ quantity: 20, culture: "Флеченранд", ageMode: "adults" });
+        assert.ok(adultMortars.every((person) => person.race === "Мортар" && person.sex === "Н" && person.ageGroup === "Вз"),
+          "ageMode 'adults' must produce only adult (Вз) neutral-sex mortars");
+      } finally {
+        CULTURE_PROFILES["Флеченранд"].raceWeights = savedWeights;
+      }
+    });
   }
 
   const data = dataFixture();
