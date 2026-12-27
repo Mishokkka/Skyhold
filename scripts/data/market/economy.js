@@ -316,11 +316,12 @@ export function normalizeMarketSizeProfile(row = {}, index = 0) {
 
 export function normalizeMarketCondition(row = {}, index = 0) {
   const source = row && typeof row === "object" ? row : {};
+  const id = String(source.id ?? "").trim() || `market-condition-${index + 1}`;
   return {
-    id: String(source.id ?? "").trim() || `market-condition-${index + 1}`,
+    id,
     label: String(source.label ?? source.name ?? "Состояние рынка").trim().slice(0, 300),
     description: String(source.description ?? "").trim().slice(0, 2000),
-    active: toBoolean(source.active, true),
+    active: id === "stable" ? true : toBoolean(source.active, true),
     priceFactor: bounded(source.priceFactor, 1, 0.05, 20),
     stockFactor: bounded(source.stockFactor, 1, 0, 20),
     demandFactor: bounded(source.demandFactor, 1, 0, 20),

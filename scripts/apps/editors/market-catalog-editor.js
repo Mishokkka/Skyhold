@@ -234,7 +234,12 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     const selectedCountry = economy.countries.find((row) => row.id === this.countryId) ?? null;
     const selectedSpecialty = economy.specialties.find((row) => row.id === this.specialtyId) ?? null;
     const selectedOrganization = economy.organizations.find((row) => row.id === this.organizationId) ?? null;
-    const conditionOptions = (value) => selectedOptions(economy.conditions.map((row) => ({ value: row.id, label: row.label })), value);
+    const conditionOptions = (value) => selectedOptions(
+      economy.conditions
+        .filter((row) => row.active !== false || row.id === String(value ?? ""))
+        .map((row) => ({ value: row.id, label: row.active === false ? `${row.label} (откл.)` : row.label })),
+      value
+    );
     const summary = marketEconomySummary(economy, locations);
 
     return {
@@ -524,7 +529,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
         try {
           assertMarketConditionUnused({ ...data, catalog: { ...data.catalog, marketEconomy: economy } }, rowId);
         } catch (error) {
-          ui.notifications?.warn(error.message);
+          globalThis.ui?.notifications?.warn?.(error.message);
           return false;
         }
         economy.conditions = economy.conditions.filter((row) => row.id !== rowId);

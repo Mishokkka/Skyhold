@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_CONDITIONS, DEFAULT_MARKET_SPECIALTIES, normalizeMarketEconomy } from "../data/market/economy.js";
+import { DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_CONDITIONS, DEFAULT_MARKET_SPECIALTIES, normalizeMarketCondition, normalizeMarketEconomy } from "../data/market/economy.js";
 import { assertMarketConditionUnused } from "../data/catalog-dependencies.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
@@ -483,6 +483,7 @@ assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, null, "
 
 // Step 1B contracts: 17 canonical conditions, demandFactor, non-materializing rules, single volatility, endpoint max(o,d), deletion guard, live orders across condition switch.
 {
+  assert.equal(normalizeMarketCondition({ id: "stable", active: false }).active, true, "canonical stable condition must remain active");
   assert.equal(DEFAULT_MARKET_CONDITIONS.length, 17, "canonical condition catalog must contain 17 non-overlapping conditions");
   const condById = new Map(DEFAULT_MARKET_CONDITIONS.map((row) => [row.id, row]));
   assert.equal(condById.has("bombed-contested"), false, "bombed-contested must be merged into ruined");

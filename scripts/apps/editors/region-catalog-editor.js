@@ -434,7 +434,7 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
     this._syncEditedRegionUi({ key, value, regionId, nextRegionId });
     if (key === "value") this.regionId = nextRegionId;
     this._refreshOwner();
-    if (key === "catalogFolder") this.requestRender({ focus: false });
+    if (["catalogFolder", "countryId", "marketSizeId", "marketConditionId"].includes(key)) this.requestRender({ focus: false });
   }
 
   _syncEditedRegionUi({ key, value, regionId, nextRegionId }) {

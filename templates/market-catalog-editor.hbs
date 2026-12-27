@@ -302,7 +302,7 @@
             {{#each conditions}}
               <article class="fbls-economy-condition-card {{#unless active}}is-disabled{{/unless}}" data-economy-card>
                 <header class="fbls-economy-condition-head">
-                  <label class="fbls-economy-check"><input type="checkbox" aria-label="Включить строку {{id}}" data-type="checkbox" data-economy-field="active" data-scope="condition" data-row-id="{{id}}" {{#if active}}checked{{/if}} /><span></span></label>
+                  <label class="fbls-economy-check"><input type="checkbox" aria-label="Включить строку {{id}}" data-type="checkbox" data-economy-field="active" data-scope="condition" data-row-id="{{id}}" {{#if active}}checked{{/if}} {{#unless canDelete}}disabled title="Базовое состояние всегда активно"{{/unless}} /><span></span></label>
                   <label class="fbls-field fbls-economy-condition-name"><span>Название <small>{{id}}</small></span><input type="text" value="{{label}}" data-economy-field="label" data-scope="condition" data-row-id="{{id}}" /></label>
                   <button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="condition" data-row-id="{{id}}" aria-label="Удалить состояние {{label}}" {{#unless canDelete}}disabled title="Базовое состояние нельзя удалить"{{/unless}}><i class="fa-solid fa-trash"></i></button>
                 </header>

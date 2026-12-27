@@ -4,7 +4,7 @@ import { normalizeEventRegionOptions } from "../../data/random-events.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { isResidentRestingOnShip } from "../../data/resident-presence.js";
 import { composeMarketLocation, effectiveMarketLocations, marketLocationFactors } from "../market/composition.js";
-import { combineRouteEndpointFactor, shortestMarketRoute } from "../market/logistics.js";
+import { combineRouteEndpointFactor, marketDirectionalFactors, shortestMarketRoute } from "../market/logistics.js";
 import { getCalendariaSeasonSnapshot } from "../../integrations/calendaria-bridge.js";
 import { attentionLevel, attentionLabel, contractGuidance } from "./contracts.js";
 import { shipCrewComposition, shipWatchRiskReductionPercent } from "./crew-readiness.js";
@@ -744,9 +744,11 @@ export function generateWorldShipOffers(data, holding, ship, { period, random = 
     const demandByResource = new Map((to.outboundOffers ?? []).map((row) => [row.resourceId, row]));
     const goods = (origin.offers ?? []).filter((row) => row.sourceType !== "item" && row.loadPoints > 0 && row.baseStock > 0 && demandByResource.get(row.resourceId)?.baseDemand > 0);
     if (!goods.length && kind !== "commission") return null;
+    const originDirectional = marketDirectionalFactors(origin.factors);
+    const toDirectional = marketDirectionalFactors(to.factors);
     const availableQuantity = (good) => Math.min(
-      Math.floor(good.baseStock * (origin.factors?.availability ?? 1) * WHOLESALE_LOTS),
-      Math.floor(demandByResource.get(good.resourceId).baseDemand * (to.factors?.availability ?? 1) * WHOLESALE_LOTS)
+      Math.floor(good.baseStock * originDirectional.stockFactor * WHOLESALE_LOTS),
+      Math.floor(demandByResource.get(good.resourceId).baseDemand * toDirectional.demandFactor * WHOLESALE_LOTS)
     );
     let pool;
     if (kind === "smuggling") {
