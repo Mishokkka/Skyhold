@@ -186,6 +186,9 @@ function checkEconomyContext() {
   data.catalog.eventRegions[1].marketEnabled = false;
   assert.equal(politicsRouteAvailable(holding, data), false);
   data.catalog.eventRegions[1].marketEnabled = true;
+  data.catalog.eventRegions[0].marketEnabled = false;
+  assert.equal(politicsRouteAvailable(holding, data), false, "closed trade in the home location must still block political external routes");
+  data.catalog.eventRegions[0].marketEnabled = true;
   // Cross-landmass link without airship must not unlock political routes (matches V2 router).
   const crossData = {
     catalog: {

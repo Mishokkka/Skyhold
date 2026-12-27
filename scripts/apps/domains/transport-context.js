@@ -67,7 +67,7 @@ export function evaluateMarketTransportAvailability({
       charterVehicles: configuration.charterVehicles
     }, {
       maxRoutes: 1,
-      maxAttempts: hasOverrides ? 8 : 1,
+      maxAttempts: hasOverrides ? 32 : 1,
       evaluate: hasOverrides ? (route) => {
         const legs = route.transportPlan?.legs ?? [];
         const allowed = transportServicesFromRoutes([route], configuration, regions, serviceEndpoints)
@@ -85,7 +85,14 @@ export function evaluateMarketTransportAvailability({
       ship?.navigationMode === "world" && ship.condition === "ready"
       && !ship.activeVoyage && !ship.orderBundle && !ship.transportOrderId);
     if (readyShips.length) {
-      const world = buildShipWorldContext(data, holding, { isGM });
+      const world = buildShipWorldContext(data, holding, {
+        isGM,
+        offerLocationIds: [
+          market.id, market.regionId,
+          ...readyShips.flatMap((ship) => [ship.location?.id, ship.location?.regionId])
+        ].filter(Boolean)
+      });
+      const localClockQd = clockQd - transportClockOffsetQd(data, holding);
       for (const ship of readyShips) {
         const own = findOptimalOwnShipServices({
           data, holding, ship, world, market, regions,
@@ -93,7 +100,7 @@ export function evaluateMarketTransportAvailability({
           countries: economy.countries ?? [],
           seasonId, direction: "inbound", accessLimit: access.level, difficulty: 0,
           cargoLoad: 4000, startQd: clockQd, runs: data?.meta?.transportV2?.runs ?? [],
-          configuration, clockQd, regionFactors, isGM, homeEndpoint,
+          configuration, clockQd: localClockQd, regionFactors, isGM, homeEndpoint,
           homeRegionId: home.value, returnHome: true, calendar, serviceEndpoints
         });
         if (own?.ok) return { ok: true, reason: "" };

@@ -131,7 +131,8 @@ export function edgeAllowedTransportModes(edge, fromRegion, toRegion, { allowedM
  * and country/condition trade locks without loading V1 or full V2 carrier engines.
  */
 export function hasReachableExternalMarketRoute({
-  holding = {}, regions = [], accessLevel = null, countries = [], regionFactors = null, isGM = false
+  holding = {}, regions = [], accessLevel = null, countries = [], regionFactors = null, isGM = false,
+  requireHomeMarketEnabled = false
 } = {}) {
   const home = findHoldingRegion(holding, regions);
   const homeId = String(home?.value ?? "").trim();
@@ -152,7 +153,7 @@ export function hasReachableExternalMarketRoute({
   const regionHidden = (id) => !isGM && countryRows.get(String(byId.get(id)?.countryId ?? id))?.visibility === "gm";
   const countryDisabled = (id) => countryRows.get(String(byId.get(id)?.countryId ?? id))?.active === false;
   if (regionHidden(homeId) || countryDisabled(homeId)) return false;
-  if (home.marketEnabled !== false && factors(homeId).enabled === false) return false;
+  if ((requireHomeMarketEnabled || home.marketEnabled !== false) && factors(homeId).enabled === false) return false;
 
   const floating = ["sky-island", "ship"].includes(String(holding?.type ?? ""));
   const localAirshipAvailable = Boolean(home.marketTransportModes?.includes("airship"));

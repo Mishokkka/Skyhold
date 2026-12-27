@@ -6,13 +6,13 @@ import { normalizeMarketStockState, marketStockKey } from "../data/market/stock-
 import { authorityMarketQuote } from "../apps/market/authority-context.js";
 import { prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
 import { composeMarketLocation } from "../engines/market/composition.js";
-import { marketDirectionalFactors, shortestMarketRoute } from "../engines/market/logistics.js";
-import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { shortestMarketRoute } from "../engines/market/logistics.js";
+import { findCandidateHiredRoutes, resolveSettlementAccessLevel } from "../engines/transport/router.js";
 import { transportServicesFromRoutes } from "../engines/transport/services.js";
 import { planTransportChain } from "../engines/transport/planner.js";
 import { transportInsuranceCopper } from "../engines/transport/economics.js";
 import { transportLoad } from "../engines/transport/quantities.js";
-import { prepareMarketQuote, resolveMarketOfferEconomics, selectMarketPurchaseCargo } from "../engines/market/pricing.js";
+import { resolveMarketOfferEconomics, selectMarketPurchaseCargo } from "../engines/market/pricing.js";
 import { summarizeTradeReport } from "../engines/economy/report.js";
 import { settleMarketDemandReservations } from "../engines/market/demand.js";
 import { overlayMarketQuoteStock, reserveMarketStock } from "../engines/market/stock.js";
@@ -259,7 +259,7 @@ const lowInbound = prepareTransportOptions({
 assert.equal(lowInbound.options.regular.plan.stages[0].service.distanceKm, 1000,
   "when URS is limited to 1, V2 falls back to the 1000 km URS-1 route");
 
-// Seasonal winter risk raises insurance on the riskier route so the safer 50 km route wins for high-value cargo.
+// Seasonal winter risk raises insurance on the riskier route so V2 prepareTransportOptions chooses the safer 50 km route.
 const seasonal = structuredClone(alternatives);
 seasonal[0].marketLinks = [
   { routeId: "safer", regionId: "b", distanceKm: 50, ursCost: 1, modes: ["caravan"] },
@@ -272,43 +272,134 @@ seasonal[0].marketLinks = [
     seasonalModifiers: { winter: { enabled: true, costFactor: 1, timeFactor: 1, riskFactor: 4 } }
   }
 ];
+const seasonalFixture = fixture(seasonal);
+seasonalFixture.holding.storage.moneyCopper = 10_000_000;
+seasonalFixture.holding.gm.calendaria = { lastQd: 40, lastDateText: "18 Хладорост, 881" };
+seasonalFixture.data.catalog.transportV2 = { riskBps: 300, insuranceBps: 0, insuranceCoverageBps: 8400 };
+seasonalFixture.data.catalog.marketEconomy.baseOffers[0].priceOverrideCopper = 1_000_000;
+seasonalFixture.market = composeMarketLocation({
+  location: seasonal.at(-1),
+  economy: seasonalFixture.data.catalog.marketEconomy,
+  resources: [resource],
+  locations: seasonal,
+  normalizedEconomy: true
+});
+const seasonalQuote = authorityMarketQuote({
+  data: seasonalFixture.data,
+  holding: seasonalFixture.holding,
+  market: seasonalFixture.market,
+  economy: seasonalFixture.data.catalog.marketEconomy,
+  resources: [resource],
+  isGM: true
+});
+const seasonalOffer = seasonalQuote.offers.find((row) => row.resourceId === "wood");
+assert.ok(seasonalOffer && seasonalOffer.unitPriceCopper >= 1_000_000);
 const seasonalRoutes = findCandidateHiredRoutes({
-  holding: routed.holding,
-  market: { regionId: "b", transportModes: ["caravan"] },
+  holding: seasonalFixture.holding,
+  market: seasonalFixture.market,
   regions: seasonal,
   organizations: [],
-  countries: routed.economy.countries,
+  countries: seasonalFixture.economy.countries,
   seasonId: "winter",
   accessLimit: 10,
   isGM: true
 }).routes;
-const seasonalServices = transportServicesFromRoutes(seasonalRoutes, { riskBps: 300 }, seasonal, { homeRegionId: "a" })
+const seasonalServices = transportServicesFromRoutes(seasonalRoutes, seasonalFixture.data.catalog.transportV2, seasonal, { homeRegionId: "a" })
   .filter((row) => row.kind === "regular");
-const valuableCargo = [{ lotId: "valuable", resourceId: "wood", qty: 1, unitLoad: transportLoad(1), unitCopper: 1_000_000, ageQd: 0 }];
-const pricedSeasonal = seasonalServices.map((service) => {
-  const plan = planTransportChain({ cargo: valuableCargo, services: [service] });
-  const insurance = transportInsuranceCopper(plan, { insuranceBps: 0, insuranceCoverageBps: 8400 });
-  return { distanceKm: service.distanceKm, total: plan.totalCopper + insurance };
-}).sort((left, right) => left.total - right.total);
-assert.equal(pricedSeasonal[0].distanceKm, 50,
-  "the full V2 quote must prefer the safer longer route when its seasonal insurance is cheaper");
-
-// Directional taxes: inbound pays destination import tax + origin export tax; outbound flips endpoints.
-const aDir = marketDirectionalFactors({ taxRate: 0.05, exportTaxRate: 0.02 });
-const bDir = marketDirectionalFactors({ taxRate: 0.2, exportTaxRate: 0.03 });
-assert.equal(aDir.taxRate, 0.05);
-assert.equal(bDir.exportTaxRate, 0.03);
-assert.equal(bDir.taxRate, 0.2);
-assert.equal(aDir.exportTaxRate, 0.02);
-const taxQuote = prepareMarketQuote({
-  holding: routed.holding,
-  market: { id: "tax", deliveryMode: "scheduled", baseDeliveryQd: 1, offers: [{ id: "wood", resourceId: "wood", baseStock: 100, volatility: 0 }] },
-  resources: [resource],
-  location: { priceFactor: 1, availabilityFactor: 1 },
-  logistics: { importTaxRate: bDir.taxRate, exportTaxRate: aDir.exportTaxRate, taxRate: bDir.taxRate + aDir.exportTaxRate }
+const valuableCargo = [{ lotId: "valuable", resourceId: "wood", qty: 1, unitLoad: transportLoad(1), unitCopper: seasonalOffer.unitPriceCopper, ageQd: 0 }];
+const expectedSeasonal = seasonalServices.map((service) => {
+  const plan = planTransportChain({ cargo: valuableCargo, services: [service], startQd: 40 });
+  const insurance = transportInsuranceCopper(plan, seasonalFixture.data.catalog.transportV2);
+  return { distanceKm: service.distanceKm, freightOnly: plan.totalCopper, withInsurance: plan.totalCopper + insurance };
 });
-assert.equal(taxQuote.logistics.importTaxRate, 0.2);
-assert.equal(taxQuote.logistics.exportTaxRate, 0.02);
+assert.equal([...expectedSeasonal].sort((l, r) => l.freightOnly - r.freightOnly)[0].distanceKm, 40,
+  "without insurance, the shorter 40 km route must be cheaper in bare freight");
+assert.equal([...expectedSeasonal].sort((l, r) => l.withInsurance - r.withInsurance)[0].distanceKm, 50,
+  "with winter insurance, the safer 50 km route must have lower full cost");
+const v2Uninsured = prepareTransportOptions({
+  data: seasonalFixture.data,
+  holding: seasonalFixture.holding,
+  isGM: true,
+  request: { marketId: seasonalFixture.market.id, direction: "inbound", quantities: { [seasonalOffer.id]: 1 }, insurance: false }
+});
+const v2Insured = prepareTransportOptions({
+  data: seasonalFixture.data,
+  holding: seasonalFixture.holding,
+  isGM: true,
+  request: { marketId: seasonalFixture.market.id, direction: "inbound", quantities: { [seasonalOffer.id]: 1 }, insurance: true }
+});
+assert.equal(v2Uninsured.options.regular.plan.stages[0].service.distanceKm, 40,
+  "V2 without insurance must pick the shorter 40 km route");
+assert.equal(v2Insured.options.regular.plan.stages[0].service.distanceKm, 50,
+  "V2 prepareTransportOptions with winter insurance must select the safer 50 km route");
+assert.equal(v2Insured.options.regular.totalCopper, expectedSeasonal.find((row) => row.distanceKm === 50).withInsurance,
+  "V2 insured total must include freight and seasonal insurance");
+
+// Directional taxes through V2: import tax belongs to the destination, export tax to the sender.
+const taxRegions = structuredClone(alternatives);
+taxRegions[0].countryId = "country-a";
+taxRegions[1].countryId = "country-b";
+taxRegions[0].marketLinks = [{ routeId: "direct", regionId: "b", distanceKm: 40, ursCost: 1, modes: ["caravan"] }];
+const taxFixture = fixture(taxRegions);
+taxFixture.data.catalog.marketEconomy = normalizeMarketEconomy({
+  ...taxFixture.data.catalog.marketEconomy,
+  countries: [
+    { id: "country-a", label: "Country A", active: true, priceFactor: 1, stockFactor: 1, taxRate: 0.05, exportTaxRate: 0.02 },
+    { id: "country-b", label: "Country B", active: true, priceFactor: 1, stockFactor: 1, taxRate: 0.2, exportTaxRate: 0.03 }
+  ],
+  organizations: [{
+    id: "merchant",
+    merchant: { enabled: true, priceFactor: 1, priceVolatility: 0, countryShares: [{ countryId: "country-b", sharePct: 100 }] }
+  }]
+}, { locations: taxRegions });
+taxFixture.market = composeMarketLocation({
+  location: taxRegions.at(-1),
+  economy: taxFixture.data.catalog.marketEconomy,
+  resources: [resource],
+  locations: taxRegions,
+  normalizedEconomy: true
+});
+const taxQuote = authorityMarketQuote({
+  data: taxFixture.data,
+  holding: taxFixture.holding,
+  market: taxFixture.market,
+  economy: taxFixture.data.catalog.marketEconomy,
+  resources: [resource],
+  isGM: true
+});
+const taxOffer = taxQuote.offers.find((row) => row.resourceId === "wood");
+const taxRegionFactors = (row) => ({
+  taxRate: row?.value === "a" ? 0.05 : 0.2,
+  exportTaxRate: row?.value === "a" ? 0.02 : 0.03
+});
+const inboundAccess = resolveSettlementAccessLevel(taxFixture.holding, taxRegions, taxFixture.market, {
+  direction: "inbound", dependencies: { regionFactors: taxRegionFactors }
+});
+const outboundAccess = resolveSettlementAccessLevel(taxFixture.holding, taxRegions, taxFixture.market, {
+  direction: "outbound", dependencies: { regionFactors: taxRegionFactors }
+});
+assert.equal(inboundAccess.importTaxRate, 0.05, "inbound import tax must come from receiving holding region A");
+assert.equal(inboundAccess.exportTaxRate, 0.03, "inbound export tax must come from sending market region B");
+assert.equal(outboundAccess.importTaxRate, 0.2, "outbound import tax must come from receiving market region B");
+assert.equal(outboundAccess.exportTaxRate, 0.02, "outbound export tax must come from sending holding region A");
+const v2InboundTax = prepareTransportContext({
+  data: taxFixture.data,
+  holding: taxFixture.holding,
+  isGM: true,
+  request: { marketId: taxFixture.market.id, direction: "inbound", quantities: { [taxOffer.id]: 10 }, insurance: false }
+});
+const v2OutboundTax = prepareTransportContext({
+  data: taxFixture.data,
+  holding: taxFixture.holding,
+  isGM: true,
+  request: { marketId: taxFixture.market.id, direction: "outbound", quantities: { wood: 10 }, insurance: false }
+});
+assert.equal(v2InboundTax.commercial.taxCopper, Math.ceil(v2InboundTax.valueCopper * (0.05 + 0.03)),
+  "V2 inbound commercial.taxCopper must apply recipient A import (5%) + sender B export (3%)");
+assert.equal(v2OutboundTax.commercial.taxCopper, Math.ceil(v2OutboundTax.valueCopper * (0.2 + 0.02)),
+  "V2 outbound commercial.taxCopper must apply recipient B import (20%) + sender A export (2%)");
+assert.equal(v2InboundTax.commercial.taxCopper, 80);
+assert.equal(v2OutboundTax.commercial.taxCopper, 220);
 assert.equal(resolveMarketOfferEconomics({ resourceId: "wood", loadOverridePoints: 0 }, resource).loadPoints, 4);
 assert.equal(resolveMarketOfferEconomics({ sourceType: "item", loadOverridePoints: 0 }).loadPoints, 0);
 
