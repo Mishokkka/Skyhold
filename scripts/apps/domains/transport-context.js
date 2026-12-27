@@ -21,10 +21,19 @@ import { isLiveLivestockResource } from "../../core/resources.js";
 import { normalizeStorageRoomId } from "../../engines/storage/capacity.js";
 import { storageEffectiveShelfLifeQd, storageProfileEffectFactor } from "../../engines/storage/specialization.js";
 
+function transportClockWarning(data, startQd) {
+  return startQd < Number(data?.meta?.transportV2?.clockQd ?? 0)
+    ? "Дата поселения отстаёт от общей даты перевозок. Проведите недостающие периоды перед новым заказом."
+    : "";
+}
+
 export function evaluateMarketTransportAvailability({
-  data, holding, market, economy: preparedEconomy = null, isGM = false, canManageShips = false
+  data, holding, market, economy: preparedEconomy = null, isGM = false, canManageShips = false, direction = "inbound"
 } = {}) {
   if (!holding || !market) return { ok: true, reason: "" };
+  const clockQd = transportHoldingQd(data, holding);
+  const clockWarning = transportClockWarning(data, clockQd);
+  if (clockWarning) return { ok: false, reason: clockWarning };
   const regions = data?.catalog?.eventRegions ?? [];
   const economy = preparedEconomy ?? normalizeMarketEconomy(data?.catalog?.marketEconomy, { locations: regions });
   const home = findHoldingRegion(holding, regions);
@@ -44,11 +53,10 @@ export function evaluateMarketTransportAvailability({
   const seasonId = getCalendariaSeasonSnapshot(holding?.gm?.calendaria?.lastDateTime, holding?.gm?.calendaria?.lastDateText)?.season?.key ?? "";
   const access = holdingMarketAccessLevel(holding);
   const homeEndpoint = ["sky-island", "ship"].includes(holding.type) || sameRegion ? `${home.value}:holding` : home.value;
-  const clockQd = transportHoldingQd(data, holding);
   const calendar = transportSeasonalCalendar(holding, clockQd);
   const hasOverrides = Object.keys(configuration.overrides ?? {}).length > 0;
-  const from = market.regionId;
-  const to = homeEndpoint;
+  const from = direction === "inbound" ? market.regionId : homeEndpoint;
+  const to = direction === "inbound" ? homeEndpoint : market.regionId;
   const serviceEndpoints = { markets: [], resources: [], holdingId: holding.id, homeRegionId: home.value, homeEndpoint, calendar };
   const isConnectedChain = (chain) => Boolean(
     chain.length
@@ -62,7 +70,7 @@ export function evaluateMarketTransportAvailability({
       holding, market, regions,
       organizations: economy.organizations ?? [],
       countries: economy.countries ?? [],
-      seasonId, direction: "inbound", accessLimit: access.level, cargoLoad: 4000,
+      seasonId, direction, accessLimit: access.level, cargoLoad: 4000,
       kind, metric: kind === "charter" ? "time" : "cost", regionFactors, isGM,
       charterVehicles: configuration.charterVehicles
     }, {
@@ -98,7 +106,7 @@ export function evaluateMarketTransportAvailability({
           data, holding, ship, world, market, regions,
           organizations: economy.organizations ?? [],
           countries: economy.countries ?? [],
-          seasonId, direction: "inbound", accessLimit: access.level, difficulty: 0,
+          seasonId, direction, accessLimit: access.level, difficulty: 0,
           cargoLoad: 4000, startQd: clockQd, runs: data?.meta?.transportV2?.runs ?? [],
           configuration, clockQd: localClockQd, regionFactors, isGM, homeEndpoint,
           homeRegionId: home.value, returnHome: true, calendar, serviceEndpoints
@@ -108,11 +116,16 @@ export function evaluateMarketTransportAvailability({
     }
   }
 
+  if (direction === "inbound" && hasOverrides && evaluateMarketTransportAvailability({
+    data, holding, market, economy, isGM, canManageShips, direction: "outbound"
+  }).ok) {
+    return { ok: false, reason: "Доставка покупок в поселение недоступна. Продажа со склада доступна." };
+  }
   const reason = diagnoseHiredRouteFailure({
     holding, market, regions,
     organizations: economy.organizations ?? [],
     countries: economy.countries ?? [],
-    direction: "inbound", accessLimit: access.level, regionFactors, isGM
+    direction, accessLimit: access.level, regionFactors, isGM
   });
   return { ok: false, reason };
 }
@@ -254,9 +267,8 @@ function prepareEnvironment({ data, holding, request = {}, isGM = false }) {
   const state = data.meta?.transportV2;
   const clockOffsetQd = transportClockOffsetQd(data, holding);
   const startQd = transportHoldingQd(data, holding);
-  if (startQd < Number(state?.clockQd ?? 0)) {
-    throw new Error("Дата поселения отстаёт от общей даты перевозок. Проведите недостающие периоды перед новым заказом.");
-  }
+  const clockWarning = transportClockWarning(data, startQd);
+  if (clockWarning) throw new Error(clockWarning);
   const difficulty = Math.max(0, ...lines.map((line) => Number(
     line.accessDifficulty ?? context.outbound?.offers?.find((offer) => offer.resourceId === line.resourceId)?.accessDifficulty ?? 0
   )));

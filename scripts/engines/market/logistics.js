@@ -1,4 +1,5 @@
 import { politicsRuntimeEffects } from "../politics/runtime-effects.js";
+import { carrierProvidersForRoute } from "./providers.js";
 
 export const MARKET_TRANSPORT_TARIFFS = Object.freeze({
   caravan: Object.freeze({ label: "Наземный караван", dispatchCopper: 6, distanceCopper: 2, loadDistanceCopper: 1, operatingCopperPerQd: 0, qdPerDistance: 4 }),
@@ -131,7 +132,7 @@ export function edgeAllowedTransportModes(edge, fromRegion, toRegion, { allowedM
  * and country/condition trade locks without loading V1 or full V2 carrier engines.
  */
 export function hasReachableExternalMarketRoute({
-  holding = {}, regions = [], accessLevel = null, countries = [], regionFactors = null, isGM = false,
+  holding = {}, regions = [], accessLevel = null, countries = [], organizations = [], regionFactors = null, isGM = false,
   requireHomeMarketEnabled = false
 } = {}) {
   const home = findHoldingRegion(holding, regions);
@@ -157,8 +158,9 @@ export function hasReachableExternalMarketRoute({
 
   const floating = ["sky-island", "ship"].includes(String(holding?.type ?? ""));
   const localAirshipAvailable = Boolean(home.marketTransportModes?.includes("airship"));
-  const bestAccess = new Map([[`${homeId}|`, 0]]);
-  const queue = [{ node: homeId, mode: "", access: 0, hops: 0 }];
+  const carrierKeys = new Map();
+  const bestAccess = new Map([[`${homeId}||`, 0]]);
+  const queue = [{ node: homeId, mode: "", carrierKey: "", access: 0, hops: 0 }];
 
   while (queue.length) {
     let bestIndex = 0;
@@ -166,9 +168,11 @@ export function hasReachableExternalMarketRoute({
       if (queue[i].access < queue[bestIndex].access) bestIndex = i;
     }
     const current = queue.splice(bestIndex, 1)[0];
-    const stateKey = `${current.node}|${current.mode}`;
+    const stateKey = `${current.node}|${current.mode}|${current.carrierKey}`;
     if (current.access > (bestAccess.get(stateKey) ?? Infinity)) continue;
     const fromRegion = byId.get(current.node);
+    const countryId = String(fromRegion?.countryId ?? current.node);
+    const closedTransit = current.hops > 0 && factors(current.node).enabled === false;
     for (const edge of graph.get(current.node) ?? []) {
       const nextAccess = current.access + edge.ursCost;
       if (nextAccess > maxAccess) continue;
@@ -179,14 +183,21 @@ export function hasReachableExternalMarketRoute({
       for (const mode of modes) {
         if (current.mode && current.mode !== mode) {
           if (fromRegion?.marketTransportModes && (!fromRegion.marketTransportModes.includes(current.mode) || !fromRegion.marketTransportModes.includes(mode))) continue;
-          if (current.hops > 0 && factors(current.node).enabled === false) continue;
         }
         if (floating && current.hops === 0 && mode !== "airship" && !localAirshipAvailable) continue;
-        if (factors(edge.to).enabled !== false && !countryDisabled(edge.to)) return true;
-        const nextKey = `${edge.to}|${mode}`;
-        if (nextAccess >= (bestAccess.get(nextKey) ?? Infinity)) continue;
-        bestAccess.set(nextKey, nextAccess);
-        queue.push({ node: edge.to, mode, access: nextAccess, hops: current.hops + 1 });
+        const key = `${countryId}:${mode}`;
+        if (!carrierKeys.has(key)) {
+          carrierKeys.set(key, carrierProvidersForRoute({ organizations, countryId, transportMode: mode, routeModes: [mode], isGM })
+            .map((carrier) => carrier.id === "independent-carriers" ? `${carrier.id}:${countryId}` : carrier.id));
+        }
+        for (const carrierKey of carrierKeys.get(key)) {
+          if (closedTransit && (current.mode !== mode || current.carrierKey !== carrierKey)) continue;
+          if (factors(edge.to).enabled !== false && !countryDisabled(edge.to)) return true;
+          const nextKey = `${edge.to}|${mode}|${carrierKey}`;
+          if (nextAccess >= (bestAccess.get(nextKey) ?? Infinity)) continue;
+          bestAccess.set(nextKey, nextAccess);
+          queue.push({ node: edge.to, mode, carrierKey, access: nextAccess, hops: current.hops + 1 });
+        }
       }
     }
   }

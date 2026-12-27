@@ -23,6 +23,7 @@ import { combineRouteEndpointFactor, hasReachableExternalMarketRoute, marketDire
 import { findCandidateHiredRoutes } from "../engines/transport/router.js";
 import { authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
 import { overlayMarketQuoteDemand, recoverMarketDemand } from "../engines/market/demand.js";
+import { overlayMarketQuoteStock, reserveMarketStock } from "../engines/market/stock.js";
 import { cancelTransportShipment } from "../workflows/transport/orders.js";
 import { transportFixture, transportHarness, transportRequest } from "./fixtures/transport-v2.mjs";
 import { allocateQuoteToMerchantProviders, carrierProvidersForRoute, merchantProvidersForCountry } from "../engines/market/providers.js";
@@ -297,8 +298,19 @@ assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" &&
       carrier: { enabled: false, countryShares: [], modes: [], priceFactor: 1, timeFactor: 1, riskFactor: 1, capacityFactor: 1 }
     }
   ];
-  const gmAlloc = allocateQuoteToMerchantProviders({ offers: quotedOffers, organizations: withSecretOrg, countryId: "northland", quoteKey: "period-1", isGM: true });
-  const playerAlloc = allocateQuoteToMerchantProviders({ offers: quotedOffers, organizations: withSecretOrg, countryId: "northland", quoteKey: "period-1", isGM: false });
+  const checkParity = (offers, organizations) => {
+    const args = { offers, organizations, countryId: "northland", quoteKey: "period-1" };
+    const gmAlloc = allocateQuoteToMerchantProviders({ ...args, isGM: true });
+    const playerAlloc = allocateQuoteToMerchantProviders({ ...args, isGM: false });
+    const publicRows = gmAlloc.offers.filter((row) => row.providerId !== "secret-syndicate");
+    const terms = ({ id, stock, unitPriceCopper }) => ({ id, stock, unitPriceCopper });
+    assert.equal(playerAlloc.offers.length, publicRows.length);
+    assert.deepEqual(playerAlloc.offers.map(terms), publicRows.map(terms));
+    assert.deepEqual(playerAlloc.priceOffers, gmAlloc.priceOffers, "same-market resale caps use all prices for both roles");
+    return { gmAlloc, playerAlloc };
+  };
+  const { gmAlloc, playerAlloc } = checkParity(quotedOffers, withSecretOrg);
+  assert.ok(playerAlloc.offers.length > 0);
   assert.ok(gmAlloc.offers.some((row) => row.providerId === "secret-syndicate"), "GM must see hidden GM-only merchant offers");
   assert.equal(playerAlloc.offers.some((row) => row.providerId === "secret-syndicate"), false, "player must not see hidden GM-only merchant offers");
   assert.equal(playerAlloc.providers.some((row) => row.id === "secret-syndicate"), false, "player must not see hidden GM-only merchant providers");
@@ -307,6 +319,40 @@ assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" &&
     assert.ok(gmRow, `public offer ${offer.id} must exist in GM view`);
     assert.equal(offer.stock, gmRow.stock, `hiding a GM-only org must not change public/independent stock for ${offer.id}`);
     assert.equal(offer.unitPriceCopper, gmRow.unitPriceCopper, `hiding a GM-only org must not change public/independent price for ${offer.id}`);
+  }
+
+  const secret = structuredClone(withSecretOrg.at(-1));
+  secret.merchant.countryShares[0].sharePct = 100;
+  const hidden = checkParity(quotedOffers, [secret]);
+  assert.equal(hidden.gmAlloc.offers.length, quotedOffers.length);
+  assert.equal(hidden.playerAlloc.offers.length, 0);
+  secret.merchant.excludeTags = ["food"];
+  const excluded = checkParity(quotedOffers, [secret]);
+  assert.deepEqual(excluded.playerAlloc.offers.map(({ providerId, stock }) => [providerId, stock]),
+    [["independent-merchants", 100]], "tag-excluded hidden share goes to independent merchants");
+
+  const holding = { special: { market: {} } };
+  const discount = structuredClone(withSecretOrg);
+  discount.at(-1).merchant.priceFactor = 0.5;
+  const read = () => checkParity(overlayMarketQuoteStock({ holding, quote: inboundDirectionalQuote }).offers, discount);
+  const before = read();
+  assert.ok(before.playerAlloc.offers.length > 0);
+  assert.equal(reserveMarketStock({ holding, marketId: inboundDirectionalQuote.marketId, operationId: "reserve-all",
+    lines: before.gmAlloc.offers.map((offer) => ({ ...offer, qty: offer.stock })) }).ok, true);
+  const after = read();
+  assert.deepEqual(read(), after, "re-reading after reservation must not change provider allocation");
+  assert.equal(after.gmAlloc.offers.length, 0);
+  assert.equal(after.playerAlloc.offers.length, 0);
+  assert.ok(after.playerAlloc.priceOffers.length > 0);
+  assert.ok(after.playerAlloc.priceOffers.every((offer) => offer.stock === 0));
+  const cap = Math.min(...before.gmAlloc.priceOffers.map((offer) => offer.unitPriceCopper));
+  assert.ok(cap < Math.min(...before.playerAlloc.offers.map((offer) => offer.unitPriceCopper)),
+    "the hidden merchant must set a stricter cap than the visible offers");
+  for (const allocation of [before.gmAlloc, before.playerAlloc, after.gmAlloc, after.playerAlloc]) {
+    const resale = prepareMarketOutboundQuote({ holding, resources, inboundOffers: allocation.priceOffers,
+      market: { ...portMarket, outboundOffers: portMarket.outboundOffers.filter((row) => row.id === "base-grain") },
+      logistics: { outboundPriceFactor: 1.4, demandFactor: 1, sameRegion: true } });
+    assert.equal(resale.offers[0].unitPriceCopper, cap, "the same regional cap survives stock depletion for both roles");
   }
 }
 const groupedOffers = groupMarketOffers(allocationA.offers);

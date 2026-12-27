@@ -1,5 +1,5 @@
 {{#if hasHolding}}
-  <div class="fbls-market-shell">
+  <div class="fbls-market-shell" data-market-id="{{marketId}}">
     <header class="fbls-market-header">
       <div class="fbls-market-identity">
         <div class="fbls-market-title-row">
@@ -81,7 +81,7 @@
             </div>
             <div role="cell" class="fbls-market-quantity">
               <button type="button" data-action="market-quantity-step" data-offer-id="{{id}}" data-step="-1" data-stock="{{stock}}" title="ЛКМ: −1 · ПКМ: убрать всё" aria-label="Уменьшить количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
-              <input type="number" min="0" max="{{stock}}" step="1" value="{{qty}}" data-market-quantity data-offer-id="{{id}}" aria-label="Количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}} />
+              <input type="number" name="market-quantity-{{id}}" min="0" max="{{stock}}" step="1" value="{{qty}}" data-market-quantity data-offer-id="{{id}}" aria-label="Количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}} />
               <small role="status" data-market-integer-hint hidden>Введите целое число единиц</small>
               <button type="button" data-action="market-quantity-step" data-offer-id="{{id}}" data-step="1" data-stock="{{stock}}" title="ЛКМ: +1 · ПКМ: добавить максимум" aria-label="Увеличить количество {{name}}" {{#unless ../canOrder}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
             </div>
@@ -102,7 +102,7 @@
             <label class="fbls-field"><span>{{roomFieldLabel}}</span><select data-market-room {{#unless canOrder}}disabled{{/unless}}>{{#each rooms}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
             {{#if mixedLivestockSelected}}<small class="fbls-market-outbound-note">Живой скот → {{outdoorsRoomLabel}}</small>{{/if}}
           {{/if}}
-          <button type="button" class="fbls-button primary" data-action="market-buy" data-market-can-confirm="{{#if canConfirm}}true{{else}}false{{/if}}" {{#unless canConfirm}}disabled{{/unless}}>Рассчитать перевозку</button>
+          <button type="button" class="fbls-button primary" data-action="market-buy" data-market-can-order="{{canOrder}}" data-market-can-confirm="{{#if canConfirm}}true{{else}}false{{/if}}" {{#unless canConfirm}}disabled{{/unless}}>Рассчитать перевозку</button>
           {{#if outboundNeedsForSaleHint}}<small class="fbls-market-outbound-note">{{#if isGM}}Чтобы продать товары со склада, отметьте нужные позиции флагом «На продажу» во вкладке «Склад».{{else}}Чтобы продать товары со склада, попросите ГМа отметить нужные позиции флагом «На продажу» во вкладке «Склад».{{/if}}</small>{{/if}}
         </section>
 
@@ -131,7 +131,7 @@
               <span class="fbls-market-outbound-price" title="Цена покупателя за единицу">{{priceText}} / ед.</span>
               <div class="fbls-market-quantity">
                 <button type="button" data-action="market-outbound-quantity-step" data-resource-id="{{resourceId}}" data-step="-1" data-available="{{available}}" title="ЛКМ: −1 · ПКМ: убрать всё" aria-label="Уменьшить продажу {{name}}" {{#unless canSelect}}disabled{{/unless}}><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
-                <input type="number" min="0" max="{{available}}" step="1" value="{{qty}}" data-market-outbound-quantity data-resource-id="{{resourceId}}" aria-label="Количество для продажи {{name}}" {{#unless canSelect}}disabled{{/unless}} />
+                <input type="number" name="market-outbound-quantity-{{resourceId}}" min="0" max="{{available}}" step="1" value="{{qty}}" data-market-outbound-quantity data-resource-id="{{resourceId}}" aria-label="Количество для продажи {{name}}" {{#unless canSelect}}disabled{{/unless}} />
                 <small role="status" data-market-integer-hint hidden>Введите целое число единиц</small>
                 <button type="button" data-action="market-outbound-quantity-step" data-resource-id="{{resourceId}}" data-step="1" data-available="{{available}}" title="Добавить одну единицу" aria-label="Увеличить продажу {{name}}" {{#unless canSelect}}disabled{{/unless}}><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
                 <button type="button" class="fbls-market-outbound-max" data-action="market-outbound-quantity-step" data-resource-id="{{resourceId}}" data-step="{{available}}" data-available="{{available}}" title="Выбрать максимум с учётом свободного запаса и спроса" aria-label="Продать максимум {{name}}" {{#unless canSelect}}disabled{{/unless}}>Макс.</button>
@@ -149,7 +149,7 @@
             <strong>2. Доставка и итог</strong>
 
             <p>Цена, сроки и выбор своего корабля рассчитываются для всего выбранного груза.</p>
-            <button type="button" class="fbls-button primary" data-action="market-outbound-book" data-market-can-confirm="{{#if outboundCanBook}}true{{else}}false{{/if}}" {{#unless outboundCanBook}}disabled{{/unless}}>Рассчитать перевозку</button>
+            <button type="button" class="fbls-button primary" data-action="market-outbound-book" data-market-can-order="{{canOrder}}" data-market-can-confirm="{{#if outboundCanBook}}true{{else}}false{{/if}}" {{#unless outboundCanBook}}disabled{{/unless}}>Рассчитать перевозку</button>
 
           </div>
         </div>

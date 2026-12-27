@@ -488,12 +488,23 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
     assert.equal(evaluateMarketTransportAvailability({
       data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: false
     }).ok, false, "player without ship permission sees unavailable banner when all hired services are disabled");
+    const playerBanner = { ...fBanner, market: marketBanner, isGM: false, canManageShips: false };
+    assert.equal(evaluateMarketTransportAvailability({ ...playerBanner, direction: "outbound" }).ok, true);
+    assert.match(evaluateMarketTransportAvailability(playerBanner).reason, /Доставка покупок.*недоступна.*Продажа со склада доступна/);
     assert.equal(evaluateMarketTransportAvailability({
       data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: true
     }).ok, true, "player with ship permission and ready own ship gets ok availability when all hired services are disabled");
     assert.equal(evaluateMarketTransportAvailability({
       data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: true, canManageShips: true
     }).ok, true, "GM with ready own ship gets ok availability when all hired services are disabled");
+
+    const late = transportFixture();
+    const lateRequest = transportRequest(late, "a", { mode: "regular" }, true);
+    late.data.meta.transportV2.clockQd = 900;
+    const lateBanner = evaluateMarketTransportAvailability({ ...late, market: marketBanner, isGM: true });
+    assert.equal(lateBanner.ok, false);
+    assert.match(lateBanner.reason, /отстаёт от общей даты перевозок/);
+    assert.throws(() => prepareTransportContext({ ...late, request: lateRequest, isGM: true }), { message: lateBanner.reason });
 
     // Non-zero transport clockOffsetQd: own ship synced to local settlement clock must still pass banner check like checkout.
     fBanner.holding.special.transportV2 = { version: 2, orders: [], clockOffsetQd: 80 };

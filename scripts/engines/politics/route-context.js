@@ -18,6 +18,7 @@ export function politicsRouteAvailable(holding, data = {}, { marketAccess = 0 } 
       regions,
       accessLevel: access,
       countries: economy.countries,
+      organizations: economy.organizations,
       isGM: holding.visibility === "gm",
       requireHomeMarketEnabled: true,
       regionFactors: (source) => marketLocationFactors(source, economy, regions, { normalizedEconomy: true })
