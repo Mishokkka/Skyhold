@@ -5,8 +5,9 @@ function requireApi(value, label) {
   throw new Error(`FBL Skyhold | Foundry API is unavailable: ${label}`);
 }
 
-export function foundryDialogV2() {
-  return requireApi(globalThis.foundry?.applications?.api?.DialogV2, "foundry.applications.api.DialogV2");
+export function foundryDialogV2({ optional = false } = {}) {
+  const dialog = globalThis.foundry?.applications?.api?.DialogV2;
+  return optional ? dialog : requireApi(dialog, "foundry.applications.api.DialogV2");
 }
 
 export function foundryFilePicker() {

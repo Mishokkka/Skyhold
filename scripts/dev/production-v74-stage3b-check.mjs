@@ -432,7 +432,15 @@ for (const user of [player, gm]) {
     policy.gmSections?.[field] ? Object.keys(policy.gmSections[field]).map((key) => `${field}.${key}`) : [field]);
   const structured = ["functions.medical", "special.data", "contents", "materialCosts", "operations", "workerProfile", "workerAdmissionOverrideIds",
     "requiredBuildingIds", "requiredAnyBuildingIds", "prerequisiteModes", "storage.profileResourceIds", "storage.profileCategoryTags", "storage.profileMarketTags", "service.leisure"];
-  assert.deepEqual(paths(controls), expected.filter((key) => !structured.includes(key)).sort());
+  const isHiringAgency = String(shop.templateId || shop.id) === "hiring-agency";
+  const omitted = isHiringAgency ? structured : [...structured, "hiringProfile"];
+  assert.deepEqual(paths(controls), expected.filter((key) => !omitted.includes(key)).sort());
+  const agencyState = test.readState();
+  agencyState.holding = structuredClone(agencyState.holding);
+  agencyState.holding.buildings.list.push({ ...structuredClone(shop), id: "agency-check", templateId: "hiring-agency", name: "Агентство Найма" });
+  const agencyModel = describeBuildingWindowV74(agencyState, "agency-check", "overview");
+  assert.ok(paths(agencyModel.fields.flatMap(({ fields }) => fields)).includes("hiringProfile"),
+    "hiring-agency building window must expose hiringProfile field");
   const html = render("building-window", model);
   const project = test.readState();
   project.holding = structuredClone(project.holding);

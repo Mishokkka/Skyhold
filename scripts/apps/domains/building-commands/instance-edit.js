@@ -4,6 +4,7 @@ import { buildingFieldPolicy } from "./field-policy.js";
 import { applyOperationSettings } from "./production.js";
 import { confirmBuildingLaborChange } from "./gm-building-modify.js";
 import { renameBuilding } from "./resident-links.js";
+import { HIRING_AGENCY_PROFILES } from "../../../data/hiring-profiles.js";
 
 export function readBuildingReorder({ command, holding, user }) {
   if (command.buildingId) reject("Перестановка относится ко всему владению.");
@@ -55,6 +56,9 @@ export function instanceEditCommand(context) {
   }
   if (Object.hasOwn(args, "name") && (typeof args.name !== "string" || !args.name.trim())) {
     reject("Недопустимое описание здания.");
+  }
+  if (Object.hasOwn(args, "hiringProfile") && !HIRING_AGENCY_PROFILES.includes(args.hiringProfile)) {
+    reject("Недопустимый профиль найма.");
   }
   const crew = Object.hasOwn(args, "constructionCrewId")
     ? validateConstructionCrewId(holding, args.constructionCrewId, user) : null;

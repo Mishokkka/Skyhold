@@ -8,6 +8,7 @@ import { HoldingService } from "../data/holding-service.js";
 import { getSkyholdAuthorityState } from "../data/authority.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { politicsAvailability } from "../data/politics-availability.js";
+import { projectArrivalsForUser } from "../data/arrivals-state.js";
 import { eventRegionOptionValue, normalizeEventRegionOptions } from "../data/random-events.js";
 
 import { registerSkyholdAppClass } from "./registry.js";
@@ -499,6 +500,19 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
         defense: false
       },
       residentFilters: this.residentFilters,
+      arrivalsSummary: (() => {
+        const projected = projectArrivalsForUser(activeHolding, game.user);
+        const badgeCount = game.user?.isGM ? projected.draftCount + projected.openCount : projected.openCount;
+        return {
+          openCount: projected.openCount,
+          draftCount: projected.draftCount,
+          badgeCount,
+          hasBadge: badgeCount > 0,
+          title: game.user?.isGM
+            ? `Открыть «Прибывшие и голосование» (черновиков: ${projected.draftCount}, на голосовании: ${projected.openCount})`
+            : `Открыть «Прибывшие и голосование» (активных заявок: ${projected.openCount})`
+        };
+      })(),
       peopleTabs: active.people ? this._preparePeopleTabs(activeHolding) : [],
       peopleColspan: 9,
       cemeteryColspan: canManagePeople ? 6 : 5,

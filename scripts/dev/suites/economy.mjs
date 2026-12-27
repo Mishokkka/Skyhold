@@ -38,7 +38,7 @@ import { checkInternalDemandCharacterization } from "../internal-demand-characte
 import { checkPreparationYear } from "../economy-preparation-year-check.mjs";
 import { checkPreparationSpecializations } from "../economy-preparation-specialization-check.mjs";
 import { checkBuildingDevelopmentReachability } from "../building-development-reachability-check.mjs";
-import { checkArrivalProposal } from "../newcomer-arrival-proposal-check.mjs";
+import { checkArrivalsCharacterization } from "../arrivals-characterization-check.mjs";
 
 /** Runs economy, production, market, ship and politics contracts without mutating a live Foundry world. */
 export async function runEconomySuite() {
@@ -46,7 +46,7 @@ export async function runEconomySuite() {
   checkPreparationYear();
   checkPreparationSpecializations();
   checkBuildingDevelopmentReachability();
-  checkArrivalProposal();
+  await checkArrivalsCharacterization();
   await checkBankCharacterization();
   checkSharedMarkets();
   checkMarketCargoAging();

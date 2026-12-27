@@ -73,11 +73,19 @@ export async function prepareSequentialTendays({ prepareSingle, holdingId, qd, d
   includeTransportProjection = false, reportDependencies = () => ({}) }) {
   const count = qd / 40;
   const periods = [];
+  const { ARRIVAL_DEFAULT_TTL_QD } = await import("../arrivals/engine.js");
+  const source = data.holdings.find((holding) => String(holding.id) === String(holdingId));
+  const originalIds = new Set((source?.people?.arrivals ?? []).map((group) => group.id));
   let draftData = { ...data, meta: clone(data.meta ?? {}), holdings: clone(data.holdings) };
   for (let index = 0; index < count; index++) {
     const prepared = await prepareSingle({ holdingId, qd: 40, data: draftData,
       rationUnitsPerResident, operationId: `${operationId}-p${index + 1}`, preparedAt, pendingEventsCollected: true, includeTransportProjection });
     if (!prepared.ok) return { ...prepared, message: `Десятник ${index + 1}/${count}: ${prepared.message}` };
+    for (const group of prepared.preparedHolding.people?.arrivals ?? []) {
+      if (group.status === "draft" && !originalIds.has(group.id)) {
+        group.expiresAtQd = prepared.clock.after + (count - index - 1) * 40 + ARRIVAL_DEFAULT_TTL_QD;
+      }
+    }
     periods.push(prepared);
     draftData = { ...draftData, meta: { ...draftData.meta,
       ...(prepared.preparedSharedMarkets ? { sharedMarkets: prepared.preparedSharedMarkets } : {}),
@@ -103,6 +111,7 @@ export async function prepareSequentialTendays({ prepareSingle, holdingId, qd, d
     periodLabel: `${count} десятника (${qd} QD)`, readiness: first.readiness,
     clock: { ...last.clock, before: first.clock.before, beforePeriod: first.clock.beforePeriod, delta: qd },
     events: { ...last.events, periods: count, events, entries, effects, hasEffects,
+      expiredArrivalGroups: periods.flatMap((period) => period.events?.expiredArrivalGroups ?? []),
       title: `События ${count} десятников`, warnings: periods.flatMap((period) => period.events?.warnings ?? []) },
     warnings: periods.flatMap((period, index) => (period.warnings ?? []).map((warning) => ({ ...warning, text: `Десятник №${period.clock.beforePeriod + 1} · шаг ${index + 1} из ${count}: ${warning.text}` }))) };
 }

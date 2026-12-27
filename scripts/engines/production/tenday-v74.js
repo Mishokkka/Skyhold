@@ -214,7 +214,7 @@ export async function runTendayCycleV74(world, holding, { operationId, preparedA
       appendEconomyLedger(report, [...report.production.inputs, ...report.production.outputs].map((entry) => ({ ...entry,
         name: entry.name || resourceLabel(entry.resourceId), domain: "production", kind: "resource" })));
       reportCraftLosses(report);
-      deps.resolveInstitutions?.(holding, report, { ...period, preparedAt });
+      deps.resolveInstitutions?.(holding, report, { ...period, startQd, endQd, preparedAt });
       for (const result of report.production.services) {
         if (result.revenueMode !== "fixed" || !result.fixedIncomeCopper) continue;
         holding.storage.moneyCopper += result.fixedIncomeCopper;

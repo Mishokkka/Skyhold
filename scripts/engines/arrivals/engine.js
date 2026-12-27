@@ -3,11 +3,13 @@ import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { buildingOperationalState } from "../../core/building-state.js";
 import { generateResidents } from "../../generators/resident-generator.js";
 import {
+  HIRING_AGENCY_PROFILE_LABELS,
   MAX_ARRIVAL_ARCHIVE,
   MAX_ARRIVAL_GROUPS,
   MAX_ARRIVAL_MEMBERS_PER_GROUP,
   normalizeArrivalGroup,
-  normalizeArrivalMember
+  normalizeArrivalMember,
+  normalizeHiringProfile
 } from "../../data/arrivals-state.js";
 
 export const ARRIVAL_BASE_CHANCE = 66;
@@ -59,34 +61,24 @@ export function holdingHousingAvailability(holding = {}) {
  * at least one route link for the holding's region unless the GM allows arrivals without routes.
  */
 export function holdingHasOpenArrivalRoute(holding = {}, regionOptions = []) {
-  if (holding?.gm?.arrivalsAllowWithoutRoutes === true) {
-    return { open: true, reason: "" };
-  }
   if (holding?.gm?.arrivalsIsolated === true) {
     return { open: false, reason: "Поселение изолировано настройкой ГМа." };
   }
+  if (holding?.gm?.arrivalsAllowWithoutRoutes === true) {
+    return { open: true, reason: "" };
+  }
   const regions = Array.isArray(regionOptions) ? regionOptions : [];
-  const hasRouteGraph = regions.some((region) => Array.isArray(region?.links) && region.links.length > 0);
-  if (!hasRouteGraph) {
-    return { open: true, reason: "" };
-  }
-  const regionId = String(holding?.overview?.region ?? "").trim();
-  if (!regionId) {
-    return { open: true, reason: "" };
-  }
-  const current = regions.find((region) => String(region?.value ?? "") === regionId);
-  if (!current) {
-    return { open: true, reason: "" };
-  }
-  const hasDirectLink = Array.isArray(current.links) && current.links.some((link) => {
-    const target = String(link?.to ?? link?.regionId ?? link ?? "").trim();
-    return target && target !== regionId;
-  });
-  if (hasDirectLink) return { open: true, reason: "" };
-  const hasInboundLink = regions.some((region) => String(region?.value ?? "") !== regionId
-    && Array.isArray(region?.links)
-    && region.links.some((link) => String(link?.to ?? link?.regionId ?? link ?? "").trim() === regionId));
-  if (hasInboundLink) return { open: true, reason: "" };
+  const linksOf = (region) => region?.marketLinks ?? region?.links ?? [];
+  if (!regions.some((region) => linksOf(region).length)) return { open: true, reason: "" };
+  const key = (value) => String(value ?? "").trim().toLowerCase();
+  const regionId = key(holding?.overview?.region);
+  const current = regions.find((region) => [region.value, region.label, ...(region.aliases ?? [])]
+    .some((value) => key(value) === regionId));
+  if (!regionId || !current) return { open: true, reason: "" };
+  const connects = (from, to) => linksOf(from).some((link) =>
+    key(typeof link === "string" ? link : link?.regionId ?? link?.to ?? link?.targetId) === key(to.value));
+  if (regions.some((other) => other.value && other.value !== current.value
+    && (connects(current, other) || connects(other, current)))) return { open: true, reason: "" };
   return { open: false, reason: "У региона поселения нет открытых маршрутов: самотёк отключён." };
 }
 
@@ -318,23 +310,28 @@ export function rollReputationArrivals(holding = {}, {
     });
   }
 
-  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per tenday.
-  // Excess non-family, non-specialist solo arrivals merge into ordinary parties up to 3 members;
-  // families and specialists never get forcibly merged with strangers, and overflow beyond capacity
-  // is explicitly recorded as not arrived rather than silently dropped.
+  // Anti-fatigue consolidation: keep at most MAX_REPUTATION_GROUPS_PER_PERIOD group cards per roll.
+  // Upgraded families/specialists get card slots first; ordinary solos fill remaining card slots
+  // individually and ONLY excess solos beyond the 3-card budget merge into ordinary parties (<= 3).
+  const ordinary = (item) => item.kind === "solo" && item.upgraded !== "specialist";
+  const priorityItems = rawGroups.filter((item) => !ordinary(item));
+  const soloItems = rawGroups.filter(ordinary);
   const consolidated = [];
   const overflowIndices = new Set();
-  for (const item of rawGroups) {
+
+  for (const item of priorityItems) {
+    if (consolidated.length < MAX_REPUTATION_GROUPS_PER_PERIOD) consolidated.push(item);
+    else for (const idx of item.successIndices) overflowIndices.add(idx);
+  }
+
+  const soloTargets = [];
+  for (const item of soloItems) {
     if (consolidated.length < MAX_REPUTATION_GROUPS_PER_PERIOD) {
       consolidated.push(item);
+      soloTargets.push(item);
       continue;
     }
-    const canMergeItem = item.kind === "solo" && item.upgraded !== "specialist";
-    const mergeTarget = canMergeItem
-      ? consolidated.find((target) => target.kind !== "family"
-        && target.upgraded !== "specialist"
-        && target.members.length + item.members.length <= 3)
-      : null;
+    const mergeTarget = soloTargets.find((target) => target.members.length + item.members.length <= 3);
     if (mergeTarget) {
       mergeTarget.members.push(...item.members);
       mergeTarget.successIndices.push(...item.successIndices);
@@ -459,4 +456,98 @@ export function appendArrivalGroups(holding, groups = []) {
     added.push(group);
   }
   return { added, droppedIds };
+}
+
+function hiringProfileGeneratorConfig(profile, random) {
+  if (profile === "workers") return { arrival: "workers", ageMode: "adults", traitMode: "normal" };
+  if (profile === "settlers") return { arrival: "settlers", ageMode: "normal", traitMode: "normal" };
+  if (profile === "specialists") return { arrival: "specialists", ageMode: "adults", traitMode: "soft" };
+  if (profile === "crew") return { arrival: "crew", ageMode: "adults", traitMode: "normal" };
+  const roll = random();
+  const arrival = roll < 0.45 ? "workers" : (roll < 0.8 ? "settlers" : "specialists");
+  return { arrival, ageMode: arrival === "specialists" ? "adults" : "normal", traitMode: arrival === "specialists" ? "soft" : "normal" };
+}
+
+/**
+ * Generate 1-2 targeted monthly draft arrival groups from a working Hiring Agency.
+ * Strictly idempotent per (agency.id, monthIndex) across active queue and archive,
+ * and never inserts residents directly into holding.people.list.
+ */
+export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
+  monthIndex = 1,
+  periodKey = "",
+  currentQd = 0,
+  ttlQd = ARRIVAL_DEFAULT_TTL_QD,
+  createdAt = new Date().toISOString(),
+  random = Math.random,
+  generateMembers = null
+} = {}) {
+  const profile = normalizeHiringProfile(agency?.hiringProfile);
+  const profileLabel = HIRING_AGENCY_PROFILE_LABELS[profile] ?? HIRING_AGENCY_PROFILE_LABELS.any;
+  const agencyId = String(agency?.id ?? "hiring-agency").trim() || "hiring-agency";
+  const safeAgencyId = agencyId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) || "agency";
+  const agencyName = String(agency?.name ?? "").trim() || "Агентство Найма";
+  const month = Math.max(1, whole(monthIndex, 1));
+  const idPrefix = `hiring:${safeAgencyId}:m${month}:`;
+  const housing = holdingHousingAvailability(holding);
+
+  const existing = [
+    ...(Array.isArray(holding?.people?.arrivals) ? holding.people.arrivals : []),
+    ...(Array.isArray(holding?.people?.arrivalArchive) ? holding.people.arrivalArchive : [])
+  ];
+  if (existing.some((group) => String(group?.id ?? "").startsWith(idPrefix))) {
+    return { profile, profileLabel, housing, groups: [], skippedDuplicate: true };
+  }
+
+  const makeMembers = typeof generateMembers === "function" ? generateMembers : defaultMemberGenerator;
+  const groupCount = random() < 0.45 ? 2 : 1;
+  const nowQd = Math.max(0, whole(currentQd, 0));
+  const expiresAtQd = ttlQd > 0 ? nowQd + whole(ttlQd, ARRIVAL_DEFAULT_TTL_QD) : 0;
+  const groups = [];
+
+  for (let index = 1; index <= groupCount; index += 1) {
+    const config = hiringProfileGeneratorConfig(profile, random);
+    const isFamily = profile === "settlers" && random() < 0.25;
+    const quantity = isFamily ? 2 : 1;
+    const generated = (makeMembers({
+      holding,
+      quantity,
+      arrival: config.arrival,
+      ageMode: isFamily ? "families" : config.ageMode,
+      traitMode: config.traitMode
+    }) ?? []).slice(0, MAX_ARRIVAL_MEMBERS_PER_GROUP).map((entry) => normalizeArrivalMember(entry));
+    if (!generated.length) continue;
+
+    const kind = isFamily && generated.length > 1 ? "family" : (generated.length > 1 ? "party" : "solo");
+    const surname = kind === "family" ? applySharedFamilySurname(generated) : "";
+    const backgrounds = [...new Set(generated.map((member) => String(member.background ?? "").trim()).filter(Boolean))].slice(0, 3);
+    const bgText = backgrounds.length ? ` (${backgrounds.join(", ")})` : "";
+    const hidden = agency?.visibility === "gm";
+    const sourceLabel = `${agencyName} · ${profileLabel}`;
+    const publicHook = hidden ? "Заявка на частный наём." : kind === "family"
+      ? `Семья подобрана через ${agencyName} по профилю «${profileLabel}»${bgText}.`
+      : `Кандидат подобран через ${agencyName} по профилю «${profileLabel}»${bgText}.`;
+
+    const group = normalizeArrivalGroup({
+      id: `${idPrefix}${index}`,
+      source: "hiring-agency",
+      sourceLabel: hidden ? "Частный наём" : sourceLabel,
+      kind,
+      indivisible: generated.length > 1,
+      title: groupTitleFor(kind, generated, surname),
+      publicHook,
+      gmSecret: hidden ? sourceLabel : "",
+      housingNote: buildHousingNote(generated.length, housing.freeBeds),
+      status: "draft",
+      createdAtQd: nowQd,
+      expiresAtQd,
+      periodKey: String(periodKey ?? "").trim(),
+      createdAt,
+      members: generated,
+      votes: {}
+    });
+    if (group) groups.push(group);
+  }
+
+  return { profile, profileLabel, housing, groups, skippedDuplicate: false };
 }

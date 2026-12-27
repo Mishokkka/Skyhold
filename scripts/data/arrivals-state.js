@@ -1,8 +1,18 @@
 import { clone, isPlainObject, makeId, toBoolean, toNumber } from "./utils.js";
 import { normalizePerson } from "./normalizers/resident.js";
 import { sanitizeArrivalGroupForPlayer } from "./access-guard.js";
+import {
+  HIRING_AGENCY_PROFILE_LABELS,
+  HIRING_AGENCY_PROFILES,
+  normalizeHiringProfile
+} from "./hiring-profiles.js";
 
-export { sanitizeArrivalGroupForPlayer };
+export {
+  HIRING_AGENCY_PROFILE_LABELS,
+  HIRING_AGENCY_PROFILES,
+  normalizeHiringProfile,
+  sanitizeArrivalGroupForPlayer
+};
 
 export const ARRIVAL_GROUP_STATUSES = Object.freeze(["draft", "open", "accepted", "rejected", "expired"]);
 export const ARRIVAL_GROUP_SOURCES = Object.freeze(["reputation", "hiring-agency", "ship", "gm"]);

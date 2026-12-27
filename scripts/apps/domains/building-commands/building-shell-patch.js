@@ -2,6 +2,7 @@ import { BUILDING_CONDITIONS, BUILDING_LIFECYCLES, normalizeBuildingOperationalS
 import { normalizeBuildingWorkerProfile } from "../../../engines/workers/building-qualification.js";
 import { choice, list, text, whole } from "../../../engines/production/operation-fields.js";
 import { exactFields } from "./contract.js";
+import { HIRING_AGENCY_PROFILES } from "../../../data/hiring-profiles.js";
 
 const projectFields = ["lifecycle", "condition", "buildProgress", "buildTarget", "repair"];
 const string = (value, field) => typeof value === "string" ? value : invalid(field);
@@ -50,6 +51,7 @@ function rows(rules, required) {
 
 const fieldRules = {
   visibility: (value) => choice(value, ["public", "gm"], "visibility"),
+  hiringProfile: (value) => choice(value, HIRING_AGENCY_PROFILES, "hiringProfile"),
   notes: string, description: string, icon: string, img: string, audioTrack: string, constructionCrewId: string,
   contents: rows({ id: "text", name: "text", qty: "whole", capacity: "nonnegative", notes: "string" }, ["name", "qty"]),
   overtimeAllowed: boolean, repeatSettlementEffects: boolean,

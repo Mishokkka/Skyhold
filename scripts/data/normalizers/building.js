@@ -10,6 +10,7 @@ import { normalizeBuildingWorkerProfile } from "../../engines/workers/building-q
 import { normalizeBuildingLabor } from "../labor-model.js";
 import { residentActiveQd } from "../labor-primitives.js";
 import { syncResidentLaborRole } from "../labor-role.js";
+import { normalizeHiringProfile } from "../hiring-profiles.js";
 
 function isReservedFastiAssignment(value = "") {
   const assigned = String(value ?? "").trim();
@@ -387,6 +388,9 @@ export function normalizeBuilding(building, options = {}) {
   building.repairProgress = Math.max(0, toNumber(building.repairProgress, 0));
   building.repairOf = String(building.repairOf ?? "");
   building.constructionCrewId = String(building.constructionCrewId ?? building.crewId ?? "");
+  if (String(building.templateId || building.id) === "hiring-agency" || Object.hasOwn(building, "hiringProfile")) {
+    building.hiringProfile = normalizeHiringProfile(building.hiringProfile);
+  }
   normalizeBuildingOperationalState(building);
   building.production = normalizeBuildingProduction(building);
 }

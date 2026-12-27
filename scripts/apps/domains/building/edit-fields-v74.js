@@ -1,4 +1,5 @@
 import { canReadConstructionCrew } from "../../../data/access-guard.js";
+import { HIRING_AGENCY_PROFILE_LABELS, HIRING_AGENCY_PROFILES, normalizeHiringProfile } from "../../../data/hiring-profiles.js";
 
 const labels = Object.freeze({
   "audio.mode": "Режим звука", "audio.src": "Файл звука", "audio.playlistId": "Список воспроизведения",
@@ -7,6 +8,7 @@ const labels = Object.freeze({
   "medical.patientsPerEfficiency": "Пациентов на единицу эффективности",
   name: "Название", notes: "Заметки", description: "Описание", icon: "Значок", img: "Изображение",
   visibility: "Видимость", audioTrack: "Звуковая дорожка", contents: "Содержимое", constructionCrewId: "Стройбригада",
+  hiringProfile: "Профиль найма (кого искать)",
   overtimeAllowed: "Разрешить обычные переработки (двойная оплата, штраф морали)",
   "defense.thresholdMode": "Режим порога обороны",
   "activation.thresholdMode": "Режим порога службы",
@@ -55,6 +57,7 @@ const fieldChoices = {
   "defense.thresholdMode": choices([["", "Как у здания"], ["calendar", "По календарю"], ["fixed", "Фиксированный"]]),
   "activation.thresholdMode": choices([["calendar", "По календарю"], ["fixed", "Фиксированный"]]),
   visibility: visibilityChoices, condition: conditions, "repair.fromCondition": conditions,
+  hiringProfile: choices(HIRING_AGENCY_PROFILES.map((value) => [value, HIRING_AGENCY_PROFILE_LABELS[value]])),
   lifecycle: choices([["planned", "Проект"], ["building", "Строится"], ["active", "Действует"], ["disabled", "Отключено"], ["abandoned", "Заброшено"]]),
   feedingMode: choices([["seasonal", "По сезону"], ["stored", "Из запасов"]]),
   feedPriority: choices([["adults", "Взрослые"], ["young", "Молодняк"]])
@@ -93,6 +96,12 @@ export function describeInstanceFields(building, policy, { holding, user } = {})
   const allowed = policy?.gmInstance ?? policy?.instance ?? [];
   const fields = allowed.flatMap((field) => {
     if (field === "constructionCrewId") return [buildingField(field, building[field], { options: crewOptions(holding, building, user) })];
+    if (field === "hiringProfile") {
+      if (String(building.templateId || building.id) !== "hiring-agency") return [];
+      return [buildingField(field, normalizeHiringProfile(building.hiringProfile), {
+        hint: "Раз в месяц (каждый 3-й десятник) агентство подбирает 1–2 заявки по этому профилю в черновик ГМа."
+      })];
+    }
     if (policy.gmSections?.[field]) return Object.entries(policy.gmSections[field]).flatMap(([key, kind]) => {
       const path = `${field}.${key}`;
       if (["record", "leisure", "idList"].includes(kind) || path === "functions.medical") return [];

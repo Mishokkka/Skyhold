@@ -1,0 +1,395 @@
+/* Arrivals voting board, standalone Arrivals window, and Tenday Council fullscreen layout. */
+.fbl-skyhold-arrivals-app .window-content {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.fbls-arrivals-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--fbls-bg);
+  color: var(--fbls-text);
+}
+
+.fbls-arrivals-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fbls-gap-md);
+  padding: 0.85rem 1.05rem;
+  background: var(--fbls-surface-1);
+  border-bottom: 1px solid var(--fbls-border);
+}
+
+.fbls-arrivals-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.fbls-arrivals-hero-copy h1 {
+  margin: 0;
+  font-size: var(--fbls-type-title);
+  color: var(--fbls-text-strong);
+  border: 0;
+}
+
+.fbls-arrivals-kicker {
+  font-size: var(--fbls-type-compact-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fbls-accent);
+  font-weight: 700;
+}
+
+.fbls-arrivals-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem 1.05rem 1.1rem;
+}
+
+.fbls-arrivals-board {
+  gap: var(--fbls-gap-lg);
+}
+
+.fbls-arrivals-summary {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--fbls-radius-md);
+  background: var(--fbls-surface-2);
+  border: 1px solid var(--fbls-border);
+  justify-content: space-between;
+}
+
+.fbls-arrivals-chip-draft {
+  background: var(--fbls-culture-soft);
+  border-color: var(--fbls-culture);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-chip-indivisible {
+  background: var(--fbls-accent-soft);
+  border-color: var(--fbls-accent-border);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-chip-warn {
+  background: var(--fbls-warning-soft);
+  border-color: var(--fbls-warning);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fbls-gap-sm);
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--fbls-radius-md);
+  border: 1px solid var(--fbls-border);
+  background: var(--fbls-surface-2);
+  color: var(--fbls-text);
+  font-size: var(--fbls-type-compact-md);
+}
+
+.fbls-arrivals-banner.is-info {
+  background: var(--fbls-info-soft);
+  border-color: var(--fbls-info);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-banner.is-warn {
+  background: var(--fbls-warning-soft);
+  border-color: var(--fbls-warning);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-banner.is-error {
+  background: var(--fbls-danger-soft);
+  border-color: var(--fbls-danger-border);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-section {
+  gap: var(--fbls-gap-md);
+}
+
+.fbls-arrivals-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--fbls-gap-sm);
+}
+
+.fbls-arrivals-section-head h2 {
+  margin: 0;
+  font-size: var(--fbls-type-section);
+  color: var(--fbls-text-strong);
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fbls-gap-xs);
+}
+
+.fbls-arrivals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: var(--fbls-gap-lg);
+}
+
+.fbls-arrival-card {
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--fbls-radius-lg);
+  background: var(--fbls-surface-2);
+  border: 1px solid var(--fbls-border);
+  gap: var(--fbls-gap-md);
+}
+
+.fbls-arrival-card.is-draft {
+  border-color: var(--fbls-culture);
+  background: var(--fbls-surface-1);
+}
+
+.fbls-arrival-card.is-open {
+  border-color: var(--fbls-accent-border);
+}
+
+.fbls-arrival-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.fbls-arrival-title-wrap h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--fbls-text-strong);
+  border: 0;
+}
+
+.fbls-arrival-hook {
+  margin: 0;
+  font-size: var(--fbls-type-body);
+  color: var(--fbls-text);
+  line-height: 1.4;
+}
+
+.fbls-arrival-meta {
+  margin: 0;
+  font-size: var(--fbls-type-compact-sm);
+  color: var(--fbls-muted);
+}
+
+.fbls-arrival-secret {
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--fbls-radius-sm);
+  background: var(--fbls-culture-soft);
+  border: 1px solid var(--fbls-culture);
+  color: var(--fbls-text-strong);
+  font-size: var(--fbls-type-compact-md);
+}
+
+.fbls-arrival-secret-inline {
+  color: var(--fbls-culture);
+}
+
+.fbls-arrival-housing-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--fbls-gap-xs);
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--fbls-radius-sm);
+  background: var(--fbls-warning-soft);
+  border: 1px solid var(--fbls-warning);
+  color: var(--fbls-text-strong);
+  font-size: var(--fbls-type-compact-sm);
+}
+
+.fbls-arrival-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fbls-gap-xs);
+}
+
+.fbls-arrival-member {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--fbls-radius-sm);
+  background: var(--fbls-surface-3);
+  border: 1px solid var(--fbls-border);
+}
+
+.fbls-arrival-member-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fbls-gap-xs);
+  color: var(--fbls-text-strong);
+  font-size: var(--fbls-type-compact-md);
+}
+
+.fbls-arrival-member-stats {
+  font-size: var(--fbls-type-compact-sm);
+  color: var(--fbls-accent);
+  font-weight: 600;
+}
+
+.fbls-arrival-vote-panel {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--fbls-border);
+  gap: var(--fbls-gap-xs);
+}
+
+.fbls-arrival-vote-btn.is-selected.is-accept {
+  background: var(--fbls-success-soft);
+  border-color: var(--fbls-success);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrival-vote-btn.is-selected.is-reject {
+  background: var(--fbls-danger-soft);
+  border-color: var(--fbls-danger-border);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrival-vote-btn.is-selected.is-abstain {
+  background: var(--fbls-info-soft);
+  border-color: var(--fbls-info);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrival-actions {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--fbls-border);
+  flex-wrap: wrap;
+}
+
+.fbls-arrivals-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--fbls-gap-md);
+  padding: 1rem;
+  border-radius: var(--fbls-radius-md);
+  background: var(--fbls-surface-2);
+  border: 1px dashed var(--fbls-border-strong);
+  color: var(--fbls-muted);
+}
+
+.fbls-arrivals-empty strong {
+  display: block;
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrivals-archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fbls-gap-xs);
+}
+
+.fbls-arrival-archive-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--fbls-radius-sm);
+  background: var(--fbls-surface-1);
+  border: 1px solid var(--fbls-border);
+}
+
+.fbls-arrival-archive-status.is-accepted {
+  background: var(--fbls-success-soft);
+  border-color: var(--fbls-success);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrival-archive-status.is-rejected {
+  background: var(--fbls-danger-soft);
+  border-color: var(--fbls-danger-border);
+  color: var(--fbls-text-strong);
+}
+
+.fbls-arrival-archive-status.is-expired {
+  background: var(--fbls-surface-3);
+  color: var(--fbls-muted);
+}
+
+.fbls-arrivals-dialog-form {
+  gap: var(--fbls-gap-md);
+  min-width: 420px;
+}
+
+.fbls-arrivals-dialog-form [data-member-list] {
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: var(--fbls-gap-xs);
+}
+
+.fbls-arrivals-dialog-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fbls-gap-md);
+  align-items: end;
+}
+
+.fbls-arrivals-checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--fbls-gap-xs);
+}
+
+/* Step 5: Tenday Council fullscreen mode, arrivals tab badge, and guided step bar. */
+.fbl-skyhold-tenday-app.is-fullscreen {
+  max-width: none;
+  max-height: none;
+}
+
+.fbl-skyhold-tenday-app.is-fullscreen .fbls-tenday-content {
+  padding: 1.05rem 1.35rem;
+}
+
+.fbl-skyhold-tenday-app.is-fullscreen .fbls-tenday-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.fbl-skyhold-tenday-app.is-fullscreen .fbls-arrivals-grid {
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+}
+
+.fbls-tenday-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fbls-gap-sm);
+  flex-wrap: wrap;
+}
+
+.fbls-tenday-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.3rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--fbls-accent-bg);
+  border: 1px solid var(--fbls-accent-border);
+  color: var(--fbls-text-strong);
+  font-size: var(--fbls-type-compact-xs);
+  font-weight: 700;
+}
+
+.fbls-tenday-step-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fbls-gap-xs);
+}

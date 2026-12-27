@@ -16,7 +16,8 @@ import { addCalendariaQd, getCalendariaSeasonSnapshot, getCalendariaSnapshot } f
 import { clone } from "../../../data/utils.js";
 import { politicsDecisionContext } from "../../politics-decision-context.js";
 import { politicsRuntimeEffects } from "../../../engines/politics/runtime-effects.js";
-import { appendHoldingOperation } from "../../../data/operations.js";
+import { appendHoldingOperation, findHoldingOperation } from "../../../data/operations.js";
+import { HIRING_AGENCY_REPORT_PREFIX } from "../../../engines/tenday/operation-payload.js";
 import { hasConfirmedWorkedFunction, hasOperationalBuildingFunction } from "../../../engines/production/building-queries.js";
 import { buildingWorkerIds, buildPlannedWorkSlots } from "../../../data/work-allocations.js";
 
@@ -170,18 +171,6 @@ _financeExecutionContext(result = {}, { oldBlockers = null, plannedWorkers = [],
   };
 },
 
-_recordHiringAgencyResolution(holding, agency, report, monthIndex, { operationId, createdAt }) {
-  appendHoldingOperation(holding, {
-    operationId: `${operationId || "economy"}:hiring-agency:${agency.id}:month-${monthIndex}`,
-    type: "system",
-    createdAt,
-    title: "Решение ГМа: кандидаты Агентства Найма",
-    summary: `${agency.name || "Агентство Найма"} отработало месяц. ГМ определяет доступных кандидатов ролевым решением; жители автоматически не создаются.`,
-    payload: { needsResolution: true, resolutionKind: "hiring-agency", buildingId: agency.id, monthIndex }
-  });
-  report.work.push(`${agency.name || "Агентство Найма"}: за месяц создана подсказка для решения ГМа о кандидатах.`);
-},
-
 _economyWorkerContext(holding, { financeContext = null } = {}) {
   const peopleById = new Map();
   const activePeopleById = new Map();
@@ -235,6 +224,8 @@ async _runTendayCycleV74(data, holding, options) {
   const { advanceTransportShipments } = await import("../../../workflows/transport/orders.js");
   const worldShips = (holding.special?.ships?.list ?? []).some((ship) => ship.navigationMode === "world")
     ? await import("../../../engines/ships/world-economy.js") : null;
+  const arrivalsEngine = (holding.buildings?.list ?? []).some((building) => String(building.templateId || building.id) === "hiring-agency")
+    ? await import("../../../engines/arrivals/engine.js") : null;
   const calendar = holding.gm?.calendaria ?? {};
   const result = await runTendayCycleV74(data, holding, options, {
     periodLabel: this._periodLabel(40),
@@ -282,13 +273,43 @@ async _runTendayCycleV74(data, holding, options) {
         marketActive: buildings.some((building) => building.templateId === "market" && hasConfirmedWorkedFunction(owner, building, "income")) };
     },
     resolveInstitutions: (owner, report, period) => {
-      if (period.periodIndex % 3 !== 0) return;
+      if (period.periodIndex % 3 !== 0 || !arrivalsEngine) return;
+      const monthIndex = period.periodIndex / 3;
+      const endQd = Number.isFinite(Number(period.endQd)) ? Number(period.endQd) : (Number(owner?.gm?.calendaria?.lastQd) || 0) + 40;
+      report.expiredArrivals = arrivalsEngine.expireStaleArrivals(owner, endQd, period.preparedAt ? { at: period.preparedAt } : {});
       for (const agency of owner.buildings.list) {
-        if ((agency.templateId ?? agency.id) !== "hiring-agency") continue;
+        if (String(agency.templateId || agency.id) !== "hiring-agency") continue;
         const worked = report.production.operations.some((row) => row.sourceId === agency.id && row.workQd > 0
           && row.fulfillsFunctions.includes("culture"));
-        if (worked) this._recordHiringAgencyResolution(owner, agency, report, period.periodIndex / 3,
-          { operationId: period.operationId, createdAt: period.preparedAt });
+        if (!worked) continue;
+        const opId = `hiring-agency:${agency.id}:month-${monthIndex}`;
+        if (findHoldingOperation(owner, opId)) continue;
+        const generated = arrivalsEngine.generateHiringAgencyArrivals(owner, agency, {
+          monthIndex,
+          periodKey: period.periodKey,
+          currentQd: endQd,
+          createdAt: period.preparedAt
+        });
+        if (generated.skippedDuplicate) continue;
+        const { added, droppedIds } = arrivalsEngine.appendArrivalGroups(owner, generated.groups);
+        const agencyName = agency.name || "Агентство Найма";
+        const queueNote = droppedIds.length ? ` (пропущено из-за лимита очереди: ${droppedIds.length})` : "";
+        appendHoldingOperation(owner, {
+          operationId: opId,
+          type: "arrivals",
+          createdAt: period.preparedAt,
+          title: "Кандидаты Агентства Найма",
+          summary: `${agencyName} (${generated.profileLabel}): подготовлено заявок в черновик ГМа — ${added.length}${queueNote}.`,
+          payload: {
+            source: "hiring-agency",
+            buildingId: agency.id,
+            monthIndex,
+            hiringProfile: generated.profile,
+            groupIds: added.map((group) => group.id),
+            droppedCount: droppedIds.length
+          }
+        });
+        report.work.push(`${HIRING_AGENCY_REPORT_PREFIX}${agencyName} (${generated.profileLabel}): добавлено в черновик ГМа заявок — ${added.length}${queueNote}.`);
       }
     },
     recordMorale: (owner, report, { labor, periodKey, operationId, preparedAt }) => {

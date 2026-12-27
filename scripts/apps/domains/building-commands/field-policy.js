@@ -1,7 +1,7 @@
 import { canReadHolding } from "../../../data/access-guard.js";
 
 const description = Object.freeze(["notes", "description", "icon", "img"]);
-const instance = Object.freeze(["name", ...description, "overtimeAllowed", "constructionCrewId", "operations"]);
+const instance = Object.freeze(["name", ...description, "overtimeAllowed", "constructionCrewId", "hiringProfile", "operations"]);
 const gmInstance = Object.freeze([
   ...instance, "visibility", "audio", "medical", "audioTrack", "contents", "repeatSettlementEffects",
   "lifecycle", "condition", "buildProgress", "buildTarget", "buildDifficulty", "materialCosts", "repair",

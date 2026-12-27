@@ -190,10 +190,10 @@ function tendayEventSnapshot(result = null, {
   };
 }
 
-export function prepareTendayRandomEvents(app, holding, { periods = 1, regionOptions = null, operationId = "", control = null, morale = null } = {}) {
+export function prepareTendayRandomEvents(app, holding, { periods = 1, expiredArrivals = null, regionOptions = null, operationId = "", control = null, morale = null } = {}) {
   const periodCount = Math.max(1, Math.floor(app?._safeNumber?.(periods, 1) ?? 1));
   const currentQd = Math.max(0, Math.floor(Number(holding?.gm?.calendaria?.lastQd ?? 0) || 0));
-  const expiredArrivals = expireStaleArrivals(holding, currentQd);
+  expiredArrivals ??= expireStaleArrivals(holding, currentQd);
   const entries = [];
   const warnings = [];
   if (expiredArrivals.openExpiredCount > 0) {

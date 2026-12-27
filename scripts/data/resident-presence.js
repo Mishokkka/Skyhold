@@ -76,5 +76,8 @@ export function isResidentRestingOnShip(person = {}, holding = null) {
 }
 
 export function isResidentInPopulation(person = {}, holding = null) {
-  return !person.dead && isResidentPresent(person) && !isResidentRestingOnShip(person, holding);
+  if (person.dead || !isResidentPresent(person)) return false;
+  const ship = shipForResident(person, holding);
+  if (ship && (ship.activeVoyage || ship.status === "away" || (ship.location && ship.location.kind !== "home"))) return false;
+  return !isResidentRestingOnShip(person, holding);
 }

@@ -107,6 +107,8 @@ export const BASE_HOLDING = {
     playersCanEditBattle: false,
     playersCanEditSpecial: false,
     playersCanManageShips: false,
+    arrivalsAllowWithoutRoutes: false,
+    arrivalsIsolated: false,
     politicsCultureThreshold: 16,
     politicsIgnoreInstitutionRequirement: false,
     politicsBalance: { version: 1, core: {}, rows: {}, custom: [] },

@@ -8,8 +8,11 @@ import {
   registerBuildingOperationExecutor,
   registerMarketOperationExecutor,
   registerStorageOperationExecutor,
-  resetSkyholdDataPerformanceMetrics
+  resetSkyholdDataPerformanceMetrics,
+  setArrivalsPublishedListener,
+  SkyholdData
 } from "./data/store.js";
+import { findReadableHoldingEntry } from "./data/access-guard.js";
 import {
   getSkyholdPerformanceSnapshot,
   isSkyholdPerformanceEnabled,
@@ -18,7 +21,7 @@ import {
   stopSkyholdPerformanceScenario
 } from "./data/performance-observer.js";
 import { SkyholdApp } from "./apps/skyhold-app.js";
-import { rerenderLoadedSkyholdApps } from "./apps/lazy-apps.js";
+import { openArrivalsApp, rerenderLoadedSkyholdApps } from "./apps/lazy-apps.js";
 import { executeStorageOperation } from "./apps/storage-operation-executor.js";
 import { detectCalendaria, getCalendariaSnapshot, getLastCalendariaSnapshot, installCalendariaBridge } from "./integrations/calendaria-bridge.js";
 import { ensureSkyholdTemplateGroup } from "./apps/template-preload.js";
@@ -217,6 +220,18 @@ Hooks.once("ready", () => {
     else installApi("ready-refresh");
     installSkyholdWindowFocusKeeper();
     installCalendariaBridge();
+
+    setArrivalsPublishedListener(({ holdingId, groupIds }) => {
+      if (game.user?.isGM || !canCurrentUserOpenSkyhold()) return;
+      const { holding } = findReadableHoldingEntry(SkyholdData.view(), holdingId, { fallback: false });
+      if (!holding) return;
+      const count = Array.isArray(groupIds) ? groupIds.length : 0;
+      const suffix = count > 0 ? ` (${count})` : "";
+      ui?.notifications?.info?.(`Поселение «${holding.name || "Владение"}»: открыто голосование по прибывшим${suffix}.`);
+      Promise.resolve(openArrivalsApp({ holdingId: holding.id })).catch((error) => {
+        console.error("FBL Skyhold | Failed to open arrivals window from GM notice", error);
+      });
+    });
 
     game.socket?.on(`module.${MODULE_ID}`, async (payload, senderId) => {
       try {

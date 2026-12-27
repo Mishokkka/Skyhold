@@ -523,9 +523,10 @@ export async function checkFinanceRuntimeCharacterization() {
 
   {
     const { harness } = runtimeHarness();
-    const makeAgencyHolding = (lastQd) => {
+    const makeAgencyHolding = (lastQd, hiringProfile = "specialists") => {
       const agency = {
         id: "agency-1", templateId: "hiring-agency", name: "Агентство Найма",
+        hiringProfile,
         constructionStatus: "built", lifecycle: "active", condition: "intact",
         labor: { version: 2, capacityQd: 18 }, functions: { culture: true },
         production: {
@@ -542,38 +543,67 @@ export async function checkFinanceRuntimeCharacterization() {
       return {
         id: "agency-holding",
         gm: { calendaria: { lastQd } },
-        people: { list: [{
-          id: "recruiter", name: "Вербовщик", age: 30, volunteerLabor: true,
-          workAllocations: [{ id: "h1", sourceId: "agency-1", functionId: "service:hire", normalQd: 4, overtimeQd: 0 }]
-        }] },
+        people: {
+          list: [{
+            id: "recruiter", name: "Вербовщик", age: 30, volunteerLabor: true,
+            workAllocations: [{ id: "h1", sourceId: "agency-1", functionId: "service:hire", normalQd: 4, overtimeQd: 0 }]
+          }],
+          arrivals: [],
+          arrivalArchive: []
+        },
         buildings: { list: [agency] },
         storage: { moneyCopper: 100, resources: [] },
         finance: {},
         log: []
       };
     };
-    const monthEnd = makeAgencyHolding(80); // periodIndex 3 -> periodIndex % 3 === 0
+    const monthEnd = makeAgencyHolding(80, "specialists"); // periodIndex 3 -> periodIndex % 3 === 0
+    monthEnd.people.arrivals = Array.from({ length: 40 }, (_, index) => ({ id: `old-${index}`, status: "open",
+      expiresAtQd: 120, members: [{ name: `Гость ${index}` }] }));
     const res = await harness._runTendayCycleV74(
       { holdings: [monthEnd], catalog: { resources: [] } },
       monthEnd,
       { operationId: "agency-period-3", preparedAt: "2026-08-11T10:07:00.000Z", rationUnitsPerResident: 0 }
     );
     assert.equal(res.ok, true);
+    assert.equal(res.report.expiredArrivals.expiredGroups.length, 40);
+    assert.equal(res.report.expiredArrivals.openExpiredCount, 40);
+    assert.equal(monthEnd.log[0].payload.droppedCount, 0);
+    const { prepareTendayRandomEvents } = await import("../apps/domains/events/gm-events.js");
+    const events = prepareTendayRandomEvents(harness, monthEnd, { expiredArrivals: res.report.expiredArrivals, morale: 20 });
+    assert.match(events.warnings.join(" "), /Не дождались.*: 40/);
+    assert.equal(events.expiredArrivalGroups.length, 40);
     assert.equal(monthEnd.people.list.length, 1, "Hiring Agency must never create residents automatically");
-    assert.equal(monthEnd.log.length, 1, "monthly v74 tenday (period 3) must emit one Hiring Agency GM resolution");
-    assert.equal(monthEnd.log[0].payload?.resolutionKind, "hiring-agency");
-    harness._recordHiringAgencyResolution(monthEnd, monthEnd.buildings.list[0], res.report, 1,
-      { operationId: "agency-period-3", createdAt: "2026-08-11T10:07:00.000Z" });
-    assert.equal(monthEnd.log.length, 1, "the monthly Hiring Agency GM resolution must be idempotent");
+    assert.ok(monthEnd.people.arrivals.length >= 1 && monthEnd.people.arrivals.length <= 2,
+      "monthly v74 tenday (period 3) must generate 1-2 targeted Hiring Agency draft groups");
+    assert.equal(monthEnd.people.arrivals.every((group) => group.source === "hiring-agency" && group.status === "draft"), true,
+      "Hiring Agency candidates must enter GM draft queue with source=hiring-agency");
+    assert.equal(monthEnd.people.arrivals.every((group) => group.expiresAtQd === 160), true,
+      "Hiring Agency drafts created at endQd=120 must have 40 QD lifetime (expiresAtQd=160)");
+    assert.equal(monthEnd.log.length, 1, "monthly v74 tenday (period 3) must emit one Hiring Agency arrivals operation");
+    assert.equal(monthEnd.log[0].type, "arrivals");
+    assert.equal(monthEnd.log[0].payload?.source, "hiring-agency");
+    assert.equal(monthEnd.log[0].payload?.hiringProfile, "specialists");
+    assert.ok(res.report.work.some((line) => line.startsWith("Агентство Найма (черновик ГМа): ")),
+      "GM tenday work report must include prefixed Hiring Agency draft notice");
 
-    const nonMonthEnd = makeAgencyHolding(0); // periodIndex 1 -> not a month boundary
+    const replay = makeAgencyHolding(80, "specialists");
+    replay.log = structuredClone(monthEnd.log);
+    const replayResult = await harness._runTendayCycleV74({ holdings: [replay], catalog: { resources: [] } }, replay,
+      { operationId: "different-run", preparedAt: "2026-08-11T10:08:00.000Z", rationUnitsPerResident: 0 });
+    assert.equal(replayResult.ok, true);
+    assert.equal(replay.people.arrivals.length, 0, "dismissed agency drafts cannot regenerate within the same month");
+    assert.equal(replay.log.length, 1);
+
+    const nonMonthEnd = makeAgencyHolding(0, "workers"); // periodIndex 1 -> not a month boundary
     const firstRes = await harness._runTendayCycleV74(
       { holdings: [nonMonthEnd], catalog: { resources: [] } },
       nonMonthEnd,
       { operationId: "agency-period-1", preparedAt: "2026-08-01T10:07:00.000Z", rationUnitsPerResident: 0 }
     );
     assert.equal(firstRes.ok, true);
-    assert.equal(nonMonthEnd.log.length, 0, "Hiring Agency must only record monthly resolution on every third tenday");
+    assert.equal(nonMonthEnd.people.arrivals.length, 0, "Hiring Agency must not generate candidates on non-month periods");
+    assert.equal(nonMonthEnd.log.length, 0, "Hiring Agency must only record monthly arrival generation on every third tenday");
   }
 
   {
