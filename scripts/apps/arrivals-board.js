@@ -9,7 +9,7 @@ import {
 import { clone, makeId } from "../data/utils.js";
 import { escapeHtml } from "../core/helpers.js";
 import { holdingHousingAvailability } from "../engines/arrivals/engine.js";
-import { ageThresholdsFor, raceKeyFromRace } from "../generators/resident-rules.js";
+import { ageThresholdsFor, raceKeyFromRace, resolveCatalogRaceId } from "../generators/resident-rules.js";
 import { foundryDialogV2 } from "../integrations/foundry-runtime.js";
 
 const SOURCE_LABELS = Object.freeze({
@@ -262,7 +262,7 @@ export function syncPendingArrivalRetry(host, holding, user = globalThis.game?.u
   return true;
 }
 
-export function parseArrivalMemberRows(rows, existingMembers = []) {
+export function parseArrivalMemberRows(rows, existingMembers = [], { racesCatalog = null } = {}) {
   if (!rows.length || rows.length > MAX_ARRIVAL_MEMBERS_PER_GROUP) {
     return { ok: false, reason: `В группе должно быть от 1 до ${MAX_ARRIVAL_MEMBERS_PER_GROUP} участников.` };
   }
@@ -275,26 +275,44 @@ export function parseArrivalMemberRows(rows, existingMembers = []) {
     const name = String(row.name ?? "").trim();
     if (!name) return { ok: false, reason: "Укажите имя каждого участника." };
     const race = row.race?.trim() || "Человек";
-    const maxAge = ageThresholdsFor(raceKeyFromRace(race, prior?.subrace)).max;
+    const priorRace = String(prior?.race ?? "").trim();
+    const raceChanged = !prior || race.toLowerCase() !== priorRace.toLowerCase();
+    const raceId = raceChanged
+      ? resolveCatalogRaceId(race, prior?.subrace, racesCatalog)
+      : (prior.raceId || resolveCatalogRaceId(race, prior.subrace, racesCatalog));
+    const priorRaceKey = prior ? raceKeyFromRace(prior.race, prior.subrace, prior.raceId) : "";
+    const nextRaceKey = raceKeyFromRace(race, prior?.subrace, raceId);
+    const subrace = prior && raceChanged && nextRaceKey !== priorRaceKey && prior.subrace && prior.subrace !== "-"
+      ? "-"
+      : prior?.subrace;
+    const maxAge = ageThresholdsFor(nextRaceKey).max;
     const age = Number(row.age);
     if (!String(row.age ?? "").trim() || !Number.isInteger(age) || age < 0 || age > maxAge) {
       return { ok: false, reason: `${name}: укажите целый возраст от 0 до ${maxAge} лет для расы «${race}».` };
     }
-    members.push({ ...(prior ? clone(prior) : {}), name, age,
-      background: row.background?.trim() || "переселенец", race,
-      traitsText: row.traitsText?.trim() ?? "" });
+    members.push({
+      ...(prior ? clone(prior) : {}),
+      name,
+      age,
+      background: row.background?.trim() || "переселенец",
+      race,
+      raceId,
+      ...(subrace !== undefined ? { subrace } : {}),
+      traitsText: row.traitsText?.trim() ?? ""
+    });
   }
   return { ok: true, members };
 }
 
-function memberRowHtml(member = {}) {
+function memberRowHtml(member = {}, racesCatalog = null) {
   const race = String(member.race ?? "Человек").trim() || "Человек";
-  const maxAge = ageThresholdsFor(raceKeyFromRace(race, member.subrace)).max;
+  const raceId = member.raceId || resolveCatalogRaceId(race, member.subrace, racesCatalog);
+  const maxAge = ageThresholdsFor(raceKeyFromRace(race, member.subrace, raceId)).max;
   const field = (key, label, fallback = "", attributes = 'type="text"') => `
     <label class="fbls-field"><span>${label}</span>
       <input ${attributes} name="${key}" value="${escapeHtml(String(member[key] ?? fallback))}" />
     </label>`;
-  return `<div class="fbls-arrivals-dialog-row" data-member-id="${escapeHtml(member.id ?? "")}">
+  return `<div class="fbls-arrivals-dialog-row" data-member-id="${escapeHtml(member.id ?? "")}" data-race-id="${escapeHtml(raceId ?? "")}">
     ${field("name", "Имя", "", 'type="text" required')}
     ${field("background", "Прошлое", "переселенец")}
     ${field("age", "Возраст", 28, `type="number" min="0" max="${maxAge}" step="1" required`)}
@@ -304,7 +322,7 @@ function memberRowHtml(member = {}) {
   </div>`;
 }
 
-function bindMemberEditor(event, dialog) {
+function bindMemberEditor(event, dialog, racesCatalog = null) {
   const container = dialog?.element ?? event?.target?.element ?? event?.target;
   const root = container?.querySelector?.(".fbls-arrivals-dialog-form");
   const list = root?.querySelector?.("[data-member-list]");
@@ -316,7 +334,7 @@ function bindMemberEditor(event, dialog) {
   };
   add.onclick = () => {
     if (list.childElementCount >= MAX_ARRIVAL_MEMBERS_PER_GROUP) return;
-    list.insertAdjacentHTML("beforeend", memberRowHtml());
+    list.insertAdjacentHTML("beforeend", memberRowHtml({}, racesCatalog));
     refresh();
     list.lastElementChild.querySelector("input").focus();
   };
@@ -330,8 +348,10 @@ function bindMemberEditor(event, dialog) {
     const raceInput = inputEvent.target?.closest?.("input[name='race']");
     if (!raceInput) return;
     const row = raceInput.closest("[data-member-id]");
+    const nextRaceId = resolveCatalogRaceId(raceInput.value, "", racesCatalog);
+    if (row) row.dataset.raceId = nextRaceId;
     const ageInput = row?.querySelector?.("input[name='age']");
-    if (ageInput) ageInput.max = String(ageThresholdsFor(raceKeyFromRace(raceInput.value)).max);
+    if (ageInput) ageInput.max = String(ageThresholdsFor(raceKeyFromRace(raceInput.value, "", nextRaceId)).max);
   };
   refresh();
 }
@@ -343,6 +363,7 @@ function arrivalFormHtml({
   publicHook = "",
   gmSecret = "",
   members = [],
+  racesCatalog = null,
   showResetVotes = false
 } = {}) {
   const kindOptions = [
@@ -371,7 +392,7 @@ function arrivalFormHtml({
         <span>Секрет ГМа (скрыто от игроков)</span>
         <textarea name="gmSecret" rows="2" maxlength="1000" placeholder="Скрытые мотивы, связь с фракцией, сюжетный крючок">${escapeHtml(gmSecret)}</textarea>
       </label>
-      <div class="fbls-stack" data-member-list>${(members.length ? members : [{}]).map(memberRowHtml).join("")}</div>
+      <div class="fbls-stack" data-member-list>${(members.length ? members : [{}]).map((member) => memberRowHtml(member, racesCatalog)).join("")}</div>
       <button type="button" class="fbls-button compact" data-add-member>Добавить участника</button>
       ${mode === "add" ? `
         <div class="fbls-arrivals-dialog-row">
@@ -402,7 +423,7 @@ async function promptArrivalGroupForm(config = {}) {
     classes: ["fbl-skyhold", "fbl-skyhold-arrival-dialog"],
     window: { title: config.dialogTitle || "Группа прибывших" },
     content: arrivalFormHtml(config),
-    render: bindMemberEditor,
+    render: (event, dialog) => bindMemberEditor(event, dialog, config.racesCatalog),
     ok: {
       label: config.okLabel || "Сохранить",
       icon: "fa-solid fa-check",
@@ -666,14 +687,16 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
   }
 
   if (action === "arrival-add-custom") {
+    const racesCatalog = (globalThis.game?.settings ? SkyholdData.view()?.catalog?.races : null) ?? [];
     const form = await promptArrivalGroupForm({
       mode: "add",
       dialogTitle: "Добавить сюжетного прибывшего или группу",
       okLabel: "Добавить",
-      kind: "solo"
+      kind: "solo",
+      racesCatalog
     });
     if (!form) return true;
-    const parsed = parseArrivalMemberRows(form.rows);
+    const parsed = parseArrivalMemberRows(form.rows, [], { racesCatalog });
     if (!parsed.ok) {
       host._arrivalsError = parsed.reason;
       host.requestRender?.({ focus: false });
@@ -712,6 +735,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     const group = (holding?.people?.arrivals ?? []).find((row) => String(row?.id ?? "") === groupId);
     if (!group) return true;
     const voteSummary = summarizeArrivalVotes(group);
+    const racesCatalog = (globalThis.game?.settings ? SkyholdData.view()?.catalog?.races : null) ?? [];
     const form = await promptArrivalGroupForm({
       mode: "edit",
       dialogTitle: `Изменить заявку: ${group.title}`,
@@ -721,10 +745,11 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
       publicHook: group.publicHook,
       gmSecret: group.gmSecret,
       members: group.members,
+      racesCatalog,
       showResetVotes: group.status === "open" && voteSummary.total > 0
     });
     if (!form) return true;
-    const parsed = parseArrivalMemberRows(form.rows, group.members);
+    const parsed = parseArrivalMemberRows(form.rows, group.members, { racesCatalog });
     if (!parsed.ok) {
       host._arrivalsError = parsed.reason;
       host.requestRender?.({ focus: false });

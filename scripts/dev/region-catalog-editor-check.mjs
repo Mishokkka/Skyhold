@@ -163,7 +163,55 @@ try {
   assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "0"))(faithTarget), false, "zero initial weight must be rejected instead of silently defaulting to 10");
   assert.equal(weightEdit(makeAddButton("faiths", "New Faith", ""))(faithTarget), false, "empty initial weight must be rejected instead of silently defaulting to 10");
   assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "-5"))(faithTarget), false, "negative initial weight must be rejected");
+  assert.equal(weightEdit(makeAddButton("faiths", "New Faith", "0.004"))(faithTarget), false, "sub-0.01 initial weight rounding to 0 must be rejected");
   assert.equal(Object.hasOwn(faithTarget.faiths, "New Faith"), false);
+  // m2 regression: invalid input on existing weight must reject and preserve row instead of silently deleting it.
+  const makeEditInput = (groupKey, weightName, value) => ({
+    dataset: { weightName },
+    value,
+    closest: () => ({ dataset: { weightGroup: groupKey } })
+  });
+  const editTarget = { faiths: { X: 30 } };
+  for (const badValue of ["", "-1", "abc", "0.004", "10001"]) {
+    assert.equal(weightEdit(makeEditInput("faiths", "X", badValue))(editTarget), false, `invalid existing weight '${badValue}' must be rejected`);
+    assert.equal(editTarget.faiths.X, 30, `invalid existing weight '${badValue}' must preserve existing entry`);
+  }
+  assert.equal(weightEdit(makeEditInput("faiths", "X", "12.345"))(editTarget), true);
+  assert.equal(editTarget.faiths.X, 12.35, "valid existing weight rounds cleanly to hundredths");
+  assert.equal(weightEdit(makeEditInput("faiths", "X", "0"))(editTarget), true, "explicit zero removes existing weight");
+  assert.equal(Object.hasOwn(editTarget.faiths, "X"), false);
+
+  // M3 regression: deleting a location clears incoming links and holding/event references without creating self-loops or phantom routes.
+  const delData = {
+    holdings: [{
+      id: "h1",
+      overview: { region: "b" },
+      gm: { eventTables: { general: { rows: [{ requirements: { rules: [{ type: "region", value: "b" }] } }] } } }
+    }],
+    catalog: {
+      eventRegions: [
+        { value: "a", label: "A", countryId: "c1", marketLinks: [{ regionId: "b", modes: ["caravan"] }] },
+        { value: "b", label: "B", countryId: "c2", marketLinks: [] },
+        { value: "c", label: "C", countryId: "c3", marketLinks: [{ regionId: "b", modes: ["caravan"] }] }
+      ]
+    }
+  };
+  const delApp = new SkyholdCountryHubApp();
+  delApp.regionId = "b";
+  delApp.requestRender = () => {};
+  const savedTx = SkyholdData.transaction;
+  SkyholdData.view = () => delData;
+  SkyholdData.transaction = async (cb) => cb(delData, { skip: (v) => v });
+  try {
+    await delApp._onDeleteRegionOption({ preventDefault() {}, stopPropagation() {}, currentTarget: { dataset: { regionId: "b" } } });
+  } finally {
+    SkyholdData.transaction = savedTx;
+    SkyholdData.view = () => fixture;
+  }
+  assert.deepEqual(delData.catalog.eventRegions.map((row) => [row.value, row.marketLinks.map((l) => l.regionId)]), [["a", []], ["c", []]],
+    "deleting location b must remove incoming routes without creating a->a self-loop or phantom c->a route");
+  assert.equal(delData.holdings[0].overview.region, "", "deleting a holding's location must clear its region instead of teleporting it to another location");
+  assert.deepEqual(delData.holdings[0].gm.eventTables.general.rows[0].requirements.rules, [], "deleting a location must remove event rules referencing it");
   const fullSubraces = { subraces: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Sub ${i + 1}`, 1])) };
   assert.equal(weightEdit(makeAddButton("subraces", "Sub 31", "5"))(fullSubraces), false, "adding a 31st subrace above the 30-entry cap must fail cleanly");
   assert.equal(Object.keys(fullSubraces.subraces).length, 30);

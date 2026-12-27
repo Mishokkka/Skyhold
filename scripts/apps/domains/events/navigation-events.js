@@ -314,6 +314,9 @@ _onSelectHolding(event) {
   this.activeTab = "overview";
   this.editingPersonId = null;
   this.expandedPersonId = null;
+  this.generatorPreview = [];
+  this.generatorPreviewHoldingId = null;
+  this.activeGeneratedPersonIndex = null;
   this.requestRender();
 },
 
@@ -476,6 +479,9 @@ async _onCreateHolding(event) {
     await SkyholdData.addHolding(holding);
     this.activeHoldingId = holding.id;
     this.activeTab = "overview";
+    this.generatorPreview = [];
+    this.generatorPreviewHoldingId = null;
+    this.activeGeneratedPersonIndex = null;
     this.requestRender();
   } catch (error) {
     console.error("FBL Skyhold | Failed to create holding", error);
@@ -503,6 +509,9 @@ async _onDeleteHolding(event) {
     await SkyholdData.deleteHolding(holding.id);
     this.activeHoldingId = null;
     this.activeTab = "overview";
+    this.generatorPreview = [];
+    this.generatorPreviewHoldingId = null;
+    this.activeGeneratedPersonIndex = null;
     this.requestRender();
   } catch (error) {
     console.error("FBL Skyhold | Failed to delete holding", error);

@@ -31,7 +31,8 @@ export function tendayDependencySnapshot(data = {}, holdingId = "") {
     catalog: {
       resources: data?.catalog?.resources ?? [],
       marketEconomy: data?.catalog?.marketEconomy ?? {},
-      eventRegions: data?.catalog?.eventRegions ?? []
+      eventRegions: data?.catalog?.eventRegions ?? [],
+      races: data?.catalog?.races ?? []
     }
   };
 }

@@ -285,6 +285,7 @@ async _runTendayCycleV74(data, holding, options) {
         const opId = `hiring-agency:${agency.id}:month-${monthIndex}`;
         if (findHoldingOperation(owner, opId)) continue;
         const generated = arrivalsEngine.generateHiringAgencyArrivals(owner, agency, {
+          data,
           monthIndex,
           periodKey: period.periodKey,
           currentQd: endQd,
@@ -294,22 +295,28 @@ async _runTendayCycleV74(data, holding, options) {
         const { added, droppedIds } = arrivalsEngine.appendArrivalGroups(owner, generated.groups);
         const agencyName = agency.name || "Агентство Найма";
         const queueNote = droppedIds.length ? ` (пропущено из-за лимита очереди: ${droppedIds.length})` : "";
+        const summary = generated.emptyRegionPool
+          ? `${agencyName} (${generated.profileLabel}): в регионе нет доступных категорий для общего найма; выберите конкретный профиль.`
+          : `${agencyName} (${generated.profileLabel}): подготовлено заявок в черновик ГМа — ${added.length}${queueNote}.`;
         appendHoldingOperation(owner, {
           operationId: opId,
           type: "arrivals",
           createdAt: period.preparedAt,
           title: "Кандидаты Агентства Найма",
-          summary: `${agencyName} (${generated.profileLabel}): подготовлено заявок в черновик ГМа — ${added.length}${queueNote}.`,
+          summary,
           payload: {
             source: "hiring-agency",
             buildingId: agency.id,
             monthIndex,
             hiringProfile: generated.profile,
             groupIds: added.map((group) => group.id),
-            droppedCount: droppedIds.length
+            droppedCount: droppedIds.length,
+            ...(generated.emptyRegionPool ? { emptyRegionPool: true } : {})
           }
         });
-        report.work.push(`${HIRING_AGENCY_REPORT_PREFIX}${agencyName} (${generated.profileLabel}): добавлено в черновик ГМа заявок — ${added.length}${queueNote}.`);
+        report.work.push(generated.emptyRegionPool
+          ? `${HIRING_AGENCY_REPORT_PREFIX}${summary}`
+          : `${HIRING_AGENCY_REPORT_PREFIX}${agencyName} (${generated.profileLabel}): добавлено в черновик ГМа заявок — ${added.length}${queueNote}.`);
       }
     },
     recordMorale: (owner, report, { labor, periodKey, operationId, preparedAt }) => {

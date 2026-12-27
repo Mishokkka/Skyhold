@@ -1,7 +1,7 @@
 import { SkyholdData } from "../../../../data/store.js";
 import { makeId } from "../../../../data/utils.js";
 import { generateResidents } from "../../../../generators/resident-generator.js";
-import { ageGroupFromAge, normalizeBelief, normalizeResidentAttribute } from "../../../../generators/resident-rules.js";
+import { ageGroupFromAge, normalizeBelief, normalizeResidentAttribute, raceKeyFromRace, resolveCatalogRaceId } from "../../../../generators/resident-rules.js";
 import { fieldValue } from "../../../../core/helpers.js";
 import { foundryActorClass, resolveFoundryUuid } from "../../../../integrations/foundry-runtime.js";
 
@@ -22,6 +22,7 @@ _onGeneratorFieldChange(event) {
 
   this.generatorConfig[key] = value;
   this.generatorPreview = [];
+  this.generatorPreviewHoldingId = null;
   this.activeGeneratedPersonIndex = null;
   this.requestRender();
 },
@@ -30,13 +31,14 @@ _onGenerateResidents(event) {
   event.preventDefault();
   if (!game.user?.isGM) return;
 
-  const data = SkyholdData.get();
+  const data = SkyholdData.view();
   const holding = data.holdings.find((item) => item.id === this.activeHoldingId);
   if (!holding) { this._warnNoActiveHolding(); return; }
   this.generatorPreview = generateResidents({
     ...this.generatorConfig,
-    holding
+    holding, data, isGM: true
   }).map((person) => ({ ...person, _selected: true }));
+  this.generatorPreviewHoldingId = holding.id;
   this.activeGeneratedPersonIndex = null;
 
   this.activeTab = "gm";
@@ -63,15 +65,37 @@ _onGeneratedPersonFieldChange(event) {
     value = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
   }
   if (key === "_selected") value = Boolean(value);
-  if (key.includes(".")) foundry.utils.setProperty(this.generatorPreview[index], key, value);
-  else this.generatorPreview[index][key] = value;
-  if (key === "belief") this.generatorPreview[index].belief = normalizeBelief(value);
+  const person = this.generatorPreview[index];
+  const previousRace = key === "race" ? String(person.race ?? "").trim() : "";
+  const previousRaceKey = key === "race" ? raceKeyFromRace(person.race, person.subrace, person.raceId) : "";
+  if (key.includes(".")) foundry.utils.setProperty(person, key, value);
+  else person[key] = value;
+  if (key === "belief") person.belief = normalizeBelief(value);
+  if (key === "race") {
+    const nextRace = String(value ?? "").trim();
+    if (nextRace.toLowerCase() !== previousRace.toLowerCase()) {
+      const racesCatalog = (globalThis.game?.settings ? SkyholdData.view()?.catalog?.races : null) ?? this._contextData?.catalog?.races;
+      const nextRaceId = resolveCatalogRaceId(nextRace, person.subrace, racesCatalog);
+      person.raceId = nextRaceId;
+      const nextRaceKey = raceKeyFromRace(nextRace, person.subrace, nextRaceId);
+      if (nextRaceKey !== previousRaceKey && person.subrace && person.subrace !== "-") person.subrace = "-";
+      person.ageGroup = ageGroupFromAge(person.age, person.race, person.subrace, nextRaceId);
+    }
+  }
   this.requestRender();
 },
 
 async _onAcceptGeneratedResidents(event) {
   event.preventDefault();
   if (!game.user?.isGM || !this.generatorPreview?.length) return;
+  if (this.generatorPreviewHoldingId && this.generatorPreviewHoldingId !== this.activeHoldingId) {
+    this.generatorPreview = [];
+    this.generatorPreviewHoldingId = null;
+    this.activeGeneratedPersonIndex = null;
+    this.requestRender();
+    ui.notifications?.warn?.("Черновик кандидатов создан для другого владения. Сгенерируйте кандидатов заново.");
+    return;
+  }
 
   try {
     const selected = this.generatorPreview.filter((person) => person?._selected !== false);
@@ -94,6 +118,7 @@ async _onAcceptGeneratedResidents(event) {
     }, { reason: "resident:accept-generated" });
     if (!accepted) return;
     this.generatorPreview = [];
+    this.generatorPreviewHoldingId = null;
     this.activeGeneratedPersonIndex = null;
     this.activeTab = "people";
     this.requestRender();
@@ -108,6 +133,7 @@ _onClearGeneratedResidents(event) {
   event.preventDefault();
   if (!game.user?.isGM) return;
   this.generatorPreview = [];
+  this.generatorPreviewHoldingId = null;
   this.activeGeneratedPersonIndex = null;
   this.requestRender();
 },
@@ -154,15 +180,7 @@ _actorAttribute(actor, key) {
   return null;
 },
 
-_residentFromActorGenerated(actor, holding = null) {
-  const generated = generateResidents({
-    quantity: 1,
-    culture: "current",
-    arrival: "settlers",
-    ageMode: "normal",
-    traitMode: "normal",
-    holding
-  })[0] ?? {};
+_residentFromActorGenerated(actor, holding = null, data = null) {
   const valueToText = (value) => {
     if (Array.isArray(value)) return value.map((item) => valueToText(item)).filter(Boolean).join(", ");
     if (value && typeof value === "object") {
@@ -186,6 +204,20 @@ _residentFromActorGenerated(actor, holding = null) {
     }
     return null;
   };
+  const actorRace = actorString("system.bio.kin", "system.race", "system.details.race");
+  const actorSubrace = actorString("system.kin", "system.details.kin", "system.subrace", "system.details.subrace");
+  const actorRaceFold = actorRace.toLowerCase();
+  const resolvedActorRaceId = actorRace ? resolveCatalogRaceId(actorRace, actorSubrace, data?.catalog?.races) : "";
+  const generated = generateResidents({
+    quantity: 1,
+    culture: "current",
+    arrival: "settlers",
+    ageMode: "normal",
+    traitMode: "normal",
+    holding, data,
+    ...(resolvedActorRaceId ? { raceId: resolvedActorRaceId } : {}),
+    isGM: true
+  })[0] ?? {};
   const attrs = {
     strength: 3,
     agility: 3,
@@ -198,8 +230,12 @@ _residentFromActorGenerated(actor, holding = null) {
   }
 
   const age = actorNumber("system.bio.age", "system.age", "system.details.age");
-  const race = actorString("system.bio.kin", "system.race", "system.details.race") || generated.race || "Человек";
-  const subrace = actorString("system.kin", "system.details.kin", "system.subrace", "system.details.subrace") || generated.subrace || "";
+  const race = actorRace || generated.race || "Человек";
+  const sameRace = !actorRace
+    || (resolvedActorRaceId && resolvedActorRaceId === generated.raceId)
+    || actorRaceFold === String(generated.race ?? "").trim().toLowerCase();
+  const raceId = resolvedActorRaceId || (sameRace ? (generated.raceId || "") : "");
+  const subrace = actorSubrace || (sameRace ? (generated.subrace || "") : "-");
   const background = actorString("system.bio.profession", "system.background", "system.details.background", "system.profession", "system.details.profession") || generated.background || "";
   const traitsText = actorString("system.traitsText", "system.traits", "system.details.traits", "system.bio.traits");
   const actorNote = `Создан из Actor ${actor?.name ?? ""}.`;
@@ -211,11 +247,12 @@ _residentFromActorGenerated(actor, holding = null) {
     name: String(actor?.name ?? generated.name ?? "Новый житель"),
     sex: actorString("system.sex", "system.gender", "system.details.sex", "system.details.gender") || generated.sex || "",
     age: age ?? generated.age ?? 30,
-    ageGroup: age ? ageGroupFromAge(age, race, subrace) : generated.ageGroup,
+    ageGroup: age ? ageGroupFromAge(age, race, subrace, raceId) : generated.ageGroup,
     culture: actorString("system.culture", "system.details.culture") || generated.culture || "",
     belief: normalizeBelief(actorString("system.belief", "system.faith", "system.details.belief", "system.details.faith") || generated.belief || ""),
     background,
     race,
+    raceId,
     subrace,
     attributes: attrs,
     traitsText: traitsText || generated.traitsText || "",
@@ -243,10 +280,10 @@ async _onResidentActorDrop(event) {
   }
   const documentName = actor?.documentName ?? actor?.constructor?.documentName;
   if (!actor || documentName !== "Actor") { ui.notifications.warn("Перетащи сюда Actor Foundry."); return; }
-  const person = await this._updateActiveHolding((holding) => {
+  const person = await this._updateActiveHolding((holding, data) => {
     if (!holding.people) holding.people = { notes: "", list: [] };
     if (!Array.isArray(holding.people.list)) holding.people.list = [];
-    const created = this._residentFromActorGenerated(actor, holding);
+    const created = this._residentFromActorGenerated(actor, holding, data);
     holding.people.list.push(created);
     return created;
   }, { reason: "resident:actor-drop" });

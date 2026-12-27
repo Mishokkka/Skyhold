@@ -1,3 +1,4 @@
+import { AGE_THRESHOLDS, ageGroupFromAge } from "../generators/resident-rules.js";
 import { clone, isPlainObject, toNumber } from "./utils.js";
 import { isKnownHoldingOperationType } from "./operations.js";
 import { storageResourceId } from "../core/resources.js";
@@ -244,7 +245,7 @@ function isPlayerResidentPath(rest) {
   if (text.startsWith("gm.")) return false;
   if (/^people\.list\.\d+\.workAllocations\.\d+\.(volunteer|volunteerReason)$/.test(text)) return false;
   if (text === "people.notes") return true;
-  if (/^people\.list\.\d+\.(name|sex|culture|belief|race|subrace|appearance|notes)$/.test(text)) return true;
+  if (/^people\.list\.\d+\.(name|sex|culture|belief|race|raceId|subrace|ageGroup|appearance|notes)$/.test(text)) return true;
   return false;
 }
 
@@ -360,6 +361,10 @@ function validatePlayerPatchSemantics(current, proposed, action, holdingIndex, p
   const admissionIssues = newLaborIssues(holdingWorkerAdmissionIssues(holding), holdingWorkerAdmissionIssues(nextHolding));
   if (admissionIssues.length) return { ok: false, error: workforceIssueMessage(nextHolding, admissionIssues[0]) };
 
+  if (action === "residents") {
+    const residentCheck = validatePlayerResidentSemantics(nextHolding, paths);
+    if (!residentCheck.ok) return residentCheck;
+  }
   if (action === "storage") return validatePlayerStorageSemantics(holding, nextHolding, paths);
   if (action === "special") return validatePlayerSpecialSemantics(holding, nextHolding);
   if (action === "buildings" || action === "defense") {
@@ -382,6 +387,28 @@ function changesHiddenResidentAssignment(path, holding, nextHolding, hidden) {
   }
   return (holding.buildings?.list ?? []).some((building) => hidden.has(String(building.id))
     && [before?.home, after?.home].some((home) => home && (home === building.id || home === building.name)));
+}
+
+function validatePlayerResidentSemantics(nextHolding, paths = []) {
+  const checkedIndices = new Set();
+  for (const path of paths) {
+    const match = String(path ?? "").match(/^holdings\.\d+\.people\.list\.(\d+)\.(raceId|ageGroup)$/);
+    if (!match) continue;
+    const index = Number(match[1]);
+    if (checkedIndices.has(index)) continue;
+    checkedIndices.add(index);
+    const person = nextHolding?.people?.list?.[index];
+    if (!person) return { ok: false, error: "Житель не найден после применения изменений." };
+    const raceId = String(person.raceId ?? "").trim();
+    if (raceId && !Object.hasOwn(AGE_THRESHOLDS, raceId)) {
+      return { ok: false, error: `Некорректный идентификатор расы: ${raceId}` };
+    }
+    const expectedGroup = ageGroupFromAge(person.age, person.race, person.subrace, raceId);
+    if (String(person.ageGroup ?? "") !== expectedGroup) {
+      return { ok: false, error: "Возрастная категория не соответствует возрасту и расе жителя." };
+    }
+  }
+  return { ok: true };
 }
 
 function validatePlayerSpecialSemantics(holding, nextHolding) {

@@ -67,20 +67,43 @@ export const AGE_THRESHOLDS = {
   mortar: { young: 0, adult: 0, old: 120, max: 200 }
 };
 
-export function raceKeyFromResident(person = {}) {
-  return raceKeyFromRace(person.race, person.subrace);
-}
-
-export function raceKeyFromRace(race = "", subrace = "") {
+export function detectRaceKeyFromText(race = "", subrace = "") {
+  const exact = String(race ?? "").trim();
+  if (exact && Object.hasOwn(AGE_THRESHOLDS, exact)) return exact;
   const raw = `${race} ${subrace}`.toLowerCase();
   if (raw.includes("полуэльф") || raw.includes("halfelf") || raw.includes("half-elf")) return "halfElf";
-  if (raw.includes("эльф")) return "elf";
-  if (raw.includes("дварф")) return "dwarf";
-  if (raw.includes("гоблин")) return "goblin";
-  if (raw.includes("волколак")) return "volkolak";
-  if (raw.includes("орк")) return "thinOrc";
+  if (raw.includes("эльф") || /\belf\b/.test(raw)) return "elf";
+  if (raw.includes("дварф") || raw.includes("дворф") || /\bdwarf\b/.test(raw)) return "dwarf";
+  if (raw.includes("гоблин") || /\bgoblin\b/.test(raw)) return "goblin";
+  if (raw.includes("волколак") || /\bvolkolak\b/.test(raw)) return "volkolak";
+  if (raw.includes("орк") || /\borc\b/.test(raw)) return "thinOrc";
   if (raw.includes("полурослик") || raw.includes("halfling")) return "halfling";
   if (raw.includes("мортар") || raw.includes("mortar")) return "mortar";
+  if (raw.includes("человек") || raw.includes("люди") || /\bhuman\b/.test(raw)) return "human";
+  return "";
+}
+
+export function resolveCatalogRaceId(race = "", subrace = "", racesCatalog = null) {
+  const query = String(race ?? "").trim().toLowerCase();
+  if (query && Array.isArray(racesCatalog)) {
+    const matched = racesCatalog.find((entry) => entry && (
+      String(entry.id ?? "").trim().toLowerCase() === query
+      || String(entry.label ?? "").trim().toLowerCase() === query
+    ));
+    if (matched?.id && Object.hasOwn(AGE_THRESHOLDS, matched.id)) return matched.id;
+  }
+  return detectRaceKeyFromText(race, subrace);
+}
+
+export function raceKeyFromResident(person = {}) {
+  return raceKeyFromRace(person?.race, person?.subrace, person?.raceId);
+}
+
+export function raceKeyFromRace(race = "", subrace = "", raceId = "") {
+  const canonical = String(raceId ?? "").trim();
+  if (canonical && Object.hasOwn(AGE_THRESHOLDS, canonical)) return canonical;
+  const detected = detectRaceKeyFromText(race, subrace);
+  if (detected) return detected;
   return "human";
 }
 
@@ -88,34 +111,34 @@ export function ageThresholdsFor(raceKey = "human") {
   return AGE_THRESHOLDS[raceKey] ?? AGE_THRESHOLDS.human;
 }
 
-export function clampAgeForRace(age, race = "", subrace = "") {
-  const key = raceKeyFromRace(race, subrace);
+export function clampAgeForRace(age, race = "", subrace = "", raceId = "") {
+  const key = raceKeyFromRace(race, subrace, raceId);
   const t = ageThresholdsFor(key);
   const parsed = Number(age);
   if (!Number.isFinite(parsed)) return t.adult;
   return Math.max(0, Math.min(t.max, Math.floor(parsed)));
 }
 
-export function normalizeStoredAge(age, race = "", subrace = "") {
-  const key = raceKeyFromRace(race, subrace);
+export function normalizeStoredAge(age, race = "", subrace = "", raceId = "") {
+  const key = raceKeyFromRace(race, subrace, raceId);
   const t = ageThresholdsFor(key);
   const parsed = Number(age);
   if (!Number.isFinite(parsed)) return t.adult;
   return Math.max(0, Math.min(10000, Math.floor(parsed)));
 }
 
-export function ageGroupFromAge(age, race = "", subrace = "") {
-  const key = raceKeyFromRace(race, subrace);
+export function ageGroupFromAge(age, race = "", subrace = "", raceId = "") {
+  const key = raceKeyFromRace(race, subrace, raceId);
   const t = ageThresholdsFor(key);
-  const value = normalizeStoredAge(age, race, subrace);
+  const value = normalizeStoredAge(age, race, subrace, raceId);
   if (value < t.young) return "Ре";
   if (value < t.adult) return "Мл";
   if (value < t.old) return "Вз";
   return "Ст";
 }
 
-export function representativeAgeForGroup(group = "Вз", race = "", subrace = "") {
-  const key = raceKeyFromRace(race, subrace);
+export function representativeAgeForGroup(group = "Вз", race = "", subrace = "", raceId = "") {
+  const key = raceKeyFromRace(race, subrace, raceId);
   const t = ageThresholdsFor(key);
   if (group === "Ре") return Math.max(0, Math.floor(t.young * 0.65));
   if (group === "Мл") return t.young;

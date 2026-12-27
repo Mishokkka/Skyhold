@@ -7,10 +7,14 @@ import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { ResidentGeneratorEventDomain } from "../apps/domains/events/resident/generator-events.js";
 import { clearPersonReferences, normalizePerson } from "../data/normalizers/resident.js";
+import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
+import { normalizeSkyholdData } from "../data/normalizers.js";
+import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
 import { buildPlannedWorkSlots, validateWorkAllocationPlan } from "../data/work-allocations.js";
 import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity } from "../data/labor-budget.js";
 import { plannedWorkerQd } from "../engines/economy/finance-period.js";
-import { generateResidents } from "../generators/resident-generator.js";
+import { SkyholdData } from "../data/store.js";
+import { generateResidents, weightedPick } from "../generators/resident-generator.js";
 import {
   getTraitDefinition,
   TRAIT_DEFINITIONS,
@@ -22,6 +26,7 @@ import {
   AGE_GROUP_ATTRIBUTE_BUDGETS,
   normalizeResidentAttribute,
   outstandingAttributeKeys,
+  resolveCatalogRaceId,
   workerTypeFromAttributes
 } from "../generators/resident-rules.js";
 
@@ -109,6 +114,183 @@ function checkTraitFlavor() {
   }
   const knownNames = new Set(TRAIT_DEFINITIONS.map((trait) => trait.name));
   assert.equal(Object.values(TRAIT_POOLS).flat().every((name) => knownNames.has(name)), true, "every generated trait pool entry must resolve to a definition");
+}
+
+function checkRegionalGeneration() {
+  const holding = { id: "port", overview: { region: "bay" } };
+  const country = { id: "island", label: "Остров", visibility: "gm",
+    population: { cultures: { Берег: 1 }, races: { elf: 1 }, faiths: { Море: 1 } },
+    arrivals: { localSharePct: 100, neighborSharePct: 0, arrivalWeights: { crew: 1, settlers: 0 } } };
+  const race = { id: "elf", label: "Морской эльф", sexMode: "neutral", subraces: { Риф: 1 },
+    countrySharePct: 0, ownFaithWeights: { Луна: 1 } };
+  const data = { holdings: [holding], catalog: { eventRegions: [{ value: "bay", countryId: country.id }],
+    races: [race], marketEconomy: { countries: [country] } } };
+  const options = { holding, data, isGM: true, arrival: "regional", quantity: 5 };
+  const generate = () => generateResidents({ ...options, random: seededRandom(42) }).map(({ id, ...person }) => person);
+  const residents = generate();
+  assert.deepEqual(generate(), residents, "seed controls every non-ID field");
+  for (const person of residents) {
+    assert.deepEqual([person.culture, person.race, person.sex, person.subrace, person.belief],
+      ["Берег", "Морской эльф", "Н", "Риф", "Луна"]);
+    assert.match(person.notes, /Команда корабля/);
+  }
+  const original = structuredClone(data);
+  const oldView = SkyholdData.view;
+  const oldGame = globalThis.game;
+  const oldFoundry = globalThis.foundry;
+  try {
+    globalThis.game = { user: { isGM: true } };
+    globalThis.foundry = { utils: { getProperty } };
+    SkyholdData.view = () => data;
+    const harness = { ...ResidentGeneratorEventDomain, activeHoldingId: holding.id,
+      generatorConfig: { quantity: 1, arrival: "regional" }, requestRender() {} };
+    withRandom(seededRandom(13), () => {
+      harness._onGenerateResidents({ preventDefault() {} });
+      assert.equal(harness.generatorPreview[0].belief, "Луна");
+      const actor = harness._residentFromActorGenerated({ name: "Капитан", system: { culture: "Своя", sex: "Ж" } }, holding, data);
+      assert.deepEqual([actor.name, actor.culture, actor.sex, actor.race, actor.subrace, actor.belief],
+        ["Капитан", "Своя", "Ж", "Морской эльф", "Риф", "Луна"]);
+      const otherRaceActor = harness._residentFromActorGenerated({ name: "Разведчик", system: { race: "Гоблин" } }, holding, data);
+      assert.deepEqual([otherRaceActor.race, otherRaceActor.raceId, otherRaceActor.subrace], ["Гоблин", "goblin", "-"],
+        "Actor explicit race override must resolve race-matched defaults and not inherit an unrelated regional subrace");
+      assert.ok(otherRaceActor.age <= 40, "Actor explicit goblin race must generate goblin age range");
+      const holdingB = { id: "other", overview: { region: "bay" }, people: { list: [] } };
+      harness.activeHoldingId = holdingB.id;
+      let wroteToOtherHolding = false;
+      harness._updateActiveHolding = async () => { wroteToOtherHolding = true; return true; };
+      const oldUi = globalThis.ui;
+      globalThis.ui = { notifications: { warn() {}, info() {}, error() {} } };
+      try {
+        harness._onAcceptGeneratedResidents({ preventDefault() {} });
+      } finally {
+        globalThis.ui = oldUi;
+      }
+      assert.equal(wroteToOtherHolding, false, "switching holding must block accepting another holding's generated preview");
+      assert.equal(harness.generatorPreview.length, 0, "stale preview from another holding must be cleared");
+    });
+    assert.deepEqual(data, original);
+  } finally {
+    SkyholdData.view = oldView;
+    globalThis.game = oldGame;
+    globalThis.foundry = oldFoundry;
+  }
+  const renamedDwarfData = {
+    catalog: {
+      eventRegions: [{ value: "bay", countryId: "mines" }],
+      races: [{ id: "dwarf", label: "Камнерождённый", sexMode: "neutral", subraces: {}, countrySharePct: 100 }],
+      marketEconomy: { countries: [{ id: "mines", population: { cultures: { Тиробор: 1 }, races: { dwarf: 1 }, faiths: { Камень: 1 } } }] }
+    }
+  };
+  const renamedDwarf = generateResidents({
+    holding, data: renamedDwarfData, ageMode: "adults", quantity: 1, random: seededRandom(17)
+  })[0];
+  assert.equal(renamedDwarf.race, "Камнерождённый");
+  assert.equal(renamedDwarf.raceId, "dwarf");
+  assert.ok(renamedDwarf.age >= 60 && renamedDwarf.age < 100, "renamed dwarf adult age must use dwarf thresholds");
+  assert.equal(renamedDwarf.ageGroup, "Вз", "renamed dwarf adult ageGroup must match dwarf thresholds");
+  assert.equal(Object.values(renamedDwarf.attributes).reduce((sum, v) => sum + v, 0), 14, "renamed dwarf adult attribute budget must be 14");
+  const normalizedDwarf = structuredClone(renamedDwarf);
+  normalizePerson(normalizedDwarf);
+  assert.equal(normalizedDwarf.ageGroup, "Вз", "normalizePerson must preserve dwarf ageGroup for renamed race labels");
+  assert.equal(normalizedDwarf.raceId, "dwarf");
+
+  // M1: substring in custom race label ("Норки" contains "орк") must never hijack canonical raceId.
+  const norkiData = {
+    catalog: {
+      eventRegions: [{ value: "bay", countryId: "woods" }],
+      races: [{ id: "elf", label: "Норки", sexMode: "binary", subraces: { Горка: 1 }, countrySharePct: 100 }],
+      marketEconomy: { countries: [{ id: "woods", population: { cultures: { Нованд: 1 }, races: { elf: 1 }, faiths: { Лес: 1 } } }] }
+    }
+  };
+  const norki = generateResidents({
+    holding, data: norkiData, ageMode: "adults", quantity: 1, random: () => 0.45
+  })[0];
+  assert.equal(norki.race, "Норки");
+  assert.equal(norki.raceId, "elf");
+  assert.ok(norki.age >= 30 && norki.age < 90, "renamed elf adult age must stay within elf range");
+  assert.equal(norki.ageGroup, "Вз", "substring 'орк' in custom race/subrace must not downgrade elf to thinOrc");
+  const normalizedNorki = structuredClone(norki);
+  normalizePerson(normalizedNorki);
+  assert.equal(normalizedNorki.raceId, "elf");
+  assert.equal(normalizedNorki.ageGroup, "Вз");
+
+  // M2: catalog-aware race resolution & generator preview race edit synchronization.
+  const sidyCatalog = [{ id: "elf", label: "Сиды" }, { id: "elf", label: "Норки" }];
+  assert.equal(resolveCatalogRaceId("Сиды", "", [{ id: "elf", label: "Сиды" }]), "elf");
+  assert.equal(resolveCatalogRaceId("Норки", "", sidyCatalog), "elf", "exact catalog label match beats substring detection");
+  const previewHarness = {
+    ...ResidentGeneratorEventDomain,
+    _contextData: { catalog: { races: [{ id: "elf", label: "Сиды" }] } },
+    generatorPreview: [{ name: "Иван", age: 55, ageGroup: "Ст", race: "Человек", raceId: "human", subrace: "Горец" }],
+    requestRender() {}
+  };
+  const oldGameForEdit = globalThis.game;
+  globalThis.game = { user: { isGM: true } };
+  try {
+    previewHarness._onGeneratedPersonFieldChange({
+      preventDefault() {},
+      currentTarget: { dataset: { generatorPersonIndex: "0", generatorPersonField: "race" }, type: "text", value: "Сиды" }
+    });
+  } finally {
+    globalThis.game = oldGameForEdit;
+  }
+  assert.equal(previewHarness.generatorPreview[0].raceId, "elf");
+  assert.equal(previewHarness.generatorPreview[0].ageGroup, "Вз");
+  assert.equal(previewHarness.generatorPreview[0].subrace, "-");
+
+  // Live smoke T2 regression: player with playersCanEditResidents=true changing race to renamed elf "Сиды"
+  // produces derived ageGroup change ("Ст" -> "Вз") via normalizeSkyholdData and must pass validatePlayerPatch.
+  const playerBase = normalizeSkyholdData({
+    ...structuredClone(DEFAULT_SKYHOLD_DATA),
+    meta: { ...DEFAULT_SKYHOLD_DATA.meta, revision: 1 },
+    catalog: { ...structuredClone(DEFAULT_SKYHOLD_DATA.catalog), races: [{ id: "elf", label: "Сиды" }] },
+    holdings: [{
+      id: "h-pub",
+      name: "Лапута",
+      visibility: "public",
+      gm: { playersCanEditResidents: true },
+      people: { list: [{ id: "p-55", name: "Степан", age: 55, race: "Человек", raceId: "human", subrace: "Горец", ageGroup: "Ст" }] }
+    }]
+  });
+  const playerProposed = structuredClone(playerBase);
+  const editedPerson = playerProposed.holdings[0].people.list[0];
+  editedPerson.race = "Сиды";
+  editedPerson.raceId = resolveCatalogRaceId("Сиды", editedPerson.subrace, playerProposed.catalog.races);
+  editedPerson.subrace = "-";
+  const normalizedProposed = normalizeSkyholdData(playerProposed);
+  assert.equal(normalizedProposed.holdings[0].people.list[0].ageGroup, "Вз");
+  const playerRacePatch = buildPlayerPatch(playerBase, normalizedProposed);
+  assert.ok(playerRacePatch.changes.some((c) => c.path.endsWith(".ageGroup")), "patch must carry derived ageGroup");
+  assert.equal(validatePlayerPatch(playerBase, playerRacePatch, "player-1").ok, true,
+    "player resident race edit with derived ageGroup transition must pass player-write-guard");
+  const spoofedGroup = structuredClone(playerBase);
+  spoofedGroup.holdings[0].people.list[0].ageGroup = "Мл";
+  assert.equal(validatePlayerPatch(playerBase, buildPlayerPatch(playerBase, spoofedGroup), "player-1").ok, false,
+    "player cannot spoof ageGroup inconsistent with age and race");
+  const deniedBase = structuredClone(playerBase);
+  deniedBase.holdings[0].gm.playersCanEditResidents = false;
+  assert.equal(validatePlayerPatch(deniedBase, playerRacePatch, "player-1").ok, false,
+    "player without playersCanEditResidents cannot edit race or ageGroup");
+
+  // m1: prototype property culture names must not crash resident generation.
+  for (const protoCulture of ["constructor", "toString", "__proto__"]) {
+    const protoData = {
+      catalog: {
+        eventRegions: [{ value: "bay", countryId: "proto" }],
+        marketEconomy: { countries: [{ id: "proto", population: { cultures: { [protoCulture]: 1 }, races: { human: 1 } } }] }
+      }
+    };
+    const protoResident = generateResidents({ holding, data: protoData, quantity: 1, random: seededRandom(9) })[0];
+    assert.ok(protoResident.name.includes(" "), `culture '${protoCulture}' must safely fall back to built-in name pool`);
+  }
+
+  assert.equal(weightedPick({ good: 1, bad: Number.POSITIVE_INFINITY, nan: Number.NaN }, () => 1), "good",
+    "weightedPick must ignore non-finite weights and clamp out-of-range RNG rolls");
+  race.countrySharePct = 100;
+  assert.equal(generate()[0].belief, "Море");
+  country.population = { races: { human: 1 } };
+  assert.equal(generate()[0].belief, "Не указано");
+  assert.equal(generateResidents({ quantity: 1, random: seededRandom(5) })[0].culture, "Нованд");
 }
 
 function checkActorImport() {
@@ -242,6 +424,7 @@ export function checkResidentCharacterization() {
   checkGeneratedPopulation();
   checkWonderworkerTrait();
   checkTraitFlavor();
+  checkRegionalGeneration();
   checkActorImport();
   checkChildWork();
   checkConstructionLeaderWork();

@@ -126,8 +126,11 @@ _contextLabels(holding) {
 
 _prepareGeneratorContext(holding) {
   const options = generatorOptionSets(this.generatorConfig);
-  const beliefSuggestions = this.generatorPreview?.length ? this._beliefSuggestions(SkyholdData.view(), holding, Boolean(game.user?.isGM)) : [];
-  const preview = (this.generatorPreview ?? []).map((person, index) => {
+  const matchingPreview = !this.generatorPreviewHoldingId || this.generatorPreviewHoldingId === holding?.id
+    ? (this.generatorPreview ?? [])
+    : [];
+  const beliefSuggestions = matchingPreview.length ? this._beliefSuggestions(SkyholdData.view(), holding, Boolean(game.user?.isGM)) : [];
+  const preview = matchingPreview.map((person, index) => {
     const badges = this._traitBadges(person.traitsText ?? person.traits);
     return {
       ...person,

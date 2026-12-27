@@ -73,16 +73,19 @@ export function weightEdit(element) {
   const rawName = add ? nameInput?.value : element.dataset.weightName;
   const name = add ? canonicalWeightKey(rawName, key) : String(rawName ?? "").trim();
 
-  let invalidAddWeight = false;
+  let invalidWeight = false;
+  let invalidInput = null;
   let value = 0;
   if (add) {
     if (weightInput) {
       const rawWeight = String(weightInput.value ?? "").trim();
       const parsed = rawWeight === "" ? Number.NaN : Number(rawWeight);
-      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 10000) {
-        invalidAddWeight = true;
+      const rounded = Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : Number.NaN;
+      if (!Number.isFinite(rounded) || rounded < 0.01 || rounded > 10000) {
+        invalidWeight = true;
+        invalidInput = weightInput;
       } else {
-        value = Math.round(parsed * 100) / 100;
+        value = rounded;
       }
     } else {
       value = 10;
@@ -90,14 +93,31 @@ export function weightEdit(element) {
   } else if (element.dataset.action === "weight-remove") {
     value = 0;
   } else {
-    value = Number(element.value);
+    const rawWeight = String(element.value ?? "").trim();
+    const parsed = rawWeight === "" ? Number.NaN : Number(rawWeight);
+    if (rawWeight === "" || !Number.isFinite(parsed) || parsed < 0 || parsed > 10000) {
+      invalidWeight = true;
+      invalidInput = element;
+    } else if (parsed === 0) {
+      value = 0;
+    } else {
+      const rounded = Math.round(parsed * 100) / 100;
+      if (rounded < 0.01) {
+        invalidWeight = true;
+        invalidInput = element;
+      } else {
+        value = rounded;
+      }
+    }
   }
 
   return (target) => {
     if (!key || !target || !name) return false;
-    if (invalidAddWeight) {
-      weightInput?.reportValidity?.();
-      globalThis.ui?.notifications?.warn?.("Укажите положительный вес (от 0.01 до 10000).");
+    if (invalidWeight) {
+      invalidInput?.reportValidity?.();
+      globalThis.ui?.notifications?.warn?.(add
+        ? "Укажите положительный вес (от 0.01 до 10000)."
+        : "Укажите вес от 0.01 до 10000 (или 0 для удаления).");
       return false;
     }
     const weights = target[key] && typeof target[key] === "object" ? target[key] : {};

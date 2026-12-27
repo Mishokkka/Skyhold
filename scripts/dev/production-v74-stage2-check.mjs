@@ -989,8 +989,11 @@ for (const useWorkerQualification of [true, false]) {
   const depDataB = { holdings: [holding([solid("hall", [service("paid")])], [])], meta: {}, catalog: { resources: [{ id: "r1", name: "B" }] } };
   const depResA = await prepareTendaysV74({ data: depDataA, holdingId: "test", qd: 40, operationId: "dep-a" });
   const depResB = await prepareTendaysV74({ data: depDataB, holdingId: "test", qd: 40, operationId: "dep-b" });
+  const depDataRace = { ...depDataA, catalog: { ...depDataA.catalog, races: [{ id: "elf", countrySharePct: 40 }] } };
+  const depResRace = await prepareTendaysV74({ data: depDataRace, holdingId: "test", qd: 40, operationId: "dep-race" });
   assert.equal(depResA.dependencyHash, stableDataHash(tendayDependencySnapshot(depDataA, "test")));
   assert.notEqual(depResA.dependencyHash, depResB.dependencyHash);
+  assert.notEqual(depResA.dependencyHash, depResRace.dependencyHash, "editing catalog.races must invalidate tenday dependencyHash");
 
   // G. Strict v74 content-pack validation
   assert.equal(validateBuildingContentPackV74(pack([solid("neg-cap", [], { labor: { version: 2, capacityQd: -30 } })])).ok, false);

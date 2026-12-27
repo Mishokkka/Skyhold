@@ -90,9 +90,11 @@ function buildReputationEventRoll(app, holding, options = {}) {
   const morale = options.morale !== null && options.morale !== undefined && Number.isFinite(Number(options.morale))
     ? Number(options.morale)
     : (app._calculateMorale?.(holding) ?? 0);
-  const regionOptions = normalizeEventRegionOptions(options.regionOptions ?? app._contextData?.catalog?.eventRegions);
+  const worldData = options.data ?? app?._contextData ?? (globalThis.game?.settings ? SkyholdData.view() : null);
+  const regionOptions = normalizeEventRegionOptions(options.regionOptions ?? worldData?.catalog?.eventRegions);
   const currentQd = Math.max(0, Math.floor(Number(options.currentQd ?? holding?.gm?.calendaria?.lastQd ?? 0) || 0));
   const arrivals = rollReputationArrivals(holding, {
+    data: worldData,
     successes,
     morale,
     regionOptions,
@@ -190,7 +192,7 @@ function tendayEventSnapshot(result = null, {
   };
 }
 
-export function prepareTendayRandomEvents(app, holding, { periods = 1, expiredArrivals = null, regionOptions = null, operationId = "", control = null, morale = null } = {}) {
+export function prepareTendayRandomEvents(app, holding, { data = null, periods = 1, expiredArrivals = null, regionOptions = null, operationId = "", control = null, morale = null } = {}) {
   const periodCount = Math.max(1, Math.floor(app?._safeNumber?.(periods, 1) ?? 1));
   const currentQd = Math.max(0, Math.floor(Number(holding?.gm?.calendaria?.lastQd ?? 0) || 0));
   expiredArrivals ??= expireStaleArrivals(holding, currentQd);
@@ -203,6 +205,7 @@ export function prepareTendayRandomEvents(app, holding, { periods = 1, expiredAr
   for (let index = 0; index < periodCount; index += 1) {
     const general = rollEventForHolding(app, holding, "general", { regionOptions, morale: periodCount === 1 ? morale : null });
     const reputation = buildReputationEventRoll(app, holding, {
+      data: data ?? app?._contextData ?? null,
       regionOptions,
       morale: periodCount === 1 ? morale : null,
       currentQd,
@@ -494,7 +497,8 @@ async _onRollEventTable(event) {
 
 async _postReputationEventRoll(holding) {
   if (!holding) return null;
-  const result = buildReputationEventRoll(this, holding);
+  const worldData = (globalThis.game?.settings ? SkyholdData.view() : null) ?? this._contextData;
+  const result = buildReputationEventRoll(this, holding, { data: worldData });
   if (!result.reputation) ui.notifications.warn("Репутация равна 0: проверка не даст внешних событий.");
 
   if (game.user?.isGM) {

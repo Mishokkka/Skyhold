@@ -106,7 +106,7 @@ function isDefenseInjured(person) {
 
 export function isAvailableDefenseResident(person, holding) {
   if (!person || !isResidentInPopulation(person, holding) || isDefenseInjured(person)) return false;
-  const ageGroup = person.ageGroup ?? (person.age == null ? "" : ageGroupFromAge(person.age, person.race, person.subrace));
+  const ageGroup = person.ageGroup ?? (person.age == null ? "" : ageGroupFromAge(person.age, person.race, person.subrace, person.raceId));
   return ageGroup !== "Ре";
 }
 

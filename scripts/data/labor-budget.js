@@ -35,7 +35,7 @@ export function normalLaborQdPerTenday(holding) {
 }
 
 export function residentLaborCapacity(person = {}, normalQd = DEFAULT_NORMAL_LABOR_QD) {
-  const child = String(person.ageGroup ?? ageGroupFromAge(person.age, person.race, person.subrace)) === "Ре";
+  const child = String(person.ageGroup ?? ageGroupFromAge(person.age, person.race, person.subrace, person.raceId)) === "Ре";
   const threshold = Math.min(Math.max(0, Number(ageThresholdsFor(raceKeyFromResident(person))?.young ?? 18) - 1), 12);
   return {
     normalQd: child ? (Number(person.age ?? 0) >= threshold ? Math.floor(normalQd / 2) : 0) : normalQd,
