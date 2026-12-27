@@ -81,17 +81,46 @@ export const DEFAULT_MARKET_SIZE_PROFILES = [
   { id: "world-hub", label: "Международный торговый узел", description: "Мировой перевалочный рынок, где могут появляться ограниченные товары.", maxUbiquity: "restricted", stockFactor: 4, priceFactor: 0.92, handlingFactor: 0.75 }
 ];
 
+function conditionRule(id, label, mode, targetTags = [], stockFactor = 1, priceFactor = 1, volatilityFactor = 1) {
+  return { id, label, active: true, mode, targetTags, resourceIds: [], stockFactor, priceFactor, volatilityFactor, notes: "" };
+}
+
 export const DEFAULT_MARKET_CONDITIONS = [
-  { id: "thriving", label: "Процветает", description: "Высокий оборот и надёжная логистика.", priceFactor: 0.95, stockFactor: 1.2, deliveryFactor: 0.9, timeFactor: 0.9, riskFactor: 0.8, volatilityFactor: 0.85 },
-  { id: "stable", label: "Стабильно", description: "Нормальное состояние без общей надбавки.", priceFactor: 1, stockFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 1 },
-  { id: "strained", label: "Напряжение", description: "Дефицит отдельных товаров и нестабильные поставки.", priceFactor: 1.08, stockFactor: 0.85, deliveryFactor: 1.15, timeFactor: 1.2, riskFactor: 1.25, volatilityFactor: 1.15 },
-  { id: "disrupted", label: "Логистика нарушена", description: "Производство и пути сообщения работают с перебоями.", priceFactor: 1.2, stockFactor: 0.55, deliveryFactor: 1.4, timeFactor: 1.5, riskFactor: 1.6, volatilityFactor: 1.35 },
-  { id: "ruined", label: "Разрушен", description: "Экономика почти уничтожена, доступно лишь четверть обычного предложения.", priceFactor: 1.45, stockFactor: 0.25, deliveryFactor: 1.8, timeFactor: 2, riskFactor: 2.2, volatilityFactor: 1.65 },
-  { id: "blockaded", label: "Блокада", description: "Внешняя торговля почти остановлена.", priceFactor: 1.6, stockFactor: 0.15, deliveryFactor: 2.2, timeFactor: 2.5, riskFactor: 3, volatilityFactor: 1.9 },
-  { id: "good-harvest", label: "Богатый урожай", description: "Временный избыток продовольствия.", priceFactor: 0.92, stockFactor: 1.35, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 0.9 },
-  { id: "poor-harvest", label: "Неурожай", description: "Временный дефицит продовольствия и сырья.", priceFactor: 1.18, stockFactor: 0.68, deliveryFactor: 1.05, timeFactor: 1.1, riskFactor: 1.1, volatilityFactor: 1.35 },
-  { id: "war-mobilization", label: "Военная мобилизация", description: "Стратегические товары поглощаются армией.", priceFactor: 1.16, stockFactor: 0.72, deliveryFactor: 1.25, timeFactor: 1.2, riskFactor: 1.55, volatilityFactor: 1.3 },
-  { id: "reconstruction", label: "Восстановление", description: "Высокий спрос на материалы, инструмент и продовольствие.", priceFactor: 1.12, stockFactor: 0.82, deliveryFactor: 1.15, timeFactor: 1.15, riskFactor: 1.2, volatilityFactor: 1.2 }
+  { id: "thriving", label: "Процветает", description: "Высокий оборот, крепкий спрос и надёжная логистика.", priceFactor: 0.95, stockFactor: 1.2, demandFactor: 1.2, deliveryFactor: 0.9, timeFactor: 0.9, riskFactor: 0.8, volatilityFactor: 0.85, rules: [] },
+  { id: "stable", label: "Стабильно", description: "Нормальное состояние без общей надбавки.", priceFactor: 1, stockFactor: 1, demandFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 1, rules: [] },
+  { id: "strained", label: "Напряжение", description: "Дефицит отдельных товаров и нестабильные поставки.", priceFactor: 1.08, stockFactor: 0.85, demandFactor: 1.05, deliveryFactor: 1.15, timeFactor: 1.2, riskFactor: 1.25, volatilityFactor: 1.15, rules: [] },
+  { id: "disrupted", label: "Логистика нарушена", description: "Производство и пути сообщения работают с перебоями.", priceFactor: 1.2, stockFactor: 0.55, demandFactor: 1.1, deliveryFactor: 1.4, timeFactor: 1.5, riskFactor: 1.6, volatilityFactor: 1.35, rules: [] },
+  { id: "ruined", label: "Разрушен", description: "Инфраструктура и экономика почти уничтожены; острый дефицит еды, лекарств и стройматериалов.", priceFactor: 1.45, stockFactor: 0.25, demandFactor: 0.85, deliveryFactor: 1.8, timeFactor: 2, riskFactor: 2.2, volatilityFactor: 1.65, rules: [
+    conditionRule("ruined-deficit", "Потребность в выживании и ремонте", "consume", ["food", "medicine", "construction", "tools"], 0.65, 1.25, 1.2)
+  ] },
+  { id: "blockaded", label: "Блокада", description: "Внешняя осада или блокада: вывоз почти остановлен, риск велик, но ввоз критически востребован.", priceFactor: 1.6, stockFactor: 0.15, demandFactor: 1.4, deliveryFactor: 2.2, timeFactor: 2.5, riskFactor: 3, volatilityFactor: 1.9, rules: [
+    conditionRule("blockaded-siege", "Осадный дефицит", "consume", ["food", "fuel", "medicine", "ammunition"], 0.55, 1.3, 1.25)
+  ] },
+  { id: "good-harvest", label: "Богатый урожай", description: "Временный избыток продовольствия и зерна; цены на еду снижены.", priceFactor: 0.96, stockFactor: 1.05, demandFactor: 1.05, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 0.92, rules: [
+    conditionRule("good-harvest-food", "Урожайный избыток", "produce", ["food", "grain", "agriculture"], 1.55, 0.82, 0.85)
+  ] },
+  { id: "poor-harvest", label: "Неурожай", description: "Временный дефицит продовольствия и зерна; высокий спрос на привозную пищу.", priceFactor: 1.06, stockFactor: 0.92, demandFactor: 1, deliveryFactor: 1.05, timeFactor: 1.05, riskFactor: 1.1, volatilityFactor: 1.18, rules: [
+    conditionRule("poor-harvest-food", "Продовольственный дефицит", "consume", ["food", "grain", "agriculture"], 0.55, 1.38, 1.3)
+  ] },
+  { id: "war-mobilization", label: "Военная мобилизация", description: "Армия поглощает оружие, боеприпасы, медицину и провиант.", priceFactor: 1.12, stockFactor: 0.8, demandFactor: 1.15, deliveryFactor: 1.25, timeFactor: 1.2, riskFactor: 1.55, volatilityFactor: 1.25, rules: [
+    conditionRule("war-mobilization-supply", "Армейский заказ", "consume", ["weapon", "ammunition", "explosive", "military-supply", "medicine", "food"], 0.6, 1.28, 1.2)
+  ] },
+  { id: "reconstruction", label: "Восстановление", description: "Послевоенное восстановление: высокий спрос на стройматериалы, инструмент и механизмы.", priceFactor: 1.06, stockFactor: 0.9, demandFactor: 1.2, deliveryFactor: 1.12, timeFactor: 1.12, riskFactor: 1.15, volatilityFactor: 1.15, rules: [
+    conditionRule("reconstruction-build", "Восстановительный спрос", "consume", ["construction", "tools", "machine-parts", "food"], 0.68, 1.22, 1.15)
+  ] },
+  { id: "systemic-collapse", label: "Системный коллапс", description: "Крах доверия к деньгам, массовые бедствия и развал управления одновременно.", priceFactor: 1.5, stockFactor: 0.4, demandFactor: 0.7, deliveryFactor: 1.6, timeFactor: 1.5, riskFactor: 1.95, volatilityFactor: 1.75, rules: [
+    conditionRule("systemic-collapse-crisis", "Кризисный дефицит", "consume", ["food", "medicine", "sanitation", "tools"], 0.5, 1.35, 1.3)
+  ] },
+  { id: "plague-depopulation", label: "Эпидемия и нехватка людей", description: "Зараза выкосила работников; медицина, санитария и еда в остром дефиците.", priceFactor: 1.22, stockFactor: 0.58, demandFactor: 0.85, deliveryFactor: 1.25, timeFactor: 1.3, riskFactor: 1.45, volatilityFactor: 1.45, rules: [
+    conditionRule("plague-medical", "Медицинский и пищевой дефицит", "consume", ["medicine", "sanitation", "food"], 0.55, 1.35, 1.25)
+  ] },
+  { id: "labor-shortage", label: "Нехватка рабочих рук", description: "Производство сохранено, но из-за нехватки людей выпуск и перевозки замедлены.", priceFactor: 1.14, stockFactor: 0.65, demandFactor: 1.05, deliveryFactor: 1.18, timeFactor: 1.3, riskFactor: 1.18, volatilityFactor: 1.2, rules: [] },
+  { id: "permit-only-isolation", label: "Торговля по разрешению", description: "Внешняя торговля ограничена лицензиями; ассортимент и спрос узки, цены и риски повышены.", priceFactor: 1.24, stockFactor: 0.55, demandFactor: 0.45, deliveryFactor: 1.35, timeFactor: 1.3, riskFactor: 1.55, volatilityFactor: 1.25, rules: [] },
+  { id: "sealed-borders", label: "Закрытые границы", description: "Политическое закрытие границ: и вывоз, и скупка почти полностью перекрыты.", priceFactor: 1.5, stockFactor: 0.05, demandFactor: 0.05, deliveryFactor: 2, timeFactor: 2, riskFactor: 2.5, volatilityFactor: 1.5, rules: [] },
+  { id: "criminal-control", label: "Криминальный контроль", description: "Торговля работает, но пошлины, разброс цен и риск маршрутов диктуют синдикаты.", priceFactor: 1.12, stockFactor: 0.9, demandFactor: 1.1, deliveryFactor: 1.18, timeFactor: 1.08, riskFactor: 1.5, volatilityFactor: 1.35, rules: [] },
+  { id: "humanitarian-relief", label: "Гуманитарные поставки", description: "Защищённый канал снабжения жизненно важными товарами на фоне острого спроса.", priceFactor: 0.96, stockFactor: 0.45, demandFactor: 1.35, deliveryFactor: 1.05, timeFactor: 1.15, riskFactor: 1.35, volatilityFactor: 1.2, rules: [
+    conditionRule("humanitarian-essentials", "Гуманитарный коридор", "adjust", ["food", "medicine", "sanitation", "preserved-food"], 1.25, 0.88, 0.85)
+  ] }
 ];
 
 function specialtyPreset(id, label, category, outputTags = [], inputTags = [], description = "", options = {}) {
@@ -294,10 +323,12 @@ export function normalizeMarketCondition(row = {}, index = 0) {
     active: toBoolean(source.active, true),
     priceFactor: bounded(source.priceFactor, 1, 0.05, 20),
     stockFactor: bounded(source.stockFactor, 1, 0, 20),
+    demandFactor: bounded(source.demandFactor, 1, 0, 20),
     deliveryFactor: bounded(source.deliveryFactor, 1, 0.05, 20),
     timeFactor: bounded(source.timeFactor, 1, 0.05, 20),
     riskFactor: bounded(source.riskFactor, 1, 0.05, 20),
-    volatilityFactor: bounded(source.volatilityFactor, 1, 0, 5)
+    volatilityFactor: bounded(source.volatilityFactor, 1, 0, 5),
+    rules: normalizeRules(source.rules)
   };
 }
 

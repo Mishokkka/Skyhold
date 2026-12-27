@@ -3,7 +3,7 @@
   "formatVersion": 1,
   "id": "air-islands-materials-and-country-markets",
   "source": "fbl-skyhold.air-islands-material-market-library",
-  "version": 14,
+  "version": 15,
   "name": "Воздушные Острова: материалы и рынки 882 П.П.",
   "description": "Полный редактируемый каталог: 106 материалов и характерные рынки 16 доступных государств. Пай Оргул исключён.",
   "content": {
@@ -51,7 +51,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная связка пригодной для работ древесины: брус, доски или заготовки. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -95,7 +95,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Партия строительного камня подходящей обработки. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -134,7 +134,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Пакет кирпичей для кладки; количество штук в пакете определяется местным стандартом. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -175,7 +175,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Партия листового стекла или стеклянных заготовок. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -213,7 +213,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Связка сухой соломы для строительства и хозяйства. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -254,7 +254,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная бухта каната или верёвки. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -293,7 +293,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Партия декоративного камня или мраморных заготовок. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -336,7 +336,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия отобранной ценной древесины для декоративных и специальных работ. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -379,7 +379,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия подготовленной железной руды; примеси и потери учтены в рецепте. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -426,7 +426,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия железных слитков, полос или прутков. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -466,7 +466,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия стали пригодного для рецепта качества. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -508,7 +508,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия медного металла или заготовок. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -549,7 +549,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Партия подходящего цветного металла: состав подбирается под конкретный сплав. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -587,7 +587,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Небольшая партия специальных редких металлов и добавок. Обычно импорт или сюжетная добыча. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -628,7 +628,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Партия простого цветного сплава требуемого состава. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -667,7 +667,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Партия специального сплава с заданными свойствами. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -710,7 +710,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия серебра как материала или товара; монетные расчёты ведутся отдельно. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -753,7 +753,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная партия золота как материала или товара; монетные расчёты ведутся отдельно. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -794,7 +794,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Пакет шерсти пригодного для прядения качества. Одна стрижка животного может дать несколько ЕД. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -837,7 +837,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Связка подготовленного растительного волокна для прядения или бумаги. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -884,7 +884,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерный отрез ткани. Шерстяные и растительные ткани объединены по хозяйственной роли. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -927,7 +927,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Шкура или сопоставимый по площади пакет мелких шкур. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -968,7 +968,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерный кусок выделанной кожи для ремесленных изделий. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1014,7 +1014,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерный отрез шёлковой ткани; стандартное поселение получает его извне. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1056,7 +1056,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция очищенного животного жира для ремесла и хозяйства. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1098,7 +1098,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Комплект письменных материалов: подготовленная бумага либо пергамент и соответствующие принадлежности. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1149,7 +1149,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция зернового сырья. Для масла категория обозначает масличные семена, подобранные ГМ. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1191,7 +1191,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция муки; готовая каша дополнительно содержит воду, учтённую условиями кухни. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1240,7 +1240,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция овощного сырья для блюда или заготовки. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1286,7 +1286,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция плодового сырья. Для масла подходят только масличные плоды. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1333,7 +1333,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Порция разделанного сырого мяса для готовки; выход туши учитывает разделку. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1374,7 +1374,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Порция сырой рыбы для готовки; может состоять из нескольких мелких рыб. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1415,7 +1415,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Кухонная порция яиц, подходящая для одного количества рецепта. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1459,7 +1459,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная ёмкость сырого молока; блюда и сыр имеют собственные нормы выхода. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1504,7 +1504,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная банка мёда для торговли и пищевых добавок. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1549,7 +1549,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Связка подготовленных лекарственных трав; рецепту требуется подходящий вид. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1593,7 +1593,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Нормированная порция кормовой смеси; потребность стада определяет профиль животных. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1632,7 +1632,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная ёмкость воды для снабжения; обычная технологическая вода входит в условия производства. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1671,7 +1671,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная кухонная или технологическая порция соли. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1710,7 +1710,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция сахара; штатная производственная цепочка предполагает импорт. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1750,7 +1750,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Небольшой набор пряностей нужного ассортимента; обычно импорт. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1790,7 +1790,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция подготовленного хмеля для варки напитка. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1830,7 +1830,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция винограда; отжим и отходы заложены в выход вина. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1870,7 +1870,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная порция пищевого масла для нескольких порций блюда или продажи. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1914,7 +1914,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1955,7 +1955,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -1995,7 +1995,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2033,7 +2033,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2071,7 +2071,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2109,7 +2109,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2153,7 +2153,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2193,7 +2193,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2232,7 +2232,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2271,7 +2271,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2312,7 +2312,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2352,7 +2352,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна учётная порция готовой еды для рациона жителя. Количество упаковок и физическая масса зависят от блюда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2390,7 +2390,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2428,7 +2428,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2466,7 +2466,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2504,7 +2504,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2542,7 +2542,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2580,7 +2580,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2618,7 +2618,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2656,7 +2656,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2694,7 +2694,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2732,7 +2732,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2770,7 +2770,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2808,7 +2808,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная товарная ёмкость напитка заданного вида, качества и крепости. Слабый и крепкий напитки имеют разные выходы при перегонке. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2850,7 +2850,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Набор простых соединительных деталей и заготовок для одной ремесленной операции. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2890,7 +2890,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Согласованный набор механических деталей для сборочного рецепта. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2931,7 +2931,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Набор точных или специальных узлов для сложного устройства. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -2970,7 +2970,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Рабочий набор обычного ремесленного инструмента. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3010,7 +3010,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Набор сложного или точного инструмента и оснастки. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3063,7 +3063,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Нормированная порция топлива для партии: уголь, древесный уголь или подходящие сухие дрова. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3106,7 +3106,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Мерная ёмкость жидкого горючего. Жировой рецепт выпускает ламповый состав; допустимый вид зависит от устройства. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3150,7 +3150,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Промышленный набор простых реактивов нужного ассортимента: соли, щелочные, связующие или органические составы. Бытовое мыло учитывается отдельно как готовое изделие. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3192,7 +3192,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Комплект подготовленных специальных реактивов для конкретного технологического процесса. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3235,7 +3235,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Нормированная упаковка взрывчатого состава для промышленного или военного снабжения. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3275,7 +3275,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Нормированный комплект расходного военного снабжения; потребление задаётся профилем отряда. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3316,7 +3316,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Комплект сложных боеприпасов и расходного военного снабжения под тип вооружения. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3354,7 +3354,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Одна единица снабжает один отряд из пяти человек. Смысл 1 ЕД.: Полный комплект вооружения и снаряжения для отряда из пяти человек. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3393,7 +3393,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Одна единица снабжает один отряд из пяти человек. Смысл 1 ЕД.: Полный комплект вооружения и снаряжения для отряда из пяти человек. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3433,7 +3433,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Одна единица снабжает один отряд из пяти человек. Смысл 1 ЕД.: Полный комплект вооружения и снаряжения для отряда из пяти человек. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3474,7 +3474,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Комплект перевязочных и обычных медицинских расходных материалов. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3515,7 +3515,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Набор готовых лекарственных средств для штатного лечебного применения. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3557,7 +3557,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Хозяйственный комплект готовых изделий одного назначения: утварь, одежда, мыло или свечи; ассортимент согласуется с заказом. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3598,7 +3598,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Комплект дорогих бытовых изделий либо одежды соответствующего качества. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3636,7 +3636,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3674,7 +3674,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3712,7 +3712,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3749,7 +3749,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3789,7 +3789,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3829,7 +3829,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3868,7 +3868,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3907,7 +3907,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3944,7 +3944,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Один кристалл либо мерная упаковка кристаллического материала соответствующей категории. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -3981,7 +3981,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Один кристалл либо мерная упаковка кристаллического материала соответствующей категории. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4022,7 +4022,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Один кристалл либо мерная упаковка кристаллического материала соответствующей категории. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4062,7 +4062,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одно корабельное кристаллическое ядро в готовой к установке комплектации. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4099,7 +4099,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4136,7 +4136,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4172,7 +4172,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4209,7 +4209,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4246,7 +4246,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4282,7 +4282,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       },
       {
@@ -4318,7 +4318,7 @@
         "isMoney": false,
         "hidden": false,
         "notes": "Смысл 1 ЕД.: Одна товарная упаковка или партия указанного материала по местному стандарту. Масса и объём служат пояснением; склад и перевозки используют прежние ЕД. и грузовые очки.",
-        "contentVersion": 14,
+        "contentVersion": 15,
         "contentSource": "fbl-skyhold.air-islands-market-library"
       }
     ],
@@ -4355,7 +4355,7 @@
             "fuel"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4379,7 +4379,7 @@
             "mineral"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4402,7 +4402,7 @@
             "stone"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4427,7 +4427,7 @@
             "chemical-container"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4453,7 +4453,7 @@
             "fodder"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4477,7 +4477,7 @@
             "rigging"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4500,7 +4500,7 @@
             "luxury"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4526,7 +4526,7 @@
             "luxury"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "Фэнтезийный аналог отсутствует; цена выведена из редкости, стратегической роли и трудоёмкости.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4551,7 +4551,7 @@
             "mineral"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4577,7 +4577,7 @@
             "construction"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4602,7 +4602,7 @@
             "industrial"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV: coal, pig iron and non-ferrous metal price series, 1842–1916.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4626,7 +4626,7 @@
             "copper"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV: coal, pig iron and non-ferrous metal price series, 1842–1916.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4649,7 +4649,7 @@
             "ingot"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4672,7 +4672,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4696,7 +4696,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4720,7 +4720,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4745,7 +4745,7 @@
             "silver"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4770,7 +4770,7 @@
             "gold"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4795,7 +4795,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4819,7 +4819,7 @@
             "agriculture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4842,7 +4842,7 @@
             "ship-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4868,7 +4868,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4893,7 +4893,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4917,7 +4917,7 @@
             "rare"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV textile import/export and cotton-yarn price series, 1870–1913.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4943,7 +4943,7 @@
             "fuel"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4968,7 +4968,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -4995,7 +4995,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5023,7 +5023,7 @@
             "food.processed"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5050,7 +5050,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5077,7 +5077,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5105,7 +5105,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5131,7 +5131,7 @@
             "fishery"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV food and grain series; BLS historical wholesale-price framework, 1840–1901.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5157,7 +5157,7 @@
             "poultry"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5184,7 +5184,7 @@
             "liquid"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5212,7 +5212,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5241,7 +5241,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5267,7 +5267,7 @@
             "agriculture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5293,7 +5293,7 @@
             "liquid"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5317,7 +5317,7 @@
             "mineral"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5342,7 +5342,7 @@
             "colonial-goods"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5366,7 +5366,7 @@
             "luxury"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5391,7 +5391,7 @@
             "agriculture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5416,7 +5416,7 @@
             "agriculture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV food and grain series; BLS historical wholesale-price framework, 1840–1901.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5440,7 +5440,7 @@
             "organic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5466,7 +5466,7 @@
             "food.processed"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5489,7 +5489,7 @@
             "grain"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5512,7 +5512,7 @@
             "protein"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5535,7 +5535,7 @@
             "dairy"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5558,7 +5558,7 @@
             "fruit"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5581,7 +5581,7 @@
             "vegetable"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5607,7 +5607,7 @@
             "military-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV food and grain series; BLS historical wholesale-price framework, 1840–1901.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5633,7 +5633,7 @@
             "military-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5658,7 +5658,7 @@
             "ship-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5683,7 +5683,7 @@
             "ship-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5708,7 +5708,7 @@
             "luxury"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5733,7 +5733,7 @@
             "ship-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5757,7 +5757,7 @@
             "cheap"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5781,7 +5781,7 @@
             "fine"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5805,7 +5805,7 @@
             "cheap"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5829,7 +5829,7 @@
             "fine"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5853,7 +5853,7 @@
             "cheap"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5877,7 +5877,7 @@
             "fine"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5901,7 +5901,7 @@
             "cheap"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5925,7 +5925,7 @@
             "fine"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5949,7 +5949,7 @@
             "cheap"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5973,7 +5973,7 @@
             "fine"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -5997,7 +5997,7 @@
             "cheap"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6021,7 +6021,7 @@
             "fine"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6045,7 +6045,7 @@
             "machine-parts"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6069,7 +6069,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6093,7 +6093,7 @@
             "telegraph"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6117,7 +6117,7 @@
             "industrial"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6142,7 +6142,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6168,7 +6168,7 @@
             "coke"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6192,7 +6192,7 @@
             "chemical"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6215,7 +6215,7 @@
             "craft"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6239,7 +6239,7 @@
             "dangerous"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6264,7 +6264,7 @@
             "dangerous"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6288,7 +6288,7 @@
             "weapon"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6313,7 +6313,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6336,7 +6336,7 @@
             "military-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6360,7 +6360,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6385,7 +6385,7 @@
             "rare"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6408,7 +6408,7 @@
             "sanitation"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6431,7 +6431,7 @@
             "rare"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6454,7 +6454,7 @@
             "craft"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6478,7 +6478,7 @@
             "craft"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6501,7 +6501,7 @@
             "beverage"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6524,7 +6524,7 @@
             "beverage"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6547,7 +6547,7 @@
             "beverage"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6569,7 +6569,7 @@
             "colonial-goods"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6592,7 +6592,7 @@
             "gem"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6615,7 +6615,7 @@
             "culture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6639,7 +6639,7 @@
             "paper"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV textile import/export and cotton-yarn price series, 1870–1913.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6663,7 +6663,7 @@
             "art"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6685,7 +6685,7 @@
             "strategic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "Фэнтезийный аналог отсутствует; цена выведена из редкости, стратегической роли и трудоёмкости.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6707,7 +6707,7 @@
             "strategic"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6730,7 +6730,7 @@
             "technology"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6754,7 +6754,7 @@
             "restricted"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "Фэнтезийный аналог отсутствует; цена выведена из редкости, стратегической роли и трудоёмкости.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6778,7 +6778,7 @@
             "pasture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6802,7 +6802,7 @@
             "pasture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6825,7 +6825,7 @@
             "meat"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6849,7 +6849,7 @@
             "pasture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6873,7 +6873,7 @@
             "pasture"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6896,7 +6896,7 @@
             "eggs"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6919,7 +6919,7 @@
             "small-livestock"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "priceBasis": "Цена указана за одну абстрактную ед. игрового ресурса.",
           "historicalSource": "NBER Macrohistory IV commodity-price series and BLS Wholesale Prices 1840–1901; game-scaled baseline.",
           "availabilityNotes": "Потенциально встречается на большинстве рынков; размер локации ограничивает редкость.",
@@ -6958,21 +6958,6 @@
               "stockFactor": 1.8,
               "priceFactor": 0.86,
               "volatilityFactor": 0.9,
-              "active": true
-            },
-            {
-              "id": "siro-rebuild",
-              "label": "Восстановление после войн",
-              "mode": "consume",
-              "targetTags": [
-                "construction",
-                "tools",
-                "machine-parts"
-              ],
-              "resourceIds": [],
-              "stockFactor": 1.25,
-              "priceFactor": 1.08,
-              "volatilityFactor": 1.15,
               "active": true
             }
           ],
@@ -7254,7 +7239,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "gunpowder",
@@ -7597,7 +7582,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "crystal-dust",
@@ -7866,7 +7851,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "rye",
@@ -8201,7 +8186,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "barley",
@@ -8499,7 +8484,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "pig-iron",
@@ -8562,22 +8547,6 @@
               "stockFactor": 1.55,
               "priceFactor": 0.86,
               "volatilityFactor": 1,
-              "active": true
-            },
-            {
-              "id": "yak-war",
-              "label": "Ежегодная борьба за ханство",
-              "mode": "consume",
-              "targetTags": [
-                "explosive",
-                "ammunition",
-                "steel",
-                "military-supply"
-              ],
-              "resourceIds": [],
-              "stockFactor": 1.35,
-              "priceFactor": 1.15,
-              "volatilityFactor": 1.25,
               "active": true
             }
           ],
@@ -8884,7 +8853,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "potatoes",
@@ -9254,7 +9223,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "gold",
@@ -9533,7 +9502,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "coal",
@@ -9876,7 +9845,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "wine",
@@ -9919,29 +9888,12 @@
           "conditionId": "systemic-collapse",
           "tradeRegime": "fragmented-humanitarian-crisis",
           "taxRate": 0.02,
-          "priceFactor": 1.45,
-          "stockFactor": 0.42,
-          "deliveryFactor": 1.8,
-          "timeFactor": 1.55,
-          "riskFactor": 2.35,
+          "priceFactor": 1.05,
+          "stockFactor": 0.9,
+          "deliveryFactor": 1.08,
+          "timeFactor": 1.05,
+          "riskFactor": 1.15,
           "rules": [
-            {
-              "id": "novand-hunger",
-              "label": "Гуманитарный дефицит",
-              "mode": "consume",
-              "targetTags": [
-                "edible",
-                "medicine",
-                "sanitation",
-                "construction",
-                "tools"
-              ],
-              "resourceIds": [],
-              "stockFactor": 0.3,
-              "priceFactor": 1.9,
-              "volatilityFactor": 1.75,
-              "active": true
-            },
             {
               "id": "novand-wine",
               "label": "Последний экспорт королей",
@@ -10226,7 +10178,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "wine",
@@ -10274,14 +10226,14 @@
           "active": true,
           "visibility": "public",
           "description": "Пиратское воеводство вечного холода. Продаёт железную древесину, горные материалы, услуги верфей и переменчивые партии захваченного груза; пища и топливо постоянно в дефиците.",
-          "conditionId": "resource-scarcity",
+          "conditionId": "stable",
           "tradeRegime": "pirate-ports",
           "taxRate": 0.03,
-          "priceFactor": 1.18,
-          "stockFactor": 0.68,
+          "priceFactor": 1.22,
+          "stockFactor": 0.65,
           "deliveryFactor": 1.35,
           "timeFactor": 1.25,
-          "riskFactor": 1.85,
+          "riskFactor": 1.75,
           "rules": [
             {
               "id": "kald-ironwood",
@@ -10605,7 +10557,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "ironwood",
@@ -10648,11 +10600,11 @@
           "conditionId": "permit-only-isolation",
           "tradeRegime": "permit-or-smuggling",
           "taxRate": 0.1,
-          "priceFactor": 1.28,
-          "stockFactor": 0.6,
-          "deliveryFactor": 1.45,
-          "timeFactor": 1.35,
-          "riskFactor": 1.55,
+          "priceFactor": 1.06,
+          "stockFactor": 0.95,
+          "deliveryFactor": 1.1,
+          "timeFactor": 1.08,
+          "riskFactor": 1.05,
           "rules": [
             {
               "id": "naer-crystal",
@@ -10668,19 +10620,6 @@
               "stockFactor": 1.5,
               "priceFactor": 0.9,
               "volatilityFactor": 1.35,
-              "active": true
-            },
-            {
-              "id": "naer-permit",
-              "label": "Разрешение на торговлю",
-              "mode": "adjust",
-              "targetTags": [
-                "all"
-              ],
-              "resourceIds": [],
-              "stockFactor": 0.62,
-              "priceFactor": 1.28,
-              "volatilityFactor": 1.25,
               "active": true
             }
           ],
@@ -10955,7 +10894,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "crystal-dust",
@@ -11319,7 +11258,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "coal",
@@ -11594,7 +11533,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "tsukami-fiber",
@@ -11637,11 +11576,11 @@
           "conditionId": "sealed-borders",
           "tradeRegime": "closed-sanctions",
           "taxRate": 0.12,
-          "priceFactor": 1.22,
-          "stockFactor": 0.82,
-          "deliveryFactor": 1.7,
-          "timeFactor": 1.5,
-          "riskFactor": 2,
+          "priceFactor": 1.04,
+          "stockFactor": 0.95,
+          "deliveryFactor": 1.1,
+          "timeFactor": 1.05,
+          "riskFactor": 1.15,
           "rules": [
             {
               "id": "sageki-war",
@@ -11873,7 +11812,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "steel",
@@ -12200,7 +12139,7 @@
             "year-882"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14,
+          "contentVersion": 15,
           "extras": [
             [
               "rice",
@@ -12239,15 +12178,17 @@
         {
           "id": "thriving",
           "label": "Процветает",
-          "description": "Высокий оборот и надёжная логистика.",
+          "description": "Высокий оборот, крепкий спрос и надёжная логистика.",
           "priceFactor": 0.95,
           "stockFactor": 1.2,
+          "demandFactor": 1.2,
           "deliveryFactor": 0.9,
           "timeFactor": 0.9,
           "riskFactor": 0.8,
           "volatilityFactor": 0.85,
+          "rules": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "stable",
@@ -12255,12 +12196,14 @@
           "description": "Нормальное состояние без общей надбавки.",
           "priceFactor": 1,
           "stockFactor": 1,
+          "demandFactor": 1,
           "deliveryFactor": 1,
           "timeFactor": 1,
           "riskFactor": 1,
           "volatilityFactor": 1,
+          "rules": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "strained",
@@ -12268,12 +12211,14 @@
           "description": "Дефицит отдельных товаров и нестабильные поставки.",
           "priceFactor": 1.08,
           "stockFactor": 0.85,
+          "demandFactor": 1.05,
           "deliveryFactor": 1.15,
           "timeFactor": 1.2,
           "riskFactor": 1.25,
           "volatilityFactor": 1.15,
+          "rules": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "disrupted",
@@ -12281,216 +12226,370 @@
           "description": "Производство и пути сообщения работают с перебоями.",
           "priceFactor": 1.2,
           "stockFactor": 0.55,
+          "demandFactor": 1.1,
           "deliveryFactor": 1.4,
           "timeFactor": 1.5,
           "riskFactor": 1.6,
           "volatilityFactor": 1.35,
+          "rules": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "ruined",
           "label": "Разрушен",
-          "description": "Экономика почти уничтожена, доступно лишь четверть обычного предложения.",
+          "description": "Инфраструктура и экономика почти уничтожены; острый дефицит еды, лекарств и стройматериалов.",
           "priceFactor": 1.45,
           "stockFactor": 0.25,
+          "demandFactor": 0.85,
           "deliveryFactor": 1.8,
           "timeFactor": 2,
           "riskFactor": 2.2,
           "volatilityFactor": 1.65,
+          "rules": [
+            {
+              "id": "ruined-deficit",
+              "label": "Потребность в выживании и ремонте",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "food",
+                "medicine",
+                "construction",
+                "tools"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.65,
+              "priceFactor": 1.25,
+              "volatilityFactor": 1.2,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "blockaded",
           "label": "Блокада",
-          "description": "Внешняя торговля почти остановлена.",
+          "description": "Внешняя осада или блокада: вывоз почти остановлен, риск велик, но ввоз критически востребован.",
           "priceFactor": 1.6,
           "stockFactor": 0.15,
+          "demandFactor": 1.4,
           "deliveryFactor": 2.2,
           "timeFactor": 2.5,
           "riskFactor": 3,
           "volatilityFactor": 1.9,
+          "rules": [
+            {
+              "id": "blockaded-siege",
+              "label": "Осадный дефицит",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "food",
+                "fuel",
+                "medicine",
+                "ammunition"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.55,
+              "priceFactor": 1.3,
+              "volatilityFactor": 1.25,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "good-harvest",
           "label": "Богатый урожай",
-          "description": "Временный избыток продовольствия.",
-          "priceFactor": 0.92,
-          "stockFactor": 1.35,
+          "description": "Временный избыток продовольствия и зерна; цены на еду снижены.",
+          "priceFactor": 0.96,
+          "stockFactor": 1.05,
+          "demandFactor": 1.05,
           "deliveryFactor": 1,
           "timeFactor": 1,
           "riskFactor": 1,
-          "volatilityFactor": 0.9,
+          "volatilityFactor": 0.92,
+          "rules": [
+            {
+              "id": "good-harvest-food",
+              "label": "Урожайный избыток",
+              "active": true,
+              "mode": "produce",
+              "targetTags": [
+                "food",
+                "grain",
+                "agriculture"
+              ],
+              "resourceIds": [],
+              "stockFactor": 1.55,
+              "priceFactor": 0.82,
+              "volatilityFactor": 0.85,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "poor-harvest",
           "label": "Неурожай",
-          "description": "Временный дефицит продовольствия и сырья.",
-          "priceFactor": 1.18,
-          "stockFactor": 0.68,
+          "description": "Временный дефицит продовольствия и зерна; высокий спрос на привозную пищу.",
+          "priceFactor": 1.06,
+          "stockFactor": 0.92,
+          "demandFactor": 1,
           "deliveryFactor": 1.05,
-          "timeFactor": 1.1,
+          "timeFactor": 1.05,
           "riskFactor": 1.1,
-          "volatilityFactor": 1.35,
+          "volatilityFactor": 1.18,
+          "rules": [
+            {
+              "id": "poor-harvest-food",
+              "label": "Продовольственный дефицит",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "food",
+                "grain",
+                "agriculture"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.55,
+              "priceFactor": 1.38,
+              "volatilityFactor": 1.3,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "war-mobilization",
           "label": "Военная мобилизация",
-          "description": "Стратегические товары поглощаются армией.",
-          "priceFactor": 1.16,
-          "stockFactor": 0.72,
+          "description": "Армия поглощает оружие, боеприпасы, медицину и провиант.",
+          "priceFactor": 1.12,
+          "stockFactor": 0.8,
+          "demandFactor": 1.15,
           "deliveryFactor": 1.25,
           "timeFactor": 1.2,
           "riskFactor": 1.55,
-          "volatilityFactor": 1.3,
+          "volatilityFactor": 1.25,
+          "rules": [
+            {
+              "id": "war-mobilization-supply",
+              "label": "Армейский заказ",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "weapon",
+                "ammunition",
+                "explosive",
+                "military-supply",
+                "medicine",
+                "food"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.6,
+              "priceFactor": 1.28,
+              "volatilityFactor": 1.2,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "reconstruction",
           "label": "Восстановление",
-          "description": "Высокий спрос на материалы, инструмент и продовольствие.",
-          "priceFactor": 1.12,
-          "stockFactor": 0.82,
-          "deliveryFactor": 1.15,
-          "timeFactor": 1.15,
-          "riskFactor": 1.2,
-          "volatilityFactor": 1.2,
+          "description": "Послевоенное восстановление: высокий спрос на стройматериалы, инструмент и механизмы.",
+          "priceFactor": 1.06,
+          "stockFactor": 0.9,
+          "demandFactor": 1.2,
+          "deliveryFactor": 1.12,
+          "timeFactor": 1.12,
+          "riskFactor": 1.15,
+          "volatilityFactor": 1.15,
+          "rules": [
+            {
+              "id": "reconstruction-build",
+              "label": "Восстановительный спрос",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "construction",
+                "tools",
+                "machine-parts",
+                "food"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.68,
+              "priceFactor": 1.22,
+              "volatilityFactor": 1.15,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "systemic-collapse",
           "label": "Системный коллапс",
-          "description": "Крах доверия к деньгам, массовая смертность и война одновременно.",
-          "active": true,
-          "priceFactor": 1.55,
-          "stockFactor": 0.45,
-          "deliveryFactor": 1.55,
-          "timeFactor": 1.45,
-          "riskFactor": 1.85,
-          "volatilityFactor": 1.8,
+          "description": "Крах доверия к деньгам, массовые бедствия и развал управления одновременно.",
+          "priceFactor": 1.5,
+          "stockFactor": 0.4,
+          "demandFactor": 0.7,
+          "deliveryFactor": 1.6,
+          "timeFactor": 1.5,
+          "riskFactor": 1.95,
+          "volatilityFactor": 1.75,
+          "rules": [
+            {
+              "id": "systemic-collapse-crisis",
+              "label": "Кризисный дефицит",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "food",
+                "medicine",
+                "sanitation",
+                "tools"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.5,
+              "priceFactor": 1.35,
+              "volatilityFactor": 1.3,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "plague-depopulation",
           "label": "Эпидемия и нехватка людей",
-          "description": "Рабочих рук мало; медицина, пища и санитарные товары особенно дороги.",
-          "active": true,
-          "priceFactor": 1.25,
+          "description": "Зараза выкосила работников; медицина, санитария и еда в остром дефиците.",
+          "priceFactor": 1.22,
           "stockFactor": 0.58,
+          "demandFactor": 0.85,
           "deliveryFactor": 1.25,
           "timeFactor": 1.3,
           "riskFactor": 1.45,
-          "volatilityFactor": 1.5,
+          "volatilityFactor": 1.45,
+          "rules": [
+            {
+              "id": "plague-medical",
+              "label": "Медицинский и пищевой дефицит",
+              "active": true,
+              "mode": "consume",
+              "targetTags": [
+                "medicine",
+                "sanitation",
+                "food"
+              ],
+              "resourceIds": [],
+              "stockFactor": 0.55,
+              "priceFactor": 1.35,
+              "volatilityFactor": 1.25,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
-        },
-        {
-          "id": "bombed-contested",
-          "label": "Разбомблен и оспаривается",
-          "description": "Инфраструктура разрушена, власть и склады переходят из рук в руки.",
-          "active": true,
-          "priceFactor": 1.45,
-          "stockFactor": 0.28,
-          "deliveryFactor": 1.65,
-          "timeFactor": 1.7,
-          "riskFactor": 2,
-          "volatilityFactor": 1.7,
-          "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
-        },
-        {
-          "id": "resource-scarcity",
-          "label": "Природная скудость",
-          "description": "Местность почти не производит пищу и топливо, но может иметь редкие экспортные товары.",
-          "active": true,
-          "priceFactor": 1.22,
-          "stockFactor": 0.68,
-          "deliveryFactor": 1.3,
-          "timeFactor": 1.2,
-          "riskFactor": 1.25,
-          "volatilityFactor": 1.25,
-          "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
-        },
-        {
-          "id": "permit-only-isolation",
-          "label": "Торговля по разрешению",
-          "description": "Обычная торговля закрыта; разрешённые сделки дороги, контрабанда рискованна.",
-          "active": true,
-          "priceFactor": 1.24,
-          "stockFactor": 0.62,
-          "deliveryFactor": 1.35,
-          "timeFactor": 1.3,
-          "riskFactor": 1.55,
-          "volatilityFactor": 1.25,
-          "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
-        },
-        {
-          "id": "sealed-borders",
-          "label": "Закрытые границы",
-          "description": "Внешняя торговля прекращена государственным решением.",
-          "active": true,
-          "priceFactor": 1.5,
-          "stockFactor": 0.05,
-          "deliveryFactor": 2,
-          "timeFactor": 2,
-          "riskFactor": 2.5,
-          "volatilityFactor": 1.5,
-          "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
-        },
-        {
-          "id": "criminal-control",
-          "label": "Криминальный контроль",
-          "description": "Торговля работает, но пошлины и безопасность зависят от местных синдикатов.",
-          "active": true,
-          "priceFactor": 1.12,
-          "stockFactor": 0.9,
-          "deliveryFactor": 1.18,
-          "timeFactor": 1.08,
-          "riskFactor": 1.5,
-          "volatilityFactor": 1.35,
-          "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "labor-shortage",
           "label": "Нехватка рабочих рук",
-          "description": "Производство сохранено, но объёмы и скорость поставок упали.",
-          "active": true,
-          "priceFactor": 1.15,
+          "description": "Производство сохранено, но из-за нехватки людей выпуск и перевозки замедлены.",
+          "priceFactor": 1.14,
           "stockFactor": 0.65,
-          "deliveryFactor": 1.2,
-          "timeFactor": 1.35,
-          "riskFactor": 1.2,
-          "volatilityFactor": 1.25,
+          "demandFactor": 1.05,
+          "deliveryFactor": 1.18,
+          "timeFactor": 1.3,
+          "riskFactor": 1.18,
+          "volatilityFactor": 1.2,
+          "rules": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
+        },
+        {
+          "id": "permit-only-isolation",
+          "label": "Торговля по разрешению",
+          "description": "Внешняя торговля ограничена лицензиями; ассортимент и спрос узки, цены и риски повышены.",
+          "priceFactor": 1.24,
+          "stockFactor": 0.55,
+          "demandFactor": 0.45,
+          "deliveryFactor": 1.35,
+          "timeFactor": 1.3,
+          "riskFactor": 1.55,
+          "volatilityFactor": 1.25,
+          "rules": [],
+          "contentSource": "fbl-skyhold.air-islands-market-library",
+          "contentVersion": 15
+        },
+        {
+          "id": "sealed-borders",
+          "label": "Закрытые границы",
+          "description": "Политическое закрытие границ: и вывоз, и скупка почти полностью перекрыты.",
+          "priceFactor": 1.5,
+          "stockFactor": 0.05,
+          "demandFactor": 0.05,
+          "deliveryFactor": 2,
+          "timeFactor": 2,
+          "riskFactor": 2.5,
+          "volatilityFactor": 1.5,
+          "rules": [],
+          "contentSource": "fbl-skyhold.air-islands-market-library",
+          "contentVersion": 15
+        },
+        {
+          "id": "criminal-control",
+          "label": "Криминальный контроль",
+          "description": "Торговля работает, но пошлины, разброс цен и риск маршрутов диктуют синдикаты.",
+          "priceFactor": 1.12,
+          "stockFactor": 0.9,
+          "demandFactor": 1.1,
+          "deliveryFactor": 1.18,
+          "timeFactor": 1.08,
+          "riskFactor": 1.5,
+          "volatilityFactor": 1.35,
+          "rules": [],
+          "contentSource": "fbl-skyhold.air-islands-market-library",
+          "contentVersion": 15
         },
         {
           "id": "humanitarian-relief",
           "label": "Гуманитарные поставки",
-          "description": "Редкий защищённый канал жизненно важных товаров.",
-          "active": true,
-          "priceFactor": 0.95,
-          "stockFactor": 0.42,
+          "description": "Защищённый канал снабжения жизненно важными товарами на фоне острого спроса.",
+          "priceFactor": 0.96,
+          "stockFactor": 0.45,
+          "demandFactor": 1.35,
           "deliveryFactor": 1.05,
           "timeFactor": 1.15,
           "riskFactor": 1.35,
           "volatilityFactor": 1.2,
+          "rules": [
+            {
+              "id": "humanitarian-essentials",
+              "label": "Гуманитарный коридор",
+              "active": true,
+              "mode": "adjust",
+              "targetTags": [
+                "food",
+                "medicine",
+                "sanitation",
+                "preserved-food"
+              ],
+              "resourceIds": [],
+              "stockFactor": 1.25,
+              "priceFactor": 0.88,
+              "volatilityFactor": 0.85,
+              "notes": ""
+            }
+          ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         }
       ],
       "specialties": [
@@ -12528,7 +12627,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "market-gardens",
@@ -12565,7 +12664,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "orchards",
@@ -12600,7 +12699,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "vineyards",
@@ -12636,7 +12735,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "cattle-country",
@@ -12674,7 +12773,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "sheep-country",
@@ -12711,7 +12810,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "dairy-farms",
@@ -12747,7 +12846,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "poultry-farms",
@@ -12782,7 +12881,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "apiaries",
@@ -12817,7 +12916,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "coastal-fishery",
@@ -12875,7 +12974,7 @@
             }
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "deep-fishery",
@@ -12914,7 +13013,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "saltworks",
@@ -12950,7 +13049,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "herb-gathering",
@@ -12986,7 +13085,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "forestry",
@@ -13022,7 +13121,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "charcoal-burning",
@@ -13057,7 +13156,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "peat-bogs",
@@ -13092,7 +13191,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "quarries",
@@ -13128,7 +13227,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "clay-pits",
@@ -13163,7 +13262,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "sand-pits",
@@ -13198,7 +13297,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "iron-mines",
@@ -13236,7 +13335,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "nonferrous-mines",
@@ -13273,7 +13372,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "precious-metals",
@@ -13311,7 +13410,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "coal-mines",
@@ -13348,7 +13447,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "crystal-mines",
@@ -13385,7 +13484,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "rare-minerals",
@@ -13422,7 +13521,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "salvage-yard",
@@ -13458,7 +13557,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "mills-bakeries",
@@ -13495,7 +13594,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "slaughterhouses",
@@ -13531,7 +13630,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "smokehouses",
@@ -13570,7 +13669,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "dairy-processing",
@@ -13608,7 +13707,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "breweries",
@@ -13647,7 +13746,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "wineries",
@@ -13704,7 +13803,7 @@
             }
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "distilleries",
@@ -13743,7 +13842,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "canning",
@@ -13780,7 +13879,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "sawmills",
@@ -13817,7 +13916,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "carpentry",
@@ -13855,7 +13954,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "tanneries",
@@ -13893,7 +13992,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "wool-textiles",
@@ -13931,7 +14030,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "linen-textiles",
@@ -13969,7 +14068,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "silk-textiles",
@@ -14006,7 +14105,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "dyehouses",
@@ -14046,7 +14145,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "rope-sailcloth",
@@ -14084,7 +14183,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "pottery",
@@ -14120,7 +14219,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "brickworks",
@@ -14155,7 +14254,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "glassworks",
@@ -14192,7 +14291,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "paper-parchment",
@@ -14231,7 +14330,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "printing",
@@ -14269,7 +14368,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "forges",
@@ -14306,7 +14405,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "foundries",
@@ -14345,7 +14444,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "toolworks",
@@ -14382,7 +14481,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "machinery",
@@ -14419,7 +14518,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "weapons",
@@ -14457,7 +14556,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "chemical-industry",
@@ -14498,7 +14597,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "pharmaceuticals",
@@ -14536,7 +14635,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "explosives",
@@ -14574,7 +14673,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "crystal-refining",
@@ -14612,7 +14711,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "shipyard",
@@ -14652,7 +14751,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "crystal-shipyard",
@@ -14713,7 +14812,7 @@
             }
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "naval-arsenal",
@@ -14752,7 +14851,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "repair-docks",
@@ -14790,7 +14889,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "air-harbor",
@@ -14828,7 +14927,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "warehouses",
@@ -14851,7 +14950,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "wholesale-hub",
@@ -14874,7 +14973,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "rail-junction",
@@ -14900,7 +14999,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "caravanserai",
@@ -14939,7 +15038,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "transshipment-port",
@@ -14962,7 +15061,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "ship-salvage",
@@ -14999,7 +15098,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "capital",
@@ -15035,7 +15134,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "court",
@@ -15073,7 +15172,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "garrison",
@@ -15112,7 +15211,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "fortress",
@@ -15150,7 +15249,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "university",
@@ -15189,7 +15288,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "religious-center",
@@ -15227,7 +15326,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "pilgrimage",
@@ -15264,7 +15363,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "hospital",
@@ -15302,7 +15401,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "financial-center",
@@ -15327,7 +15426,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "border-town",
@@ -15363,7 +15462,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "boomtown",
@@ -15401,7 +15500,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "frontier",
@@ -15439,7 +15538,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "free-port",
@@ -15462,7 +15561,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "guild-regulation",
@@ -15485,7 +15584,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "state-monopoly",
@@ -15508,7 +15607,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "charter-monopoly",
@@ -15531,7 +15630,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "export-quota",
@@ -15556,7 +15655,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "strategic-licenses",
@@ -15582,7 +15681,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "rationing",
@@ -15607,7 +15706,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "black-market",
@@ -15633,7 +15732,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "reconstruction-market",
@@ -15672,7 +15771,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "grain-belt",
@@ -15709,7 +15808,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "rice-belt",
@@ -15746,7 +15845,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "livestock-market",
@@ -15784,7 +15883,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "horse-market",
@@ -15821,7 +15920,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "wool-center",
@@ -15858,7 +15957,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "timber-district",
@@ -15895,7 +15994,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "fur-trade",
@@ -15933,7 +16032,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "coal-basin",
@@ -15970,7 +16069,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "scrap-yards",
@@ -16007,7 +16106,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "foundry-cluster",
@@ -16045,7 +16144,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "toolmaking",
@@ -16083,7 +16182,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "instrument-making",
@@ -16121,7 +16220,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "arms-manufacture",
@@ -16160,7 +16259,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "textile-district",
@@ -16199,7 +16298,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "printing-quarter",
@@ -16238,7 +16337,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "wine-cellars",
@@ -16275,7 +16374,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "book-market",
@@ -16313,7 +16412,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "monastery-workshops",
@@ -16354,7 +16453,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "pilgrimage-center",
@@ -16393,7 +16492,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "university-town",
@@ -16432,7 +16531,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "capital-market",
@@ -16468,7 +16567,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "luxury-quarter",
@@ -16506,7 +16605,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "international-fair",
@@ -16529,7 +16628,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "naval-base",
@@ -16569,7 +16668,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "military-depot",
@@ -16609,7 +16708,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "railway-junction",
@@ -16632,7 +16731,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "remote-outpost",
@@ -16672,7 +16771,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "art-market",
@@ -16700,7 +16799,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "artillery",
@@ -16742,7 +16841,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "bombed-capital",
@@ -16785,7 +16884,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "captured-goods",
@@ -16814,7 +16913,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "cartridges",
@@ -16855,7 +16954,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "electrical-industry",
@@ -16898,7 +16997,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "fish-oil",
@@ -16940,7 +17039,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "gem-mines",
@@ -16982,7 +17081,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "geothermal",
@@ -17024,7 +17123,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "humanitarian-depot",
@@ -17053,7 +17152,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "ironwood",
@@ -17094,7 +17193,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "marble",
@@ -17135,7 +17234,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "observatory",
@@ -17178,7 +17277,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "olive-groves",
@@ -17219,7 +17318,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "olive-oil",
@@ -17261,7 +17360,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "permit-market",
@@ -17286,7 +17385,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "refugee-market",
@@ -17315,7 +17414,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "tea",
@@ -17355,7 +17454,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "telegraph",
@@ -17396,7 +17495,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "tsukami",
@@ -17437,7 +17536,7 @@
           ],
           "offers": [],
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         }
       ],
       "sizeProfiles": [
@@ -17450,7 +17549,7 @@
           "priceFactor": 1.12,
           "handlingFactor": 1.25,
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "local",
@@ -17461,7 +17560,7 @@
           "priceFactor": 1.06,
           "handlingFactor": 1.1,
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "town",
@@ -17472,7 +17571,7 @@
           "priceFactor": 1,
           "handlingFactor": 1,
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "regional",
@@ -17483,7 +17582,7 @@
           "priceFactor": 0.97,
           "handlingFactor": 0.9,
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "metropolis",
@@ -17494,7 +17593,7 @@
           "priceFactor": 0.94,
           "handlingFactor": 0.82,
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         },
         {
           "id": "world-hub",
@@ -17505,7 +17604,7 @@
           "priceFactor": 0.92,
           "handlingFactor": 0.75,
           "contentSource": "fbl-skyhold.air-islands-market-library",
-          "contentVersion": 14
+          "contentVersion": 15
         }
       ],
       "organizations": []

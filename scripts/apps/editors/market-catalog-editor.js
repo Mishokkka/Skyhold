@@ -1,7 +1,9 @@
 import { FloatingTooltipsMixin } from "../common/floating-tooltip.js";
+import { DisclosureState } from "../common/disclosure-state.js";
 import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
 import { dispatchDelegatedAction } from "../common/delegated-events.js";
 import { MODULE_ID } from "../../data/constants.js";
+import { assertMarketConditionUnused } from "../../data/catalog-dependencies.js";
 import { SkyholdData } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
 import { marketEconomySummary, normalizeMarketEconomy } from "../../data/market/economy.js";
@@ -155,6 +157,7 @@ function economyTarget(economy, scope, ownerId = "", rowId = "") {
   if (scope === "base-offer") return economy.baseOffers.find((row) => row.id === rowId);
   if (scope === "size") return economy.sizeProfiles.find((row) => row.id === rowId);
   if (scope === "condition") return economy.conditions.find((row) => row.id === rowId);
+  if (scope === "condition-rule") return economy.conditions.find((row) => row.id === ownerId)?.rules?.find((row) => row.id === rowId);
   const country = economy.countries.find((row) => row.id === ownerId);
   if (scope === "country") return country;
   if (scope === "country-rule") return country?.rules?.find((row) => row.id === rowId);
@@ -208,6 +211,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     this.specialtyId = "";
     this.organizationId = "";
     this.searches = { base: "", country: "", specialty: "", organization: "" };
+    this._disclosures = new DisclosureState();
   }
 
   static open(options = {}) {
@@ -260,7 +264,12 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
       organizations: economy.organizations.map((row) => ({ ...row, selected: row.id === this.organizationId, searchText: `${row.label} ${row.id} ${(row.tags ?? []).join(" ")}`.toLocaleLowerCase("ru") })),
       selectedOrganization: selectedOrganization ? preparedOrganization(selectedOrganization, economy.countries) : null,
       sizeProfiles: economy.sizeProfiles.map((row) => ({ ...row, ubiquityOptions: selectedOptions(UBIQUITY_OPTIONS, row.maxUbiquity) })),
-      conditions: economy.conditions,
+      conditions: economy.conditions.map((row) => ({
+        ...row,
+        canDelete: row.id !== "stable",
+        ruleCount: (row.rules ?? []).length,
+        rules: (row.rules ?? []).map(prepareRule)
+      })),
       searches: this.searches
     };
   }
@@ -279,6 +288,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
     root.addEventListener("change", (event) => dispatchDelegatedAction(this, event, event.target, () => this._onChange(event, root)), listenerOptions);
     root.addEventListener("input", (event) => this._onInput(event, root), listenerOptions);
     for (const [kind, value] of Object.entries(this.searches)) this._applySearch(root, kind, value);
+    this._disclosures.bind(root);
   }
 
   async _onClick(event, root) {
@@ -450,7 +460,11 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
       } else if (kind === "size") {
         economy.sizeProfiles.push({ id: makeId("market-size", 12), label: "Новый размер", description: "", active: true, maxUbiquity: "ordinary", stockFactor: 1, priceFactor: 1, handlingFactor: 1 });
       } else if (kind === "condition") {
-        economy.conditions.push({ id: makeId("market-condition", 12), label: "Новое состояние", description: "", active: true, priceFactor: 1, stockFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 1 });
+        economy.conditions.push({ id: makeId("market-condition", 12), label: "Новое состояние", description: "", active: true, priceFactor: 1, stockFactor: 1, demandFactor: 1, deliveryFactor: 1, timeFactor: 1, riskFactor: 1, volatilityFactor: 1, rules: [] });
+      } else if (kind === "condition-rule") {
+        const condition = economy.conditions.find((row) => row.id === String(element.dataset.ownerId ?? ""));
+        if (!condition) return false;
+        condition.rules.push(defaultRule());
       } else return false;
       return true;
     }, { rerender: true });
@@ -502,8 +516,19 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
         specialty.offers = specialty.offers.filter((row) => row.id !== rowId);
       } else if (kind === "organization") economy.organizations = economy.organizations.filter((row) => row.id !== rowId);
       else if (kind === "size") economy.sizeProfiles = economy.sizeProfiles.filter((row) => row.id !== rowId);
-      else if (kind === "condition") economy.conditions = economy.conditions.filter((row) => row.id !== rowId);
-      else return false;
+      else if (kind === "condition-rule") {
+        const condition = economy.conditions.find((row) => row.id === ownerId);
+        if (!condition) return false;
+        condition.rules = (condition.rules ?? []).filter((row) => row.id !== rowId);
+      } else if (kind === "condition") {
+        try {
+          assertMarketConditionUnused({ ...data, catalog: { ...data.catalog, marketEconomy: economy } }, rowId);
+        } catch (error) {
+          ui.notifications?.warn(error.message);
+          return false;
+        }
+        economy.conditions = economy.conditions.filter((row) => row.id !== rowId);
+      } else return false;
       return true;
     }, { rerender: true });
   }
@@ -547,6 +572,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
 
   async _onClose(options) {
     await super._onClose(options);
+    this._disclosures.close();
     this._marketEconomyAbortController?.abort?.();
     unbindGlobalInputGuard(this);
   }

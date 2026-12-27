@@ -126,7 +126,14 @@ export function checkContentPackCharacterization() {
   const builtinResources = new Map(BUILTIN_RESOURCE_DEFS
     .map((row) => normalizeResourceCatalogRow(row))
     .map((row) => [row.id, row]));
-  assert.equal(loreTemplateRaw.version, 14, "revised specialty targets must carry a newer reproducible pack version");
+  assert.equal(loreTemplateRaw.version, 15, "revised conditions and inheritance must carry a newer reproducible pack version");
+  assert.equal(rawEconomy.conditions.length, 17, "Air Islands pack must carry the 17 canonical non-overlapping market conditions");
+  assert.equal(rawEconomy.conditions.some((row) => ["bombed-contested", "resource-scarcity"].includes(row.id)), false, "retired conditions must not survive in the regenerated pack");
+  assert.ok(rawEconomy.conditions.find((row) => row.id === "blockaded")?.demandFactor > 1.2, "blockaded condition must preserve high import demand");
+  assert.ok(rawEconomy.conditions.find((row) => row.id === "sealed-borders")?.demandFactor <= 0.1, "sealed-borders condition must suppress buy-side demand");
+  assert.ok(["good-harvest", "poor-harvest", "war-mobilization", "reconstruction"].every((id) => (rawEconomy.conditions.find((row) => row.id === id)?.rules?.length ?? 0) > 0), "targeted campaign conditions must carry selective rules");
+  assert.equal(loreTemplate.content.regions.find((row) => row.value === "novand-alberve")?.marketConditionId, "ruined", "Alberve must use canonical ruined instead of retired bombed-contested");
+  assert.ok(loreTemplate.content.regions.filter((row) => !row.marketConditionId).length >= 45, "non-exception locations must inherit their country condition instead of duplicating it");
   assert.ok(rawResources.every((row) => row.unit === "ед."), "prepared resources must use only abstract units");
   assert.ok(rawResources.every((row) => Number.isInteger(row.basePriceCopper) && row.basePriceCopper >= 0), "every prepared resource must own an integer canonical price");
   assert.equal(rawResources.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "the pack contains all canonical goods and excludes system money");

@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_SPECIALTIES, normalizeMarketEconomy } from "../data/market/economy.js";
+import { DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_CONDITIONS, DEFAULT_MARKET_SPECIALTIES, normalizeMarketEconomy } from "../data/market/economy.js";
+import { assertMarketConditionUnused } from "../data/catalog-dependencies.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { composeMarketLocation, effectiveMarketLocations, marketLocationFactors } from "../engines/market/composition.js";
-import { requiresAirshipBetweenRegions, resolveMarketLogistics } from "../engines/market/logistics.js";
+import { combineRouteEndpointFactor, marketDirectionalFactors, requiresAirshipBetweenRegions, resolveMarketLogistics } from "../engines/market/logistics.js";
+import { planMarketTransport } from "../engines/market/transport-planner.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
+import { overlayMarketQuoteDemand, recoverMarketDemand } from "../engines/market/demand.js";
+import { cancelTransportShipment } from "../workflows/transport/orders.js";
+import { transportFixture, transportHarness, transportRequest } from "./fixtures/transport-v2.mjs";
 import { allocateQuoteToMerchantProviders, applyCarrierToLogistics, carrierProvidersForRoute, merchantProvidersForCountry } from "../engines/market/providers.js";
 import { allResourceDefs, normalizeResourceCatalogRow } from "../core/resources.js";
 import { groupMarketOffers, marketOfferGroupTotals, merchantAbbreviation, merchantTone } from "../apps/market/offer-groups.js";
@@ -221,8 +228,16 @@ assert.deepEqual(
 
 const factors = marketLocationFactors(locations[0], economy, locations);
 assert.equal(Number(factors.taxRate.toFixed(2)), 0.08, "country and local customs rates must add instead of one silently replacing the other");
-assert.ok(factors.price > 1.7, "ruin plus local reconstruction must affect a location through editable conditions");
-assert.ok(factors.availability < 0.2, "country crisis must reduce availability without lore-specific engine branches");
+assert.equal(factors.conditionId, "reconstruction", "explicit local condition must replace country condition instead of multiplying with it");
+assert.equal(factors.conditionSource, "location");
+assert.equal(Number(factors.price.toFixed(2)), 1.21, "local reconstruction replaces ruined (1.1 country * 1.1 local condition)");
+assert.equal(Number(factors.availability.toFixed(2)), 0.64, "local reconstruction replaces ruined availability (0.8 country * 0.8 local condition)");
+
+const inheritedFactors = marketLocationFactors({ ...locations[1], marketStatus: "blockaded" }, economy, locations);
+assert.equal(inheritedFactors.conditionId, "ruined", "empty local condition must inherit country condition and ignore legacy marketStatus");
+assert.equal(inheritedFactors.conditionSource, "country");
+assert.equal(Number(inheritedFactors.price.toFixed(2)), 1.65, "inherited country ruin applies once (1.1 * 1.5)");
+assert.equal(Number(inheritedFactors.availability.toFixed(2)), 0.2, "inherited country ruin reduces availability (0.8 * 0.25)");
 
 const inboundDirectionalQuote = prepareMarketQuote({
   holding: { overview: { reputation: 0 } },
@@ -464,6 +479,171 @@ assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, null, "
   });
   assert.equal(legacySkyLogistics.ok, false, "legacy marketAirshipOnly node without explicit modes must stay airship-only in V1/V2");
   assert.equal(sameLandmassLogistics.transportMode, "caravan");
+}
+
+// Step 1B contracts: 17 canonical conditions, demandFactor, non-materializing rules, single volatility, endpoint max(o,d), deletion guard, live orders across condition switch.
+{
+  assert.equal(DEFAULT_MARKET_CONDITIONS.length, 17, "canonical condition catalog must contain 17 non-overlapping conditions");
+  const condById = new Map(DEFAULT_MARKET_CONDITIONS.map((row) => [row.id, row]));
+  assert.equal(condById.has("bombed-contested"), false, "bombed-contested must be merged into ruined");
+  assert.equal(condById.has("resource-scarcity"), false, "resource-scarcity must be permanent geography, not a temporary condition");
+  assert.ok(condById.get("blockaded").demandFactor > 1.2, "external blockade must increase import demand");
+  assert.ok(condById.get("sealed-borders").demandFactor <= 0.1 && condById.get("sealed-borders").stockFactor <= 0.1, "sealed borders must suppress both stock and demand");
+
+  const defaultResources = allResourceDefs();
+  const customOnlyResource = normalizeResourceCatalogRow({ id: "harvest-test-berry", label: "Тестовая ягода", category: "Пищевое сырьё", marketTags: ["food", "grain", "agriculture"], basePriceCopper: 10, loadPoints: 1 });
+  const testResources = [...defaultResources, customOnlyResource];
+  const probeEco = normalizeMarketEconomy({
+    countries: [
+      { id: "c-stable", label: "Стабильная", active: true, conditionId: "stable", rules: [], offers: [] },
+      { id: "c-good", label: "Урожайная", active: true, conditionId: "good-harvest", rules: [], offers: [] },
+      { id: "c-poor", label: "Голодная", active: true, conditionId: "poor-harvest", rules: [], offers: [] },
+      { id: "c-blockade", label: "Блокадная", active: true, conditionId: "blockaded", rules: [], offers: [] },
+      { id: "c-sealed", label: "Закрытая", active: true, conditionId: "sealed-borders", rules: [], offers: [] },
+      { id: "c-ruined", label: "Разрушенная", active: true, conditionId: "ruined", rules: [], offers: [] }
+    ]
+  });
+  const loc = (id, countryId, marketConditionId = "", extra = {}) => ({
+    value: id, label: id, countryId, marketEnabled: true, marketSizeId: "town", marketSpecialtyIds: [], marketConditionId,
+    marketTransportModes: ["caravan", "airship"], marketLinks: [], ...extra
+  });
+  const stableMarket = composeMarketLocation({ location: loc("l-stable", "c-stable"), economy: probeEco, resources: testResources, normalizedEconomy: true });
+  const goodMarket = composeMarketLocation({ location: loc("l-good", "c-good"), economy: probeEco, resources: testResources, normalizedEconomy: true });
+  const poorMarket = composeMarketLocation({ location: loc("l-poor", "c-poor"), economy: probeEco, resources: testResources, normalizedEconomy: true });
+  const blockadedMarket = composeMarketLocation({ location: loc("l-block", "c-blockade"), economy: probeEco, resources: testResources, normalizedEconomy: true });
+
+  // Condition rules selectively alter targeted goods without materializing synthetic catalog resources.
+  assert.equal(goodMarket.offers.some((row) => row.resourceId === customOnlyResource.id), false, "condition produce rules must not materialize synthetic offers");
+  assert.ok(goodMarket.offers.find((row) => row.resourceId === "grain").baseStock > stableMarket.offers.find((row) => row.resourceId === "grain").baseStock, "good-harvest condition rule must boost grain stock");
+  assert.equal(goodMarket.offers.find((row) => row.resourceId === "iron").baseStock, stableMarket.offers.find((row) => row.resourceId === "iron").baseStock, "good-harvest condition rule must not inflate iron stock");
+  assert.ok(poorMarket.outboundOffers.find((row) => row.resourceId === "grain").baseDemand > stableMarket.outboundOffers.find((row) => row.resourceId === "grain").baseDemand, "poor-harvest consume rule must raise outbound grain demand");
+
+  // Condition volatility applies once onto composed offers (capped at 0.8).
+  const stableIronVol = stableMarket.offers.find((row) => row.resourceId === "iron").volatility;
+  const blockadedIronVol = blockadedMarket.offers.find((row) => row.resourceId === "iron").volatility;
+  assert.equal(Number(blockadedIronVol.toFixed(4)), Number(Math.min(0.8, stableIronVol * condById.get("blockaded").volatilityFactor).toFixed(4)), "condition volatilityFactor must apply exactly once during composition");
+
+  // Unified directional factors: buyPriceFactor = price * import, demandFactor = import * condition.demandFactor.
+  const blockLoc = loc("l-block", "c-blockade", "", { marketImportFactor: 1.25 });
+  const sealedLoc = loc("l-sealed", "c-sealed", "", { marketImportFactor: 1.25 });
+  const blockDir = marketDirectionalFactors(marketLocationFactors(blockLoc, probeEco, [blockLoc], { normalizedEconomy: true }));
+  const sealedDir = marketDirectionalFactors(marketLocationFactors(sealedLoc, probeEco, [sealedLoc], { normalizedEconomy: true }));
+  assert.equal(Number(blockDir.buyPriceFactor.toFixed(4)), Number((1.6 * 1.25).toFixed(4)), "buyPriceFactor must be price * import without condition demandFactor");
+  assert.equal(Number(blockDir.demandFactor.toFixed(4)), Number((1.25 * 1.4).toFixed(4)), "demandFactor must multiply import by condition demandFactor");
+  assert.ok(sealedDir.demandFactor < 0.1, "sealed-borders demandFactor must suppress buy-side demand");
+
+  // Fast skipRouteDiscovery quote matches resolveMarketLogistics directional factors identically.
+  const parityRegions = normalizeEventRegionOptions([
+    loc("home-r", "c-stable", "", { marketLinks: [{ regionId: "block-r", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] }),
+    loc("block-r", "c-blockade", "", { marketImportFactor: 1.25, marketLinks: [] })
+  ], { fallback: false });
+  const parityHolding = { id: "h1", type: "settlement", overview: { region: "home-r" }, gm: { modifiers: { marketConnectionsLevel: 5 } }, storage: { moneyCopper: 100000, resources: [] } };
+  const parityData = { catalog: { eventRegions: parityRegions, marketEconomy: probeEco, resources: defaultResources }, holdings: [parityHolding] };
+  const parityMarket = composeMarketLocation({ location: parityRegions[1], economy: probeEco, resources: defaultResources, normalizedEconomy: true });
+  const v1Log = resolveMarketLogistics({
+    holding: parityHolding,
+    market: parityMarket,
+    regions: parityRegions,
+    dependencies: { regionFactors: (region) => marketLocationFactors(region, probeEco, parityRegions, { normalizedEconomy: true }) }
+  });
+  const fastQuote = authorityMarketQuote({ holding: parityHolding, data: parityData, market: parityMarket, isGM: true, skipRouteDiscovery: true });
+  assert.equal(Number(fastQuote.logistics.outboundPriceFactor.toFixed(4)), Number(v1Log.outboundPriceFactor.toFixed(4)), "authority fast quote and V1 logistics must share identical outboundPriceFactor");
+  assert.equal(Number(fastQuote.logistics.demandFactor.toFixed(4)), Number(v1Log.demandFactor.toFixed(4)), "authority fast quote and V1 logistics must share identical demandFactor");
+
+  // Unified route endpoint combining: max(origin, destination) for risk and time across V1, transport-planner and V2 router.
+  assert.equal(combineRouteEndpointFactor(2.2, 2.2), 2.2, "endpoint risk/time must use max(o, d) instead of squaring");
+  assert.equal(combineRouteEndpointFactor(1, 2.5), 2.5, "destination crisis must affect route time and risk symmetrically");
+  const endpointRegions = normalizeEventRegionOptions([
+    loc("ruin-a", "c-ruined", "", { marketLinks: [{ regionId: "ruin-b", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] }),
+    loc("ruin-b", "c-ruined", "", { marketLinks: [] }),
+    loc("calm-a", "c-stable", "", { marketLinks: [{ regionId: "ruin-b", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] })
+  ], { fallback: false });
+  const regionFactorsFn = (region) => marketLocationFactors(region, probeEco, endpointRegions, { normalizedEconomy: true });
+  const ruinToRuinMarket = composeMarketLocation({ location: endpointRegions[1], economy: probeEco, resources: defaultResources, normalizedEconomy: true });
+  const v1Ruin = resolveMarketLogistics({
+    holding: { type: "settlement", overview: { region: "ruin-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: ruinToRuinMarket,
+    regions: endpointRegions,
+    dependencies: { regionFactors: regionFactorsFn }
+  });
+  assert.equal(Number(v1Ruin.riskFactor.toFixed(2)), 2.2, "V1 risk between two ruined nodes must be 2.2 (max), not 4.84 (squared)");
+  const v1CalmToRuin = resolveMarketLogistics({
+    holding: { type: "settlement", overview: { region: "calm-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: ruinToRuinMarket,
+    regions: endpointRegions,
+    dependencies: { regionFactors: regionFactorsFn }
+  });
+  assert.equal(v1CalmToRuin.travelQd, v1Ruin.travelQd, "V1 travel time entering a ruined region must reflect max(origin, destination) time");
+  const plannerRuin = planMarketTransport({
+    holding: { type: "settlement", overview: { region: "ruin-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: ruinToRuinMarket,
+    regions: endpointRegions,
+    organizations: [],
+    countries: probeEco.countries,
+    isGM: true,
+    dependencies: { regionFactors: regionFactorsFn }
+  });
+  const v2Ruin = findCandidateHiredRoutes({
+    holding: { type: "settlement", overview: { region: "ruin-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: ruinToRuinMarket,
+    regions: endpointRegions,
+    organizations: [],
+    countries: probeEco.countries,
+    accessLimit: 5,
+    isGM: true,
+    regionFactors: regionFactorsFn
+  });
+  const plannerLeg = plannerRuin.logistics.transportPlan.legs[0];
+  const v2Leg = v2Ruin.routes[0].transportPlan.legs[0];
+  assert.equal(Number(plannerLeg.riskFactor.toFixed(4)), Number((2.2 * 1.08).toFixed(4)), "transport-planner leg risk must use max(o, d) * carrierRisk (2.2 * 1.08), not squared 2.2^2");
+  assert.equal(Number(v2Leg.riskFactor.toFixed(4)), Number(plannerLeg.riskFactor.toFixed(4)), "V2 router leg risk must match transport-planner using max(o, d)");
+  assert.equal(Number(v2Leg.movementQd.toFixed(2)), Number(plannerLeg.movementQd.toFixed(2)), "V2 router and transport-planner must agree on leg movementQd");
+
+  // Condition deletion guard via catalog-dependencies.js.
+  assert.throws(() => assertMarketConditionUnused(parityData, "stable"), /нельзя удалить/, "stable condition must never be deletable");
+  assert.throws(() => assertMarketConditionUnused(parityData, "blockaded"), /используется/, "condition referenced by country must be protected from deletion");
+  const localRefData = {
+    catalog: {
+      eventRegions: [loc("x", "c-stable", "labor-shortage")],
+      marketEconomy: { countries: [{ id: "c-stable", conditionId: "stable" }] }
+    },
+    holdings: []
+  };
+  assert.throws(() => assertMarketConditionUnused(localRefData, "labor-shortage"), /используется/, "condition referenced by location must be protected from deletion");
+  assert.doesNotThrow(() => assertMarketConditionUnused(localRefData, "criminal-control"), "unused condition may be deleted cleanly");
+
+  // Mid-transit condition change during active orders and demand reservations (demand.js + orders.js).
+  const live = transportFixture();
+  const h = transportHarness(live);
+  const reqBase = transportRequest(h.fixture(), "a", { direction: "outbound", mode: "regular", quantities: { "test-freight": 6 } });
+  const marketId = reqBase.marketId;
+  const outBefore = prepareMarketAuthorityContext({ ...h.fixture(), marketId, isGM: true });
+  const freightBefore = outBefore.quote.outboundOffers.find((row) => row.resourceId === "test-freight");
+  assert.ok(freightBefore && freightBefore.demand >= 10, "fixture must expose sufficient outbound demand before crisis");
+  const orderA = await h.book({ ...reqBase, quantities: { "test-freight": 6 } }, "cond-live-a");
+  const orderB = await h.book({ ...reqBase, quantities: { "test-freight": 4 } }, "cond-live-b");
+  assert.ok(orderA.order && orderB.order);
+
+  // Switch port A's country to sealed-borders while both orders are in transit.
+  const portRegion = h.data.catalog.eventRegions.find((row) => row.value === "a");
+  const portCountry = h.data.catalog.marketEconomy.countries.find((row) => row.id === portRegion.countryId);
+  h.data.catalog.marketEconomy.conditions = DEFAULT_MARKET_CONDITIONS.map((row) => ({ ...row }));
+  portCountry.conditionId = "sealed-borders";
+  portRegion.marketConditionId = "";
+  const crisisContext = prepareMarketAuthorityContext({ ...h.fixture(), marketId, isGM: true });
+  const crisisOverlay = overlayMarketQuoteDemand({ holding: h.holding, quote: { marketId, offers: crisisContext.quote.outboundOffers } });
+  const crisisFreight = crisisOverlay.offers.find((row) => row.resourceId === "test-freight");
+  assert.ok(crisisFreight.demand <= crisisFreight.demandBaseDemand && crisisFreight.demand >= 0, "mid-transit condition drop must clamp available demand cleanly without going negative");
+  assert.ok(crisisFreight.demandBaseDemand < freightBefore.demand, "sealed-borders switch must lower fresh outbound demand pool");
+
+  // Cancel one in-transit order and deliver the other across the condition change without corruption.
+  const orders = h.holding.special.transportV2.orders;
+  const cancelled = cancelTransportShipment(h.data, h.holding, orders.find((row) => row.id === orderB.order.id));
+  assert.equal(cancelled.ok, true, "cancelling an in-transit order after condition change must restore its demand reservation cleanly");
+  h.advance(400);
+  assert.equal(orders.find((row) => row.id === orderA.order.id).status, "delivered", "in-transit order must deliver cleanly at frozen terms after mid-transit condition switch");
+  const recovered = recoverMarketDemand({ holding: h.holding, currentTenday: 20 });
+  assert.equal(recovered.ok, true, "demand recovery must remain healthy after mid-transit condition switch");
 }
 
 const manyLocations = Array.from({ length: 300 }, (_, index) => ({ ...locations[index % locations.length], value: `location-${index}`, label: `Локация ${index}` }));

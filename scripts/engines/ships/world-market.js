@@ -4,7 +4,7 @@ import { normalizeEventRegionOptions } from "../../data/random-events.js";
 import { stableDataHash } from "../../data/storage-commit.js";
 import { isResidentRestingOnShip } from "../../data/resident-presence.js";
 import { composeMarketLocation, effectiveMarketLocations, marketLocationFactors } from "../market/composition.js";
-import { shortestMarketRoute } from "../market/logistics.js";
+import { combineRouteEndpointFactor, shortestMarketRoute } from "../market/logistics.js";
 import { getCalendariaSeasonSnapshot } from "../../integrations/calendaria-bridge.js";
 import { attentionLevel, attentionLabel, contractGuidance } from "./contracts.js";
 import { shipCrewComposition, shipWatchRiskReductionPercent } from "./crew-readiness.js";
@@ -203,7 +203,7 @@ function routeTerms(context, ship, from, to, { maxAccess = Infinity, includeRisk
   // The daily speed already includes ordinary nights and core rest. Calendar boundaries do not add stops.
   const seasonal = { calendar: { ...context.seasonalCalendar, fallbackSeasonId: context.seasonId }, costSeasonal: false,
     legs: edges.map(edge => ({ movementQd: edge.distanceKm * 4 / speedKmPerDay,
-      riskFactor: riskAt(edge.from) * riskAt(edge.to), seasonalModifiers: edge.seasonalModifiers ?? {} })) };
+      riskFactor: combineRouteEndpointFactor(riskAt(edge.from), riskAt(edge.to)), seasonalModifiers: edge.seasonalModifiers ?? {} })) };
   const movement = transportSeasonalMovement(seasonal, startQd);
   const result = { distanceKm: route.distanceKm, speedKmPerDay, durationQd: movement.durationQd, path: route.path, accessCost: route.accessCost };
   if (includeRisk) Object.assign(result, { riskFactor: movement.riskFactor, riskExposureQd: movement.riskExposureQd });

@@ -14,7 +14,7 @@ const library = JSON.parse(readFileSync(libraryPath, "utf8"));
 const previousNetwork = JSON.parse(readFileSync(networkPath, "utf8"));
 const LIBRARY_SOURCE = "fbl-skyhold.air-islands-market-library";
 const NETWORK_SOURCE = "fbl-skyhold.air-islands-trade-template";
-const CONTENT_VERSION = 14;
+const CONTENT_VERSION = 15;
 const KM_PER_PIXEL = 600 / 874;
 
 const hasOwn = (row, key) => Object.prototype.hasOwnProperty.call(row ?? {}, key);
@@ -159,7 +159,7 @@ const countryMeta = {
   sirosten: {
     conditionId: "reconstruction", tradeRegime: "regulated-open", taxRate: 0.06, priceFactor: 1.02, stockFactor: 1.08, deliveryFactor: 0.95, timeFactor: 0.9, riskFactor: 0.95,
     description: "882 П.П.: восстановившаяся парламентская республика, крупнейший военный рынок Гристона. Регулярная армия массово закупает казнозарядное оружие, порох, металл и провиант.",
-    rules: [rule("siro-arms", "Республиканские арсеналы", "produce", ["explosive", "ammunition", "steel", "military-supply"], 1.8, 0.86, 0.9), rule("siro-rebuild", "Восстановление после войн", "consume", ["construction", "tools", "machine-parts"], 1.25, 1.08, 1.15)],
+    rules: [rule("siro-arms", "Республиканские арсеналы", "produce", ["explosive", "ammunition", "steel", "military-supply"], 1.8, 0.86, 0.9)],
     extras: [["gunpowder", 28, 150], ["cartridges", 34, 130], ["steel", 42, 120], ["machine-parts", 68, 80], ["telegraph-components", 135, 45]]
   },
   izuaver: {
@@ -189,7 +189,7 @@ const countryMeta = {
   yaknizem: {
     conditionId: "war-mobilization", tradeRegime: "open-air-corridor", taxRate: 0.05, priceFactor: 1.04, stockFactor: 1.08, deliveryFactor: 0.84, timeFactor: 0.76, riskFactor: 1.14,
     description: "Воинственное ханство и свободный воздушный коридор. Рада Купаловых поддерживает перевалку грузов, пока уделы покупают оружие, картофель, мясо и спирт.",
-    rules: [rule("yak-food", "Хуторской избыток", "produce", ["potatoes", "pork", "spirits", "meat"], 1.55, 0.86, 1), rule("yak-war", "Ежегодная борьба за ханство", "consume", ["explosive", "ammunition", "steel", "military-supply"], 1.35, 1.15, 1.25)],
+    rules: [rule("yak-food", "Хуторской избыток", "produce", ["potatoes", "pork", "spirits", "meat"], 1.55, 0.86, 1)],
     extras: [["potatoes", 4, 340], ["pork", 15, 180], ["spirits", 20, 140], ["gunpowder", 34, 120], ["cartridges", 39, 90], ["rope", 24, 190]]
   },
   "horslia-ontakva": {
@@ -211,21 +211,21 @@ const countryMeta = {
     extras: [["wine", 17, 260], ["grapes", 8, 260], ["olive-oil", 14, 190], ["marble", 35, 150], ["sailcloth", 29, 150], ["rope", 23, 210]]
   },
   novand: {
-    conditionId: "systemic-collapse", tradeRegime: "fragmented-humanitarian-crisis", taxRate: 0.02, priceFactor: 1.45, stockFactor: 0.42, deliveryFactor: 1.8, timeFactor: 1.55, riskFactor: 2.35,
+    conditionId: "systemic-collapse", tradeRegime: "fragmented-humanitarian-crisis", taxRate: 0.02, priceFactor: 1.05, stockFactor: 0.9, deliveryFactor: 1.08, timeFactor: 1.05, riskFactor: 1.15,
     description: "882 П.П.: две трети денег оказались магической фальшивкой; экономика рухнула. Зараза убила почти четверть населения, гражданская война продолжается. Вино и Риюдская верфь остаются главными источниками настоящего дохода.",
-    rules: [rule("novand-hunger", "Гуманитарный дефицит", "consume", ["edible", "medicine", "sanitation", "construction", "tools"], 0.3, 1.9, 1.75), rule("novand-wine", "Последний экспорт королей", "produce", ["wine", "grapes", "alcohol"], 1.65, 1.15, 1.6), rule("novand-shipyard", "Риюдская верфь", "produce", ["crystal-core", "crystal", "shipbuilding"], 0.8, 1.35, 1.45)],
+    rules: [rule("novand-wine", "Последний экспорт королей", "produce", ["wine", "grapes", "alcohol"], 1.65, 1.15, 1.6), rule("novand-shipyard", "Риюдская верфь", "produce", ["crystal-core", "crystal", "shipbuilding"], 0.8, 1.35, 1.45)],
     extras: [["wine", 26, 190], ["grapes", 12, 150], ["crystal-core", 1100, 8, 0.5, 8, "restricted"], ["canned-food", 38, 25], ["disinfectant", 65, 18], ["bandages", 32, 30], ["fish", 18, 80]]
   },
   kaldvelg: {
-    conditionId: "resource-scarcity", tradeRegime: "pirate-ports", taxRate: 0.03, priceFactor: 1.18, stockFactor: 0.68, deliveryFactor: 1.35, timeFactor: 1.25, riskFactor: 1.85,
+    conditionId: "stable", tradeRegime: "pirate-ports", taxRate: 0.03, priceFactor: 1.22, stockFactor: 0.65, deliveryFactor: 1.35, timeFactor: 1.25, riskFactor: 1.75,
     description: "Пиратское воеводство вечного холода. Продаёт железную древесину, горные материалы, услуги верфей и переменчивые партии захваченного груза; пища и топливо постоянно в дефиците.",
     rules: [rule("kald-ironwood", "Морозные леса", "produce", ["rare-wood", "stone", "ore", "shipbuilding"], 1.7, 0.88, 1.1), rule("kald-plunder", "Захваченные товары", "adjust", ["all"], 0.8, 1.05, 1.65), rule("kald-hunger", "Украденное тепло", "consume", ["edible", "fuel"], 0.28, 1.85, 1.5)],
     extras: [["ironwood", 68, 120], ["slate", 18, 140], ["machine-parts", 75, 70], ["preserved-meat", 34, 45], ["coal", 19, 60], ["fish", 16, 90]]
   },
   naerder: {
-    conditionId: "permit-only-isolation", tradeRegime: "permit-or-smuggling", taxRate: 0.1, priceFactor: 1.28, stockFactor: 0.6, deliveryFactor: 1.45, timeFactor: 1.35, riskFactor: 1.55,
+    conditionId: "permit-only-isolation", tradeRegime: "permit-or-smuggling", taxRate: 0.1, priceFactor: 1.06, stockFactor: 0.95, deliveryFactor: 1.1, timeFactor: 1.08, riskFactor: 1.05,
     description: "Изолированное жаркое княжество. Законная торговля требует особого разрешения; без него остаётся контрабанда. Экспортирует кристаллы, редкие минералы, специи и пустынные находки.",
-    rules: [rule("naer-crystal", "Кристаллический лес", "produce", ["crystal", "rare", "medicine", "spices"], 1.5, 0.9, 1.35), rule("naer-permit", "Разрешение на торговлю", "adjust", ["all"], 0.62, 1.28, 1.25)],
+    rules: [rule("naer-crystal", "Кристаллический лес", "produce", ["crystal", "rare", "medicine", "spices"], 1.5, 0.9, 1.35)],
     extras: [["crystal-dust", 55, 100], ["aether-crystal", 240, 22, 0.45, 3, "restricted"], ["spices", 28, 100], ["mercury", 58, 45], ["opium", 75, 28], ["glassware", 48, 35]]
   },
   boltrask: {
@@ -241,7 +241,7 @@ const countryMeta = {
     extras: [["tsukami-fiber", 12, 340], ["tsukami-paper", 14, 420], ["paper", 19, 240], ["ink", 18, 190], ["art-pigments", 34, 120], ["silk", 78, 85]]
   },
   "royu-sageki": {
-    conditionId: "sealed-borders", tradeRegime: "closed-sanctions", taxRate: 0.12, priceFactor: 1.22, stockFactor: 0.82, deliveryFactor: 1.7, timeFactor: 1.5, riskFactor: 2,
+    conditionId: "sealed-borders", tradeRegime: "closed-sanctions", taxRate: 0.12, priceFactor: 1.04, stockFactor: 0.95, deliveryFactor: 1.1, timeFactor: 1.05, riskFactor: 1.15,
     description: "882 П.П.: границы закрыты. Государство угрожает возмездием перевозчикам и покупателям грузов из Ройу Мидеки. Внутренний рынок милитаризован и недоступен обычной внешней торговле.",
     rules: [rule("sageki-war", "Государственный военный заказ", "produce", ["steel", "explosive", "ammunition", "weapon", "military-supply"], 1.9, 0.9, 0.7), rule("sageki-closed", "Закрытые границы", "restrict", ["all"], 0, 5, 2)],
     extras: [["steel", 44, 180], ["gunpowder", 31, 220], ["cartridges", 31, 190], ["machine-parts", 62, 100], ["rice", 9, 280]]
@@ -277,18 +277,6 @@ const countries = Object.entries(countryMeta).map(([id, meta]) => {
     contentVersion: CONTENT_VERSION
   };
 });
-
-const conditions = [
-  ["systemic-collapse", "Системный коллапс", "Крах доверия к деньгам, массовая смертность и война одновременно.", 1.55, 0.45, 1.55, 1.45, 1.85, 1.8],
-  ["plague-depopulation", "Эпидемия и нехватка людей", "Рабочих рук мало; медицина, пища и санитарные товары особенно дороги.", 1.25, 0.58, 1.25, 1.3, 1.45, 1.5],
-  ["bombed-contested", "Разбомблен и оспаривается", "Инфраструктура разрушена, власть и склады переходят из рук в руки.", 1.45, 0.28, 1.65, 1.7, 2, 1.7],
-  ["resource-scarcity", "Природная скудость", "Местность почти не производит пищу и топливо, но может иметь редкие экспортные товары.", 1.22, 0.68, 1.3, 1.2, 1.25, 1.25],
-  ["permit-only-isolation", "Торговля по разрешению", "Обычная торговля закрыта; разрешённые сделки дороги, контрабанда рискованна.", 1.24, 0.62, 1.35, 1.3, 1.55, 1.25],
-  ["sealed-borders", "Закрытые границы", "Внешняя торговля прекращена государственным решением.", 1.5, 0.05, 2, 2, 2.5, 1.5],
-  ["criminal-control", "Криминальный контроль", "Торговля работает, но пошлины и безопасность зависят от местных синдикатов.", 1.12, 0.9, 1.18, 1.08, 1.5, 1.35],
-  ["labor-shortage", "Нехватка рабочих рук", "Производство сохранено, но объёмы и скорость поставок упали.", 1.15, 0.65, 1.2, 1.35, 1.2, 1.25],
-  ["humanitarian-relief", "Гуманитарные поставки", "Редкий защищённый канал жизненно важных товаров.", 0.95, 0.42, 1.05, 1.15, 1.35, 1.2]
-].map(([id, label, description, priceFactor, stockFactor, deliveryFactor, timeFactor, riskFactor, volatilityFactor]) => ({ id, label, description, active: true, priceFactor, stockFactor, deliveryFactor, timeFactor, riskFactor, volatilityFactor, contentSource: NETWORK_SOURCE, contentVersion: CONTENT_VERSION }));
 
 const specialty = (id, label, category, description, rules) => ({
   id, label, category, description, active: true, rules, offers: [], contentSource: NETWORK_SOURCE, contentVersion: CONTENT_VERSION
@@ -329,102 +317,107 @@ const specialtyAliases = {
 
 const countryLabels = Object.fromEntries(countries.map((row) => [row.id, row.label]));
 const locationStatus = (conditionId) => ({
-  "bombed-contested": "ruined",
+  ruined: "ruined",
   "systemic-collapse": "ruined",
+  disrupted: "disrupted",
   "plague-depopulation": "disrupted",
   "humanitarian-relief": "disrupted",
+  strained: "strained",
   "labor-shortage": "strained",
+  blockaded: "blockaded",
   "sealed-borders": "blockaded",
   "permit-only-isolation": "blockaded",
   "criminal-control": "strained",
-  "war-mobilization": "strained"
+  "war-mobilization": "strained",
+  reconstruction: "strained",
+  thriving: "thriving"
 })[conditionId] ?? "stable";
 
-// id, label, country, x, y, size, specialties, condition, modes, notes, enabled
+// id, label, country, x, y, size, specialties, localConditionOverride ("" = inherit country), modes, notes, enabled
 const locationRows = [
-  ["sirosten-nikery", "Никерий", "sirosten", 1850, 1160, "capital", ["capital-market", "financial-center", "weapons", "university"], "reconstruction", ["caravan", "rail", "airship"], "Столица и главный государственный рынок республики."],
+  ["sirosten-nikery", "Никерий", "sirosten", 1850, 1160, "capital", ["capital-market", "financial-center", "weapons", "university"], "", ["caravan", "rail", "airship"], "Столица и главный государственный рынок республики."],
   ["sirosten-arsenal-ridge", "Арсенальный кряж", "sirosten", 1990, 1020, "city", ["arms-manufacture", "explosives", "steelworks", "military-depot"], "war-mobilization", ["caravan", "rail", "airship"], "Казённые арсеналы, патронные и орудийные заводы."],
   ["sirosten-free-tract", "Свободный тракт", "sirosten", 2220, 1240, "town", ["rail-junction", "warehouses", "wholesale-hub"], "stable", ["caravan", "rail"], "Сухопутный перевалочный рынок восточного направления."],
-  ["sirosten-old-damia", "Старая Дамия", "sirosten", 1650, 1030, "town", ["grain-district", "livestock", "tanneries"], "reconstruction", ["caravan", "rail"], "Сельскохозяйственный рынок на восстанавливаемых землях."],
+  ["sirosten-old-damia", "Старая Дамия", "sirosten", 1650, 1030, "town", ["grain-district", "livestock", "tanneries"], "", ["caravan", "rail"], "Сельскохозяйственный рынок на восстанавливаемых землях."],
 
-  ["izuaver-cradle", "Колыбель", "izuaver", 2520, 1510, "metropolis", ["capital-market", "financial-center", "wholesale-hub", "warehouses", "book-market"], "stable", ["caravan", "rail", "airship"], "Крупнейший биржевой и складской узел островов."],
-  ["izuaver-south-ports", "Южные воздушные порты", "izuaver", 2540, 1650, "city", ["air-harbor", "repair-docks", "warehouses", "customs"], "stable", ["airship"], "Дальние воздушные рейсы и перегрузка межконтинентальных товаров."],
-  ["izuaver-stone-spires", "Каменные шпили", "izuaver", 2440, 1450, "city", ["crystal-refining", "glassworks", "jewelers", "university-town"], "stable", ["caravan", "rail", "airship"], "Кристаллические, стекольные и ювелирные мастерские."],
+  ["izuaver-cradle", "Колыбель", "izuaver", 2520, 1510, "metropolis", ["capital-market", "financial-center", "wholesale-hub", "warehouses", "book-market"], "", ["caravan", "rail", "airship"], "Крупнейший биржевой и складской узел островов."],
+  ["izuaver-south-ports", "Южные воздушные порты", "izuaver", 2540, 1650, "city", ["air-harbor", "repair-docks", "warehouses", "customs"], "", ["airship"], "Дальние воздушные рейсы и перегрузка межконтинентальных товаров."],
+  ["izuaver-stone-spires", "Каменные шпили", "izuaver", 2440, 1450, "city", ["crystal-refining", "glassworks", "jewelers", "university-town"], "", ["caravan", "rail", "airship"], "Кристаллические, стекольные и ювелирные мастерские."],
   ["izuaver-dark-zones", "Тёмные кварталы", "izuaver", 2640, 1430, "town", ["black-market", "ship-salvage", "warehouses"], "criminal-control", ["caravan", "airship"], "Серый импорт, скупка груза и неофициальный кредит."],
 
-  ["lezhnizem-ispol", "Исполь", "lezhnizem", 3580, 1650, "capital", ["capital-market", "timber-district", "sawmills", "wholesale-hub"], "stable", ["caravan", "rail", "airship"], "Столица кланового государства и центр древесной торговли."],
-  ["lezhnizem-patchwork-fields", "Лоскутные поля", "lezhnizem", 3400, 1530, "town", ["grain-district", "sheep-country", "wool-market"], "stable", ["caravan", "rail"], "Раздробленные хозяйства зерна, шерсти и скота."],
-  ["lezhnizem-miracle-ridge", "Хребет Чудес", "lezhnizem", 3160, 1470, "town", ["rare-minerals", "herbalism", "university-town"], "stable", ["caravan", "airship"], "Редкие минералы и сбор необычного лекарственного сырья."],
-  ["lezhnizem-deepwood", "Глубоколесье", "lezhnizem", 3870, 1470, "town", ["forestry", "timber-district", "resins", "hunting"], "stable", ["caravan"], "Лесные артели, смолы, дичь и строительная древесина."],
+  ["lezhnizem-ispol", "Исполь", "lezhnizem", 3580, 1650, "capital", ["capital-market", "timber-district", "sawmills", "wholesale-hub"], "", ["caravan", "rail", "airship"], "Столица кланового государства и центр древесной торговли."],
+  ["lezhnizem-patchwork-fields", "Лоскутные поля", "lezhnizem", 3400, 1530, "town", ["grain-district", "sheep-country", "wool-market"], "", ["caravan", "rail"], "Раздробленные хозяйства зерна, шерсти и скота."],
+  ["lezhnizem-miracle-ridge", "Хребет Чудес", "lezhnizem", 3160, 1470, "town", ["rare-minerals", "herbalism", "university-town"], "", ["caravan", "airship"], "Редкие минералы и сбор необычного лекарственного сырья."],
+  ["lezhnizem-deepwood", "Глубоколесье", "lezhnizem", 3870, 1470, "town", ["forestry", "timber-district", "resins", "hunting"], "", ["caravan"], "Лесные артели, смолы, дичь и строительная древесина."],
 
-  ["dihtbeir-domigrad", "Домиград", "dihtbeir", 2980, 950, "capital", ["capital-market", "university", "printing-quarter", "chemical-industry"], "stable", ["caravan", "rail", "airship"], "Учёный и административный рынок Дихтбейра."],
-  ["dihtbeir-world-throat", "Горло Мира", "dihtbeir", 2860, 780, "town", ["observatory", "rare-minerals", "crystal-mines"], "stable", ["caravan", "airship"], "Высокогорные шахты и научные станции."],
-  ["dihtbeir-fisher-coast", "Рыбацкий берег", "dihtbeir", 2760, 1050, "town", ["coastal-fishery", "canning", "fish-oil"], "stable", ["caravan", "airship"], "Рыба, консервы и технический жир."],
-  ["dihtbeir-lands-of-silence", "Земли Тишины", "dihtbeir", 3120, 1020, "village", ["monastery", "herbalism", "paper-parchment"], "stable", ["caravan"], "Монастырские хозяйства, травы и рукописные материалы."],
+  ["dihtbeir-domigrad", "Домиград", "dihtbeir", 2980, 950, "capital", ["capital-market", "university", "printing-quarter", "chemical-industry"], "", ["caravan", "rail", "airship"], "Учёный и административный рынок Дихтбейра."],
+  ["dihtbeir-world-throat", "Горло Мира", "dihtbeir", 2860, 780, "town", ["observatory", "rare-minerals", "crystal-mines"], "", ["caravan", "airship"], "Высокогорные шахты и научные станции."],
+  ["dihtbeir-fisher-coast", "Рыбацкий берег", "dihtbeir", 2760, 1050, "town", ["coastal-fishery", "canning", "fish-oil"], "", ["caravan", "airship"], "Рыба, консервы и технический жир."],
+  ["dihtbeir-lands-of-silence", "Земли Тишины", "dihtbeir", 3120, 1020, "village", ["monastery", "herbalism", "paper-parchment"], "", ["caravan"], "Монастырские хозяйства, травы и рукописные материалы."],
 
-  ["tiribor-kergotog", "Керготог", "tiribor", 4200, 1370, "capital", ["capital-market", "steelworks", "machine-tools", "rail-junction"], "stable", ["caravan", "rail", "airship"], "Столица тяжёлой промышленности и инженерных гильдий."],
-  ["tiribor-kemphermen", "Кемпхермен", "tiribor", 4060, 1140, "city", ["chemical-industry", "glassworks", "explosives"], "stable", ["caravan", "rail", "airship"], "Химические, стекольные и пороховые заводы."],
+  ["tiribor-kergotog", "Керготог", "tiribor", 4200, 1370, "capital", ["capital-market", "steelworks", "machine-tools", "rail-junction"], "", ["caravan", "rail", "airship"], "Столица тяжёлой промышленности и инженерных гильдий."],
+  ["tiribor-kemphermen", "Кемпхермен", "tiribor", 4060, 1140, "city", ["chemical-industry", "glassworks", "explosives"], "", ["caravan", "rail", "airship"], "Химические, стекольные и пороховые заводы."],
   ["tiribor-thunder-anvil", "Громовая Наковальня", "tiribor", 4300, 1260, "city", ["arms-manufacture", "artillery", "machine-tools"], "war-mobilization", ["caravan", "rail"], "Орудийное производство и тяжёлое машиностроение."],
-  ["tiribor-genfen-mines", "Генфенские копи", "tiribor", 4410, 1180, "town", ["iron-mines", "coal-mines", "nonferrous-mines"], "stable", ["caravan", "rail"], "Рудная база тироборской металлургии."],
+  ["tiribor-genfen-mines", "Генфенские копи", "tiribor", 4410, 1180, "town", ["iron-mines", "coal-mines", "nonferrous-mines"], "", ["caravan", "rail"], "Рудная база тироборской металлургии."],
 
-  ["yaknizem-gulyai-grad", "Гуляй-Град", "yaknizem", 4490, 1750, "capital", ["capital-market", "wholesale-hub", "air-harbor", "weapons"], "stable", ["caravan", "rail", "airship"], "Столица и шумный рынок пограничного государства."],
-  ["yaknizem-drygva", "Дрыгва", "yaknizem", 4660, 1980, "town", ["peat", "herbalism", "livestock"], "stable", ["caravan"], "Болотное топливо, травы и выносливый скот."],
-  ["yaknizem-sky-tract", "Небесный тракт", "yaknizem", 4410, 1620, "city", ["air-harbor", "warehouses", "customs"], "stable", ["caravan", "rail", "airship"], "Восточный перевалочный порт между континентами."],
-  ["yaknizem-iron-winds", "Железные Ветры", "yaknizem", 4270, 1800, "town", ["iron-mines", "smithies", "repair-docks"], "stable", ["caravan", "rail", "airship"], "Руда, кузницы и ремонт караванного транспорта."],
+  ["yaknizem-gulyai-grad", "Гуляй-Град", "yaknizem", 4490, 1750, "capital", ["capital-market", "wholesale-hub", "air-harbor", "weapons"], "", ["caravan", "rail", "airship"], "Столица и шумный рынок пограничного государства."],
+  ["yaknizem-drygva", "Дрыгва", "yaknizem", 4660, 1980, "town", ["peat", "herbalism", "livestock"], "", ["caravan"], "Болотное топливо, травы и выносливый скот."],
+  ["yaknizem-sky-tract", "Небесный тракт", "yaknizem", 4410, 1620, "city", ["air-harbor", "warehouses", "customs"], "", ["caravan", "rail", "airship"], "Восточный перевалочный порт между континентами."],
+  ["yaknizem-iron-winds", "Железные Ветры", "yaknizem", 4270, 1800, "town", ["iron-mines", "smithies", "repair-docks"], "", ["caravan", "rail", "airship"], "Руда, кузницы и ремонт караванного транспорта."],
 
-  ["ho-zratog", "Зратог", "horslia-ontakva", 4250, 2250, "capital", ["capital-market", "financial-center", "electrical-industry", "telegraph"], "stable", ["caravan", "rail", "airship"], "Финансовый и электротехнический центр двойной державы."],
-  ["ho-tsoshnya", "Цошня", "horslia-ontakva", 4460, 2230, "city", ["steelworks", "machine-tools", "railway-junction"], "stable", ["caravan", "rail", "airship"], "Металлургия и железнодорожное машиностроение."],
-  ["ho-diamond-peaks", "Алмазные пики", "horslia-ontakva", 4110, 2110, "town", ["precious-metals", "gem-mines", "rare-minerals"], "stable", ["caravan", "rail", "airship"], "Драгоценные камни и цветные металлы."],
-  ["ho-bread-valleys", "Хлебные долины", "horslia-ontakva", 4370, 2370, "town", ["grain-belt", "mills", "livestock"], "stable", ["caravan", "rail"], "Зерновой и мясной экспорт государства."],
-  ["ho-transcarpathian-tunnel", "Транскарпатский тоннель", "horslia-ontakva", 4200, 2190, "city", ["rail-junction", "warehouses", "coal-depot"], "stable", ["rail", "caravan"], "Стратегический сухопутный коридор и железнодорожный склад."],
+  ["ho-zratog", "Зратог", "horslia-ontakva", 4250, 2250, "capital", ["capital-market", "financial-center", "electrical-industry", "telegraph"], "", ["caravan", "rail", "airship"], "Финансовый и электротехнический центр двойной державы."],
+  ["ho-tsoshnya", "Цошня", "horslia-ontakva", 4460, 2230, "city", ["steelworks", "machine-tools", "railway-junction"], "", ["caravan", "rail", "airship"], "Металлургия и железнодорожное машиностроение."],
+  ["ho-diamond-peaks", "Алмазные пики", "horslia-ontakva", 4110, 2110, "town", ["precious-metals", "gem-mines", "rare-minerals"], "", ["caravan", "rail", "airship"], "Драгоценные камни и цветные металлы."],
+  ["ho-bread-valleys", "Хлебные долины", "horslia-ontakva", 4370, 2370, "town", ["grain-belt", "mills", "livestock"], "", ["caravan", "rail"], "Зерновой и мясной экспорт государства."],
+  ["ho-transcarpathian-tunnel", "Транскарпатский тоннель", "horslia-ontakva", 4200, 2190, "city", ["rail-junction", "warehouses", "coal-depot"], "", ["rail", "caravan"], "Стратегический сухопутный коридор и железнодорожный склад."],
 
-  ["fletch-graturin", "Гратурин", "fletchenrand", 3210, 1930, "capital", ["capital-market", "electrical-industry", "telegraph", "university"], "stable", ["caravan", "rail", "airship"], "Столица передовой электротехники и государственной науки."],
+  ["fletch-graturin", "Гратурин", "fletchenrand", 3210, 1930, "capital", ["capital-market", "electrical-industry", "telegraph", "university"], "", ["caravan", "rail", "airship"], "Столица передовой электротехники и государственной науки."],
   ["fletch-gut", "Гут", "fletchenrand", 3370, 2000, "city", ["arms-manufacture", "cartridges", "machine-tools"], "war-mobilization", ["caravan", "rail", "airship"], "Казнозарядное оружие, патроны и точные станки."],
-  ["fletch-shakhtgraben", "Шахтграбен", "fletchenrand", 3450, 1890, "city", ["coal-mines", "iron-mines", "steelworks"], "stable", ["caravan", "rail"], "Уголь, железо и коксующие печи."],
-  ["fletch-rust-coast", "Ржавый Берег", "fletchenrand", 3250, 2250, "city", ["shipyard", "repair-docks", "air-harbor", "canning"], "stable", ["rail", "airship"], "Воздушные верфи, доки и дальнее снабжение."],
-  ["fletch-gedenken", "Геденкен", "fletchenrand", 3100, 2050, "town", ["chemical-industry", "pharmaceuticals", "glassworks"], "stable", ["caravan", "rail"], "Химия, лекарства и лабораторная посуда."],
+  ["fletch-shakhtgraben", "Шахтграбен", "fletchenrand", 3450, 1890, "city", ["coal-mines", "iron-mines", "steelworks"], "", ["caravan", "rail"], "Уголь, железо и коксующие печи."],
+  ["fletch-rust-coast", "Ржавый Берег", "fletchenrand", 3250, 2250, "city", ["shipyard", "repair-docks", "air-harbor", "canning"], "", ["rail", "airship"], "Воздушные верфи, доки и дальнее снабжение."],
+  ["fletch-gedenken", "Геденкен", "fletchenrand", 3100, 2050, "town", ["chemical-industry", "pharmaceuticals", "glassworks"], "", ["caravan", "rail"], "Химия, лекарства и лабораторная посуда."],
 
-  ["sangren-mekto-merde", "Мекто-Мерде", "sangren", 2390, 1800, "capital", ["capital-market", "luxury-market", "financial-center", "wineries"], "stable", ["caravan", "rail", "airship"], "Королевская столица, роскошь и винная торговля."],
-  ["sangren-amalfi", "Амальфи", "sangren", 2600, 2030, "city", ["air-harbor", "wholesale-hub", "olive-oil", "warehouses"], "stable", ["airship"], "Главный воздушный порт и купеческая биржа Сангрена."],
-  ["sangren-umi-valley", "Долина Уми", "sangren", 2450, 2110, "town", ["vineyards", "olive-groves", "fruit-district"], "stable", ["caravan", "rail"], "Вино, масло и фрукты."],
-  ["sangren-royal-pasture", "Королевские пастбища", "sangren", 2260, 1950, "town", ["livestock", "wool-market", "tanneries"], "stable", ["caravan", "rail"], "Скот, шерсть, кожа и сыр."],
-  ["sangren-marble-hills", "Мраморные холмы", "sangren", 2740, 1900, "town", ["quarries", "marble", "art-market"], "stable", ["caravan", "airship"], "Белый камень, скульптура и художественные товары."],
+  ["sangren-mekto-merde", "Мекто-Мерде", "sangren", 2390, 1800, "capital", ["capital-market", "luxury-market", "financial-center", "wineries"], "", ["caravan", "rail", "airship"], "Королевская столица, роскошь и винная торговля."],
+  ["sangren-amalfi", "Амальфи", "sangren", 2600, 2030, "city", ["air-harbor", "wholesale-hub", "olive-oil", "warehouses"], "", ["airship"], "Главный воздушный порт и купеческая биржа Сангрена."],
+  ["sangren-umi-valley", "Долина Уми", "sangren", 2450, 2110, "town", ["vineyards", "olive-groves", "fruit-district"], "", ["caravan", "rail"], "Вино, масло и фрукты."],
+  ["sangren-royal-pasture", "Королевские пастбища", "sangren", 2260, 1950, "town", ["livestock", "wool-market", "tanneries"], "", ["caravan", "rail"], "Скот, шерсть, кожа и сыр."],
+  ["sangren-marble-hills", "Мраморные холмы", "sangren", 2740, 1900, "town", ["quarries", "marble", "art-market"], "", ["caravan", "airship"], "Белый камень, скульптура и художественные товары."],
 
-  ["novand-alberve", "Альберве", "novand", 2700, 2380, "city", ["bombed-capital", "salvage", "humanitarian-depot", "black-market"], "bombed-contested", ["caravan", "airship"], "Разбомбленная и многократно переходившая из рук в руки столица."],
+  ["novand-alberve", "Альберве", "novand", 2700, 2380, "city", ["bombed-capital", "salvage", "humanitarian-depot", "black-market"], "ruined", ["caravan", "airship"], "Разбомбленная и многократно переходившая из рук в руки столица."],
   ["novand-vensel", "Венсель", "novand", 2600, 2470, "city", ["hospital", "textiles", "warehouses"], "plague-depopulation", ["caravan", "airship"], "Почти не затронут войной, но выкошен Заразой."],
   ["novand-riud", "Риюд", "novand", 2810, 2300, "city", ["crystal-shipyard", "crystal-refining", "repair-docks", "strategic-licenses"], "labor-shortage", ["airship"], "Действующая кристаллическая верфь; не хватает людей и надёжных денег."],
   ["novand-aulater", "Аулатер", "novand", 2980, 2440, "town", ["coastal-fishery", "deep-fishery", "canning", "fish-oil"], "plague-depopulation", ["airship"], "Рыбацкий город, поддерживающий продовольственные поставки."],
   ["novand-wine-country", "Виноградные земли", "novand", 2780, 2510, "town", ["vineyards", "wineries", "wine-cellars"], "labor-shortage", ["caravan", "airship"], "Работающий экспортный сектор и главный источник денег воюющих королей."],
   ["novand-lisserdo", "Лиссердо", "novand", 2840, 2600, "town", ["humanitarian-depot", "grain-district", "refugee-market"], "humanitarian-relief", ["caravan", "airship"], "Южный канал гуманитарных поставок и рынок беженцев."],
 
-  ["kald-pyatiy", "Пятый", "kaldvelg", 3560, 410, "capital", ["capital-market", "state-monopoly", "strategic-licenses"], "resource-scarcity", ["caravan", "airship"], "Административный рынок сурового северного государства."],
-  ["kald-sky-shipyards", "Северные верфи", "kaldvelg", 3620, 560, "city", ["shipyard", "ironwood", "repair-docks"], "resource-scarcity", ["airship"], "Верфи, использующие железную древесину и горный металл."],
-  ["kald-frost-forests", "Морозные леса", "kaldvelg", 3750, 400, "town", ["forestry", "ironwood", "hunting"], "resource-scarcity", ["caravan", "airship"], "Главный источник железной древесины и пушнины."],
+  ["kald-pyatiy", "Пятый", "kaldvelg", 3560, 410, "capital", ["capital-market", "state-monopoly", "strategic-licenses"], "", ["caravan", "airship"], "Административный рынок сурового северного государства."],
+  ["kald-sky-shipyards", "Северные верфи", "kaldvelg", 3620, 560, "city", ["shipyard", "ironwood", "repair-docks"], "", ["airship"], "Верфи, использующие железную древесину и горный металл."],
+  ["kald-frost-forests", "Морозные леса", "kaldvelg", 3750, 400, "town", ["forestry", "ironwood", "hunting"], "", ["caravan", "airship"], "Главный источник железной древесины и пушнины."],
   ["kald-prize-port", "Призовой порт", "kaldvelg", 3440, 520, "town", ["captured-goods", "ship-salvage", "black-market"], "criminal-control", ["airship"], "Продажа захваченных и спасённых грузов с неясным происхождением."],
 
-  ["naer-ungva", "Унгва", "naerder", 4310, 750, "capital", ["capital-market", "permit-market", "state-monopoly", "crystal-refining"], "permit-only-isolation", ["caravan", "airship"], "Единственный крупный лицензируемый внешний рынок Наэрдера."],
-  ["naer-crystal-forest", "Кристаллический лес", "naerder", 4400, 600, "town", ["crystal-mines", "rare-minerals", "strategic-licenses"], "permit-only-isolation", ["caravan", "airship"], "Охраняемая добыча редких кристаллов."],
-  ["naer-peklo", "Пекло", "naerder", 4570, 760, "town", ["geothermal", "chemical-industry", "sulfur"], "permit-only-isolation", ["caravan"], "Сера, минералы и опасные химические промыслы."],
+  ["naer-ungva", "Унгва", "naerder", 4310, 750, "capital", ["capital-market", "permit-market", "state-monopoly", "crystal-refining"], "", ["caravan", "airship"], "Единственный крупный лицензируемый внешний рынок Наэрдера."],
+  ["naer-crystal-forest", "Кристаллический лес", "naerder", 4400, 600, "town", ["crystal-mines", "rare-minerals", "strategic-licenses"], "", ["caravan", "airship"], "Охраняемая добыча редких кристаллов."],
+  ["naer-peklo", "Пекло", "naerder", 4570, 760, "town", ["geothermal", "chemical-industry", "sulfur"], "", ["caravan"], "Сера, минералы и опасные химические промыслы."],
   ["naer-crystal-quarters", "Кристальные кварталы", "naerder", 4240, 650, "town", ["jewelers", "glassworks", "black-market"], "criminal-control", ["caravan", "airship"], "Лицензионные мастерские и скрытый рынок контрабанды."],
 
-  ["bolt-tarriya", "Таррия", "boltrask", 1410, 2340, "capital", ["capital-market", "arms-manufacture", "financial-center"], "stable", ["caravan", "rail", "airship"], "Имперская столица и центр военных контрактов."],
-  ["bolt-pembridge", "Пембридж", "boltrask", 1500, 2150, "city", ["air-harbor", "shipyard", "warehouses"], "stable", ["rail", "airship"], "Западные верфи и межконтинентальная торговля."],
-  ["bolt-steel-belt", "Стальной пояс", "boltrask", 1670, 2030, "city", ["coal-mines", "iron-mines", "steelworks", "machine-tools"], "stable", ["caravan", "rail"], "Основная промышленная область империи."],
-  ["bolt-greenvale", "Зелёная долина", "boltrask", 1250, 2050, "town", ["grain-belt", "livestock", "mills"], "stable", ["caravan", "rail", "airship"], "Зерно, мясо и мука западных земель."],
-  ["bolt-wild-north", "Дикий Север", "boltrask", 1650, 1850, "town", ["forestry", "hunting", "nonferrous-mines"], "stable", ["caravan", "airship"], "Лес, меха и небольшие горные промыслы."],
+  ["bolt-tarriya", "Таррия", "boltrask", 1410, 2340, "capital", ["capital-market", "arms-manufacture", "financial-center"], "", ["caravan", "rail", "airship"], "Имперская столица и центр военных контрактов."],
+  ["bolt-pembridge", "Пембридж", "boltrask", 1500, 2150, "city", ["air-harbor", "shipyard", "warehouses"], "", ["rail", "airship"], "Западные верфи и межконтинентальная торговля."],
+  ["bolt-steel-belt", "Стальной пояс", "boltrask", 1670, 2030, "city", ["coal-mines", "iron-mines", "steelworks", "machine-tools"], "", ["caravan", "rail"], "Основная промышленная область империи."],
+  ["bolt-greenvale", "Зелёная долина", "boltrask", 1250, 2050, "town", ["grain-belt", "livestock", "mills"], "", ["caravan", "rail", "airship"], "Зерно, мясо и мука западных земель."],
+  ["bolt-wild-north", "Дикий Север", "boltrask", 1650, 1850, "town", ["forestry", "hunting", "nonferrous-mines"], "", ["caravan", "airship"], "Лес, меха и небольшие горные промыслы."],
 
   ["sar-nagotaro", "Наготаро", "sarroyo", 600, 560, "capital", ["capital-market", "printing-quarter", "art-market", "wholesale-hub"], "criminal-control", ["caravan", "airship"], "Столица Пяти Семей, издательский и художественный рынок."],
-  ["sar-white-meadows", "Белые луга", "sarroyo", 720, 700, "town", ["tsukami", "paper", "textiles"], "stable", ["caravan", "airship"], "Волокно цуками, бумага и дешёвые ткани."],
+  ["sar-white-meadows", "Белые луга", "sarroyo", 720, 700, "town", ["tsukami", "paper", "textiles"], "", ["caravan", "airship"], "Волокно цуками, бумага и дешёвые ткани."],
   ["sar-iron-vortex", "Железный Вихрь", "sarroyo", 600, 900, "town", ["ship-salvage", "smithies", "black-market"], "criminal-control", ["caravan", "airship"], "Разбор судов, переделка металла и серые сделки."],
-  ["sar-dritrikh", "Дритрих", "sarroyo", 780, 420, "town", ["dyes", "art-market", "luxury-market"], "stable", ["caravan", "airship"], "Красители, пигменты, живопись и предметы роскоши."],
+  ["sar-dritrikh", "Дритрих", "sarroyo", 780, 420, "town", ["dyes", "art-market", "luxury-market"], "", ["caravan", "airship"], "Красители, пигменты, живопись и предметы роскоши."],
 
-  ["sageki-shikuta", "Шикута", "royu-sageki", 560, 1400, "capital", ["capital-market", "state-monopoly", "arms-manufacture"], "sealed-borders", ["caravan", "airship"], "Закрытая столица; внешний рынок недоступен.", false],
-  ["sageki-shiguchi", "Шигучи", "royu-sageki", 680, 1250, "city", ["steelworks", "cartridges", "military-depot"], "sealed-borders", ["caravan", "airship"], "Военно-промышленный узел закрытого государства.", false],
-  ["sageki-tears-front", "Фронт Слёз", "royu-sageki", 700, 1600, "town", ["fortress", "military-depot", "black-market"], "sealed-borders", ["caravan"], "Пограничная зона войны и санкционного контроля.", false],
+  ["sageki-shikuta", "Шикута", "royu-sageki", 560, 1400, "capital", ["capital-market", "state-monopoly", "arms-manufacture"], "", ["caravan", "airship"], "Закрытая столица; внешний рынок недоступен.", false],
+  ["sageki-shiguchi", "Шигучи", "royu-sageki", 680, 1250, "city", ["steelworks", "cartridges", "military-depot"], "", ["caravan", "airship"], "Военно-промышленный узел закрытого государства.", false],
+  ["sageki-tears-front", "Фронт Слёз", "royu-sageki", 700, 1600, "town", ["fortress", "military-depot", "black-market"], "", ["caravan"], "Пограничная зона войны и санкционного контроля.", false],
 
-  ["mideki-assur", "Ассур", "royu-mideki", 800, 2150, "capital", ["capital-market", "wholesale-hub", "weapons"], "war-mobilization", ["caravan", "airship"], "Крупнейший рынок свободных семей Мидеки."],
+  ["mideki-assur", "Ассур", "royu-mideki", 800, 2150, "capital", ["capital-market", "wholesale-hub", "weapons"], "", ["caravan", "airship"], "Крупнейший рынок свободных семей Мидеки."],
   ["mideki-green-belt", "Зелёный пояс", "royu-mideki", 620, 1950, "town", ["rice-belt", "tea", "livestock"], "stable", ["caravan", "airship"], "Рис, чай и продовольствие коммун."],
-  ["mideki-gunpowder-coast", "Пороховой берег", "royu-mideki", 500, 2150, "city", ["explosives", "cartridges", "shipyard"], "war-mobilization", ["caravan", "airship"], "Пороховые мастерские и вооружение частных судов."],
+  ["mideki-gunpowder-coast", "Пороховой берег", "royu-mideki", 500, 2150, "city", ["explosives", "cartridges", "shipyard"], "", ["caravan", "airship"], "Пороховые мастерские и вооружение частных судов."],
   ["mideki-nakabayashi", "Накабаяси", "royu-mideki", 650, 1750, "town", ["warehouses", "black-market", "smuggling"], "criminal-control", ["caravan", "airship"], "Пограничный рынок под угрозой возмездия Сагеки."]
 ];
 
@@ -448,7 +441,7 @@ const regions = locationRows.map(([id, label, countryId, marketMapX, marketMapY,
   marketConditionId,
   marketTags: [countryId, ...marketSpecialtyIds],
   marketProfile: marketTransportModes.length === 1 && marketTransportModes[0] === "airship" ? "aerial" : "connected",
-  marketStatus: locationStatus(marketConditionId),
+  marketStatus: locationStatus(marketConditionId || countryMeta[countryId]?.conditionId || "stable"),
   marketEnabled,
   marketLandmassId: countryId,
   marketAirshipOnly: marketTransportModes.length === 1 && marketTransportModes[0] === "airship",
@@ -539,10 +532,7 @@ const retire = [
 const marketSettings = createDefaultMarketEconomy([]).settings;
 marketSettings.handlingLoadCopper = library.content.marketEconomy?.settings?.handlingLoadCopper ?? marketSettings.handlingLoadCopper;
 const withSharedMetadata = (row) => ({ ...row, contentSource: LIBRARY_SOURCE, contentVersion: CONTENT_VERSION });
-const sharedConditions = [
-  ...DEFAULT_MARKET_CONDITIONS.filter((row) => !conditions.some((condition) => condition.id === row.id)),
-  ...conditions
-].map(withSharedMetadata);
+const sharedConditions = DEFAULT_MARKET_CONDITIONS.map(withSharedMetadata);
 const sharedSpecialties = [
   ...DEFAULT_MARKET_SPECIALTIES.filter((row) => !customSpecialties.some((specialty) => specialty.id === row.id)),
   ...customSpecialties

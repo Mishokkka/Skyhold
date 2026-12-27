@@ -52,7 +52,10 @@ function regionCatalogRows(regionOptions = [], economySource = null, selectedId 
   const specialtiesById = new Map(economy.specialties.map((row) => [row.id, row]));
   return normalizeEventRegionOptions(regionOptions, { fallback: false }).map((option, index) => {
     const country = countriesById.get(option.countryId) ?? null;
-    const condition = conditionsById.get(option.marketConditionId) ?? conditionsById.get(country?.conditionId) ?? null;
+    const countryCondition = conditionsById.get(country?.conditionId) ?? conditionsById.get("stable") ?? null;
+    const explicitCondition = option.marketConditionId ? (conditionsById.get(option.marketConditionId) ?? null) : null;
+    const condition = explicitCondition ?? countryCondition;
+    const inheritConditionLabel = countryCondition ? `— как у страны (${countryCondition.label})` : "— как у страны";
     const size = sizesById.get(option.marketSizeId) ?? null;
     const specialtyIds = new Set(option.marketSpecialtyIds ?? []);
     const specialtyLabels = [...specialtyIds].map((id) => specialtiesById.get(id)?.label).filter(Boolean);
@@ -69,8 +72,8 @@ function regionCatalogRows(regionOptions = [], economySource = null, selectedId 
       countryOptions: economy.countries.map((row) => ({ value: row.id, label: row.label, selected: row.id === option.countryId })),
       marketSizeLabel: size?.label ?? "Размер не найден",
       marketSizeOptions: economy.sizeProfiles.filter((row) => row.active !== false).map((row) => ({ value: row.id, label: row.label, selected: row.id === option.marketSizeId })),
-      marketConditionLabel: condition?.label ?? "Стабильно",
-      marketConditionOptions: [{ value: "", label: "Наследовать у государства", selected: !option.marketConditionId }, ...economy.conditions.filter((row) => row.active !== false).map((row) => ({ value: row.id, label: row.label, selected: row.id === option.marketConditionId }))],
+      marketConditionLabel: explicitCondition ? explicitCondition.label : `${countryCondition?.label ?? "Стабильно"} (страна)`,
+      marketConditionOptions: [{ value: "", label: inheritConditionLabel, selected: !option.marketConditionId }, ...economy.conditions.filter((row) => row.active !== false || row.id === option.marketConditionId).map((row) => ({ value: row.id, label: row.active === false ? `${row.label} (откл.)` : row.label, selected: row.id === option.marketConditionId }))],
       marketSpecialtyOptions: economy.specialties.filter((row) => row.active !== false).map((row) => ({ ...row, selected: specialtyIds.has(row.id) })),
       marketSpecialtyLabels: specialtyLabels,
       marketSpecialtyText: specialtyLabels.join(" · ") || "Без специализации",

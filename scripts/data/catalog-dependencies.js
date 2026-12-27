@@ -51,6 +51,32 @@ export function assertResourceCatalogUnused(data, id) {
   throw error;
 }
 
+export function marketConditionReferences(data, id) {
+  const conditionId = String(id ?? "").trim();
+  if (!conditionId) return [];
+  return references({
+    holdings: data?.holdings,
+    catalog: {
+      eventRegions: (data?.catalog?.eventRegions ?? []).map((row) => ({ marketConditionId: row?.marketConditionId })),
+      marketEconomy: { countries: (data?.catalog?.marketEconomy?.countries ?? []).map((row) => ({ conditionId: row?.conditionId })) }
+    }
+  }, "condition", new Set([conditionId]));
+}
+
+export function assertMarketConditionUnused(data, id) {
+  const conditionId = String(id ?? "").trim();
+  if (conditionId === "stable") {
+    const error = new Error("Базовое состояние «Стабильно» нельзя удалить.");
+    error.code = "conflict";
+    throw error;
+  }
+  const usages = marketConditionReferences(data, conditionId);
+  if (!usages.length) return;
+  const error = new Error(`Состояние «${conditionId}» используется (${usages[0].path}). Сначала замените ссылки; состояние можно отключить вместо удаления.`);
+  error.code = "conflict";
+  throw error;
+}
+
 /** Only flag references newly broken by this edit, without repairing saved customization. */
 export function removedCatalogDependencies(previous, next) {
   const resourceIds = new Set((next?.catalog?.resources ?? []).map((row) => row.id));

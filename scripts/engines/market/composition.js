@@ -101,15 +101,26 @@ function applyRules(offer = {}, resource = {}, sources = [], { direction = "inbo
 }
 
 function conditionById(economy = {}, id = "") {
-  return economy.conditions.find((row) => row.active !== false && row.id === String(id ?? "")) ?? null;
+  const key = String(id ?? "").trim();
+  if (!key) return null;
+  return (economy?.conditions ?? []).find((row) => row.active !== false && row.id === key) ?? null;
 }
 
-function combinedConditions(location = {}, country = {}, economy = {}) {
-  const countryCondition = conditionById(economy, country?.conditionId) ?? conditionById(economy, "stable") ?? {};
-  const locationCondition = location?.marketConditionId && location.marketConditionId !== countryCondition.id
-    ? conditionById(economy, location.marketConditionId)
-    : null;
-  return [countryCondition, locationCondition].filter(Boolean);
+export function resolveEffectiveMarketCondition(location = {}, country = {}, economy = {}) {
+  const locationId = String(location?.marketConditionId ?? "").trim();
+  if (locationId) {
+    const locationCondition = conditionById(economy, locationId);
+    if (locationCondition) return { condition: locationCondition, source: "location" };
+  }
+  const countryId = String(country?.conditionId ?? "").trim();
+  if (countryId) {
+    const countryCondition = conditionById(economy, countryId);
+    if (countryCondition) return { condition: countryCondition, source: "country" };
+  }
+  return {
+    condition: conditionById(economy, "stable") ?? { id: "stable", label: "Стабильно" },
+    source: "default"
+  };
 }
 
 function marketCountryFromEconomy(location = {}, economy = {}) {
@@ -131,22 +142,17 @@ export function marketLocationFactors(location = {}, economySource = null, locat
     taxRate: 0,
     conditionId: "stable"
   };
-  const conditions = combinedConditions(location, country, economy);
-  const conditionFactor = (key) => conditions.reduce((value, row) => value * factor(row?.[key], 1), 1);
-  const legacyStatus = String(location?.marketStatus ?? "stable");
-  const legacyCondition = !location?.marketConditionId && legacyStatus !== "stable" && legacyStatus !== country.conditionId
-    ? conditionById(economy, legacyStatus)
-    : null;
-  const legacyFactor = (key) => factor(legacyCondition?.[key], 1);
+  const { condition, source: conditionSource } = resolveEffectiveMarketCondition(location, country, economy);
   return {
-    status: String(location?.marketConditionId || country.conditionId || legacyStatus || "stable"),
+    status: String(condition?.id || "stable"),
     enabled: country.active !== false && location?.marketEnabled !== false,
-    price: factor(country.priceFactor, 1) * conditionFactor("priceFactor") * legacyFactor("priceFactor") * factor(location?.marketPriceFactor, 1),
-    availability: factor(country.stockFactor, 1) * conditionFactor("stockFactor") * legacyFactor("stockFactor") * factor(location?.marketAvailabilityFactor, 1),
-    delivery: factor(country.deliveryFactor, 1) * conditionFactor("deliveryFactor") * legacyFactor("deliveryFactor") * factor(location?.marketDeliveryFactor, 1),
-    time: factor(country.timeFactor, 1) * conditionFactor("timeFactor") * legacyFactor("timeFactor") * factor(location?.marketTimeFactor, 1),
-    risk: factor(country.riskFactor, 1) * conditionFactor("riskFactor") * legacyFactor("riskFactor") * factor(location?.marketRiskFactor, 1),
-    volatility: conditionFactor("volatilityFactor") * legacyFactor("volatilityFactor"),
+    price: factor(country.priceFactor, 1) * factor(condition?.priceFactor, 1) * factor(location?.marketPriceFactor, 1),
+    availability: factor(country.stockFactor, 1) * factor(condition?.stockFactor, 1) * factor(location?.marketAvailabilityFactor, 1),
+    demand: factor(condition?.demandFactor, 1),
+    delivery: factor(country.deliveryFactor, 1) * factor(condition?.deliveryFactor, 1) * factor(location?.marketDeliveryFactor, 1),
+    time: factor(country.timeFactor, 1) * factor(condition?.timeFactor, 1) * factor(location?.marketTimeFactor, 1),
+    risk: factor(country.riskFactor, 1) * factor(condition?.riskFactor, 1) * factor(location?.marketRiskFactor, 1),
+    volatility: factor(condition?.volatilityFactor, 1),
     export: factor(location?.marketExportFactor, 1),
     import: factor(location?.marketImportFactor, 1),
     taxRate: Math.max(0, Math.min(1, finite(country.taxRate, 0) + finite(location?.marketTaxRate, 0))),
@@ -154,7 +160,10 @@ export function marketLocationFactors(location = {}, economySource = null, locat
     countryId: country.id,
     countryLabel: country.label,
     countryConditionId: country.conditionId,
-    locationConditionId: String(location?.marketConditionId ?? "")
+    locationConditionId: String(location?.marketConditionId ?? ""),
+    conditionId: String(condition?.id || "stable"),
+    conditionLabel: String(condition?.label || "Стабильно"),
+    conditionSource
   };
 }
 
@@ -265,14 +274,19 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
     ?? { id: "town", label: "Городской рынок", maxUbiquity: "ordinary", stockFactor: 1, priceFactor: 1, handlingFactor: 1 };
   const specialtyIds = new Set(location?.marketSpecialtyIds ?? []);
   const specialties = economy.specialties.filter((row) => row.active !== false && specialtyIds.has(row.id));
+  const { condition: effectiveCondition } = resolveEffectiveMarketCondition(location, country, economy);
+  const conditionVolatility = factor(effectiveCondition?.volatilityFactor, 1);
   const sources = includeOffers ? sourceRows(country, specialties, resources) : [];
+  const ruleSources = includeOffers && Array.isArray(effectiveCondition?.rules) && effectiveCondition.rules.length
+    ? [...sources, { id: `condition:${effectiveCondition.id}`, label: effectiveCondition.label || "Состояние", rules: effectiveCondition.rules, offers: [] }]
+    : sources;
   const resourcesById = includeOffers ? new Map((resources ?? []).map((row) => [String(row.id ?? ""), row])) : new Map();
   const baseOfferIds = includeOffers ? new Set((economy.baseOffers ?? []).map((row) => row.id)) : new Set();
   const mergedOffers = includeOffers ? mergeOfferRows([{ offers: economy.baseOffers }, ...sources]) : [];
   const offers = mergedOffers.map((offer) => {
     const resource = resourcesById.get(String(offer.resourceId ?? "")) ?? {};
     const effectiveOffer = resolveMarketOfferEconomics(offer, resource);
-    const applied = applyRules(effectiveOffer, resource, sources);
+    const applied = applyRules(effectiveOffer, resource, ruleSources);
     const forceAvailable = offer.forceAvailable || !baseOfferIds.has(offer.id);
     const baseStock = Math.max(0, Math.floor(finite(offer.baseStock, 0) * factor(size.stockFactor, 1) * applied.stockFactor));
     if (!isOfferAvailable({ offer: effectiveOffer, applied, size, forceAvailable, quantity: baseStock })) return null;
@@ -281,7 +295,7 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
       accessDifficulty: Math.max(0, Math.floor(finite(effectiveOffer.accessDifficulty, 0)), Math.floor(finite(resource.marketAccessDifficulty, 0))),
       basePriceCopper: Math.max(1, Math.round(finite(effectiveOffer.basePriceCopper, 1) * factor(size.priceFactor, 1) * applied.priceFactor)),
       baseStock,
-      volatility: Math.max(0, Math.min(0.8, finite(offer.volatility, 0.2) * applied.volatilityFactor)),
+      volatility: Math.max(0, Math.min(0.8, finite(offer.volatility, 0.2) * applied.volatilityFactor * conditionVolatility)),
       tags: applied.tags,
       composition: applied.breakdown,
       compositionSource: forceAvailable ? "specialty" : "base"
@@ -291,7 +305,7 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
     if (offer.sourceType === "item") return null;
     const resource = resourcesById.get(String(offer.resourceId ?? "")) ?? {};
     const effectiveOffer = resolveMarketOfferEconomics(offer, resource);
-    const applied = applyRules(effectiveOffer, resource, sources, { direction: "outbound" });
+    const applied = applyRules(effectiveOffer, resource, ruleSources, { direction: "outbound" });
     const forceAvailable = offer.forceAvailable || !baseOfferIds.has(offer.id);
     const baseDemand = Math.max(0, Math.floor(finite(offer.baseDemand, finite(offer.baseStock, 0)) * factor(size.stockFactor, 1) * applied.stockFactor));
     if (!isOfferAvailable({ offer: effectiveOffer, applied, size, forceAvailable, quantity: baseDemand })) return null;
@@ -300,7 +314,7 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
       accessDifficulty: Math.max(0, Math.floor(finite(effectiveOffer.accessDifficulty, 0)), Math.floor(finite(resource.marketAccessDifficulty, 0))),
       basePriceCopper: Math.max(1, Math.round(finite(effectiveOffer.basePriceCopper, 1) * factor(size.priceFactor, 1) * applied.priceFactor)),
       baseDemand,
-      volatility: Math.max(0, Math.min(0.8, finite(offer.volatility, 0.2) * applied.volatilityFactor)),
+      volatility: Math.max(0, Math.min(0.8, finite(offer.volatility, 0.2) * applied.volatilityFactor * conditionVolatility)),
       tags: applied.tags,
       composition: applied.breakdown,
       compositionSource: forceAvailable ? "specialty" : "base"
@@ -332,7 +346,8 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
     sizeLabel: size.label,
     specialtyIds: [...specialtyIds],
     specialtyLabels: specialties.map((row) => row.label),
-    conditionLabel: combinedConditions(location, country, economy).map((row) => row.label).join(" · "),
+    conditionId: String(effectiveCondition?.id ?? "stable"),
+    conditionLabel: String(effectiveCondition?.label ?? "Стабильно"),
     locationProfile: {
       id: `market-location:${String(location.value ?? "")}`,
       label: `${size.label} · ${country.label}`,

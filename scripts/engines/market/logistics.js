@@ -236,21 +236,55 @@ export function holdingMarketAccessLevel(holding = {}, { politicsMarketAccess = 
   return { level, source: politics ? "GM · УРС + Политика" : "GM · УРС" };
 }
 
-function logisticsRegionFactors(region = {}, resolver = null) {
-  const factors = typeof resolver === "function" ? resolver(region) : {};
-  const importFactor = Math.max(0, finite(factors.import, 1));
-  const priceFactor = Math.max(0.01, finite(factors.price, 1));
+function positiveFactor(value, fallback = 1) {
+  if (value === null || value === undefined || value === "") return fallback;
+  return Math.max(0, finite(value, fallback));
+}
+
+export function combineRouteEndpointFactor(originValue = 1, destinationValue = 1, { min = 0.01 } = {}) {
+  return Math.max(
+    Math.max(min, positiveFactor(originValue, 1)),
+    Math.max(min, positiveFactor(destinationValue, 1))
+  );
+}
+
+export function marketDirectionalFactors(factors = {}) {
+  const priceFactor = Math.max(0.01, positiveFactor(factors.price, 1));
+  const importFactor = Math.max(0, positiveFactor(factors.import, 1));
+  const conditionDemandFactor = Math.max(0, positiveFactor(factors.demand, 1));
+  const availabilityFactor = Math.max(0, positiveFactor(factors.availability, 1));
+  const exportFactor = Math.max(0, positiveFactor(factors.export, 1));
   return {
-    enabled: factors.enabled ?? region?.marketEnabled !== false,
-    price: priceFactor,
-    buyPrice: priceFactor * importFactor,
-    demand: importFactor,
-    stock: Math.max(0, finite(factors.availability, 1) * finite(factors.export, 1)),
-    delivery: Math.max(0.01, finite(factors.delivery, 1)),
-    time: Math.max(0.01, finite(factors.time, 1)),
-    risk: Math.max(0.01, finite(factors.risk, 1)),
-    taxRate: Math.max(0, Math.min(1, finite(factors.taxRate ?? region?.marketTaxRate, 0))),
+    priceFactor,
+    buyPriceFactor: priceFactor * importFactor,
+    demandFactor: importFactor * conditionDemandFactor,
+    stockFactor: availabilityFactor * exportFactor,
+    deliveryFactor: Math.max(0.01, positiveFactor(factors.delivery, 1)),
+    timeFactor: Math.max(0.01, positiveFactor(factors.time, 1)),
+    riskFactor: Math.max(0.01, positiveFactor(factors.risk, 1)),
+    taxRate: Math.max(0, Math.min(1, finite(factors.taxRate, 0))),
     exportTaxRate: Math.max(0, Math.min(1, finite(factors.exportTaxRate, 0)))
+  };
+}
+
+function logisticsRegionFactors(region = {}, resolver = null) {
+  const raw = typeof resolver === "function" ? (resolver(region) ?? {}) : {};
+  const directional = marketDirectionalFactors({
+    ...raw,
+    taxRate: raw.taxRate ?? region?.marketTaxRate
+  });
+  return {
+    enabled: raw.enabled ?? region?.marketEnabled !== false,
+    status: String(raw.status ?? region?.marketStatus ?? "stable"),
+    price: directional.priceFactor,
+    buyPrice: directional.buyPriceFactor,
+    demand: directional.demandFactor,
+    stock: directional.stockFactor,
+    delivery: directional.deliveryFactor,
+    time: directional.timeFactor,
+    risk: directional.riskFactor,
+    taxRate: directional.taxRate,
+    exportTaxRate: directional.exportTaxRate
   };
 }
 
@@ -364,13 +398,15 @@ export function resolveMarketLogistics({ holding = {}, market = {}, regions = []
   const routeDistanceUnits = routeSegments.reduce((sum, row) => sum + row.edge.distance, 0);
   const seasonalRiskFactor = routeDistanceUnits > 0 ? seasonalRiskWeighted / routeDistanceUnits : 1;
   const dispatchCopper = [...dispatchModes].reduce((sum, transport) => sum + (TRANSPORT[transport]?.dispatchCopper ?? 0), 0);
+  const routeTimeFactor = combineRouteEndpointFactor(originFactors.time, destinationFactors.time);
+  const routeRiskFactor = combineRouteEndpointFactor(originFactors.risk, destinationFactors.risk);
   const usesAirship = transportMode === "airship" || routeModes.includes("airship") || airshipLastMile;
-  const travelQd = mode ? Math.max(1, Math.ceil(routeTravelQd * originFactors.time)) : 0;
+  const travelQd = mode ? Math.max(1, Math.ceil(routeTravelQd * routeTimeFactor)) : 0;
   const capacityModes = usedModes.length ? usedModes : [transportMode].filter(Boolean);
   const baseCapacityLoad = marketRouteCapacityLoad(market, capacityModes);
   const configuredDistanceFlatCopper = distance * Math.max(0, finite(market.deliveryDistanceCopper, 0));
   const configuredDistanceLoadCopper = distance * Math.max(0, finite(market.deliveryLoadDistanceCopper, 0));
-  const operatingTimeBeforeFactorCopper = routeOperatingTimeCopper * originFactors.time;
+  const operatingTimeBeforeFactorCopper = routeOperatingTimeCopper * routeTimeFactor;
   const routeFlatBeforeFactorCopper = dispatchCopper + routeDistanceCopper + configuredDistanceFlatCopper + operatingTimeBeforeFactorCopper;
   const routeLoadBeforeFactorCopper = routeLoadCopper + configuredDistanceLoadCopper;
   const airshipHireCopper = usesAirship ? Math.max(0, finite(market.airshipHireCopper, 120)) : 0;
@@ -382,8 +418,8 @@ export function resolveMarketLogistics({ holding = {}, market = {}, regions = []
     destinationLabel: String(destination?.label ?? holding?.overview?.region ?? "Неизвестный регион"),
     originRegionId: String(origin?.value ?? market.regionId ?? ""),
     originLabel: String(origin?.label ?? market.origin ?? "Неизвестный источник"),
-    originStatus: String(origin?.marketStatus ?? "stable"),
-    destinationStatus: String(destination?.marketStatus ?? "stable"),
+    originStatus: originFactors.status,
+    destinationStatus: destinationFactors.status,
     sameRegion,
     distance,
     distanceKm,
@@ -413,7 +449,7 @@ export function resolveMarketLogistics({ holding = {}, market = {}, regions = []
     stockFactor: originFactors.stock,
     deliveryFactor: originFactors.delivery,
     travelQd,
-    riskFactor: originFactors.risk * destinationFactors.risk * seasonalRiskFactor,
+    riskFactor: routeRiskFactor * seasonalRiskFactor,
     direction,
     importTaxRate: direction === "outbound" ? originFactors.taxRate : destinationFactors.taxRate,
     exportTaxRate: direction === "outbound" ? destinationFactors.exportTaxRate : originFactors.exportTaxRate,
