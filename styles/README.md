@@ -45,7 +45,7 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 ### Secondary & Standalone Windows
 - `parts/market/market.css`, `market-checkout.css`, `market-outbound.css` — external market catalog/header, purchases and outbound FIFO goods.
 - `parts/market/transport-window.css` — transport 3-option checkout, accepted orders and shared-run incident controls.
-- `parts/market/market-catalog.css` / `region-catalog.css` / `route-graph.css` — GM market-economy editor, card-based location editor, visual route graph and edge popouts.
+- `parts/market/market-catalog.css` / `country-hub.css` / `races-editor.css` / `route-graph.css` — GM market-economy editor, card-based location editor, visual route graph and edge popouts.
 - `parts/ships/ship-window.css` & `parts/ships/ship-foundry-bridge.css` — standalone ship window, crew picker and unlayered ship theme bridge.
 - `parts/politics/politics-window.css` — Politics & Control window.
 - `parts/workforce-planner.css` — standalone workforce planner (paged jobs/residents, assignment rail, draft previews).

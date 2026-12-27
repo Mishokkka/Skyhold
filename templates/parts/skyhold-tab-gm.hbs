@@ -48,13 +48,13 @@
         </article>
         <article class="fbls-card fbls-resource-catalog-launcher">
           <div>
-            <h2><i class="fa-solid fa-shop"></i> Каталог внешнего рынка</h2>
+            <h2><i class="fa-solid fa-shop" aria-hidden="true"></i> Каталог внешнего рынка</h2>
             <p>Государств: {{marketCatalog.countryCount}} · рынков-локаций: {{marketCatalog.locationCount}} · специализаций: {{marketCatalog.specialtyCount}} · организаций: {{marketCatalog.organizationCount}}.</p>
-            <small>Поставщики, Item UUID, базовые цены, волатильность, запас, масса, происхождение и видимость.</small>
+            <small>Базовый ассортимент, специализации, торговые организации, размеры и состояния рынков.</small>
           </div>
-          <button type="button" class="fbls-button" data-action="open-market-catalog-editor"><i class="fa-solid fa-arrow-up-right-from-square"></i> Открыть редактор</button>
+          <button type="button" class="fbls-button" data-action="open-market-catalog-editor"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Открыть редактор</button>
         </article>
-            <div class="fbls-action-group"><button type="button" class="fbls-button compact" data-action="open-region-catalog-editor"><i class="fa-solid fa-map-location-dot"></i> Регионы</button></div>
+            <div class="fbls-action-group"><button type="button" class="fbls-button compact" data-action="open-country-hub"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Страны и локации</button><button type="button" class="fbls-button compact" data-action="open-races-editor"><i class="fa-solid fa-users" aria-hidden="true"></i> Настройки рас</button></div>
           </details>
           <details class="fbls-card fbls-gm-command-group" data-gm-section="balance">
             <summary><i class="fa-solid fa-sliders" aria-hidden="true"></i> Баланс</summary>
@@ -268,7 +268,8 @@
                       <label><span>Культура</span><select data-generator-person-index="{{_index}}" data-generator-person-field="culture">{{#each cultureOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
                       <label><span>Раса</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="race" value="{{race}}" /></label>
                       <label><span>Подвид</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="subrace" value="{{subrace}}" /></label>
-                      <label><span>Верование</span><select data-generator-person-index="{{_index}}" data-generator-person-field="belief">{{#each beliefOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                      <label><span>Верование</span><input type="text" list="{{beliefListId}}" value="{{belief}}" data-generator-person-index="{{_index}}" data-generator-person-field="belief" />
+        <datalist id="{{beliefListId}}">{{#each beliefSuggestions}}<option value="{{this}}"></option>{{/each}}</datalist></label>
                       <label class="background"><span>Прошлое</span><select data-generator-person-index="{{_index}}" data-generator-person-field="background">{{#each backgroundOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
                       <label><span>СИЛ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.strength" value="{{attributes.strength}}" /></label>
                       <label><span>ЛОВ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.agility" value="{{attributes.agility}}" /></label>

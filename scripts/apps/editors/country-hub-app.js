@@ -4,71 +4,29 @@ import { MODULE_ID } from "../../data/constants.js";
 import { SkyholdData } from "../../data/store.js";
 import { assertAvailableEntityId } from "../../data/entity-identity.js";
 import { normalizeEventRegionOptions } from "../../data/random-events.js";
-import { marketConditionStatusTone, normalizeMarketEconomy } from "../../data/market/economy.js";
-import { resolveEffectiveMarketCondition } from "../../engines/market/composition.js";
+import { normalizeMarketEconomy, normalizeMarketCountry, COUNTRY_ARRIVAL_KEYS } from "../../data/market/economy.js";
+import { removedCatalogDependencies } from "../../data/catalog-dependencies.js";
+import { makeId } from "../../data/utils.js";
+import { weightEdit } from "../domains/demographic-fields.js";
+import { countryHubContext, MARKET_TRANSPORT_MODES, presets } from "../domains/country-hub-context.js";
+import { defaultOffer, defaultRule, setOfferResource, textList } from "../domains/market-editor-fields.js";
+import { SkyholdResourceCatalogEditor } from "./resource-catalog-editor.js";
+import { SkyholdMarketApp } from "../market-app.js";
+import { refreshCatalogWindows, watchCatalog, unwatchCatalog } from "./catalog-windows.js";
 import { fieldValue } from "../../core/helpers.js";
 import { dispatchDelegatedAction } from "../common/delegated-events.js";
 import { RenderSchedulerMixin } from "../common/render-scheduler.js";
 import { bindGlobalInputGuard, bindInputGuards, unbindGlobalInputGuard } from "../../utils/input-guards.js";
-import { openRouteGraphApp } from "../lazy-apps.js";
+import { openRouteGraphApp, openMarketCatalogEditor, openRacesEditorApp } from "../lazy-apps.js";
 import { HeldActionRenderMixin } from "../common/held-action-render.js";
 import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { DisclosureState } from "../common/disclosure-state.js";
-import { regionFolderName, regionCatalogGroups, moveCatalogRegion, moveCatalogFolder, placeCatalogRegion } from "../domains/region-catalog-order.js";
+import { regionFolderName, moveCatalogRegion, moveCatalogFolder, placeCatalogRegion } from "../domains/region-catalog-order.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const REGION_FIELDS = new Set(["value", "label", "catalogFolder", "aliases", "countryId", "marketSizeId", "marketSpecialtyIds", "marketConditionId", "marketTags", "marketPriceFactor", "marketAvailabilityFactor", "marketDeliveryFactor", "marketTimeFactor", "marketRiskFactor", "marketExportFactor", "marketImportFactor", "marketTaxRate", "marketEnabled", "marketLandmassId", "marketAirshipOnly", "marketTransportModes", "marketLinks", "marketMapX", "marketMapY", "marketNotes"]);
 const MARKET_FACTOR_FIELDS = new Set(["marketPriceFactor", "marketAvailabilityFactor", "marketDeliveryFactor", "marketTimeFactor", "marketRiskFactor", "marketExportFactor", "marketImportFactor", "marketTaxRate"]);
 const MARKET_ARRAY_FIELDS = new Set(["aliases", "marketSpecialtyIds", "marketTags", "marketTransportModes", "marketLinks"]);
-const SPECIALTY_ICONS = { "Сельское хозяйство": "fa-wheat-awn", "Промыслы": "fa-fish", "Добыча": "fa-gem",
-  "Пищевая переработка": "fa-bread-slice", "Промышленность": "fa-industry", "Кораблестроение": "fa-ship",
-  "Логистика": "fa-route", "Город и институты": "fa-building-columns", "Торговый режим": "fa-scale-balanced" };
-const MARKET_TRANSPORT_MODES = [
-  { value: "caravan", label: "Караван", icon: "fa-solid fa-cart-flatbed" },
-  { value: "rail", label: "Железная дорога", icon: "fa-solid fa-train" },
-  { value: "airship", label: "Воздушный корабль", icon: "fa-solid fa-ship" }
-];
-
-function regionCatalogRows(regionOptions = [], economySource = null, selectedId = "") {
-  const normalizedRegions = normalizeEventRegionOptions(regionOptions, { fallback: false });
-  const economy = normalizeMarketEconomy(economySource);
-  const countriesById = new Map(economy.countries.map((row) => [row.id, row]));
-  const sizesById = new Map(economy.sizeProfiles.map((row) => [row.id, row]));
-  const conditionsById = new Map(economy.conditions.map((row) => [row.id, row]));
-  const specialtiesById = new Map(economy.specialties.map((row) => [row.id, row]));
-  return normalizedRegions.map((option, index) => {
-    const country = countriesById.get(option.countryId) ?? null;
-    const countryCondition = conditionsById.get(country?.conditionId) ?? conditionsById.get("stable") ?? null;
-    const explicitCondition = option.marketConditionId ? (conditionsById.get(option.marketConditionId) ?? null) : null;
-    const { condition } = resolveEffectiveMarketCondition(option, country ?? {}, economy);
-    const inheritConditionLabel = countryCondition ? `— как у страны (${countryCondition.label})` : "— как у страны";
-    const size = sizesById.get(option.marketSizeId) ?? null;
-    const specialtyIds = new Set(option.marketSpecialtyIds ?? []);
-    const specialtyLabels = [...specialtyIds].map((id) => specialtiesById.get(id)?.label).filter(Boolean);
-    const modes = new Set(option.marketTransportModes ?? []);
-    return {
-      ...option,
-      _index: index,
-      selected: String(option.value) === String(selectedId),
-      aliasesText: Array.isArray(option.aliases) ? option.aliases.join(", ") : String(option.aliases ?? ""),
-      marketTagsText: Array.isArray(option.marketTags) ? option.marketTags.join(", ") : "",
-      countryLabel: country?.label ?? "Государство не назначено",
-      countryOptions: economy.countries.map((row) => ({ value: row.id, label: row.label, selected: row.id === option.countryId })),
-      marketSizeLabel: size?.label ?? "Размер не найден",
-      marketSizeOptions: economy.sizeProfiles.filter((row) => row.active !== false).map((row) => ({ value: row.id, label: row.label, selected: row.id === option.marketSizeId })),
-      marketConditionLabel: explicitCondition ? explicitCondition.label : `${countryCondition?.label ?? "Стабильно"} (страна)`,
-      marketConditionTone: marketConditionStatusTone(condition?.id),
-      marketConditionOptions: [{ value: "", label: inheritConditionLabel, selected: !option.marketConditionId }, ...economy.conditions.filter((row) => row.active !== false || row.id === option.marketConditionId).map((row) => ({ value: row.id, label: row.active === false ? `${row.label} (откл.)` : row.label, selected: row.id === option.marketConditionId }))],
-      marketSpecialtyOptions: economy.specialties.filter((row) => row.active !== false).map((row) => ({ ...row, selected: specialtyIds.has(row.id) })),
-      marketSpecialtyLabels: specialtyLabels,
-      marketSpecialtyText: specialtyLabels.join(" · ") || "Без специализации",
-      marketSpecialtyCount: specialtyLabels.length,
-      marketLinkCount: Array.isArray(option.marketLinks) ? option.marketLinks.length : 0,
-      marketTransportOptions: MARKET_TRANSPORT_MODES.map((row) => ({ ...row, selected: modes.has(row.value) })),
-      searchText: [option.value, option.label, option.catalogFolder, country?.label, size?.label, condition?.label, ...specialtyLabels, ...(option.aliases ?? [])].filter(Boolean).join(" ").toLocaleLowerCase("ru")
-    };
-  });
-}
 
 function rewriteRegionReferences(data, fromValue = "", toValue = "") {
   const from = String(fromValue ?? "");
@@ -104,10 +62,13 @@ function rewriteRegionReferences(data, fromValue = "", toValue = "") {
   }
 }
 
-export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFieldSavesMixin(HeldActionRenderMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))))) {
+export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSavesMixin(HeldActionRenderMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))))) {
   constructor({ owner = null } = {}, options = {}) {
     super(options);
     this.owner = owner;
+    this.tab = "general";
+    this.countrySearch = "";
+    this.previewSearch = "";
     this.regionId = "";
     this.activeSection = "overview";
     this.search = "";
@@ -115,11 +76,39 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
     this._disclosures = new DisclosureState();
   }
 
+  static open({ owner, regionId, countryId, tab } = {}) {
+    if (!game.user?.isGM) return;
+    const existing = foundry.applications?.instances?.get?.(this.DEFAULT_OPTIONS.id);
+    if (existing) {
+      if (owner) existing.owner = owner;
+      if (countryId) existing.countryId = countryId;
+      if (tab) existing.tab = tab;
+      if (regionId && existing.openRegion(regionId)) return existing;
+      existing.render({ force: true, focus: true });
+      existing.bringToFront?.();
+      return existing;
+    }
+    const app = new this({ owner });
+    if (countryId) app.countryId = countryId;
+    if (tab) app.tab = tab;
+    if (!regionId || !app.openRegion(regionId)) app.render({ force: true, focus: true });
+    return app;
+  }
+
   openRegion(regionId = "") {
+    if (!game.user?.isGM) return false;
+    this.tab = "locations";
+    this.search = "";
     const id = String(regionId ?? "");
-    const exists = normalizeEventRegionOptions(SkyholdData.view()?.catalog?.eventRegions, { fallback: false })
-      .some((row) => String(row.value) === id);
-    if (!exists) return false;
+    const match = normalizeEventRegionOptions(SkyholdData.view()?.catalog?.eventRegions, { fallback: false })
+      .find((row) => String(row.value) === id);
+    if (!match) return false;
+    if (match.countryId) {
+      this.countryId = match.countryId;
+      this.allLocations = false;
+    } else {
+      this.allLocations = true;
+    }
     this.regionId = id;
     this.activeSection = "overview";
     if (this.rendered) {
@@ -131,43 +120,133 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const data = SkyholdData.view();
-    let rows = regionCatalogRows(data?.catalog?.eventRegions, data?.catalog?.marketEconomy, this.regionId);
-    if (!rows.some((row) => row.selected)) this.regionId = rows[0]?.value ?? "";
-    rows = regionCatalogRows(data?.catalog?.eventRegions, data?.catalog?.marketEconomy, this.regionId);
-    const selectedRegion = rows.find((row) => row.selected) ?? null;
-    if (selectedRegion) {
-      const groups = new Map();
-      for (const row of selectedRegion.marketSpecialtyOptions) {
-        const category = row.category || "Прочее";
-        if (!groups.has(category)) groups.set(category, { label: category, key: `region-specialties:${category}`, rows: [] });
-        groups.get(category).rows.push({ ...row, icon: `fa-solid ${SPECIALTY_ICONS[category] ?? "fa-industry"}` });
-      }
-      selectedRegion.marketSpecialtyGroups = [...groups.values()];
+    if (!game.user?.isGM) return context;
+    const model = countryHubContext(SkyholdData.view(), this);
+    this.countryId = model.countryId;
+    if (model.page.locations) this.regionId = model.regionId;
+    return { ...context, ...model };
+  }
+
+  async _saveCountry(change, id = this.countryId) {
+    if (!game.user?.isGM) return;
+    const saved = await SkyholdData.transaction((data, { skip }) => {
+      const economy = normalizeMarketEconomy(data.catalog.marketEconomy, { locations: data.catalog.eventRegions });
+      const country = economy.countries.find((row) => row.id === id);
+      if (!country || change(country, economy, data) === false) return skip(false);
+      data.catalog.marketEconomy = normalizeMarketEconomy(economy, { locations: data.catalog.eventRegions });
+      return true;
+    }, { reason: "country-catalog", scope: "catalog" });
+    if (saved) {
+      this._refreshOwner();
+      this.requestRender({ focus: false });
     }
-    return {
-      ...context,
-      canEdit: Boolean(game.user?.isGM),
-      rows,
-      groups: regionCatalogGroups(rows),
-      folderListId: `${this.id ?? "region-catalog"}-folders`,
-      folders: [...new Set(rows.map((row) => row.catalogFolder).filter(Boolean))],
-      selectedRegion,
-      search: this.search,
-      specialtySearch: this.specialtySearch,
-      hasRows: rows.length > 0,
-      section: {
-        overview: this.activeSection === "overview",
-        economy: this.activeSection === "economy",
-        logistics: this.activeSection === "logistics"
+    return Boolean(saved);
+  }
+
+  async _countryAction(event) {
+    if (!game.user?.isGM) return;
+    const element = event.currentTarget;
+    const { action, countryId, tab, kind, rowId, ownerId, preset, organizationId } = element.dataset;
+    if (action === "open-races-editor") return openRacesEditorApp({ countryId: this.countryId });
+    if (action === "open-market-catalog") return openMarketCatalogEditor({ organizationId });
+    if (action === "country-tab") this.tab = tab;
+    if (action === "country-select") {
+      this.countryId = countryId;
+      this.allLocations = false;
+      this.search = this.previewSearch = "";
+    }
+    if (action === "country-add") {
+      const id = makeId("country", 12);
+      await SkyholdData.transaction((data) => {
+        const economy = normalizeMarketEconomy(data.catalog.marketEconomy, { locations: data.catalog.eventRegions });
+        economy.countries.push(normalizeMarketCountry({ id, label: "Новое государство" }));
+        data.catalog.marketEconomy = economy;
+      }, { reason: "country-catalog:add", scope: "catalog" });
+      this.countryId = id;
+      this.tab = "general";
+      this.countrySearch = "";
+      this._refreshOwner();
+    }
+    if (action === "weight-add" || action === "weight-remove") {
+      const edit = weightEdit(element);
+      return this._saveCountry((country) => edit(country.population));
+    }
+    if (action === "arrival-preset") return this._saveCountry(({ arrivals }) => {
+      arrivals.arrivalWeights = Object.fromEntries(COUNTRY_ARRIVAL_KEYS.map((key, index) => [key, presets[preset].weights[index]]));
+    });
+    if (action === "market-economy-pick-resource") return SkyholdResourceCatalogEditor.pick({
+      selectedId: element.dataset.resourceId,
+      onSelect: (resource) => this._saveCountry(({ offers }) => {
+        const offer = offers.find((row) => row.id === rowId);
+        return Boolean(offer) && setOfferResource(offer, resource);
+      }, ownerId)
+    });
+    if (action === "market-economy-add") return this._saveCountry((country) => {
+      if (kind === "country-rule") country.rules.push(defaultRule());
+      else country.offers.push({ ...defaultOffer(), forceAvailable: true, ubiquity: "specialized" });
+    });
+    if (action === "market-economy-delete") {
+      if (kind === "country") {
+        const rawLabel = element.dataset.label || rowId;
+        const safeLabel = foundry.utils?.escapeHTML?.(rawLabel) ?? String(rawLabel).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+        if (!await foundry.applications.api.DialogV2.confirm({ classes: ["fbl-skyhold"], window: { title: "Удаление государства" }, content: `<p>Удалить государство «${safeLabel}»? Если у него остались локации или связи организаций, удаление будет отменено.</p>` })) return;
+        const deleted = await this._saveCountry((country, economy, data) => {
+          economy.countries = economy.countries.filter((row) => row !== country);
+          const next = { ...data, catalog: { ...data.catalog, marketEconomy: economy } };
+          if (removedCatalogDependencies(data, next).length) {
+            ui.notifications.warn("Сначала переназначьте локации и связи организаций этой страны.");
+            return false;
+          }
+        }, rowId);
+        if (deleted && this.countryId === rowId) {
+          this.countryId = "";
+          this.requestRender({ focus: false });
+        }
+        return;
       }
-    };
+      return this._saveCountry((country) => {
+        const key = kind === "country-rule" ? "rules" : "offers";
+        country[key] = country[key].filter((row) => row.id !== rowId);
+      }, ownerId);
+    }
+    this.requestRender({ focus: false });
+  }
+
+  _countryChange(field) {
+    if (!game.user?.isGM) return;
+    const { viewField, economyField, scope, ownerId, rowId, arrival, archetype } = field.dataset;
+    if (viewField) {
+      this[viewField] = fieldValue(field);
+      return this.requestRender({ focus: false });
+    }
+    if (field.hasAttribute("data-weight-name")) {
+      const edit = weightEdit(field);
+      return this._saveCountry((country) => edit(country.population));
+    }
+    const value = field.hasAttribute("data-list") ? textList(field.value) : fieldValue(field);
+    return this._saveCountry((country) => {
+      if (arrival) country.arrivals[arrival] = Number(value);
+      else if (archetype) country.arrivals.arrivalWeights[archetype] = Number(value);
+      else {
+        const target = scope === "country" ? country : country[scope === "country-rule" ? "rules" : "offers"].find((row) => row.id === rowId);
+        if (!target || !economyField) return false;
+        target[economyField] = economyField === "priceOverrideCopper" && !field.value ? null : value;
+      }
+    }, ownerId);
+  }
+
+  _filterHub(root, key) {
+    const query = this[key].trim().toLocaleLowerCase("ru");
+    for (const row of root.querySelectorAll(`[data-filter="${key}"]`)) {
+      row.hidden = !row.dataset.searchText.toLocaleLowerCase("ru").includes(query);
+    }
   }
 
   async _onRender(context, options) {
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
+    watchCatalog(this);
     bindInputGuards(root);
     bindGlobalInputGuard(this, root);
     this._bindEvents(root);
@@ -190,12 +269,16 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
     root.addEventListener("click", (event) => {
       const element = event.target?.closest?.("[data-action]");
       if (!element || !root.contains(element)) return;
-      dispatchDelegatedAction(this, event, element, actions[String(element.dataset.action ?? "")]);
+      dispatchDelegatedAction(this, event, element, actions[element.dataset.action] ?? "_countryAction");
     }, { signal: controller.signal });
 
     root.addEventListener("change", (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
+      if (target.matches("[data-view-field], [data-weight-name], [data-arrival], [data-archetype], [data-economy-field]")) {
+        dispatchDelegatedAction(this, event, target, () => this._countryChange(target));
+        return;
+      }
       const transport = target.closest?.("[data-region-transport-mode]");
       if (transport && root.contains(transport)) {
         dispatchDelegatedAction(this, event, transport, (e) => this._onTransportModeChange(e, transport));
@@ -209,7 +292,20 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
       const field = target.closest?.("[data-region-catalog-field]");
       if (field && root.contains(field)) dispatchDelegatedAction(this, event, field, (e) => this._onRegionCatalogFieldChange(e, field));
     }, { signal: controller.signal });
+    root.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.matches("[data-new-name], [data-new-weight]")) return;
+      event.preventDefault();
+      const addBtn = target.closest("[data-weight-group]")?.querySelector('button[data-action="weight-add"]');
+      if (addBtn) addBtn.click();
+    }, { signal: controller.signal });
     root.addEventListener("input", (event) => {
+      const key = event.target.getAttribute("data-hub-search");
+      if (key) {
+        this[key] = event.target.value;
+        return this._filterHub(root, key);
+      }
       const specialtyField = event.target?.closest?.("[data-region-specialty-search]");
       if (specialtyField && root.contains(specialtyField)) {
         this.specialtySearch = String(specialtyField.value ?? "");
@@ -237,6 +333,8 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
       const target = event.target.closest?.("[draggable][data-region-id]");
       dispatchDelegatedAction(this, event, folder, () => this._saveOrder((rows) => placeCatalogRegion(rows, id, { beforeId: target?.dataset.regionId, folder: folder.dataset.regionFolder })));
     }, { signal: controller.signal });
+    this._filterHub(root, "countrySearch");
+    this._filterHub(root, "previewSearch");
     this._disclosures.bind(root);
     this._applySearch(root, this.search);
     this._applySpecialtySearch(root, this.specialtySearch);
@@ -325,11 +423,13 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
 
   async _onOpenRouteGraph(event) {
     event.preventDefault();
-    await openRouteGraphApp({ owner: this });
+    if (game.user?.isGM) await openRouteGraphApp({ owner: this });
   }
 
   _refreshOwner() {
     this._ownerNeedsRefresh = true;
+    refreshCatalogWindows(this);
+    SkyholdMarketApp.rerenderOpen();
   }
 
   async _onAddRegionOption(event) {
@@ -347,7 +447,7 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
         value = `region-${index}`;
       }
       const economy = normalizeMarketEconomy(data.catalog.marketEconomy, { locations: rows });
-      rows.push({ value, label: "Новая рыночная локация", aliases: [], countryId: economy.countries[0]?.id ?? value, marketSizeId: "town", marketSpecialtyIds: [], marketConditionId: "" });
+      rows.push({ value, label: "Новая рыночная локация", aliases: [], countryId: this.countryId || economy.countries[0]?.id || value, marketSizeId: "town", marketSpecialtyIds: [], marketConditionId: "" });
       data.catalog.eventRegions = normalizeEventRegionOptions(rows, { fallback: false });
       return value;
     }, { reason: "region-catalog:add", scope: "catalog" });
@@ -488,6 +588,7 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
   }
 
   async _onClose(options) {
+    unwatchCatalog(this);
     await super._onClose(options);
     this._delegatedAbortController?.abort?.();
     this._disclosures.close();
@@ -497,22 +598,23 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
   }
 }
 
-SkyholdRegionCatalogEditor.DEFAULT_OPTIONS = {
-  classes: ["fbl-skyhold", "fbl-skyhold-region-catalog-editor"],
+SkyholdCountryHubApp.DEFAULT_OPTIONS = {
+  id: "fbl-skyhold-country-hub",
+  classes: ["fbl-skyhold", "fbl-skyhold-country-hub"],
   tag: "section",
   window: {
-    title: "Рынки-локации, государства и логистика",
+    title: "Страны и локации",
     icon: "fa-solid fa-map-location-dot",
     resizable: true
   },
   position: {
-    width: 1120,
+    width: 1320,
     height: 760
   }
 };
 
-SkyholdRegionCatalogEditor.PARTS = {
+SkyholdCountryHubApp.PARTS = {
   body: {
-    template: `modules/${MODULE_ID}/templates/region-catalog-editor.hbs`
+    template: `modules/${MODULE_ID}/templates/country-hub-app.hbs`
   }
 };

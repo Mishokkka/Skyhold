@@ -121,3 +121,24 @@ export async function openPoliticsBalanceEditor(options = {}) {
   const module = await import("./editors/politics-balance-editor.js");
   return rememberAppClass(module.SkyholdPoliticsBalanceEditor).open(options);
 }
+
+export async function openCountryHubApp(options = {}) {
+  if (!game.user?.isGM) return;
+  await ensureSkyholdStylesheet("secondary");
+  const module = await import("./editors/country-hub-app.js");
+  return rememberAppClass(module.SkyholdCountryHubApp).open(options);
+}
+
+export async function openRacesEditorApp(options = {}) {
+  if (!game.user?.isGM) return;
+  await ensureSkyholdStylesheet("secondary");
+  const module = await import("./editors/races-editor-app.js");
+  return rememberAppClass(module.SkyholdRacesEditorApp).open(options);
+}
+
+export async function openMarketCatalogEditor(options = {}) {
+  if (!game.user?.isGM) return;
+  await ensureSkyholdStylesheet("secondary");
+  const module = await import("./editors/market-catalog-editor.js");
+  return rememberAppClass(module.SkyholdMarketCatalogEditor).open(options);
+}

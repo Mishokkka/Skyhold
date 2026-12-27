@@ -560,11 +560,11 @@ export function checkContentPackCharacterization() {
     normalizePerson(savedHalfElf);
     assert.equal(savedHalfElf.age, 120, "normalizePerson must not silently truncate saved half-elf ages on read");
     assert.equal(savedHalfElf.ageGroup, "Ст", "saved 120-year-old half-elf must resolve to elder group");
-    const beliefSelectOptions = ResidentDomain._beliefOptions("Своя секта");
+    const suggestions = ResidentDomain._beliefSuggestions({}, { people: { list: [{ belief: "Своя секта" }] } }, false);
     for (const belief of CANONICAL_BELIEFS) {
-      assert.ok(beliefSelectOptions.some((opt) => opt.value === belief), `resident editor must offer canonical belief ${belief}`);
+      assert.ok(suggestions.includes(belief), `resident editor must offer canonical belief ${belief}`);
     }
-    assert.ok(beliefSelectOptions.some((opt) => opt.value === "Своя секта" && opt.selected), "resident editor must preserve custom selected belief");
+    assert.ok(suggestions.includes("Своя секта"), "resident editor must preserve custom selected belief");
     assert.ok(CULTURE_PROFILES["Ройу Сагеки"].surnames.includes("Мацукари"), "Royu Sageki must use Japanese names/surnames");
     assert.ok(CULTURE_PROFILES["Сарройо"].surnames.includes("Ван"), "Sarroyo must use Chinese names/surnames");
     const withSeededRandom = (seed, fn) => {

@@ -333,6 +333,13 @@
   }
 }
 
+.fbl-skyhold-app .window-content { container: skyhold-window / inline-size; }
+@container skyhold-window (max-width: 760px) {
+  .fbls-shell { overflow-y: auto; }
+  .fbls-shell > .fbls-content { flex: 1 0 22rem; }
+  .fbls-shell > :is(header, nav, footer) { flex-shrink: 0; }
+}
+
 @container skyhold-header (max-width: 620px) {
   .fbls-form-grid.two-fields {
     grid-template-columns: minmax(0, 1fr);

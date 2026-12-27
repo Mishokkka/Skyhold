@@ -78,7 +78,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const data = SkyholdData.get();
+    const data = SkyholdData.view();
     const { holding, index: holdingIndex } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
     const manager = this._manager();
     const people = holding?.people?.list ?? [];
@@ -99,7 +99,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
       holdingId: this.holdingId,
       holdingIndex,
       holdingName: holding?.name || "Владение",
-      person: prepared,
+      person: prepared ? { ...prepared, beliefSuggestions: manager._beliefSuggestions(data, holding, Boolean(game.user?.isGM)) } : null,
       draftPerson: canEdit ? person : null,
       canWriteField: canEdit ? (path) => canWriteResidentEditorField(data, {
         holdingIndex, personIndex: people.indexOf(person), person

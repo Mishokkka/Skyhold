@@ -503,8 +503,43 @@
 }
 
 @container skyhold-header (max-width: 760px) {
-  .fbls-header-statline { grid-template-columns: minmax(0, 1fr); }
-  .fbls-header-statline :is(.fbls-development-strip, .fbls-faith-stat, .fbls-right-stats) { grid-column: auto; }
+  .fbls-header-control-band {
+    gap: 0.28rem;
+    margin-bottom: 0.22rem;
+  }
+
+  .fbls-header-select-main.compact-name {
+    flex: 1 1 11rem;
+    max-width: none;
+  }
+
+  .fbls-header-calendar-box,
+  .fbls-header-calendar-last {
+    flex: 1 1 10.5rem;
+    min-width: 9rem;
+    max-width: none;
+  }
+
+  .fbls-header-statline {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.28rem;
+  }
+
+  .fbls-header-statline .fbls-development-strip {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .fbls-header-statline .fbls-faith-stat {
+    grid-column: 2;
+  }
+
+  .fbls-header-statline .fbls-right-stats {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
   .fbls-authority-strip {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -512,16 +547,5 @@
   .fbls-authority-strip > span {
     grid-column: 1 / -1;
     white-space: normal;
-  }
-
-  .fbls-header-select-main.compact-name,
-  .fbls-header-calendar-box,
-  .fbls-header-calendar-last {
-    flex-basis: 100%;
-    max-width: none;
-  }
-
-  .fbls-header-statline .fbls-development-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -448,3 +448,14 @@
     margin-left: 0;
   }
 }
+
+@container skyhold-header (max-width: 760px) {
+  .fbl-skyhold .fbls-footer {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 0.35rem 0.65rem;
+    min-width: 0;
+  }
+  .fbl-skyhold .fbls-footer > span { white-space: normal; overflow: visible; min-width: 0; }
+  .fbl-skyhold .fbls-people-tabs { flex-wrap: wrap; min-width: 0; }
+}

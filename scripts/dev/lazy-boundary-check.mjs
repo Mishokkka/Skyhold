@@ -94,6 +94,8 @@ const lazyModules = [
   "scripts/apps/arrivals-board.js",
   "scripts/apps/mass-combat.js",
   "scripts/apps/market-app.js",
+  "scripts/apps/editors/country-hub-app.js",
+  "scripts/apps/editors/races-editor-app.js",
   "scripts/apps/politics-app.js",
   "scripts/apps/tenday-app.js",
   "scripts/apps/workforce-planner-app.js",

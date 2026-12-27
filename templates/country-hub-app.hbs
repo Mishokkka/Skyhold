@@ -1,0 +1,448 @@
+<section class="fbls-body-text fbls-country-hub-shell">
+{{#if canEdit}}
+  <aside class="fbls-country-sidebar">
+    <header class="fbls-country-sidebar-head">
+      <div>
+        <strong>Государства</strong>
+        <span class="fbls-chip is-compact">{{countryCount}}</span>
+      </div>
+      <button type="button" class="fbls-icon-button" data-action="country-add" title="Добавить государство" aria-label="Добавить государство"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+    </header>
+    <label class="fbls-search fbls-country-search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input class="fbls-control" type="search" aria-label="Поиск страны" placeholder="Найти страну…" data-hub-search="countrySearch" value="{{countrySearch}}" autocomplete="off" />
+    </label>
+    <nav class="fbls-country-list" data-render-scroll-key="countries" aria-label="Список государств мира">
+      {{#each countries}}
+      <button type="button" class="fbls-country-item {{#if selected}}is-active{{/if}} {{#unless active}}is-disabled{{/unless}}" data-action="country-select" data-country-id="{{id}}" data-filter="countrySearch" data-search-text="{{searchText}}" aria-pressed="{{selected}}">
+        <span class="fbls-country-tone-dot {{conditionTone}}" title="{{conditionLabel}}" aria-hidden="true"></span>
+        <span class="fbls-country-item-copy">
+          <strong>{{label}}</strong>
+          <small>{{conditionLabel}} · {{locationCount}} лок.</small>
+        </span>
+        <span class="fbls-country-item-flags">
+          {{#if hidden}}<i class="fa-solid fa-eye-slash" title="Скрыто (только ГМ)" aria-hidden="true"></i>{{/if}}
+          {{#unless active}}<i class="fa-solid fa-pause" title="Отключено" aria-hidden="true"></i>{{/unless}}
+        </span>
+      </button>
+      {{else}}
+      <p class="fbls-empty">Государств пока нет.</p>
+      {{/each}}
+    </nav>
+  </aside>
+
+  <div class="fbls-country-work">
+    <header class="fbls-country-hero">
+      <div class="fbls-country-hero-title">
+        <span class="fbls-country-kicker">GM · государство и локации</span>
+        {{#if selectedCountry}}
+          <div class="fbls-country-hero-line">
+            <h2 class="fbls-heading-title">{{selectedCountry.label}}</h2>
+            <span class="fbls-chip is-compact fbls-country-tone-chip {{selectedConditionTone}}">{{selectedConditionLabel}}</span>
+            {{#if selectedCountryHidden}}<span class="fbls-chip is-compact"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> ГМ</span>{{/if}}
+            {{#unless selectedCountryActive}}<span class="fbls-chip is-compact"><i class="fa-solid fa-pause" aria-hidden="true"></i> Откл.</span>{{/unless}}
+          </div>
+        {{else}}
+          <h2 class="fbls-heading-title">Добавьте первое государство</h2>
+        {{/if}}
+      </div>
+      <div class="fbls-action-group fbls-country-hero-actions">
+        <button type="button" class="fbls-button compact" data-action="region-graph-open"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> Карта связей</button>
+        <button type="button" class="fbls-button compact" data-action="open-races-editor"><i class="fa-solid fa-users" aria-hidden="true"></i> Настройки рас</button>
+        <button type="button" class="fbls-button compact" data-action="open-market-catalog"><i class="fa-solid fa-shop" aria-hidden="true"></i> Каталог рынка</button>
+        {{#if selectedCountry}}
+          <button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="country" data-row-id="{{countryId}}" data-label="{{selectedCountry.label}}" title="Удалить государство {{selectedCountry.label}}" aria-label="Удалить государство {{selectedCountry.label}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        {{/if}}
+      </div>
+    </header>
+
+    {{#if selectedCountry}}
+    <nav class="fbls-country-tabs" aria-label="Разделы государства">
+      {{#each tabs}}
+      <button type="button" class="fbls-subnav-tab is-expanded {{#if selected}}is-active{{/if}}" data-action="country-tab" data-tab="{{key}}" aria-pressed="{{selected}}">
+        <i class="{{icon}}" aria-hidden="true"></i>
+        <span>{{label}}</span>
+        <small>{{hint}}</small>
+      </button>
+      {{/each}}
+    </nav>
+    {{/if}}
+
+    {{#if page.locations}}
+    <div class="fbls-country-locations">
+      <div class="fbls-country-locations-bar">
+        <label class="fbls-checkbox-label fbls-choice-toggle"><input type="checkbox" data-view-field="allLocations" {{#if allLocations}}checked{{/if}} /><span>Показать все локации мира</span></label>
+        <div class="fbls-action-group">
+          <button type="button" class="fbls-button fbls-button-role compact primary" data-action="region-catalog-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Локация</button>
+        </div>
+      </div>
+      <div class="fbls-region-studio">
+        <aside class="fbls-region-sidebar">
+          <label class="fbls-search fbls-region-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-region-search value="{{search}}" placeholder="Найти локацию, страну…" autocomplete="off" /></label>
+          <div class="fbls-region-sidebar-meta"><span>Рынки-локации</span><strong data-region-visible-count>{{rows.length}}</strong></div>
+          <nav class="fbls-region-card-list" data-render-scroll-key="region-list" aria-label="Рыночные локации мира">
+            {{#each groups}}
+            <details class="fbls-region-folder" data-region-folder="{{name}}" data-fbls-disclosure="{{key}}" open>
+              <summary aria-label="Папка {{label}}"><i class="fa-solid fa-folder" aria-hidden="true"></i><strong>{{label}}</strong><span class="fbls-chip is-compact">{{rows.length}}</span></summary>
+              {{#if @root.canEdit}}<div class="fbls-toolbar fbls-region-folder-tools"><small>Порядок папки</small><div class="fbls-action-group"><button type="button" class="fbls-icon-button" data-action="region-folder-move" data-folder="{{name}}" data-delta="-1" aria-label="Папку {{label}} выше" title="Папку выше" {{#unless canMoveUp}}disabled{{/unless}}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="fbls-icon-button" data-action="region-folder-move" data-folder="{{name}}" data-delta="1" aria-label="Папку {{label}} ниже" title="Папку ниже" {{#unless canMoveDown}}disabled{{/unless}}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button></div></div>{{/if}}
+              {{#each rows}}
+              <div class="fbls-region-list-row" data-region-id="{{value}}" data-region-search-text="{{searchText}}" {{#if @root.canEdit}}draggable="true"{{/if}}>
+                <button type="button" class="fbls-region-card {{#if selected}}active{{/if}} {{#unless marketEnabled}}is-disabled{{/unless}}" data-action="region-catalog-select" data-id="{{value}}" data-region-id="{{value}}" data-fbls-tooltip="{{label}} · {{countryLabel}}">
+                  <span class="fbls-region-card-state {{marketConditionTone}}"><i class="fa-solid {{#if marketEnabled}}fa-check{{else}}fa-pause{{/if}}" aria-hidden="true"></i></span>
+                  <span class="fbls-region-card-copy"><strong>{{label}}</strong><small>{{countryLabel}} · {{marketSizeLabel}}</small></span>
+                  <span class="fbls-region-card-meta"><em>{{marketConditionLabel}}</em><small><i class="fa-solid fa-route" aria-hidden="true"></i> {{marketLinkCount}}</small></span>
+                </button>
+                {{#if @root.canEdit}}<div class="fbls-action-group fbls-region-order-actions"><button type="button" class="fbls-icon-button" data-action="region-catalog-move" data-region-id="{{value}}" data-delta="-1" aria-label="{{label}} выше в папке" title="Локацию выше" {{#unless canMoveUp}}disabled{{/unless}}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="fbls-icon-button" data-action="region-catalog-move" data-region-id="{{value}}" data-delta="1" aria-label="{{label}} ниже в папке" title="Локацию ниже" {{#unless canMoveDown}}disabled{{/unless}}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button></div>{{/if}}
+              </div>
+              {{/each}}
+            </details>
+            {{else}}<p class="fbls-empty">У этой страны пока нет локаций.</p>{{/each}}
+          </nav>
+        </aside>
+
+        <main class="fbls-region-detail">
+          {{#if selectedRegion}}
+            <header class="fbls-region-detail-hero">
+              <span class="fbls-region-detail-icon"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span>
+              <div><h3 class="fbls-heading-section">{{selectedRegion.label}}</h3><p>{{selectedRegion.countryLabel}} · {{selectedRegion.marketSizeLabel}} · {{selectedRegion.marketConditionLabel}}</p></div>
+              {{#if canEdit}}<button type="button" class="fbls-icon-button danger" data-action="region-catalog-delete" data-region-id="{{selectedRegion.value}}" title="Удалить локацию" aria-label="Удалить локацию {{selectedRegion.label}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>{{/if}}
+            </header>
+
+            <nav class="fbls-region-detail-tabs" aria-label="Разделы редактора локации">
+              <button type="button" class="{{#if section.overview}}active{{/if}}" data-action="region-editor-section" data-id="overview" data-section="overview"><i class="fa-solid fa-address-card" aria-hidden="true"></i> Основное</button>
+              <button type="button" class="{{#if section.economy}}active{{/if}}" data-action="region-editor-section" data-id="economy" data-section="economy"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Локальные коэффициенты</button>
+              <button type="button" class="{{#if section.logistics}}active{{/if}}" data-action="region-editor-section" data-id="logistics" data-section="logistics"><i class="fa-solid fa-route" aria-hidden="true"></i> Логистика</button>
+            </nav>
+
+            <div class="fbls-region-detail-scroll" data-render-scroll-key="region-detail">
+              {{#if section.overview}}
+                <section class="fbls-region-panel">
+                  <header><div><h4 class="fbls-heading-section">Идентификация точки</h4><p>ID используется поселениями и связями карты; название можно менять свободно.</p></div></header>
+                  <div class="fbls-region-form-grid three">
+                    <label class="fbls-field"><span>Название локации</span><input class="fbls-control" type="text" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="label" value="{{selectedRegion.label}}" /></label>
+                    <label class="fbls-field"><span>Стабильный ID</span><input class="fbls-control" type="text" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="value" value="{{selectedRegion.value}}" /></label>
+                    <label class="fbls-field"><span>Синонимы</span><input class="fbls-control" type="text" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="aliases" value="{{selectedRegion.aliasesText}}" placeholder="через запятую" /></label>
+                    <label class="fbls-field fbls-field-wide"><span>Папка в списке</span><input class="fbls-control" type="text" maxlength="120" list="{{folderListId}}" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="catalogFolder" value="{{selectedRegion.catalogFolder}}" placeholder="Без папки" /><datalist id="{{folderListId}}">{{#each folders}}<option value="{{this}}"></option>{{/each}}</datalist></label>
+                    <p class="fbls-field-wide fbls-muted-text">Введите имя новой папки или перетащите локацию в существующую. Пустое поле — без папки.</p>
+                  </div>
+                </section>
+
+                <section class="fbls-region-panel">
+                  <header><div><h4>Место в экономике мира</h4><p>Государство задаёт общий характер, размер — глубину ассортимента, состояние — временную ситуацию именно здесь.</p></div></header>
+                  <div class="fbls-region-form-grid three">
+                    <label class="fbls-field"><span>Государство</span><select class="fbls-control" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="countryId">{{#each selectedRegion.countryOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                    <label class="fbls-field"><span>Размер рынка</span><select class="fbls-control" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketSizeId">{{#each selectedRegion.marketSizeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                    <label class="fbls-field"><span>Локальное состояние</span><select class="fbls-control" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketConditionId">{{#each selectedRegion.marketConditionOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                    <label class="fbls-field wide"><span>Теги локации</span><input class="fbls-control" type="text" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketTags" value="{{selectedRegion.marketTagsText}}" placeholder="столица, север, пограничье" /></label>
+                  </div>
+                  <div class="fbls-region-switch-grid">
+                    <label class="fbls-region-switch fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Торговля доступна. Отключённая локация остаётся на карте, но не предлагает рынок."><input type="checkbox" data-type="checkbox" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketEnabled" {{#if selectedRegion.marketEnabled}}checked{{/if}} /><span>Торговля доступна</span></label>
+                  </div>
+                  <label class="fbls-field fbls-region-wide-field"><span>Заметки о локации и текущем состоянии</span><textarea class="fbls-control" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketNotes" rows="3">{{selectedRegion.marketNotes}}</textarea></label>
+                </section>
+
+                <section class="fbls-region-panel">
+                  <header><div><h4>Специализации рынка</h4><p>Можно сочетать несколько модификаторов: например «рыболовный порт», «коптильни» и «военно-морская база».</p></div><span class="fbls-region-link-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> {{selectedRegion.marketSpecialtyCount}} выбрано</span></header>
+                  <label class="fbls-search fbls-region-specialty-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-region-specialty-search value="{{specialtySearch}}" placeholder="Найти специализацию…" /><small>Показано: <b data-region-specialty-visible-count>{{selectedRegion.marketSpecialtyOptions.length}}</b></small></label>
+                  <div class="fbls-region-specialties" data-render-scroll-key="region-specialties">
+                    {{#each selectedRegion.marketSpecialtyGroups}}
+                    <section class="fbls-region-specialty-group" data-region-specialty-group><h5>{{label}} <span class="fbls-chip is-compact">{{rows.length}}</span></h5><div class="fbls-region-specialty-grid">
+                    {{#each rows}}
+                      <label class="{{#if selected}}is-selected{{/if}}" data-fbls-tooltip="{{category}} · {{description}}" data-region-specialty-search-text="{{label}} {{category}} {{description}} {{id}}"><input type="checkbox" data-type="checkbox" data-region-id="{{@root.selectedRegion.value}}" data-region-specialty-id="{{id}}" {{#if selected}}checked{{/if}} /><span class="fbls-choice-card is-dense"><i class="{{icon}}" aria-hidden="true"></i><strong>{{label}}</strong></span></label>
+                    {{/each}}</div></section>{{/each}}
+                  </div>
+                </section>
+              {{/if}}
+
+              {{#if section.economy}}
+                <section class="fbls-region-panel">
+                  <header><div><h4>Локальные коэффициенты</h4><p>Редкое исключение поверх государства, состояния, размера и специализаций. Оставьте 1,00, если отдельная корректировка не нужна.</p></div></header>
+                  <div class="fbls-region-factor-guide"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><div><strong>Порядок расчёта</strong><p>Коэффициенты перемножаются. Например: разрушенная страна 1,45 × дорогая удалённая локация 1,10 = цена ×1,60. Пошлина локации прибавляется к государственной.</p></div></div>
+                  <div class="fbls-region-factor-grid">
+                    <label class="fbls-field"><span><strong>Цена</strong><small>1,20 = на 20% дороже.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketPriceFactor" value="{{selectedRegion.marketPriceFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Наличие</strong><small>0,50 = вдвое меньше.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketAvailabilityFactor" value="{{selectedRegion.marketAvailabilityFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Доставка</strong><small>Цена маршрута и обработки.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketDeliveryFactor" value="{{selectedRegion.marketDeliveryFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Время</strong><small>Срок перевозки.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketTimeFactor" value="{{selectedRegion.marketTimeFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Риск</strong><small>Утрата и задержка.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketRiskFactor" value="{{selectedRegion.marketRiskFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Экспорт</strong><small>Дополнительно меняет запас.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketExportFactor" value="{{selectedRegion.marketExportFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Импорт</strong><small>Цена покупок для поселения здесь.</small></span><input class="fbls-control" type="number" min="0.25" max="4" step="0.05" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketImportFactor" value="{{selectedRegion.marketImportFactor}}" placeholder="1.00" /></label>
+                    <label class="fbls-field"><span><strong>Местная ввозная пошлина</strong><small>0,10 добавляет 10% к ввозной ставке страны назначения.</small></span><input class="fbls-control" type="number" min="0" max="1" step="0.01" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketTaxRate" value="{{selectedRegion.marketTaxRate}}" placeholder="0.00" /></label>
+                  </div>
+                </section>
+              {{/if}}
+
+              {{#if section.logistics}}
+                <section class="fbls-region-panel">
+                  <header><div><h4>География и транспорт</h4><p>Способы доставки ограничивают допустимые рёбра на карте маршрутов.</p></div><span class="fbls-region-link-badge"><i class="fa-solid fa-link" aria-hidden="true"></i> {{selectedRegion.marketLinkCount}} связей</span></header>
+                  <div class="fbls-region-form-grid two"><label class="fbls-field"><span>Материк / остров ID</span><input class="fbls-control" type="text" data-region-id="{{selectedRegion.value}}" data-region-catalog-field="marketLandmassId" value="{{selectedRegion.marketLandmassId}}" placeholder="griston" /></label></div>
+                  <div class="fbls-region-transport-grid">
+                    {{#each selectedRegion.marketTransportOptions}}<label class="fbls-choice-card is-dense fbls-region-transport"><input type="checkbox" data-type="checkbox" data-region-id="{{../selectedRegion.value}}" data-region-transport-mode="{{value}}" {{#if selected}}checked{{/if}} /><span><i class="{{icon}}" aria-hidden="true"></i>{{label}}</span></label>{{/each}}
+                  </div>
+                  <button type="button" class="fbls-region-route-callout" data-action="region-graph-open"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span><strong>Открыть визуальную карту маршрутов</strong><small>Расстояния, промежуточные точки, транспорт и направления редактируются на графе.</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                </section>
+              {{/if}}
+            </div>
+          {{else}}
+            <div class="fbls-empty-state fbls-region-empty-state"><i class="fa-solid fa-map" aria-hidden="true"></i><h3>Добавьте первую рыночную локацию</h3><p>Она станет точкой на карте и рынком выбранного государства.</p></div>
+          {{/if}}
+        </main>
+      </div>
+    </div>
+    {{else}}
+    <div class="fbls-country-page" data-render-scroll-key="country-{{countryId}}">
+      {{#if page.general}}
+        <section class="fbls-economy-card">
+          <header><div><h4>Карточка государства</h4><p>Долговременный профиль страны; временный кризис задаётся состоянием.</p></div></header>
+          <div class="fbls-economy-form-grid three">
+            <label class="wide fbls-field"><span>Название</span><input type="text" value="{{selectedCountry.label}}" data-economy-field="label" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+            <label class="fbls-field"><span>Стабильный ID</span><input type="text" value="{{selectedCountry.id}}" disabled /></label>
+            <label class="fbls-field"><span>Состояние страны</span><select data-economy-field="conditionId" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{#each selectedCountry.conditionOptions}}<option value="{{value}}" {{#if disabled}}disabled{{/if}} {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label class="fbls-field"><span>Видимость</span><select data-economy-field="visibility" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{#each selectedCountry.visibilityOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label class="fbls-field"><span>Торговый режим</span><select data-economy-field="tradeRegime" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{#each selectedCountry.regimeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label class="fbls-field"><span>Ввозная пошлина</span><input type="number" min="0" max="1" step="0.01" value="{{selectedCountry.taxRate}}" data-type="number" data-economy-field="taxRate" data-scope="country" data-owner-id="{{selectedCountry.id}}" /><small>В стране назначения; местная пошлина прибавляется к ней.</small></label>
+            <label class="fbls-field"><span>Вывозная пошлина</span><input type="number" min="0" max="1" step="0.01" value="{{selectedCountry.exportTaxRate}}" data-type="number" data-economy-field="exportTaxRate" data-scope="country" data-owner-id="{{selectedCountry.id}}" /><small>В стране отправления.</small></label>
+            <label class="wide fbls-field"><span>Теги для поиска (не влияют на цены и доступность)</span><input type="text" value="{{selectedCountry.tagsText}}" data-list data-economy-field="tags" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+            <label class="wide fbls-field"><span>Описание</span><textarea rows="3" data-economy-field="description" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{selectedCountry.description}}</textarea></label>
+            <label class="fbls-economy-switch wide fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Государство участвует в торговле. Отключение скрывает все его рынки-локации."><input type="checkbox" data-type="checkbox" data-economy-field="active" data-scope="country" data-owner-id="{{selectedCountry.id}}" {{#if selectedCountry.active}}checked{{/if}} /><span>Торговля страны активна</span></label>
+          </div>
+        </section>
+        <section class="fbls-economy-card">
+          <header><div><h4>Общие коэффициенты</h4><p>Применяются ко всему рынку страны до локальных специализаций.</p></div></header>
+          <div class="fbls-economy-factor-grid">
+            <label><span>Цена<small>1,20 = +20%</small></span><input type="number" min="0.05" step="0.05" value="{{selectedCountry.priceFactor}}" data-type="number" data-economy-field="priceFactor" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+            <label><span>Запас<small>0,50 = вдвое меньше</small></span><input type="number" min="0" step="0.05" value="{{selectedCountry.stockFactor}}" data-type="number" data-economy-field="stockFactor" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+            <label><span>Доставка<small>Стоимость пути</small></span><input type="number" min="0.05" step="0.05" value="{{selectedCountry.deliveryFactor}}" data-type="number" data-economy-field="deliveryFactor" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+            <label><span>Время<small>Срок маршрута</small></span><input type="number" min="0.05" step="0.05" value="{{selectedCountry.timeFactor}}" data-type="number" data-economy-field="timeFactor" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+            <label><span>Риск<small>Утрата и задержка</small></span><input type="number" min="0.05" step="0.05" value="{{selectedCountry.riskFactor}}" data-type="number" data-economy-field="riskFactor" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
+          </div>
+        </section>
+      {{/if}}
+
+      {{#if page.economy}}
+        <section class="fbls-economy-card">
+          <header><div><h4>Правила характера рынка</h4><p>Применяются к товарам по тегам или ID ресурса. Например, винодельческая страна производит wine, но потребляет iron.</p></div>{{#if canEdit}}<button type="button" class="fbls-button compact" data-action="market-economy-add" data-kind="country-rule"><i class="fa-solid fa-plus" aria-hidden="true"></i> Правило</button>{{/if}}</header>
+          <div class="fbls-economy-rule-list">
+            {{#each selectedCountry.rules}}
+              <article class="fbls-economy-rule {{#unless active}}is-disabled{{/unless}}" data-economy-card>
+                <label class="fbls-economy-check"><input type="checkbox" aria-label="Включить строку {{id}}" data-type="checkbox" data-economy-field="active" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" {{#if active}}checked{{/if}} /><span></span></label>
+                <label class="fbls-field"><span>Название</span><input type="text" value="{{label}}" data-economy-field="label" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" /></label>
+                <label class="fbls-field"><span>Режим</span><select data-economy-field="mode" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}">{{#each modeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                <label class="fbls-field"><span>Теги товаров</span><input type="text" value="{{targetTagsText}}" data-list data-economy-field="targetTags" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" placeholder="Теги: food, wine" /></label>
+                <label class="fbls-field"><span>ID ресурсов</span><input type="text" value="{{resourceIdsText}}" data-list data-economy-field="resourceIds" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" placeholder="ID ресурсов" /></label>
+                <label class="fbls-field"><span>Запас</span><input type="number" step="0.05" value="{{stockFactor}}" data-type="number" data-economy-field="stockFactor" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" /></label>
+                <label class="fbls-field"><span>Цена</span><input type="number" step="0.05" value="{{priceFactor}}" data-type="number" data-economy-field="priceFactor" data-scope="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" /></label>
+                <button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="country-rule" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" aria-label="Удалить правило {{label}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+              </article>
+            {{else}}<p class="fbls-empty">Нет дополнительных товарных правил. Общие коэффициенты, состояние и пошлины страны продолжают действовать.</p>{{/each}}
+          </div>
+        </section>
+
+        <section class="fbls-economy-card">
+          <header><div><h4>Уникальные товары государства</h4><p>Добавляются поверх стандартного ассортимента во всех локациях страны.</p></div>{{#if canEdit}}<button type="button" class="fbls-button compact" data-action="market-economy-add" data-kind="country-offer"><i class="fa-solid fa-plus" aria-hidden="true"></i> Товар</button>{{/if}}</header>
+          <div class="fbls-economy-compact-offers">
+            {{#each selectedCountry.offers}}
+              <article data-economy-card>
+                <i class="{{displayIcon}}" aria-hidden="true"></i>
+                <button type="button" class="fbls-economy-resource-button" data-action="market-economy-pick-resource" data-scope="country-offer" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" data-resource-id="{{resourceId}}"><strong>{{displayName}}</strong><small>{{resourceId}}</small></button>
+                <label class="fbls-field"><span>Цена, ММ</span><input type="number" min="1" step="1" value="{{priceOverrideValue}}" placeholder="Каталог: {{canonicalPriceCopper}}" data-type="number" data-economy-field="priceOverrideCopper" data-scope="country-offer" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" data-rerender title="Пусто — наследовать цену ресурса; сейчас {{effectivePriceCopper}} ММ" /></label>
+                <label class="fbls-field"><span>Множитель</span><input type="number" min="0.05" max="20" step="0.05" value="{{priceFactor}}" data-type="number" data-economy-field="priceFactor" data-scope="country-offer" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" data-rerender title="Коэффициент цены товара" /></label>
+                <label class="fbls-field"><span>Запас</span><input type="number" min="0" step="1" value="{{baseStock}}" data-type="number" data-economy-field="baseStock" data-scope="country-offer" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" title="Запас" /></label>
+                <label class="fbls-field"><span>Сложность УРС</span><input type="number" min="0" max="100" step="1" value="{{accessDifficulty}}" data-type="number" data-economy-field="accessDifficulty" data-scope="country-offer" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" title="Сложность УРС товара" /></label>
+                <button type="button" class="fbls-icon-button danger" data-action="market-economy-delete" data-kind="country-offer" data-owner-id="{{../selectedCountry.id}}" data-row-id="{{id}}" aria-label="Удалить товар {{displayName}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+              </article>
+            {{else}}<p class="fbls-empty">Нет уникальных национальных товаров.</p>{{/each}}
+          </div>
+        </section>
+
+        <section class="fbls-economy-card">
+          <header><div><h4>Организации в стране</h4><p>Доли присутствия торговых домов, гильдий и перевозчиков.</p></div><span class="fbls-chip is-compact">{{organizations.length}}</span></header>
+          <div class="fbls-country-org-list">
+            {{#each organizations}}
+              <div class="fbls-country-org-row">
+                <div class="fbls-country-org-copy">
+                  <strong>{{label}}{{#if hidden}} <i class="fa-solid fa-eye-slash" title="Только ГМ" aria-hidden="true"></i>{{/if}}</strong>
+                  <div class="fbls-cluster">
+                    {{#each roleChips}}<span class="fbls-chip is-compact"><i class="{{icon}}" aria-hidden="true"></i> {{label}}: <b>{{sharePct}}%</b></span>{{/each}}
+                  </div>
+                </div>
+                <button type="button" class="fbls-button compact" data-action="open-market-catalog" data-organization-id="{{id}}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Открыть</button>
+              </div>
+            {{else}}
+              <p class="fbls-empty">В этой стране пока нет активных организаций.</p>
+            {{/each}}
+          </div>
+        </section>
+
+        <section class="fbls-economy-card">
+          <header>
+            <div><h4>GM-предпросмотр: итоговый рынок</h4><p>Расчёт до котировок организаций с учётом страны, состояния, размера и специализаций выбранной локации.</p></div>
+            <span class="fbls-chip is-compact">{{previewCount}} поз.</span>
+          </header>
+          {{#if hasPreviewLocations}}
+            <div class="fbls-country-preview-tools">
+              <label class="fbls-field">
+                <span>Локация</span>
+                <select class="fbls-control" aria-label="Локация рынка" data-view-field="previewId">{{#each previewLocations}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+              </label>
+              <label class="fbls-field">
+                <span>Фильтр товаров</span>
+                <span class="fbls-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-hub-search="previewSearch" aria-label="Поиск товара" value="{{previewSearch}}" placeholder="Найти товар или ID…" autocomplete="off" /></span>
+              </label>
+            </div>
+            <div class="fbls-country-preview-table-wrap">
+              <table class="fbls-table fbls-country-preview-table">
+                <thead><tr><th>Товар</th><th>Цена</th><th>Запас</th><th>Спрос</th><th>Доступность</th></tr></thead>
+                <tbody>
+                  {{#each previewRows}}
+                    <tr data-filter="previewSearch" data-search-text="{{label}} {{resourceId}}">
+                      <td><strong>{{label}}</strong><small>{{resourceId}}</small></td>
+                      <td title="{{priceTitle}}">{{priceText}}</td>
+                      <td>{{stock}}</td>
+                      <td>{{demand}}</td>
+                      <td>{{mode}} · УРС {{accessDifficulty}}</td>
+                    </tr>
+                  {{else}}
+                    <tr><td colspan="5" class="fbls-empty">Нет доступных товаров на этом рынке.</td></tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </div>
+          {{else}}
+            <p class="fbls-empty">Добавьте хотя бы одну локацию во вкладке «Локации», чтобы увидеть итоговый рынок.</p>
+          {{/if}}
+        </section>
+      {{/if}}
+
+      {{#if page.population}}
+        <section class="fbls-region-panel">
+          <header><div><h4>Итоговое распределение верований в стране</h4><p>Живой расчёт с учётом состава рас страны и доли их ассимиляции из «Настроек рас».</p></div></header>
+          {{#if overallFaithBars.length}}
+            <div class="fbls-demo-bars">
+              {{#each overallFaithBars}}
+                <div class="fbls-demo-bar-row">
+                  <div class="fbls-demo-bar-head"><span>{{name}}</span><strong>{{pctText}}</strong></div>
+                  <div class="fbls-demo-bar-track"><span style="width: {{barWidth}}"></span></div>
+                </div>
+              {{/each}}
+            </div>
+          {{else}}
+            <p class="fbls-empty">Верования не заданы — жителям будет присваиваться «Не указано».</p>
+          {{/if}}
+        </section>
+
+        <section class="fbls-region-panel" data-weight-group="races">
+          <header>
+            <div><h4>Расы страны и их итоговые верования</h4><p>{{#if hasExplicitRaces}}Относительные веса 9 канонических рас; справа показаны итоговые религии каждой расы в этой стране.{{else}}Веса не заданы — временно используются профили культур страны по умолчанию.{{/if}}</p></div>
+            <button type="button" class="fbls-button compact" data-action="open-races-editor"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Настроить расы</button>
+          </header>
+          <div class="fbls-demo-race-list">
+            {{#each races}}
+              <div class="fbls-demo-race-row {{#unless hasWeight}}is-muted{{/unless}}">
+                <div class="fbls-demo-race-name">
+                  <strong>{{label}}</strong>
+                  <span class="fbls-chip is-compact">{{sexLabel}}</span>
+                </div>
+                <label class="fbls-demo-weight-input">
+                  <input class="fbls-control" type="number" min="0" max="10000" step="any" value="{{weight}}" data-weight-name="{{id}}" aria-label="Вес расы {{label}}" />
+                </label>
+                <span class="fbls-chip is-compact fbls-demo-share-chip">{{share}}</span>
+                <div class="fbls-demo-race-faiths">
+                  {{#each faithBars}}<span class="fbls-chip is-compact">{{name}} <b>{{pctText}}</b></span>{{else}}<span class="fbls-muted-text">—</span>{{/each}}
+                </div>
+              </div>
+            {{/each}}
+          </div>
+        </section>
+
+        <datalist id="{{beliefListId}}">{{#each suggestions}}<option value="{{this}}"></option>{{/each}}</datalist>
+        <div class="fbls-demo-two-col">
+          {{#each weightGroups}}
+            <section class="fbls-region-panel fbls-stack" data-weight-group="{{key}}">
+              <header><div><h4>{{label}}</h4></div><span class="fbls-chip is-compact">{{entries.length}}</span></header>
+              <div class="fbls-weight-list">
+                {{#each entries}}
+                  <div class="fbls-weight-row">
+                    <strong class="fbls-weight-name">{{name}}</strong>
+                    <span class="fbls-chip is-compact fbls-demo-share-chip">{{shareText}}</span>
+                    <input class="fbls-control" type="number" min="0" max="10000" step="any" value="{{weight}}" data-weight-name="{{name}}" aria-label="Вес {{name}}" />
+                    <button type="button" class="fbls-icon-button danger" data-action="weight-remove" data-weight-name="{{name}}" aria-label="Удалить {{name}}" title="Удалить {{name}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                  </div>
+                {{else}}
+                  <p class="fbls-empty">{{emptyText}}</p>
+                {{/each}}
+              </div>
+              <div class="fbls-weight-add-row">
+                {{#if isSelect}}
+                  {{#if hasChoices}}
+                    <select class="fbls-control" aria-label="Выбрать культуру" data-new-name>{{#each choices}}<option value="{{this}}">{{this}}</option>{{/each}}</select>
+                    <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="10" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+                    <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
+                  {{else}}
+                    <p class="fbls-muted-text">Все доступные культуры уже добавлены.</p>
+                  {{/if}}
+                {{else}}
+                  <input class="fbls-control" type="text" data-new-name aria-label="{{label}}: новое название" placeholder="{{placeholder}}" {{#if faith}}list="{{@root.beliefListId}}"{{/if}} />
+                  <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="10" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+                  <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
+                {{/if}}
+              </div>
+            </section>
+          {{/each}}
+        </div>
+      {{/if}}
+
+      {{#if page.arrivals}}
+        <section class="fbls-region-panel">
+          <header><div><h4>Происхождение прибывших</h4><p>Доли местных, соседей (по маршрутам или общему материку) и дальних стран.</p></div></header>
+          <div class="fbls-origin-bar" aria-label="Соотношение происхождения">
+            <span class="is-local" style="width: {{arrivals.localSharePct}}%" title="Местные: {{arrivals.localSharePct}}%"></span>
+            <span class="is-neighbor" style="width: {{arrivals.neighborSharePct}}%" title="Соседи: {{arrivals.neighborSharePct}}%"></span>
+            <span class="is-distant" style="width: {{arrivals.distantSharePct}}%" title="Дальние: {{arrivals.distantSharePct}}%"></span>
+          </div>
+          <div class="fbls-region-form-grid three">
+            <label class="fbls-field">
+              <span>Местные, %</span>
+              <input class="fbls-control" type="number" min="0" max="100" step="1" value="{{arrivals.localSharePct}}" data-arrival="localSharePct" />
+              <small>Жители этой же страны.</small>
+            </label>
+            <label class="fbls-field">
+              <span>Соседи, %</span>
+              <input class="fbls-control" type="number" min="0" max="{{maxNeighborSharePct}}" step="1" value="{{arrivals.neighborSharePct}}" data-arrival="neighborSharePct" />
+              <small>Макс. {{maxNeighborSharePct}}% при текущих местных.</small>
+            </label>
+            <div class="fbls-field">
+              <span>Дальние, %</span>
+              <div class="fbls-derived-readout"><strong>{{arrivals.distantSharePct}}%</strong><small>вычисляется автоматически</small></div>
+            </div>
+          </div>
+          <div class="fbls-arrivals-neighbors">
+            <span class="fbls-muted-text">Определённые соседи:</span>
+            <div class="fbls-cluster">
+              {{#each neighbors}}<span class="fbls-chip is-compact">{{label}}</span>{{else}}<span class="fbls-muted-text">нет связанных соседей — их доля перераспределится между местными и дальними.</span>{{/each}}
+            </div>
+          </div>
+        </section>
+
+        <section class="fbls-region-panel">
+          <header><div><h4>Профиль архетипов прибывших</h4><p>Умножается на влияние морали. Значение 0 полностью отключает архетип для этой страны.</p></div></header>
+          <div class="fbls-cluster">
+            <span class="fbls-muted-text">Быстрые пресеты:</span>
+            {{#each presets}}<button type="button" class="fbls-button compact" data-action="arrival-preset" data-preset="{{@index}}">{{label}}</button>{{/each}}
+          </div>
+          <div class="fbls-archetype-grid">
+            {{#each archetypes}}
+              <label class="fbls-field fbls-archetype-card">
+                <span class="fbls-archetype-head"><i class="{{icon}}" aria-hidden="true"></i><strong>{{label}}</strong><span class="fbls-chip is-compact">{{shareText}}</span></span>
+                <input class="fbls-control" type="number" min="0" max="1000" step="1" value="{{weight}}" data-archetype="{{key}}" />
+              </label>
+            {{/each}}
+          </div>
+        </section>
+      {{/if}}
+    </div>
+    {{/if}}
+  </div>
+{{else}}
+  <div class="fbls-empty-state"><i class="fa-solid fa-lock" aria-hidden="true"></i><h3>Доступно только ГМу</h3></div>
+{{/if}}
+</section>

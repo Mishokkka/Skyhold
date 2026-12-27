@@ -4,7 +4,8 @@
 @import url("./parts/skyhold-mass-combat.css") layer(skyhold.domains);
 @import url("./parts/skyhold-random-events.css") layer(skyhold.tools);
 @import url("./parts/skyhold-random-event-dialogs.css") layer(skyhold.tools);
-@import url("./parts/market/region-catalog.css") layer(skyhold.tools);
+@import url("./parts/market/country-hub.css") layer(skyhold.tools);
+@import url("./parts/market/races-editor.css") layer(skyhold.tools);
 @import url("./parts/market/market.css") layer(skyhold.tools);
 @import url("./parts/market/market-checkout.css") layer(skyhold.tools);
 @import url("./parts/market/market-outbound.css") layer(skyhold.tools);

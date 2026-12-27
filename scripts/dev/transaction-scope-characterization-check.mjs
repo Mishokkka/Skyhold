@@ -92,7 +92,7 @@ export function checkTransactionScopeCharacterization() {
   const contentImporter = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const holdingService = readFileSync(path.join(root, "scripts/data/holding-service.js"), "utf8");
   const store = readFileSync(path.join(root, "scripts/data/store.js"), "utf8");
-  const regionEditor = readFileSync(path.join(root, "scripts/apps/editors/region-catalog-editor.js"), "utf8");
+  const regionEditor = readFileSync(path.join(root, "scripts/apps/editors/country-hub-app.js"), "utf8");
   assert.match(contentImporter, /content-pack:\$\{operationId\}`\s*,\s*scope:\s*["']both["']/, "content-pack import must retain both-partition scope");
   assert.match(holdingService, /holding-service:update-data["']\s*,\s*scope:\s*["']both["']/, "generic HoldingService updates must retain both-partition scope");
   assert.match(store, /reason:\s*["']import-laputa["']\s*,\s*scope:\s*COMMIT_SCOPES\.BOTH/, "Laputa import must retain both-partition scope");

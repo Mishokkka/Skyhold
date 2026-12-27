@@ -1,0 +1,53 @@
+/* Global Races Editor Studio owner. */
+.application.fbl-skyhold-races-editor { min-width: 40rem; min-height: 30rem; }
+.application.fbl-skyhold-races-editor .window-content { container: races-editor / inline-size; padding: 0; overflow: hidden; background: var(--fbls-surface-0); }
+
+.fbl-skyhold-races-editor .fbls-races-editor-shell {
+  display: grid;
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--fbls-text);
+  background:
+    radial-gradient(circle at 12% 0%, var(--fbls-accent-soft), transparent 28%),
+    linear-gradient(145deg, var(--fbls-surface-0), var(--fbls-surface-1) 70%);
+  background-color: var(--fbls-surface-0);
+}
+
+.fbls-races-sidebar { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0.45rem; min-height: 0; padding: 0.62rem; border-right: 1px solid var(--fbls-border); background: var(--fbls-info-soft); }
+.fbls-races-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; }
+.fbls-races-sidebar-head strong { color: var(--fbls-text); font-size: var(--fbls-type-compact-sm); text-transform: uppercase; letter-spacing: 0.04em; }
+.fbls-races-list { display: flex; flex-direction: column; gap: 0.28rem; min-height: 0; overflow: auto; }
+.fbls-race-item { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; width: 100%; min-height: 2.85rem; padding: 0.36rem 0.5rem; border: 1px solid transparent; border-radius: 8px; color: var(--fbls-text); background: var(--fbls-surface-soft); text-align: left; cursor: pointer; }
+.fbls-race-item:hover { border-color: var(--fbls-accent-border); background: var(--fbls-panel); }
+.fbls-race-item.is-active { border-color: var(--fbls-accent-border); background: var(--fbls-accent-soft); box-shadow: inset 3px 0 var(--fbls-accent); }
+.fbls-race-item-copy { display: grid; min-width: 0; }
+.fbls-race-item-copy strong,
+.fbls-race-item-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fbls-race-item-copy strong { font-size: var(--fbls-type-compact-md); }
+.fbls-race-item-copy small { color: var(--fbls-muted); font-size: var(--fbls-type-compact-xs); }
+.fbls-race-item-meta { display: grid; justify-items: end; gap: 0.14rem; }
+.fbls-race-item-meta small { color: var(--fbls-muted); font-size: var(--fbls-type-compact-xs); font-variant-numeric: tabular-nums; }
+
+.fbls-races-detail { display: grid; align-content: start; gap: 0.68rem; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
+.fbls-races-hero { padding-bottom: 0.45rem; border-bottom: 1px solid var(--fbls-border); }
+.fbls-races-panel { display: grid; gap: var(--fbls-gap-sm); padding: var(--fbls-padding-regular); border: 1px solid var(--fbls-border); border-radius: var(--fbls-radius-sm); background: var(--fbls-surface-soft); }
+.fbls-races-panel > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem; padding-bottom: 0.42rem; border-bottom: 1px solid var(--fbls-border); }
+.fbls-races-panel h4 { margin: 0; color: var(--fbls-text); font-size: var(--fbls-type-compact-md); }
+.fbls-races-panel > header p { margin: 0.1rem 0 0; color: var(--fbls-muted); font-size: var(--fbls-type-compact-xs); }
+.fbls-races-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+.fbls-races-editor-shell input[type="range"] { width: 100%; accent-color: var(--fbls-accent); }
+.fbls-races-preview-box { display: grid; gap: 0.5rem; padding: 0.58rem; border: 1px solid var(--fbls-border); border-radius: 8px; background: var(--fbls-overlay-soft); }
+.fbls-races-preview-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.55rem; }
+.fbls-races-country-pick { min-width: 13rem; }
+
+@container races-editor (max-width: 720px) {
+  .fbl-skyhold-races-editor .fbls-races-editor-shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .fbls-races-sidebar { max-height: 11rem; border-right: 0; border-bottom: 1px solid var(--fbls-border); }
+  .fbls-races-list { flex-direction: row; flex-wrap: wrap; }
+  .fbls-race-item { width: auto; flex: 1 1 9.5rem; min-height: 2.4rem; }
+  .fbls-races-form-grid,
+  .fbls-races-editor-shell .fbls-demo-two-col { grid-template-columns: 1fr; }
+}

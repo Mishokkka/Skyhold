@@ -402,7 +402,8 @@
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
   .fbl-skyhold-market-catalog-editor,
-  .fbl-skyhold-region-catalog-editor,
+  .fbl-skyhold-country-hub,
+  .fbl-skyhold-races-editor,
   .fbl-skyhold-route-graph-editor,
   .fbl-skyhold-route-edge-editor,
   .fbl-skyhold-resource-editor,
@@ -446,7 +447,8 @@
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
   .fbl-skyhold-market-catalog-editor,
-  .fbl-skyhold-region-catalog-editor,
+  .fbl-skyhold-country-hub,
+  .fbl-skyhold-races-editor,
   .fbl-skyhold-route-graph-editor,
   .fbl-skyhold-route-edge-editor,
   .fbl-skyhold-resource-editor,
@@ -461,7 +463,8 @@
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
   .fbl-skyhold-market-catalog-editor,
-  .fbl-skyhold-region-catalog-editor,
+  .fbl-skyhold-country-hub,
+  .fbl-skyhold-races-editor,
   .fbl-skyhold-route-graph-editor,
   .fbl-skyhold-route-edge-editor,
   .fbl-skyhold-resource-editor,
@@ -485,7 +488,8 @@
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
   .fbl-skyhold-market-catalog-editor,
-  .fbl-skyhold-region-catalog-editor,
+  .fbl-skyhold-country-hub,
+  .fbl-skyhold-races-editor,
   .fbl-skyhold-route-graph-editor,
   .fbl-skyhold-route-edge-editor,
   .fbl-skyhold-resource-editor,
@@ -506,7 +510,8 @@
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
   .fbl-skyhold-market-catalog-editor,
-  .fbl-skyhold-region-catalog-editor,
+  .fbl-skyhold-country-hub,
+  .fbl-skyhold-races-editor,
   .fbl-skyhold-route-graph-editor,
   .fbl-skyhold-route-edge-editor,
   .fbl-skyhold-resource-editor,
@@ -525,7 +530,8 @@
   .fbl-skyhold-resident-editor,
   .fbl-skyhold-bank,
   .fbl-skyhold-market-catalog-editor,
-  .fbl-skyhold-region-catalog-editor,
+  .fbl-skyhold-country-hub,
+  .fbl-skyhold-races-editor,
   .fbl-skyhold-route-graph-editor,
   .fbl-skyhold-route-edge-editor,
   .fbl-skyhold-resource-editor,
@@ -547,7 +553,7 @@
 }
 
 /* Anchor the hidden specialty control inside its card so focus cannot scroll the V2 frame. */
-.fbl-skyhold-region-catalog-editor .fbls-region-specialty-grid input[type="checkbox"] {
+.fbl-skyhold-country-hub .fbls-region-specialty-grid input[type="checkbox"] {
   --fbls-check-size: 1px;
   position: absolute; inset: 0 auto auto 0; border: 0; overflow: hidden; clip-path: inset(50%);
 }

@@ -1692,7 +1692,7 @@ export async function runRepositoryContracts() {
   }
 
   const compactResidentRows = residentSubject._preparePersonRows(residentHolding, true, "living", true, { workOptionsContext: residentWorkContext });
-  const residentEditorOnlyKeys = ["homeOptions", "workOptions", "workAllocationExplicit", "workAllocations", "cultureOptions", "beliefOptions", "backgroundOptions", "traitOptions"];
+  const residentEditorOnlyKeys = ["homeOptions", "workOptions", "workAllocationExplicit", "workAllocations", "cultureOptions", "beliefListId", "backgroundOptions", "traitOptions"];
   for (const key of residentEditorOnlyKeys) {
     assert.equal(compactResidentRows.filter((row) => Object.hasOwn(row, key)).length, 0, `compact resident rows must not materialize editor-only ${key}`);
   }
@@ -2452,9 +2452,16 @@ export async function runRepositoryContracts() {
   for (const [label, source] of [["market", marketCatalogTemplateSource], ["event", eventRowTemplateSource]]) {
     assert.match(source, /market-(?:offer|economy)-pick-resource|event-editor-pick-resource/, `${label} resource choice must open the shared catalog`);
   }
-  const regionEditorSource = readFileSync(path.join(root, "scripts/apps/editors/region-catalog-editor.js"), "utf8");
-  const regionTemplateSource = readFileSync(path.join(root, "templates/region-catalog-editor.hbs"), "utf8");
-  const regionCssSource = readFileSync(path.join(root, "styles/parts/market/region-catalog.css"), "utf8");
+  const regionEditorSource = readFileSync(path.join(root, "scripts/apps/editors/country-hub-app.js"), "utf8");
+  const regionTemplateSource = readFileSync(path.join(root, "templates/country-hub-app.hbs"), "utf8");
+  const regionCssSource = readFileSync(path.join(root, "styles/parts/market/country-hub.css"), "utf8");
+  const raceTemplate = readFileSync(path.join(root, "templates/races-editor-app.hbs"), "utf8");
+  const gmCatalogs = readFileSync(path.join(root, "templates/parts/skyhold-tab-gm.hbs"), "utf8");
+  assert.match(raceTemplate, /fbls-races-editor-shell/);
+  assert.match(regionTemplateSource, /fbls-country-hub-shell/);
+  assert.match(marketCatalogTemplateSource, /data-action="open-country-hub"/);
+  assert.doesNotMatch(marketCatalogTemplateSource, /data-section="countries"/);
+  for (const action of ["open-country-hub", "open-races-editor"]) assert.ok(gmCatalogs.includes(`data-action="${action}"`));
   assert.match(regionTemplateSource, /fbls-region-card-list/, "region editor must use the compact master-detail card layout");
   assert.match(regionTemplateSource, /fbls-region-card[^\n]+is-disabled/, "trade-disabled regions must use a visual state that remains clickable");
   assert.doesNotMatch(regionTemplateSource, /fbls-region-card[^"\n]*\sdisabled(?:\s|")/, "trade-disabled region cards must not inherit Foundry's generic disabled interaction state");
@@ -2462,8 +2469,8 @@ export async function runRepositoryContracts() {
   assert.match(regionTemplateSource, /data-region-catalog-field="countryId"/, "market locations must explicitly belong to an editable country profile");
   assert.match(regionTemplateSource, /data-region-specialty-id/, "market locations must expose reusable specialty modifiers");
   assert.match(regionCssSource, /\.fbls-region-transport\s*\{[^}]*grid-template-columns:\s*auto/, "logistics transport cards must keep reset checkboxes inside their grid layout");
-  assert.match(regionCssSource, /\.fbls-region-catalog-editor-shell\s*\{[^}]*--fbls-surface-0[^}]*--fbls-surface-1/s, "region editor shell must establish an opaque shared surface canvas");
-  assert.doesNotMatch(regionCssSource, /\.fbls-region-catalog-editor-shell\s*\{[^}]*linear-gradient\([^)]*--fbls-info(?!-soft)/s, "region editor shell must not use a solid status accent as its canvas");
+  assert.match(regionCssSource, /\.fbls-country-hub-shell\s*\{[^}]*--fbls-surface-0[^}]*--fbls-surface-1/s, "region editor shell must establish an opaque shared surface canvas");
+  assert.doesNotMatch(regionCssSource, /\.fbls-country-hub-shell\s*\{[^}]*linear-gradient\([^)]*--fbls-info(?!-soft)/s, "region editor shell must not use a solid status accent as its canvas");
   assert.doesNotMatch(regionEditorSource, /region-catalog:\$\{key\}` \}\);[\s\S]{0,240}requestRender/, "ordinary region field writes must not rerender and reset editor scroll");
   const contentPackImporterSource = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const contentPackTemplateSource = readFileSync(path.join(root, "templates/content-pack-importer.hbs"), "utf8");

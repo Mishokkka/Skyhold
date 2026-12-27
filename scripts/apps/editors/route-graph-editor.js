@@ -1,3 +1,5 @@
+import { openCountryHubApp } from "../lazy-apps.js";
+import { refreshCatalogWindows, watchCatalog, unwatchCatalog } from "./catalog-windows.js";
 import { FloatingTooltipsMixin } from "../common/floating-tooltip.js";
 import { dispatchDelegatedAction } from "../common/delegated-events.js";
 import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
@@ -314,6 +316,7 @@ export class SkyholdRouteGraphEditor extends FloatingTooltipsMixin(PendingFieldS
 
   async _onRender(context, options) {
     await super._onRender(context, options);
+    watchCatalog(this);
     const root = this.element;
     if (!root) return;
     const nextBackground = root.querySelector?.(".fbls-route-map-background");
@@ -417,7 +420,7 @@ export class SkyholdRouteGraphEditor extends FloatingTooltipsMixin(PendingFieldS
       clearTimeout(this._nodeClickTimer);
       this._nodeClickTimer = 0;
       const regionId = String(node.dataset.regionId ?? "");
-      if (regionId) this.owner?.openRegion?.(regionId);
+      if (regionId && game.user?.isGM && !this.owner?.openRegion?.(regionId)) void openCountryHubApp({ regionId });
       return;
     }
     const edge = event.target?.closest?.("[data-route-edge-path]");
@@ -1200,6 +1203,7 @@ export class SkyholdRouteGraphEditor extends FloatingTooltipsMixin(PendingFieldS
 
   _refreshAll({ incremental = false, skipGraph = false, syncEditor = true } = {}) {
     this._catalogChanged = true;
+    refreshCatalogWindows(this);
     this._preservedMapBackground = this.element?.querySelector?.(".fbls-route-map-background") ?? null;
     if (!skipGraph && (!incremental || !this._syncGraph())) this.requestRender({ focus: false });
     if (syncEditor && this._edgeEditor?.rendered) this._edgeEditor._syncFields();
@@ -1326,6 +1330,7 @@ export class SkyholdRouteGraphEditor extends FloatingTooltipsMixin(PendingFieldS
   }
 
   async _onClose(options) {
+    unwatchCatalog(this);
     clearTimeout(this._viewportPersistTimer);
     clearTimeout(this._mapFieldPersistTimer);
     clearTimeout(this._nodeClickTimer);
