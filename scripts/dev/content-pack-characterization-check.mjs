@@ -85,12 +85,44 @@ export function checkContentPackCharacterization() {
   ];
   const rawResources = loreTemplateRaw.content.resources;
   const availableTags = new Set((rawEconomy.baseOffers ?? []).flatMap((offer) => [offer.resourceId, ...(offer.tags ?? [])]));
+  const bannedTypoSelectors = new Set(["weapons", "brick", "egg", "cartridges", "gunpowder", "ironwood"]);
   for (const specialty of rawEconomy.specialties ?? []) {
     for (const rule of specialty.rules ?? []) {
       assert.ok((rule.targetTags ?? []).some((tag) => tag === "all" || availableTags.has(tag)),
         `${specialty.id}/${rule.id} must target at least one stocked canonical material`);
+      for (const tag of rule.targetTags ?? []) {
+        assert.equal(bannedTypoSelectors.has(tag), false, `${specialty.id}/${rule.id} must not use broken selector ${tag}`);
+      }
     }
   }
+  for (const country of rawEconomy.countries ?? []) {
+    for (const rule of country.rules ?? []) {
+      for (const tag of rule.targetTags ?? []) {
+        assert.equal(bannedTypoSelectors.has(tag), false, `${country.id}/${rule.id} must not use broken selector ${tag}`);
+      }
+    }
+  }
+  for (const organization of rawEconomy.organizations ?? []) {
+    for (const role of ["merchant", "buyer"]) {
+      for (const tag of [...(organization[role]?.includeTags ?? []), ...(organization[role]?.excludeTags ?? [])]) {
+        assert.equal(bannedTypoSelectors.has(tag), false, `${organization.id}/${role} must not use broken selector ${tag}`);
+      }
+    }
+  }
+  assert.equal(
+    rawEconomy.specialties.find((row) => row.id === "permit-market")?.rules?.[0]?.mode,
+    "adjust",
+    "permit-market must use adjust mode instead of inverting outbound demand"
+  );
+  const dihtbeirCapital = loreTemplate.content.regions.find((row) => row.value === "dihtbeir-domigrad");
+  const dihtbeirComposed = composeMarketLocation({
+    location: dihtbeirCapital,
+    economy: loreTemplate.content.marketEconomy,
+    resources: loreTemplate.content.resources,
+    locations: loreTemplate.content.regions
+  });
+  assert.equal(dihtbeirComposed.offers.some((row) => row.resourceId === "crystal-active"), false, "Dihtbeir restrict rule must block crystal-active inbound");
+  assert.equal(dihtbeirComposed.outboundOffers.some((row) => row.resourceId === "crystal-active"), false, "Dihtbeir restrict rule must block crystal-active outbound");
   const builtinResources = new Map(BUILTIN_RESOURCE_DEFS
     .map((row) => normalizeResourceCatalogRow(row))
     .map((row) => [row.id, row]));

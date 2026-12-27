@@ -30,11 +30,12 @@ function normalizedModes(value = []) {
   return stringList(value).filter((mode) => TRANSPORT_MODES.has(mode));
 }
 
-function defaultOffer(offer, { ubiquity = "common", tags = [] } = {}) {
+function defaultOffer(offer, { ubiquity = offer?.ubiquity || "common", tags = [] } = {}) {
+  const resolvedUbiquity = ubiquity || "common";
   return {
     ...offer,
-    ubiquity,
-    accessDifficulty: Math.max(0, Math.floor(Number(offer?.accessDifficulty ?? ACCESS_DIFFICULTY_BY_UBIQUITY[ubiquity] ?? 0) || 0)),
+    ubiquity: resolvedUbiquity,
+    accessDifficulty: Math.max(0, Math.floor(Number(offer?.accessDifficulty ?? ACCESS_DIFFICULTY_BY_UBIQUITY[resolvedUbiquity] ?? 0) || 0)),
     tags: [...new Set([...(offer.tags ?? []), ...tags])]
   };
 }
@@ -43,7 +44,7 @@ export const DEFAULT_MARKET_BASE_OFFERS = DEFAULT_EXTERNAL_MARKET.offers.map((of
   const definitions = {
     wood: { ubiquity: "essential", tags: ["wood", "organic", "construction", "fuel"] },
     stone: { ubiquity: "essential", tags: ["stone", "mineral", "construction"] },
-    iron: { ubiquity: "ordinary", tags: ["iron", "metal", "ore", "construction"] },
+    iron: { ubiquity: "ordinary", tags: ["iron", "metal", "construction"] },
     glass: { ubiquity: "ordinary", tags: ["glass", "mineral", "construction", "chemical-container"] },
     leather: { ubiquity: "common", tags: ["leather", "hide", "organic", "textile"] },
     cloth: { ubiquity: "common", tags: ["cloth", "textile"] },
@@ -68,7 +69,7 @@ export const DEFAULT_MARKET_BASE_OFFERS = DEFAULT_EXTERNAL_MARKET.offers.map((of
     silver: { ubiquity: "specialized", tags: ["silver", "metal", "precious", "currency"] },
     gold: { ubiquity: "restricted", tags: ["gold", "metal", "precious", "luxury"] }
   };
-  return defaultOffer(offer, definitions[offer.resourceId] ?? (offer.tags?.includes("livestock") ? { ubiquity: offer.ubiquity } : {}));
+  return defaultOffer(offer, definitions[offer.resourceId] ?? {});
 });
 
 export const DEFAULT_MARKET_SIZE_PROFILES = [
@@ -94,8 +95,22 @@ export const DEFAULT_MARKET_CONDITIONS = [
 ];
 
 function specialtyPreset(id, label, category, outputTags = [], inputTags = [], description = "", options = {}) {
+  const outputMode = RULE_MODES.has(String(options.outputMode ?? "")) ? String(options.outputMode) : "produce";
+  const outputLabel = options.outputLabel ?? (outputMode === "adjust" ? "Рыночный режим" : "Местная продукция");
+  const outputResourceIds = Array.isArray(options.outputResourceIds) ? options.outputResourceIds : [];
   const rules = [];
-  if (outputTags.length) rules.push({ id: `${id}-output`, label: "Местная продукция", mode: "produce", targetTags: outputTags, stockFactor: options.outputStockFactor ?? 2, priceFactor: options.outputPriceFactor ?? 0.88, volatilityFactor: options.outputVolatilityFactor ?? 0.95 });
+  if (outputTags.length || outputResourceIds.length) {
+    rules.push({
+      id: `${id}-output`,
+      label: outputLabel,
+      mode: outputMode,
+      targetTags: outputTags,
+      ...(outputResourceIds.length ? { resourceIds: outputResourceIds } : {}),
+      stockFactor: options.outputStockFactor ?? 2,
+      priceFactor: options.outputPriceFactor ?? 0.88,
+      volatilityFactor: options.outputVolatilityFactor ?? 0.95
+    });
+  }
   if (inputTags.length) rules.push({ id: `${id}-input`, label: "Производственное потребление", mode: "consume", targetTags: inputTags, stockFactor: options.inputStockFactor ?? 0.82, priceFactor: options.inputPriceFactor ?? 1.14, volatilityFactor: options.inputVolatilityFactor ?? 1.08 });
   return { id, label, category, description, active: true, rules, offers: options.offers ?? [] };
 }
@@ -109,7 +124,7 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("cattle-country", "Скотоводство", "Сельское хозяйство", ["cattle", "meat", "hide", "leather"], ["grain", "salt"], "Крупные стада дают мясо, кожу и тягловых животных."),
   S("sheep-country", "Овцеводство", "Сельское хозяйство", ["sheep", "wool", "milk"], ["grain", "salt"], "Шерсть, овечье молоко и мясо."),
   S("dairy-farms", "Молочное хозяйство", "Сельское хозяйство", ["milk", "dairy"], ["grain", "salt"], "Молоко и сырьё для сыроварен."),
-  S("poultry-farms", "Птицеводство", "Сельское хозяйство", ["poultry", "egg", "eggs"], ["grain"], "Птица и яйца для городского рынка."),
+  S("poultry-farms", "Птицеводство", "Сельское хозяйство", ["poultry", "eggs"], ["grain"], "Птица и яйца для городского рынка."),
   S("apiaries", "Пчеловодство", "Сельское хозяйство", ["honey", "beeswax"], ["wood"], "Мёд, воск и свечное сырьё."),
   S("coastal-fishery", "Рыболовный порт", "Промыслы", ["fish", "food.raw"], ["salt", "wood", "rope"], "Свежая рыба и высокий спрос на снасти и консерванты.", { offers: [{ id: "specialty-fresh-fish", resourceId: "fish", name: "Свежая рыба", kind: "consumable", basePriceCopper: 8, baseStock: 90, volatility: 0.38, load: 1, ubiquity: "specialized", forceAvailable: true, tags: ["fish", "edible", "food.raw"] }] }),
   S("deep-fishery", "Дальний рыбный промысел", "Промыслы", ["fish", "preserved-fish", "oil"], ["salt", "rope", "cloth", "wood"], "Крупные партии рыбы, жира и морских продуктов."),
@@ -119,11 +134,11 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("charcoal-burning", "Углежжение", "Промыслы", ["charcoal", "fuel"], ["wood"], "Древесный уголь для кузниц и отопления."),
   S("peat-bogs", "Торфяники", "Промыслы", ["peat", "fuel"], ["tools"], "Дешёвое тяжёлое местное топливо."),
 
-  S("quarries", "Каменоломни", "Добыча", ["stone", "construction"], ["tools", "fuel"], "Строительный и отделочный камень."),
+  S("quarries", "Каменоломни", "Добыча", ["stone", "masonry"], ["tools", "fuel"], "Строительный и отделочный камень."),
   S("clay-pits", "Глиняные карьеры", "Добыча", ["clay", "mineral"], ["tools"], "Глина для кирпича и керамики."),
   S("sand-pits", "Песчаные разработки", "Добыча", ["sand", "glass"], ["tools"], "Песок для стекольного и строительного производства."),
-  S("iron-mines", "Железные рудники", "Добыча", ["iron", "ore", "metal"], ["fuel", "tools", "wood"], "Железная руда и сырой металл."),
-  S("nonferrous-mines", "Рудники цветных металлов", "Добыча", ["copper", "tin", "lead", "metal", "ore"], ["fuel", "tools", "wood"], "Медь, олово, свинец и сопутствующие руды."),
+  S("iron-mines", "Железные рудники", "Добыча", ["iron", "ore", "ferrous"], ["fuel", "tools", "wood"], "Железная руда и сырой металл."),
+  S("nonferrous-mines", "Рудники цветных металлов", "Добыча", ["nonferrous", "copper"], ["fuel", "tools", "wood"], "Медь, олово, свинец и сопутствующие руды."),
   S("precious-metals", "Добыча драгоценных металлов", "Добыча", ["gold", "silver", "precious-metal"], ["fuel", "tools", "food"], "Дорогой металл при высоком местном спросе на снабжение."),
   S("coal-mines", "Угольные шахты", "Добыча", ["coal", "fuel"], ["wood", "tools", "food"], "Каменный уголь для индустрии и транспорта."),
   S("crystal-mines", "Кристаллические месторождения", "Добыча", ["crystal", "mineral"], ["tools", "fuel", "explosive"], "Сырые кристаллы и кристаллическая пыль."),
@@ -139,16 +154,16 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("distilleries", "Винокурение", "Пищевая переработка", ["spirits", "alcohol", "medicinal-alcohol"], ["grain", "fruit", "fuel", "glass"], "Крепкий алкоголь и технический спирт."),
   S("canning", "Консервное производство", "Пищевая переработка", ["preserved-food", "canned-food"], ["food.raw", "metal", "fuel"], "Индустриальная консервация продовольствия."),
 
-  S("sawmills", "Лесопилки", "Промышленность", ["lumber", "wood", "construction"], ["wood", "tools", "fuel"], "Подготовленный строевой лес и доски."),
+  S("sawmills", "Лесопилки", "Промышленность", ["lumber", "wood"], ["wood", "tools", "fuel"], "Подготовленный строевой лес и доски."),
   S("carpentry", "Столярное производство", "Промышленность", ["furniture", "woodwork", "construction"], ["wood", "glue", "tools"], "Мебель, ящики, бочки и строительные детали."),
   S("tanneries", "Кожевни", "Промышленность", ["leather", "hide"], ["hide", "salt", "alum", "water"], "Обработанная кожа и ременные изделия."),
   S("wool-textiles", "Шерстяные мастерские", "Промышленность", ["wool", "cloth", "textile"], ["wool", "dye", "fuel"], "Шерстяные ткани и сукно."),
   S("linen-textiles", "Льняные мастерские", "Промышленность", ["linen", "cloth", "textile"], ["flax", "dye", "water"], "Полотно, нити и бытовая ткань."),
   S("silk-textiles", "Шёлковые мастерские", "Промышленность", ["silk", "luxury", "textile"], ["silk", "chemical"], "Дорогие лёгкие ткани."),
   S("dyehouses", "Красильни", "Промышленность", ["dyed-cloth", "dye", "textile"], ["cloth", "indigo", "madder", "alum", "fuel"], "Крашеные ткани и красильные составы."),
-  S("rope-sailcloth", "Канатные и парусные мастерские", "Промышленность", ["rope", "sailcloth", "ship-supply"], ["hemp", "flax", "cloth", "tar"], "Снабжение флота и портов."),
+  S("rope-sailcloth", "Канатные и парусные мастерские", "Промышленность", ["rope", "cloth"], ["hemp", "flax", "cloth", "tar"], "Снабжение флота и портов."),
   S("pottery", "Гончарное производство", "Промышленность", ["household", "masonry"], ["clay", "fuel"], "Посуда, трубы и хозяйственная керамика."),
-  S("brickworks", "Кирпичные заводы", "Промышленность", ["brick", "construction"], ["clay", "fuel"], "Массовый строительный кирпич."),
+  S("brickworks", "Кирпичные заводы", "Промышленность", ["bricks"], ["clay", "fuel"], "Массовый строительный кирпич."),
   S("glassworks", "Стекольное производство", "Промышленность", ["glass", "chemical-container"], ["sand", "fuel", "ash"], "Оконное, бутылочное и лабораторное стекло."),
   S("paper-parchment", "Бумага и пергамент", "Промышленность", ["paper", "parchment", "administration"], ["wood", "cloth", "hide", "water"], "Письменные материалы для торговли и управления."),
   S("printing", "Типографии", "Промышленность", ["book", "printed", "administration"], ["paper", "ink", "metal"], "Книги, ведомости, карты и бланки."),
@@ -159,22 +174,22 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("weapons", "Оружейное производство", "Промышленность", ["weapon", "ammunition"], ["metal", "wood", "fuel", "chemical"], "Вооружение и боеприпасы, часто лицензируемые."),
   S("chemical-industry", "Химическая отрасль", "Промышленность", ["chemical", "acid", "dye", "reagent"], ["fuel", "glass", "salt", "mineral", "herbs"], "Реактивы, кислоты, красители и технические составы."),
   S("pharmaceuticals", "Аптекарское производство", "Промышленность", ["medicine", "medicinal"], ["herbs", "alcohol", "glass", "chemical"], "Лекарства, перевязочные материалы и медицинские составы."),
-  S("explosives", "Порох и взрывчатые вещества", "Промышленность", ["gunpowder", "explosive", "ammunition"], ["charcoal", "sulfur", "saltpeter", "chemical"], "Опасные и обычно контролируемые товары."),
+  S("explosives", "Порох и взрывчатые вещества", "Промышленность", ["explosive", "ammunition"], ["charcoal", "sulfur", "saltpeter", "chemical"], "Опасные и обычно контролируемые товары."),
   S("crystal-refining", "Обработка кристаллов", "Промышленность", ["crystal", "crystal-component"], ["crystal", "fuel", "chemical", "precision-tools"], "Огранка, очистка и подготовка кристаллов."),
 
-  S("shipyard", "Обычная верфь", "Кораблестроение", ["ship-component", "ship-supply"], ["wood", "metal", "rope", "cloth", "resin"], "Строительство и оснащение обычных судов."),
+  S("shipyard", "Обычная верфь", "Кораблестроение", ["rigging", "cloth"], ["wood", "metal", "tools"], "Строительство и оснащение обычных судов.", { outputResourceIds: ["components-simple"] }),
   S("crystal-shipyard", "Кристаллическая верфь", "Кораблестроение", ["ship-core", "crystal", "shipbuilding"], ["crystal", "metal", "glass", "fuel", "chemical"], "Ядра и сложные узлы кристаллических кораблей.", { offers: [{ id: "specialty-crystal-ship-core", resourceId: "crystal-core", name: "Кристаллическое ядро", kind: "material", priceFactor: 1.25, baseStock: 3, volatility: 0.45, ubiquity: "restricted", forceAvailable: true, tags: ["ship-core", "crystal", "strategic", "shipbuilding"] }] }),
   S("naval-arsenal", "Военно-морской арсенал", "Кораблестроение", ["weapon", "ammunition", "ship-component"], ["metal", "fuel", "chemical", "wood"], "Военное снабжение и ремонт вооружённых кораблей."),
-  S("repair-docks", "Ремонтные доки", "Кораблестроение", ["component", "shipbuilding"], ["wood", "metal", "rope", "tools"], "Ремонтные материалы и запасные части."),
+  S("repair-docks", "Ремонтные доки", "Кораблестроение", ["component", "rigging"], ["wood", "metal", "rope", "tools"], "Ремонтные материалы и запасные части."),
   S("air-harbor", "Воздушная гавань", "Логистика", ["ship-supply", "travel-supply"], ["fuel", "food", "water", "rope"], "Регулярные воздушные рейсы и снабжение экипажей."),
-  S("warehouses", "Складской квартал", "Логистика", ["all"], [], "Большие партии и более стабильные запасы.", { outputStockFactor: 1.25, outputPriceFactor: 0.98, outputVolatilityFactor: 0.8 }),
-  S("wholesale-hub", "Оптовый распределительный центр", "Логистика", ["all"], [], "Широкий ассортимент привозных товаров.", { outputStockFactor: 1.45, outputPriceFactor: 0.96, outputVolatilityFactor: 0.85 }),
+  S("warehouses", "Складской квартал", "Логистика", ["all"], [], "Большие партии и более стабильные запасы.", { outputMode: "adjust", outputStockFactor: 1.25, outputPriceFactor: 0.98, outputVolatilityFactor: 0.8 }),
+  S("wholesale-hub", "Оптовый распределительный центр", "Логистика", ["all"], [], "Широкий ассортимент привозных товаров.", { outputMode: "adjust", outputStockFactor: 1.45, outputPriceFactor: 0.96, outputVolatilityFactor: 0.85 }),
   S("rail-junction", "Железнодорожный узел", "Логистика", ["fuel", "metal", "machine-parts", "bulk"], [], "Высокая пропускная способность для тяжёлых грузов."),
   S("caravanserai", "Караванный двор", "Логистика", ["food", "water", "cloth", "leather", "travel-supply"], ["grain", "fodder"], "Снабжение сухопутной торговли."),
-  S("transshipment-port", "Перевалочный порт", "Логистика", ["import", "ship-supply", "all"], [], "Транзитные и импортные партии.", { outputStockFactor: 1.3, outputPriceFactor: 0.98 }),
+  S("transshipment-port", "Перевалочный порт", "Логистика", ["all"], [], "Транзитные и импортные партии.", { outputMode: "adjust", outputStockFactor: 1.3, outputPriceFactor: 0.98 }),
   S("ship-salvage", "Рынок корабельных обломков", "Логистика", ["salvage", "ship-component", "metal", "crystal"], ["tools"], "Непредсказуемые подержанные узлы и материалы.", { outputVolatilityFactor: 1.55 }),
 
-  S("capital", "Столица", "Город и институты", ["administration", "luxury", "all"], ["food", "paper", "luxury"], "Широкий ассортимент и высокий городской спрос.", { outputStockFactor: 1.2, outputPriceFactor: 1 }),
+  S("capital", "Столица", "Город и институты", ["all"], ["food", "paper", "luxury"], "Широкий ассортимент и высокий городской спрос.", { outputMode: "adjust", outputStockFactor: 1.2, outputPriceFactor: 1 }),
   S("court", "Двор и знать", "Город и институты", ["luxury", "wine", "silk", "art"], ["food", "luxury"], "Рынок дорогих и демонстративных товаров."),
   S("garrison", "Военный гарнизон", "Город и институты", ["weapon", "ammunition", "uniform"], ["food", "cloth", "leather", "metal"], "Военный спрос и лицензируемое снабжение."),
   S("fortress", "Крепость", "Город и институты", ["weapon", "construction"], ["food", "fuel", "metal", "stone"], "Высокий спрос на припасы и укрепления."),
@@ -187,14 +202,14 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("boomtown", "Шахтёрский город", "Город и институты", ["ore", "mineral"], ["food", "tools", "cloth", "alcohol"], "Экспорт сырья и дорогие привозные товары."),
   S("frontier", "Фронтирное поселение", "Город и институты", ["hide", "herbs", "salvage"], ["food", "tools", "weapon"], "Узкий ассортимент, высокие риски и привозное снабжение."),
 
-  S("free-port", "Свободный порт", "Торговый режим", ["all", "import"], [], "Пониженные барьеры и широкий импорт.", { outputStockFactor: 1.35, outputPriceFactor: 0.95 }),
-  S("guild-regulation", "Гильдейское регулирование", "Торговый режим", ["all"], [], "Стабильное качество при умеренной гильдейской наценке.", { outputStockFactor: 0.95, outputPriceFactor: 1.05, outputVolatilityFactor: 0.75 }),
-  S("state-monopoly", "Государственная монополия", "Торговый режим", ["all"], [], "Контролируемое предложение и административная наценка.", { outputStockFactor: 0.82, outputPriceFactor: 1.12, outputVolatilityFactor: 0.7 }),
-  S("charter-monopoly", "Чартерная монополия", "Торговый режим", ["all"], [], "Выделенная организация контролирует основную часть торговли.", { outputStockFactor: 0.86, outputPriceFactor: 1.1, outputVolatilityFactor: 0.75 }),
-  S("export-quota", "Экспортные квоты", "Торговый режим", ["strategic", "food", "fuel"], [], "Ограниченный внешний отпуск ключевых товаров.", { outputStockFactor: 0.65, outputPriceFactor: 1.18 }),
-  S("strategic-licenses", "Лицензирование стратегических товаров", "Торговый режим", ["weapon", "explosive", "crystal", "ship-core"], [], "Стратегические товары доступны малыми партиями.", { outputStockFactor: 0.45, outputPriceFactor: 1.25 }),
-  S("rationing", "Нормирование", "Торговый режим", ["food", "fuel", "medicine"], [], "Ограниченные партии предметов первой необходимости.", { outputStockFactor: 0.55, outputPriceFactor: 1.08 }),
-  S("black-market", "Контрабандный рынок", "Торговый режим", ["restricted", "contraband", "weapon", "medicine"], [], "Редкие и запрещённые товары по высокой и нестабильной цене.", { outputStockFactor: 0.4, outputPriceFactor: 1.5, outputVolatilityFactor: 1.65 }),
+  S("free-port", "Свободный порт", "Торговый режим", ["all"], [], "Пониженные барьеры и широкий импорт.", { outputMode: "adjust", outputStockFactor: 1.35, outputPriceFactor: 0.95 }),
+  S("guild-regulation", "Гильдейское регулирование", "Торговый режим", ["all"], [], "Стабильное качество при умеренной гильдейской наценке.", { outputMode: "adjust", outputStockFactor: 0.95, outputPriceFactor: 1.05, outputVolatilityFactor: 0.75 }),
+  S("state-monopoly", "Государственная монополия", "Торговый режим", ["all"], [], "Контролируемое предложение и административная наценка.", { outputMode: "adjust", outputStockFactor: 0.82, outputPriceFactor: 1.12, outputVolatilityFactor: 0.7 }),
+  S("charter-monopoly", "Чартерная монополия", "Торговый режим", ["all"], [], "Выделенная организация контролирует основную часть торговли.", { outputMode: "adjust", outputStockFactor: 0.86, outputPriceFactor: 1.1, outputVolatilityFactor: 0.75 }),
+  S("export-quota", "Экспортные квоты", "Торговый режим", ["strategic", "food", "fuel"], [], "Ограниченный внешний отпуск ключевых товаров.", { outputMode: "adjust", outputStockFactor: 0.65, outputPriceFactor: 1.18 }),
+  S("strategic-licenses", "Лицензирование стратегических товаров", "Торговый режим", ["weapon", "explosive", "crystal", "ship-core"], [], "Стратегические товары доступны малыми партиями.", { outputMode: "adjust", outputStockFactor: 0.45, outputPriceFactor: 1.25 }),
+  S("rationing", "Нормирование", "Торговый режим", ["food", "fuel", "medicine"], [], "Ограниченные партии предметов первой необходимости.", { outputMode: "adjust", outputStockFactor: 0.55, outputPriceFactor: 1.08 }),
+  S("black-market", "Контрабандный рынок", "Торговый режим", ["restricted", "contraband", "weapon", "medicine"], [], "Редкие и запрещённые товары по высокой и нестабильной цене.", { outputMode: "adjust", outputStockFactor: 0.4, outputPriceFactor: 1.5, outputVolatilityFactor: 1.65 }),
 
   S("reconstruction-market", "Рынок восстановления", "Торговый режим", ["component", "masonry", "metalwork"], ["construction", "tools", "food", "fuel"], "Послевоенный рынок с высоким спросом на всё необходимое для восстановления.", { outputStockFactor: 1.2, inputStockFactor: 0.7, inputPriceFactor: 1.2 }),
   S("grain-belt", "Зерновой пояс", "Сельское хозяйство", ["grain", "flour", "food.raw"], ["tools", "fuel"], "Крупная зерновая специализация с устойчивыми оптовыми партиями.", { outputStockFactor: 2.5, outputPriceFactor: 0.82 }),
@@ -217,12 +232,12 @@ export const DEFAULT_MARKET_SPECIALTIES = [
   S("monastery-workshops", "Монастырские мастерские", "Город и институты", ["candle", "medicine", "book", "wine", "craft"], ["wax", "herbs", "paper", "food"], "Небольшое, но устойчивое производство при религиозных общинах."),
   S("pilgrimage-center", "Паломнический центр", "Город и институты", ["candle", "souvenir", "food", "lodging"], ["food", "cloth", "wax"], "Массовый поток паломников и сезонный спрос."),
   S("university-town", "Университетский город", "Город и институты", ["book", "instrument", "chemical", "paper"], ["food", "paper", "glass"], "Городская экономика вокруг обучения, исследований и студентов."),
-  S("capital-market", "Столичный рынок", "Город и институты", ["administration", "luxury", "import", "all"], ["food", "fuel", "paper"], "Крупный административный рынок с широким импортом.", { outputStockFactor: 1.35, outputVolatilityFactor: 0.85 }),
+  S("capital-market", "Столичный рынок", "Город и институты", ["all"], ["food", "fuel", "paper"], "Крупный административный рынок с широким импортом.", { outputMode: "adjust", outputStockFactor: 1.35, outputPriceFactor: 1, outputVolatilityFactor: 0.85 }),
   S("luxury-quarter", "Квартал роскоши", "Город и институты", ["luxury", "art", "wine", "silk", "jewelry"], ["luxury"], "Высокие цены и устойчивый спрос знати и богатых горожан.", { outputPriceFactor: 1.15 }),
-  S("international-fair", "Международная ярмарка", "Город и институты", ["all", "import", "luxury"], [], "Периодический приток редких товаров и иностранных торговцев.", { outputStockFactor: 1.45, outputPriceFactor: 0.98, outputVolatilityFactor: 1.2 }),
+  S("international-fair", "Международная ярмарка", "Город и институты", ["all"], [], "Периодический приток редких товаров и иностранных торговцев.", { outputMode: "adjust", outputStockFactor: 1.45, outputPriceFactor: 0.98, outputVolatilityFactor: 1.2 }),
   S("naval-base", "Военно-морская база", "Кораблестроение", ["ship-supply", "weapon", "ammunition", "repair-parts"], ["food", "fuel", "metal", "wood"], "Военный порт с ремонтом и снабжением флота."),
   S("military-depot", "Военный склад", "Город и институты", ["weapon", "ammunition", "uniform", "preserved-food"], ["food", "cloth", "metal", "chemical"], "Контролируемый оборот армейских запасов и реквизиционный спрос."),
-  S("railway-junction", "Крупный железнодорожный узел", "Логистика", ["bulk", "fuel", "metal", "machine-parts", "all"], [], "Сортировочные станции и склады тяжёлых грузов.", { outputStockFactor: 1.35, outputPriceFactor: 0.96 }),
+  S("railway-junction", "Крупный железнодорожный узел", "Логистика", ["all"], [], "Сортировочные станции и склады тяжёлых грузов.", { outputMode: "adjust", outputStockFactor: 1.35, outputPriceFactor: 0.96 }),
   S("remote-outpost", "Удалённый торговый пост", "Город и институты", ["fur", "hide", "herbs", "salvage"], ["food", "fuel", "tools", "medicine"], "Малый рынок на конце длинной и рискованной линии снабжения.", { inputStockFactor: 0.55, inputPriceFactor: 1.3 })
 ];
 

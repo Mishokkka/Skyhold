@@ -88,9 +88,20 @@ export function checkEconomyResourceCatalogCharacterization() {
     assert.equal(byId.get(id).categoryTag, "", `${id} must not substitute for masonry or another construction stock`);
   }
 
+  for (const id of ["wood", "stone", "bricks", "glass", "straw", "rope", "marble", "rare-wood"]) {
+    assert.ok(byId.get(id).marketTags.includes("construction"), `${id} must retain the construction marketTag`);
+  }
+  for (const id of ["iron-ore", "iron", "steel", "copper", "nonferrous-metals", "rare-earth-metals", "light-alloys", "complex-alloys", "silver", "gold"]) {
+    assert.ok(byId.get(id).marketTags.includes("metal"), `${id} must retain the metal marketTag`);
+  }
+
   const prepared = rows.filter((row) => row.foodEdible);
   assert.equal(prepared.length, 12, "the catalog includes cooked vegetables and three distinct canned foods");
   assert.deepEqual(new Set(prepared.map((row) => row.foodType)), new Set(["grain", "protein", "dairy", "fruit", "vegetable"]));
+  for (const row of prepared) {
+    assert.ok(row.marketTags.includes("food") && row.marketTags.includes("food.prepared") && row.marketTags.includes(row.foodType),
+      `${row.id} must retain food, food.prepared and foodType (${row.foodType}) in marketTags`);
+  }
   assert.equal(byId.get("eggs").foodEdible, false, "raw eggs cannot feed residents directly");
   assert.equal(byId.get("eggs").categoryTag, "ingredient.protein", "eggs share the protein input contract with meat and fish");
   assert.equal(byId.get("food-protein").foodType, "protein");

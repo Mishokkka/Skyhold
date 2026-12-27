@@ -169,6 +169,21 @@ function mergeOfferRows(rows = []) {
         ? `item:${String(offer?.itemUuid ?? id)}`
         : (resourceId && resourceId !== "custom" ? `resource:${resourceId}` : `offer:${id}`);
       const previous = result.get(key);
+      if (offer.__materialized) {
+        const { __materialized, __explicitResourceTarget, ...cleanOffer } = offer;
+        if (previous) {
+          if (previous.ubiquity !== "restricted" || __explicitResourceTarget) {
+            result.set(key, {
+              ...previous,
+              forceAvailable: true,
+              tags: [...new Set([...(previous.tags ?? []), ...(cleanOffer.tags ?? [])])]
+            });
+          }
+        } else {
+          result.set(key, cleanOffer);
+        }
+        continue;
+      }
       result.set(key, previous ? { ...previous, ...offer, tags: [...new Set([...(previous.tags ?? []), ...(offer.tags ?? [])])] } : { ...offer });
     }
   }
@@ -176,8 +191,12 @@ function mergeOfferRows(rows = []) {
 }
 
 function materializedOffers(source = {}, resources = []) {
-  const selectors = [...new Set((source.rules ?? [])
-    .filter((rule) => rule.active !== false && rule.mode === "produce")
+  const produceRules = (source.rules ?? []).filter((rule) => rule.active !== false && rule.mode === "produce");
+  const explicitRuleIds = new Set(produceRules
+    .flatMap((rule) => [...(rule.resourceIds ?? []), ...(rule.targetTags ?? [])])
+    .map(normalized)
+    .filter(Boolean));
+  const selectors = [...new Set(produceRules
     .flatMap((rule) => [...(rule.targetTags ?? []), ...(rule.resourceIds ?? [])])
     .map(normalized)
     .filter((tag) => tag && !NON_MATERIALIZING_TAGS.has(tag)))];
@@ -208,18 +227,33 @@ function materializedOffers(source = {}, resources = []) {
       accessDifficulty: Math.max(0, Math.floor(finite(resource.marketAccessDifficulty, 0))),
       ubiquity: "specialized",
       forceAvailable: true,
-      tags
+      tags,
+      __materialized: true,
+      __explicitResourceTarget: explicitRuleIds.has(normalized(resourceId))
     });
   }
   return output;
 }
 
 function sourceRows(country = {}, specialties = [], resources = []) {
-  const row = (id, label, source) => ({ id, label, rules: source.rules ?? [], offers: [...materializedOffers({ ...source, id }, resources), ...(source.offers ?? [])] });
+  const row = (id, label, source) => ({
+    id,
+    label,
+    rules: source.rules ?? [],
+    offers: [...materializedOffers({ ...source, id }, resources), ...(source.offers ?? [])]
+  });
   return [
     row(`country:${country.id}`, country.label, country),
     ...specialties.map((specialty) => row(`specialty:${specialty.id}`, specialty.label, specialty))
   ];
+}
+
+function isOfferAvailable({ offer = {}, applied = {}, size = {}, forceAvailable = false, quantity = 0 } = {}) {
+  if (offer.active === false || applied.restricted) return false;
+  const maxRank = UBIQUITY_RANK[size.maxUbiquity] ?? UBIQUITY_RANK.ordinary;
+  const offerRank = UBIQUITY_RANK[offer.ubiquity] ?? UBIQUITY_RANK.common;
+  if (!forceAvailable && offerRank > maxRank) return false;
+  return quantity > 0;
 }
 
 export function composeMarketLocation({ location = {}, economy: economySource = null, resources = [], locations = [], normalizedEconomy = false, includeOffers = true } = {}) {
@@ -233,18 +267,15 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
   const specialties = economy.specialties.filter((row) => row.active !== false && specialtyIds.has(row.id));
   const sources = includeOffers ? sourceRows(country, specialties, resources) : [];
   const resourcesById = includeOffers ? new Map((resources ?? []).map((row) => [String(row.id ?? ""), row])) : new Map();
+  const baseOfferIds = includeOffers ? new Set((economy.baseOffers ?? []).map((row) => row.id)) : new Set();
   const mergedOffers = includeOffers ? mergeOfferRows([{ offers: economy.baseOffers }, ...sources]) : [];
   const offers = mergedOffers.map((offer) => {
     const resource = resourcesById.get(String(offer.resourceId ?? "")) ?? {};
     const effectiveOffer = resolveMarketOfferEconomics(offer, resource);
     const applied = applyRules(effectiveOffer, resource, sources);
-    const maxRank = UBIQUITY_RANK[size.maxUbiquity] ?? UBIQUITY_RANK.ordinary;
-    const offerRank = UBIQUITY_RANK[offer.ubiquity] ?? UBIQUITY_RANK.common;
-    const forceAvailable = offer.forceAvailable || !economy.baseOffers.some((row) => row.id === offer.id);
-    if (!forceAvailable && offerRank > maxRank) return null;
-    if (applied.restricted && !forceAvailable) return null;
+    const forceAvailable = offer.forceAvailable || !baseOfferIds.has(offer.id);
     const baseStock = Math.max(0, Math.floor(finite(offer.baseStock, 0) * factor(size.stockFactor, 1) * applied.stockFactor));
-    if (baseStock <= 0 && !forceAvailable) return null;
+    if (!isOfferAvailable({ offer: effectiveOffer, applied, size, forceAvailable, quantity: baseStock })) return null;
     return {
       ...effectiveOffer,
       accessDifficulty: Math.max(0, Math.floor(finite(effectiveOffer.accessDifficulty, 0)), Math.floor(finite(resource.marketAccessDifficulty, 0))),
@@ -261,13 +292,9 @@ export function composeMarketLocation({ location = {}, economy: economySource = 
     const resource = resourcesById.get(String(offer.resourceId ?? "")) ?? {};
     const effectiveOffer = resolveMarketOfferEconomics(offer, resource);
     const applied = applyRules(effectiveOffer, resource, sources, { direction: "outbound" });
-    const maxRank = UBIQUITY_RANK[size.maxUbiquity] ?? UBIQUITY_RANK.ordinary;
-    const offerRank = UBIQUITY_RANK[offer.ubiquity] ?? UBIQUITY_RANK.common;
-    const forceAvailable = offer.forceAvailable || !economy.baseOffers.some((row) => row.id === offer.id);
-    if (!forceAvailable && offerRank > maxRank) return null;
-    if (applied.restricted && !forceAvailable) return null;
+    const forceAvailable = offer.forceAvailable || !baseOfferIds.has(offer.id);
     const baseDemand = Math.max(0, Math.floor(finite(offer.baseDemand, finite(offer.baseStock, 0)) * factor(size.stockFactor, 1) * applied.stockFactor));
-    if (baseDemand <= 0 && !forceAvailable) return null;
+    if (!isOfferAvailable({ offer: effectiveOffer, applied, size, forceAvailable, quantity: baseDemand })) return null;
     return {
       ...effectiveOffer,
       accessDifficulty: Math.max(0, Math.floor(finite(effectiveOffer.accessDifficulty, 0)), Math.floor(finite(resource.marketAccessDifficulty, 0))),

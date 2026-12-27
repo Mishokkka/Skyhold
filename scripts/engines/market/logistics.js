@@ -120,9 +120,16 @@ function routeGraph(regions = []) {
   return graph;
 }
 
+export function requiresAirshipBetweenRegions(fromRegion = null, toRegion = null) {
+  return Boolean(
+    fromRegion?.marketLandmassId
+    && toRegion?.marketLandmassId
+    && fromRegion.marketLandmassId !== toRegion.marketLandmassId
+  );
+}
+
 function edgeTransportModes(edge, fromRegion, toRegion, { allowedModes = null, fromStop = true, toStop = true } = {}) {
-  const mustFly = fromRegion?.marketAirshipOnly || toRegion?.marketAirshipOnly
-    || (fromRegion?.marketLandmassId && toRegion?.marketLandmassId && fromRegion.marketLandmassId !== toRegion.marketLandmassId);
+  const mustFly = requiresAirshipBetweenRegions(fromRegion, toRegion);
   return (edge.modes?.length ? edge.modes : Object.keys(TRANSPORT)).filter((mode) => TRANSPORT[mode]
     && (!allowedModes || allowedModes.has(mode)) && (!mustFly || mode === "airship")
     && (!fromStop || !fromRegion?.marketTransportModes || fromRegion.marketTransportModes.includes(mode))
@@ -252,12 +259,12 @@ export function resolveMarketLogistics({ holding = {}, market = {}, regions = []
   const destination = findHoldingRegion(holding, regions, dependencies.regionResolver);
   const origin = findRegion(market.regionId, regions, dependencies.regionResolver);
   const sameRegion = Boolean(origin && destination && origin.value === destination.value);
-  const crossLandmass = Boolean(origin?.marketLandmassId && destination?.marketLandmassId && origin.marketLandmassId !== destination.marketLandmassId);
+  const crossLandmass = requiresAirshipBetweenRegions(origin, destination);
   const marketModes = new Set(Array.isArray(market.transportModes) ? market.transportModes : ["caravan", "rail", "airship"]);
   const destinationModes = new Set(destination?.marketTransportModes ?? ["caravan", "airship"]);
   const originModes = new Set(origin?.marketTransportModes ?? ["caravan", "airship"]);
   const needsAerialDelivery = ["sky-island", "ship"].includes(String(holding?.type ?? ""));
-  const airshipRequired = needsAerialDelivery || crossLandmass || destination?.marketAirshipOnly || origin?.marketAirshipOnly;
+  const airshipRequired = needsAerialDelivery || crossLandmass;
   const routeRequired = Boolean(origin && destination && !sameRegion);
   const access = Number.isFinite(accessLevel) ? { level: Math.max(0, Math.floor(accessLevel)), source: "УРС с действующими политическими источниками" } : holdingMarketAccessLevel(holding);
   const byId = new Map(regions.map((region) => [String(region.value), region]));

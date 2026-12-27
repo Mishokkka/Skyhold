@@ -96,7 +96,7 @@ export function planMarketTransport({ holding = {}, market = {}, regions = [], o
   if (base.sameRegion && home) {
     const localKm = localMarketDistanceKm(holding);
     const modes = (market.transportModes ?? MODES).filter((mode) => home.marketTransportModes?.includes(mode)
-      && (!floating && !home.marketAirshipOnly || mode === "airship"));
+      && (!floating || mode === "airship"));
     raw = modes.flatMap((mode) => providers(localId, mode).map((carrier) => resolveMarketLogistics({ ...args, singleRoute: true,
       selectedRoute: { path: [localId], edges: [{ from: localId, to: localId, distanceKm: localKm, distance: localKm / 40, selectedMode: mode,
         modes: [mode], service: { carrier } }], distanceKm: localKm, distance: localKm / 40, hops: 0, accessCost: 0 }

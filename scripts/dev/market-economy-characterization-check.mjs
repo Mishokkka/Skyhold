@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { DEFAULT_MARKET_BASE_OFFERS, normalizeMarketEconomy } from "../data/market/economy.js";
+import { DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_SPECIALTIES, normalizeMarketEconomy } from "../data/market/economy.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { composeMarketLocation, effectiveMarketLocations, marketLocationFactors } from "../engines/market/composition.js";
+import { requiresAirshipBetweenRegions, resolveMarketLogistics } from "../engines/market/logistics.js";
 import { allocateQuoteToMerchantProviders, applyCarrierToLogistics, carrierProvidersForRoute, merchantProvidersForCountry } from "../engines/market/providers.js";
-import { normalizeResourceCatalogRow } from "../core/resources.js";
+import { allResourceDefs, normalizeResourceCatalogRow } from "../core/resources.js";
 import { groupMarketOffers, marketOfferGroupTotals, merchantAbbreviation, merchantTone } from "../apps/market/offer-groups.js";
 import { planMarketPurchase, prepareMarketOutboundQuote, prepareMarketQuote, resolveMarketOfferEconomics } from "../engines/market/pricing.js";
 
@@ -314,6 +315,146 @@ assert.equal(normalizedLegacy.catalog.resources[0].id, "legacy-resource", "disca
 assert.equal(normalizedLegacy.holdings[0].storage.moneyCopper, 123, "discarding markets must not alter settlement storage");
 assert.equal(normalizedLegacy.catalog.marketEconomy.countries[0].priceFactor, 1.2, "former region-wide factor must be promoted into its generated country character");
 assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, null, "promoted factor must be cleared from the location to prevent double multiplication");
+
+{
+  // Step 1A core market contracts: ubiquity tiers, specialty modes/targets, strict restrict/zero-stock, unified airship predicate.
+  const defaultResources = allResourceDefs();
+  const baseByRes = new Map(DEFAULT_MARKET_BASE_OFFERS.map((row) => [row.resourceId, row]));
+  for (const id of ["crystal-core", "crystal-active", "armament-elite", "gold"]) {
+    assert.equal(baseByRes.get(id)?.ubiquity, "restricted", `${id} must retain restricted ubiquity in default base offers`);
+  }
+  for (const id of ["rare-wood", "rare-earth-metals", "complex-alloys", "silk"]) {
+    assert.equal(baseByRes.get(id)?.ubiquity, "specialized", `${id} must retain specialized ubiquity in default base offers`);
+  }
+  const defaultEco = normalizeMarketEconomy({
+    countries: [{ id: "probe", label: "Проба", active: true, conditionId: "stable", rules: [], offers: [] }]
+  });
+  const outpost = composeMarketLocation({
+    location: { value: "probe-outpost", label: "Пост", countryId: "probe", marketEnabled: true, marketSizeId: "outpost", marketSpecialtyIds: [] },
+    economy: defaultEco,
+    resources: defaultResources,
+    normalizedEconomy: true
+  });
+  for (const id of ["crystal-core", "crystal-active", "armament-elite", "rare-earth-metals", "complex-alloys", "silk", "rare-wood"]) {
+    assert.equal(outpost.offers.some((row) => row.resourceId === id), false, `outpost must not list ${id} above common ubiquity`);
+  }
+
+  const probeTown = (specialtyIds) => composeMarketLocation({
+    location: { value: "probe-town", label: "Город", countryId: "probe", marketEnabled: true, marketSizeId: "metropolis", marketSpecialtyIds: specialtyIds },
+    economy: defaultEco,
+    resources: defaultResources,
+    normalizedEconomy: true
+  });
+  const neutralTown = probeTown([]);
+  const brickTown = probeTown(["brickworks"]);
+  assert.ok(brickTown.offers.find((row) => row.resourceId === "bricks").baseStock > neutralTown.offers.find((row) => row.resourceId === "bricks").baseStock, "brickworks must boost bricks");
+  assert.equal(brickTown.offers.find((row) => row.resourceId === "glass").baseStock, neutralTown.offers.find((row) => row.resourceId === "glass").baseStock, "brickworks must not boost unrelated construction goods like glass");
+  assert.ok(brickTown.offers.find((row) => row.resourceId === "wood").baseStock <= neutralTown.offers.find((row) => row.resourceId === "wood").baseStock, "brickworks consumes fuel and must not boost wood");
+  const grainTown = probeTown(["grain-district"]);
+  assert.ok(grainTown.offers.find((row) => row.resourceId === "grain").baseStock > neutralTown.offers.find((row) => row.resourceId === "grain").baseStock, "grain-district must boost grain from canonical baseStock instead of clobbering it with synthetic 36");
+  const forestTown = probeTown(["forestry"]);
+  assert.ok(forestTown.offers.find((row) => row.resourceId === "wood").baseStock > neutralTown.offers.find((row) => row.resourceId === "wood").baseStock, "forestry must boost wood from canonical baseStock");
+  const crystalMineTown = composeMarketLocation({
+    location: { value: "probe-mine", label: "Рудник", countryId: "probe", marketEnabled: true, marketSizeId: "town", marketSpecialtyIds: ["crystal-mines"] },
+    economy: defaultEco,
+    resources: defaultResources,
+    normalizedEconomy: true
+  });
+  assert.equal(crystalMineTown.offers.some((row) => row.resourceId === "crystal-core"), false, "generic crystal-mines must not unlock restricted crystal-core without an explicit offer or resourceId rule");
+
+  const ironMineTown = probeTown(["iron-mines"]);
+  assert.ok(ironMineTown.offers.find((row) => row.resourceId === "iron").baseStock > neutralTown.offers.find((row) => row.resourceId === "iron").baseStock, "iron-mines must boost iron");
+  assert.ok(ironMineTown.offers.find((row) => row.resourceId === "iron-ore").baseStock > neutralTown.offers.find((row) => row.resourceId === "iron-ore").baseStock, "iron-mines must boost iron-ore");
+  assert.equal(ironMineTown.offers.find((row) => row.resourceId === "copper").baseStock, neutralTown.offers.find((row) => row.resourceId === "copper").baseStock, "iron-mines must not boost copper");
+
+  const nonferrousTown = probeTown(["nonferrous-mines"]);
+  assert.ok(nonferrousTown.offers.find((row) => row.resourceId === "nonferrous-metals").baseStock > neutralTown.offers.find((row) => row.resourceId === "nonferrous-metals").baseStock, "nonferrous-mines must boost nonferrous-metals");
+  assert.ok(nonferrousTown.offers.find((row) => row.resourceId === "copper").baseStock > neutralTown.offers.find((row) => row.resourceId === "copper").baseStock, "nonferrous-mines must boost copper");
+  assert.equal(nonferrousTown.offers.find((row) => row.resourceId === "iron").baseStock, neutralTown.offers.find((row) => row.resourceId === "iron").baseStock, "nonferrous-mines must not boost iron");
+  assert.equal(nonferrousTown.offers.find((row) => row.resourceId === "iron-ore").baseStock, neutralTown.offers.find((row) => row.resourceId === "iron-ore").baseStock, "nonferrous-mines must not boost iron-ore");
+
+  const shipyardTown = probeTown(["shipyard"]);
+  assert.ok(shipyardTown.offers.find((row) => row.resourceId === "rope").baseStock > neutralTown.offers.find((row) => row.resourceId === "rope").baseStock, "shipyard must boost rigging/rope");
+  assert.ok(shipyardTown.offers.find((row) => row.resourceId === "components-simple").baseStock > neutralTown.offers.find((row) => row.resourceId === "components-simple").baseStock, "shipyard must boost simple components");
+  assert.equal(shipyardTown.offers.find((row) => row.resourceId === "preserved-meat").baseStock, neutralTown.offers.find((row) => row.resourceId === "preserved-meat").baseStock, "shipyard must not produce preserved rations");
+  assert.equal(shipyardTown.offers.some((row) => row.resourceId === "crystal-core"), false, "ordinary shipyard must not materialize restricted crystal-core");
+
+  const wholesaleTown = probeTown(["wholesale-hub"]);
+  assert.ok(wholesaleTown.offers.find((row) => row.resourceId === "grain").baseStock > neutralTown.offers.find((row) => row.resourceId === "grain").baseStock, "wholesale-hub must increase inbound stock");
+  assert.ok(wholesaleTown.outboundOffers.find((row) => row.resourceId === "grain").baseDemand > neutralTown.outboundOffers.find((row) => row.resourceId === "grain").baseDemand, "wholesale-hub must increase outbound demand instead of inverting it");
+
+  const monopolyTown = probeTown(["state-monopoly"]);
+  assert.ok(monopolyTown.offers.find((row) => row.resourceId === "grain").baseStock < neutralTown.offers.find((row) => row.resourceId === "grain").baseStock, "state-monopoly must tighten inbound stock");
+  assert.ok(monopolyTown.outboundOffers.find((row) => row.resourceId === "grain").baseDemand < neutralTown.outboundOffers.find((row) => row.resourceId === "grain").baseDemand, "state-monopoly must tighten outbound demand instead of inverting it");
+
+  for (const id of ["warehouses", "wholesale-hub", "transshipment-port", "free-port", "guild-regulation", "state-monopoly", "charter-monopoly", "international-fair", "railway-junction", "capital", "capital-market"]) {
+    const preset = DEFAULT_MARKET_SPECIALTIES.find((row) => row.id === id);
+    assert.equal(preset?.rules.find((rule) => rule.targetTags.includes("all"))?.mode, "adjust", `${id} all-goods rule must use adjust mode`);
+  }
+
+  const bannedEco = normalizeMarketEconomy({
+    countries: [{
+      id: "banned",
+      label: "Запрет",
+      active: true,
+      conditionId: "stable",
+      rules: [{ id: "ban-tech", label: "Запрет технологий", mode: "restrict", targetTags: ["technology"], stockFactor: 0.02, priceFactor: 4 }],
+      offers: [
+        { id: "forced-crystal", resourceId: "crystal-active", kind: "material", ubiquity: "restricted", forceAvailable: true, baseStock: 10, baseDemand: 10, tags: ["crystal", "technology"] },
+        { id: "zero-forced-wood", resourceId: "wood", kind: "material", ubiquity: "essential", forceAvailable: true, baseStock: 0, baseDemand: 0, tags: ["wood"] }
+      ]
+    }]
+  });
+  const bannedMarket = composeMarketLocation({
+    location: { value: "banned-city", label: "Город запрета", countryId: "banned", marketEnabled: true, marketSizeId: "metropolis", marketSpecialtyIds: [] },
+    economy: bannedEco,
+    resources: defaultResources,
+    normalizedEconomy: true
+  });
+  assert.equal(bannedMarket.offers.some((row) => row.resourceId === "crystal-active"), false, "restrict rule must block forced inbound offers");
+  assert.equal(bannedMarket.outboundOffers.some((row) => row.resourceId === "crystal-active"), false, "restrict rule must block forced outbound offers");
+  assert.equal(bannedMarket.offers.some((row) => row.resourceId === "wood"), false, "zero baseStock forced offer must stay unavailable");
+  assert.equal(bannedMarket.outboundOffers.some((row) => row.resourceId === "wood"), false, "zero baseDemand forced offer must stay unavailable");
+
+  const overrideEco = normalizeMarketEconomy({
+    countries: [{
+      id: "custom-grain",
+      label: "Хлебная держава",
+      active: true,
+      conditionId: "stable",
+      rules: [],
+      offers: [
+        { id: "country-grain-override", resourceId: "grain", kind: "resource", ubiquity: "essential", baseStock: 500, priceFactor: 0.7, tags: ["grain", "food", "food.raw"] },
+        { id: "country-disabled-flour", resourceId: "flour", kind: "resource", active: false, ubiquity: "essential", baseStock: 100, tags: ["flour", "grain"] }
+      ]
+    }]
+  });
+  const overrideMarket = composeMarketLocation({
+    location: { value: "grain-cap", label: "Хлебград", countryId: "custom-grain", marketEnabled: true, marketSizeId: "town", marketSpecialtyIds: ["grain-district"] },
+    economy: overrideEco,
+    resources: defaultResources,
+    normalizedEconomy: true
+  });
+  const overriddenGrain = overrideMarket.offers.find((row) => row.resourceId === "grain");
+  assert.equal(overriddenGrain?.baseStock, 1000, "specialty materialization must preserve country offer baseStock override (500 * 2) instead of clobbering it");
+  assert.equal(overrideMarket.offers.some((row) => row.resourceId === "flour"), false, "specialty materialization must not re-enable a country-disabled offer");
+  assert.equal(Object.hasOwn(overriddenGrain, "__materialized"), false, "internal materialization flags must not leak onto composed offers");
+
+  const airRegions = normalizeEventRegionOptions([
+    { value: "same-a", label: "А", marketLandmassId: "main", marketAirshipOnly: true, marketTransportModes: ["caravan", "airship"], marketLinks: [{ regionId: "same-b", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] },
+    { value: "same-b", label: "Б", marketLandmassId: "main", marketTransportModes: ["caravan"], marketLinks: [] },
+    { value: "other-c", label: "В", marketLandmassId: "island", marketTransportModes: ["caravan", "airship"], marketLinks: [] }
+  ], { fallback: false });
+  assert.equal(requiresAirshipBetweenRegions(airRegions[0], airRegions[1]), false, "same-landmass route must not require airship due to legacy marketAirshipOnly");
+  assert.equal(requiresAirshipBetweenRegions(airRegions[0], airRegions[2]), true, "cross-landmass route must require airship");
+  const sameLandmassLogistics = resolveMarketLogistics({
+    holding: { type: "settlement", overview: { region: "same-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: { regionId: "same-b", transportModes: ["caravan"] },
+    regions: airRegions
+  });
+  assert.equal(sameLandmassLogistics.ok, true, "V1 logistics must align with V2 and honor explicit marketTransportModes over legacy marketAirshipOnly");
+  assert.equal(sameLandmassLogistics.transportMode, "caravan");
+}
 
 const manyLocations = Array.from({ length: 300 }, (_, index) => ({ ...locations[index % locations.length], value: `location-${index}`, label: `Локация ${index}` }));
 const startedAt = performance.now();

@@ -30,6 +30,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "construction",
           "wood",
           "lumber"
         ],
@@ -73,6 +74,7 @@
         "materialGroups": [],
         "categoryTag": "masonry",
         "marketTags": [
+          "construction",
           "stone",
           "masonry"
         ],
@@ -111,6 +113,7 @@
         "materialGroups": [],
         "categoryTag": "masonry",
         "marketTags": [
+          "construction",
           "stone",
           "masonry"
         ],
@@ -151,6 +154,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "construction",
           "glass",
           "fragile"
         ],
@@ -188,6 +192,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "construction",
           "agriculture",
           "thatch"
         ],
@@ -227,6 +232,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "construction",
           "shipbuilding",
           "ship-supply",
           "rigging"
@@ -266,6 +272,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "construction",
           "stone",
           "luxury"
         ],
@@ -305,6 +312,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "construction",
           "wood",
           "lumber",
           "shipbuilding",
@@ -350,6 +358,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "metal",
           "ore",
           "ferrous"
         ],
@@ -395,6 +404,7 @@
         "materialGroups": [],
         "categoryTag": "ferrous",
         "marketTags": [
+          "metal",
           "ferrous",
           "ingot",
           "metalwork"
@@ -433,6 +443,7 @@
         "materialGroups": [],
         "categoryTag": "ferrous",
         "marketTags": [
+          "metal",
           "ferrous",
           "ingot",
           "metalwork",
@@ -476,6 +487,7 @@
         "materialGroups": [],
         "categoryTag": "nonferrous",
         "marketTags": [
+          "metal",
           "nonferrous",
           "conductor"
         ],
@@ -516,6 +528,7 @@
         "materialGroups": [],
         "categoryTag": "nonferrous",
         "marketTags": [
+          "metal",
           "nonferrous",
           "ingot"
         ],
@@ -553,6 +566,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "metal",
           "rare",
           "technology"
         ],
@@ -592,6 +606,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "metal",
           "alloy",
           "light",
           "technology"
@@ -630,6 +645,7 @@
         "materialGroups": [],
         "categoryTag": "",
         "marketTags": [
+          "metal",
           "alloy",
           "complex",
           "technology"
@@ -672,6 +688,7 @@
         "materialGroups": [],
         "categoryTag": "precious",
         "marketTags": [
+          "metal",
           "precious",
           "currency",
           "luxury"
@@ -714,6 +731,7 @@
         "materialGroups": [],
         "categoryTag": "precious",
         "marketTags": [
+          "metal",
           "precious",
           "currency",
           "luxury"
@@ -1430,7 +1448,7 @@
         "basePriceCopper": 3,
         "loadPoints": 1,
         "noAutoConsume": false,
-        "shelfLifeQd": 8,
+        "shelfLifeQd": 16,
         "foodEdible": false,
         "foodType": "",
         "cost": "3C",
@@ -2111,6 +2129,9 @@
         "materialGroups": [],
         "categoryTag": "food.prepared",
         "marketTags": [
+          "food",
+          "food.prepared",
+          "protein",
           "preserved-food",
           "ship-supply",
           "military-supply"
@@ -2148,6 +2169,9 @@
         "materialGroups": [],
         "categoryTag": "food.prepared",
         "marketTags": [
+          "food",
+          "food.prepared",
+          "protein",
           "preserved-food",
           "ship-supply",
           "military-supply"
@@ -2185,6 +2209,9 @@
         "materialGroups": [],
         "categoryTag": "food.prepared",
         "marketTags": [
+          "food",
+          "food.prepared",
+          "fruit",
           "preserved-food",
           "ship-supply"
         ],
@@ -2221,6 +2248,9 @@
         "materialGroups": [],
         "categoryTag": "food.prepared",
         "marketTags": [
+          "food",
+          "food.prepared",
+          "vegetable",
           "preserved-food",
           "ship-supply"
         ],
@@ -2259,8 +2289,10 @@
         "materialGroups": [],
         "categoryTag": "food.prepared",
         "marketTags": [
-          "preserved-food",
+          "food",
+          "food.prepared",
           "dairy",
+          "preserved-food",
           "luxury"
         ],
         "itemUuid": "",
@@ -2297,8 +2329,10 @@
         "materialGroups": [],
         "categoryTag": "food.prepared",
         "marketTags": [
-          "preserved-food",
+          "food",
+          "food.prepared",
           "fruit",
+          "preserved-food",
           "ship-supply"
         ],
         "itemUuid": "",
@@ -4314,10 +4348,10 @@
           "ubiquity": "essential",
           "accessDifficulty": 0,
           "tags": [
+            "construction",
             "wood",
             "lumber",
             "organic",
-            "construction",
             "fuel"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -4340,9 +4374,9 @@
           "accessDifficulty": 0,
           "tags": [
             "masonry",
+            "construction",
             "stone",
-            "mineral",
-            "construction"
+            "mineral"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
           "contentVersion": 14,
@@ -4364,6 +4398,7 @@
           "accessDifficulty": 0,
           "tags": [
             "masonry",
+            "construction",
             "stone"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -4385,10 +4420,10 @@
           "ubiquity": "ordinary",
           "accessDifficulty": 0,
           "tags": [
+            "construction",
             "glass",
             "fragile",
             "mineral",
-            "construction",
             "chemical-container"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -4410,12 +4445,12 @@
           "ubiquity": "essential",
           "accessDifficulty": 0,
           "tags": [
+            "construction",
             "agriculture",
             "thatch",
             "straw",
             "organic",
-            "fodder",
-            "construction"
+            "fodder"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
           "contentVersion": 14,
@@ -4436,6 +4471,7 @@
           "ubiquity": "common",
           "accessDifficulty": 0,
           "tags": [
+            "construction",
             "shipbuilding",
             "ship-supply",
             "rigging"
@@ -4459,6 +4495,7 @@
           "ubiquity": "common",
           "accessDifficulty": 0,
           "tags": [
+            "construction",
             "stone",
             "luxury"
           ],
@@ -4478,9 +4515,10 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
+            "construction",
             "wood",
             "lumber",
             "shipbuilding",
@@ -4506,10 +4544,10 @@
           "ubiquity": "ordinary",
           "accessDifficulty": 0,
           "tags": [
+            "metal",
             "ore",
             "ferrous",
             "iron",
-            "metal",
             "mineral"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -4532,11 +4570,10 @@
           "accessDifficulty": 0,
           "tags": [
             "ferrous",
+            "metal",
             "ingot",
             "metalwork",
             "iron",
-            "metal",
-            "ore",
             "construction"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -4559,6 +4596,7 @@
           "accessDifficulty": 0,
           "tags": [
             "ferrous",
+            "metal",
             "ingot",
             "metalwork",
             "industrial"
@@ -4583,9 +4621,9 @@
           "accessDifficulty": 0,
           "tags": [
             "nonferrous",
+            "metal",
             "conductor",
-            "copper",
-            "metal"
+            "copper"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
           "contentVersion": 14,
@@ -4607,6 +4645,7 @@
           "accessDifficulty": 0,
           "tags": [
             "nonferrous",
+            "metal",
             "ingot"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -4625,9 +4664,10 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 3,
           "tags": [
+            "metal",
             "rare",
             "technology"
           ],
@@ -4650,6 +4690,7 @@
           "ubiquity": "common",
           "accessDifficulty": 0,
           "tags": [
+            "metal",
             "alloy",
             "light",
             "technology"
@@ -4670,9 +4711,10 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
+            "metal",
             "alloy",
             "complex",
             "technology"
@@ -4697,10 +4739,10 @@
           "accessDifficulty": 0,
           "tags": [
             "precious",
+            "metal",
             "currency",
             "luxury",
-            "silver",
-            "metal"
+            "silver"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
           "contentVersion": 14,
@@ -4722,10 +4764,10 @@
           "accessDifficulty": 0,
           "tags": [
             "precious",
+            "metal",
             "currency",
             "luxury",
-            "gold",
-            "metal"
+            "gold"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
           "contentVersion": 14,
@@ -4866,7 +4908,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "luxury",
@@ -5558,6 +5600,8 @@
           "accessDifficulty": 0,
           "tags": [
             "food.prepared",
+            "food",
+            "protein",
             "preserved-food",
             "ship-supply",
             "military-supply"
@@ -5582,6 +5626,8 @@
           "accessDifficulty": 0,
           "tags": [
             "food.prepared",
+            "food",
+            "protein",
             "preserved-food",
             "ship-supply",
             "military-supply"
@@ -5606,6 +5652,8 @@
           "accessDifficulty": 0,
           "tags": [
             "food.prepared",
+            "food",
+            "fruit",
             "preserved-food",
             "ship-supply"
           ],
@@ -5629,6 +5677,8 @@
           "accessDifficulty": 0,
           "tags": [
             "food.prepared",
+            "food",
+            "vegetable",
             "preserved-food",
             "ship-supply"
           ],
@@ -5652,8 +5702,9 @@
           "accessDifficulty": 0,
           "tags": [
             "food.prepared",
-            "preserved-food",
+            "food",
             "dairy",
+            "preserved-food",
             "luxury"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -5676,8 +5727,9 @@
           "accessDifficulty": 0,
           "tags": [
             "food.prepared",
-            "preserved-food",
+            "food",
             "fruit",
+            "preserved-food",
             "ship-supply"
           ],
           "contentSource": "fbl-skyhold.air-islands-market-library",
@@ -6032,7 +6084,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "component",
@@ -6178,7 +6230,7 @@
           "baseStock": 55,
           "baseDemand": 55,
           "volatility": 0.28,
-          "ubiquity": "common",
+          "ubiquity": "ordinary",
           "accessDifficulty": 1,
           "tags": [
             "chemical",
@@ -6202,7 +6254,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "explosive",
@@ -6251,7 +6303,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "military",
@@ -6299,7 +6351,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "armament",
@@ -6323,7 +6375,7 @@
           "baseStock": 8,
           "baseDemand": 8,
           "volatility": 0.42,
-          "ubiquity": "common",
+          "ubiquity": "restricted",
           "accessDifficulty": 4,
           "tags": [
             "armament",
@@ -6371,7 +6423,7 @@
           "baseStock": 55,
           "baseDemand": 55,
           "volatility": 0.28,
-          "ubiquity": "common",
+          "ubiquity": "ordinary",
           "accessDifficulty": 1,
           "tags": [
             "medicine",
@@ -6532,7 +6584,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "luxury",
@@ -6555,7 +6607,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 2,
           "tags": [
             "luxury",
@@ -6578,7 +6630,7 @@
           "baseStock": 55,
           "baseDemand": 55,
           "volatility": 0.28,
-          "ubiquity": "common",
+          "ubiquity": "ordinary",
           "accessDifficulty": 1,
           "tags": [
             "tsukami",
@@ -6602,7 +6654,7 @@
           "baseStock": 55,
           "baseDemand": 55,
           "volatility": 0.28,
-          "ubiquity": "common",
+          "ubiquity": "ordinary",
           "accessDifficulty": 1,
           "tags": [
             "tsukami",
@@ -6626,7 +6678,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 3,
           "tags": [
             "crystal",
@@ -6648,7 +6700,7 @@
           "baseStock": 24,
           "baseDemand": 24,
           "volatility": 0.34,
-          "ubiquity": "common",
+          "ubiquity": "specialized",
           "accessDifficulty": 3,
           "tags": [
             "crystal",
@@ -6670,7 +6722,7 @@
           "baseStock": 8,
           "baseDemand": 8,
           "volatility": 0.42,
-          "ubiquity": "common",
+          "ubiquity": "restricted",
           "accessDifficulty": 4,
           "tags": [
             "crystal",
@@ -6693,7 +6745,7 @@
           "baseStock": 8,
           "baseDemand": 8,
           "volatility": 0.42,
-          "ubiquity": "common",
+          "ubiquity": "restricted",
           "accessDifficulty": 4,
           "tags": [
             "crystal",
@@ -6897,9 +6949,8 @@
               "label": "Республиканские арсеналы",
               "mode": "produce",
               "targetTags": [
-                "gunpowder",
-                "cartridges",
-                "lead",
+                "explosive",
+                "ammunition",
                 "steel",
                 "military-supply"
               ],
@@ -6965,6 +7016,7 @@
               "tags": [
                 "bricks",
                 "masonry",
+                "construction",
                 "stone"
               ],
               "id": "sirosten-bricks",
@@ -7127,6 +7179,7 @@
               "tags": [
                 "steel",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork",
                 "industrial"
@@ -7364,6 +7417,7 @@
               "icon": "fa-solid fa-box",
               "tags": [
                 "rope",
+                "construction",
                 "shipbuilding",
                 "ship-supply",
                 "rigging"
@@ -7391,6 +7445,7 @@
               "tags": [
                 "iron",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork"
               ],
@@ -7716,6 +7771,7 @@
               "icon": "fa-solid fa-tree-deciduous",
               "tags": [
                 "wood",
+                "construction",
                 "lumber"
               ],
               "priceFactor": 1,
@@ -8097,6 +8153,7 @@
               "icon": "fa-solid fa-tree-deciduous",
               "tags": [
                 "wood",
+                "construction",
                 "lumber"
               ],
               "priceFactor": 1,
@@ -8122,6 +8179,8 @@
               "tags": [
                 "preserved-meat",
                 "food.prepared",
+                "food",
+                "protein",
                 "preserved-food",
                 "ship-supply",
                 "military-supply"
@@ -8209,7 +8268,7 @@
               "targetTags": [
                 "tools",
                 "machine-parts",
-                "gunpowder"
+                "explosive"
               ],
               "resourceIds": [],
               "stockFactor": 0.75,
@@ -8233,6 +8292,7 @@
               "tags": [
                 "iron",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork"
               ],
@@ -8257,6 +8317,7 @@
               "tags": [
                 "copper",
                 "nonferrous",
+                "metal",
                 "conductor"
               ],
               "id": "tiribor-copper",
@@ -8284,6 +8345,7 @@
               "tags": [
                 "steel",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork",
                 "industrial"
@@ -8309,6 +8371,7 @@
               "tags": [
                 "nonferrous-metals",
                 "nonferrous",
+                "metal",
                 "ingot"
               ],
               "id": "tiribor-nonferrous-metals",
@@ -8506,8 +8569,8 @@
               "label": "Ежегодная борьба за ханство",
               "mode": "consume",
               "targetTags": [
-                "gunpowder",
-                "cartridges",
+                "explosive",
+                "ammunition",
                 "steel",
                 "military-supply"
               ],
@@ -8609,8 +8672,9 @@
               "tags": [
                 "dried-fruit",
                 "food.prepared",
-                "preserved-food",
+                "food",
                 "fruit",
+                "preserved-food",
                 "ship-supply"
               ],
               "id": "yaknizem-dried-fruit",
@@ -8800,6 +8864,7 @@
               "icon": "fa-solid fa-lasso",
               "tags": [
                 "rope",
+                "construction",
                 "shipbuilding",
                 "ship-supply",
                 "rigging"
@@ -8930,6 +8995,7 @@
               "tags": [
                 "iron",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork"
               ],
@@ -8955,6 +9021,7 @@
               "tags": [
                 "nonferrous-metals",
                 "nonferrous",
+                "metal",
                 "ingot"
               ],
               "id": "horslia-ontakva-nonferrous-metals",
@@ -8982,6 +9049,7 @@
               "tags": [
                 "silver",
                 "precious",
+                "metal",
                 "currency",
                 "luxury"
               ],
@@ -9005,7 +9073,8 @@
               "icon": "fa-solid fa-box",
               "tags": [
                 "stone",
-                "masonry"
+                "masonry",
+                "construction"
               ],
               "id": "horslia-ontakva-stone",
               "resourceId": "stone",
@@ -9059,6 +9128,7 @@
               "tags": [
                 "gold",
                 "precious",
+                "metal",
                 "currency",
                 "luxury"
               ],
@@ -9111,6 +9181,7 @@
               "tags": [
                 "copper",
                 "nonferrous",
+                "metal",
                 "conductor"
               ],
               "priceFactor": 1,
@@ -9305,6 +9376,7 @@
               "tags": [
                 "steel",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork",
                 "industrial"
@@ -9358,6 +9430,7 @@
               "icon": "fa-solid fa-box",
               "tags": [
                 "glass",
+                "construction",
                 "fragile"
               ],
               "id": "fletchenrand-glass",
@@ -9592,6 +9665,8 @@
               "tags": [
                 "preserved-meat",
                 "food.prepared",
+                "food",
+                "protein",
                 "preserved-food",
                 "ship-supply",
                 "military-supply"
@@ -9754,6 +9829,7 @@
               "icon": "fa-solid fa-cube",
               "tags": [
                 "marble",
+                "construction",
                 "stone",
                 "luxury"
               ],
@@ -9779,6 +9855,7 @@
               "icon": "fa-solid fa-lasso",
               "tags": [
                 "rope",
+                "construction",
                 "shipbuilding",
                 "ship-supply",
                 "rigging"
@@ -9936,6 +10013,7 @@
               "tags": [
                 "bricks",
                 "masonry",
+                "construction",
                 "stone"
               ],
               "id": "novand-bricks",
@@ -9961,8 +10039,9 @@
               "tags": [
                 "dried-fruit",
                 "food.prepared",
-                "preserved-food",
+                "food",
                 "fruit",
+                "preserved-food",
                 "ship-supply"
               ],
               "id": "novand-dried-fruit",
@@ -9988,6 +10067,7 @@
               "tags": [
                 "nonferrous-metals",
                 "nonferrous",
+                "metal",
                 "ingot"
               ],
               "id": "novand-nonferrous-metals",
@@ -10096,6 +10176,8 @@
               "tags": [
                 "preserved-meat",
                 "food.prepared",
+                "food",
+                "protein",
                 "preserved-food",
                 "ship-supply",
                 "military-supply"
@@ -10308,6 +10390,7 @@
               "icon": "fa-solid fa-box",
               "tags": [
                 "rope",
+                "construction",
                 "shipbuilding",
                 "ship-supply",
                 "rigging"
@@ -10365,6 +10448,8 @@
               "tags": [
                 "preserved-meat",
                 "food.prepared",
+                "food",
+                "protein",
                 "preserved-food",
                 "ship-supply",
                 "military-supply"
@@ -10391,6 +10476,7 @@
               "icon": "fa-solid fa-tree-palm",
               "tags": [
                 "rare-wood",
+                "construction",
                 "wood",
                 "lumber",
                 "shipbuilding",
@@ -10419,7 +10505,8 @@
               "icon": "fa-solid fa-mound",
               "tags": [
                 "stone",
-                "masonry"
+                "masonry",
+                "construction"
               ],
               "priceFactor": 1,
               "baseStock": 140,
@@ -10995,6 +11082,7 @@
               "tags": [
                 "iron",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork"
               ],
@@ -11020,6 +11108,7 @@
               "icon": "fa-solid fa-box",
               "tags": [
                 "wood",
+                "construction",
                 "lumber"
               ],
               "id": "boltrask-wood",
@@ -11126,6 +11215,7 @@
               "tags": [
                 "steel",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork",
                 "industrial"
@@ -11180,6 +11270,8 @@
               "tags": [
                 "preserved-meat",
                 "food.prepared",
+                "food",
+                "protein",
                 "preserved-food",
                 "ship-supply",
                 "military-supply"
@@ -11557,9 +11649,9 @@
               "mode": "produce",
               "targetTags": [
                 "steel",
-                "gunpowder",
-                "cartridges",
-                "weapons",
+                "explosive",
+                "ammunition",
+                "weapon",
                 "military-supply"
               ],
               "resourceIds": [],
@@ -11705,6 +11797,7 @@
               "tags": [
                 "steel",
                 "ferrous",
+                "metal",
                 "ingot",
                 "metalwork",
                 "industrial"
@@ -11844,8 +11937,8 @@
               "label": "Пороховой берег",
               "mode": "produce",
               "targetTags": [
-                "gunpowder",
-                "cartridges",
+                "explosive",
+                "ammunition",
                 "tools",
                 "machine-parts"
               ],
@@ -12669,7 +12762,6 @@
               "mode": "produce",
               "targetTags": [
                 "poultry",
-                "egg",
                 "eggs"
               ],
               "stockFactor": 2,
@@ -13015,7 +13107,7 @@
               "mode": "produce",
               "targetTags": [
                 "stone",
-                "construction"
+                "masonry"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -13122,7 +13214,7 @@
               "targetTags": [
                 "iron",
                 "ore",
-                "metal"
+                "ferrous"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -13158,11 +13250,8 @@
               "label": "Местная продукция",
               "mode": "produce",
               "targetTags": [
-                "copper",
-                "tin",
-                "lead",
-                "metal",
-                "ore"
+                "nonferrous",
+                "copper"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -13706,8 +13795,7 @@
               "mode": "produce",
               "targetTags": [
                 "lumber",
-                "wood",
-                "construction"
+                "wood"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -13973,8 +14061,7 @@
               "mode": "produce",
               "targetTags": [
                 "rope",
-                "sailcloth",
-                "ship-supply"
+                "cloth"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -14047,8 +14134,7 @@
               "label": "Местная продукция",
               "mode": "produce",
               "targetTags": [
-                "brick",
-                "construction"
+                "bricks"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -14464,7 +14550,6 @@
               "label": "Местная продукция",
               "mode": "produce",
               "targetTags": [
-                "gunpowder",
                 "explosive",
                 "ammunition"
               ],
@@ -14541,8 +14626,11 @@
               "label": "Местная продукция",
               "mode": "produce",
               "targetTags": [
-                "ship-component",
-                "ship-supply"
+                "rigging",
+                "cloth"
+              ],
+              "resourceIds": [
+                "components-simple"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -14555,9 +14643,7 @@
               "targetTags": [
                 "wood",
                 "metal",
-                "rope",
-                "cloth",
-                "resin"
+                "tools"
               ],
               "stockFactor": 0.82,
               "priceFactor": 1.14,
@@ -14681,7 +14767,7 @@
               "mode": "produce",
               "targetTags": [
                 "component",
-                "shipbuilding"
+                "rigging"
               ],
               "stockFactor": 2,
               "priceFactor": 0.88,
@@ -14753,8 +14839,8 @@
           "rules": [
             {
               "id": "warehouses-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "all"
               ],
@@ -14776,8 +14862,8 @@
           "rules": [
             {
               "id": "wholesale-hub-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "all"
               ],
@@ -14864,11 +14950,9 @@
           "rules": [
             {
               "id": "transshipment-port-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
-                "import",
-                "ship-supply",
                 "all"
               ],
               "stockFactor": 1.3,
@@ -14926,11 +15010,9 @@
           "rules": [
             {
               "id": "capital-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
-                "administration",
-                "luxury",
                 "all"
               ],
               "stockFactor": 1.2,
@@ -15368,11 +15450,10 @@
           "rules": [
             {
               "id": "free-port-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
-                "all",
-                "import"
+                "all"
               ],
               "stockFactor": 1.35,
               "priceFactor": 0.95,
@@ -15392,8 +15473,8 @@
           "rules": [
             {
               "id": "guild-regulation-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "all"
               ],
@@ -15415,8 +15496,8 @@
           "rules": [
             {
               "id": "state-monopoly-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "all"
               ],
@@ -15438,8 +15519,8 @@
           "rules": [
             {
               "id": "charter-monopoly-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "all"
               ],
@@ -15461,8 +15542,8 @@
           "rules": [
             {
               "id": "export-quota-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "strategic",
                 "food",
@@ -15486,8 +15567,8 @@
           "rules": [
             {
               "id": "strategic-licenses-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "weapon",
                 "explosive",
@@ -15512,8 +15593,8 @@
           "rules": [
             {
               "id": "rationing-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "food",
                 "fuel",
@@ -15537,8 +15618,8 @@
           "rules": [
             {
               "id": "black-market-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "restricted",
                 "contraband",
@@ -16362,16 +16443,13 @@
           "rules": [
             {
               "id": "capital-market-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
-                "administration",
-                "luxury",
-                "import",
                 "all"
               ],
               "stockFactor": 1.35,
-              "priceFactor": 0.88,
+              "priceFactor": 1,
               "volatilityFactor": 0.85
             },
             {
@@ -16439,12 +16517,10 @@
           "rules": [
             {
               "id": "international-fair-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
-                "all",
-                "import",
-                "luxury"
+                "all"
               ],
               "stockFactor": 1.45,
               "priceFactor": 0.98,
@@ -16544,13 +16620,9 @@
           "rules": [
             {
               "id": "railway-junction-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
-                "bulk",
-                "fuel",
-                "metal",
-                "machine-parts",
                 "all"
               ],
               "stockFactor": 1.35,
@@ -16644,7 +16716,6 @@
               "targetTags": [
                 "weapon",
                 "ammunition",
-                "cartridges",
                 "military-supply"
               ],
               "resourceIds": [],
@@ -16757,7 +16828,6 @@
               "label": "Местная продукция",
               "mode": "produce",
               "targetTags": [
-                "cartridges",
                 "ammunition"
               ],
               "resourceIds": [],
@@ -16771,9 +16841,9 @@
               "label": "Местный спрос",
               "mode": "consume",
               "targetTags": [
-                "lead",
+                "nonferrous",
                 "copper",
-                "gunpowder",
+                "explosive",
                 "metal"
               ],
               "resourceIds": [],
@@ -17202,8 +17272,8 @@
           "rules": [
             {
               "id": "permit-market-output",
-              "label": "Местная продукция",
-              "mode": "produce",
+              "label": "Рыночный режим",
+              "mode": "adjust",
               "targetTags": [
                 "all"
               ],
