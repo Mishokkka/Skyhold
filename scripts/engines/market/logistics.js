@@ -275,7 +275,7 @@ function logisticsRegionFactors(region = {}, resolver = null) {
   });
   return {
     enabled: raw.enabled ?? region?.marketEnabled !== false,
-    status: String(raw.status ?? region?.marketStatus ?? "stable"),
+    status: String(raw.status ?? "stable"),
     price: directional.priceFactor,
     buyPrice: directional.buyPriceFactor,
     demand: directional.demandFactor,

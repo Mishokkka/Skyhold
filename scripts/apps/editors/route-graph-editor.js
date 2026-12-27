@@ -3,7 +3,9 @@ import { dispatchDelegatedAction } from "../common/delegated-events.js";
 import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { LEGACY_MARKET_ROUTE_UNIT_KM, normalizeEventRegionOptions } from "../../data/random-events.js";
+import { marketConditionStatusTone, normalizeMarketEconomy } from "../../data/market/economy.js";
 import { marketRouteDistanceKm, marketRoutePolylineLength, normalizeMarketRouteMap } from "../../data/market/route-map.js";
+import { resolveEffectiveMarketCondition } from "../../engines/market/composition.js";
 import { SkyholdData } from "../../data/store.js";
 import { makeId } from "../../data/utils.js";
 import { fieldValue } from "../../core/helpers.js";
@@ -62,22 +64,28 @@ function readPolylinePoints(line) {
   }).filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
 }
 
-export function graphContext(regionRows = [], selectedNodeId = "", mapSource = {}, selectedSeasonId = "winter", { normalizedRegions = false } = {}) {
+export function graphContext(regionRows = [], selectedNodeId = "", mapSource = {}, selectedSeasonId = "winter", { normalizedRegions = false, economy: economySource = null } = {}) {
   const map = normalizeMarketRouteMap(mapSource);
   const regions = normalizedRegions ? regionRows : normalizeEventRegionOptions(regionRows, { fallback: false });
+  const economy = economySource ? normalizeMarketEconomy(economySource) : null;
+  const countriesById = new Map((economy?.countries ?? []).map((row) => [row.id, row]));
   const byId = new Map(regions.map((row) => [row.value, row]));
   const nodes = regions.map((row, index) => {
     const fallback = defaultPosition(index, regions.length, map);
     const hasSavedPosition = Number(row.marketMapX) > 0 || Number(row.marketMapY) > 0;
     const x = clamp(hasSavedPosition ? row.marketMapX : fallback.x, 0, map.worldWidth);
     const y = clamp(hasSavedPosition ? row.marketMapY : fallback.y, 0, map.worldHeight);
+    const country = countriesById.get(row.countryId) ?? null;
+    const effectiveConditionId = economy
+      ? resolveEffectiveMarketCondition(row, country ?? {}, economy).condition?.id
+      : (row.marketConditionId || "stable");
     return {
       ...row,
       x,
       y,
       abbreviation: regionAbbreviation(row.label),
       selected: row.value === selectedNodeId,
-      statusClass: `status-${row.marketStatus}`
+      statusClass: `status-${marketConditionStatusTone(effectiveConditionId)}`
     };
   });
   const nodeById = new Map(nodes.map((row) => [row.value, row]));
@@ -292,10 +300,11 @@ export class SkyholdRouteGraphEditor extends FloatingTooltipsMixin(PendingFieldS
   _graphForView(data, season = this.seasonId) {
     const rows = data?.catalog?.eventRegions;
     const map = data?.catalog?.marketRouteMap;
+    const economy = data?.catalog?.marketEconomy;
     const revision = data?.meta?.revision;
     let cache = this._graphCache;
-    if (!cache || cache.rows !== rows || cache.map !== map || cache.revision !== revision || cache.season !== season) {
-      cache = this._graphCache = { rows, map, revision, season, graph: graphContext(rows, "", map, season) };
+    if (!cache || cache.rows !== rows || cache.map !== map || cache.economy !== economy || cache.revision !== revision || cache.season !== season) {
+      cache = this._graphCache = { rows, map, economy, revision, season, graph: graphContext(rows, "", map, season, { economy }) };
     }
     const graph = { ...cache.graph, edges: cache.graph.edges.map((edge) => ({ ...edge })),
       nodes: cache.graph.nodes.map((node) => ({ ...node, selected: node.value === this.selectedNodeId })) };
@@ -986,7 +995,7 @@ export class SkyholdRouteGraphEditor extends FloatingTooltipsMixin(PendingFieldS
 
   startEdgePathEdit(fromId, toId, routeId = "") {
     const data = SkyholdData.view();
-    const graph = graphContext(data?.catalog?.eventRegions, "", data?.catalog?.marketRouteMap, this.seasonId);
+    const graph = graphContext(data?.catalog?.eventRegions, "", data?.catalog?.marketRouteMap, this.seasonId, { economy: data?.catalog?.marketEconomy });
     const edge = graph.edges.find((row) => row.key === edgeKey(fromId, toId, routeId));
     if (!edge) return false;
     this._calibrationDraft = null;
@@ -1346,7 +1355,7 @@ export class SkyholdRouteEdgeEditor extends FloatingTooltipsMixin(PendingFieldSa
     const context = await super._prepareContext(options);
     const data = SkyholdData.view();
     const graph = this.owner?._graphForView(data, this.seasonId)
-      ?? graphContext(data?.catalog?.eventRegions, "", data?.catalog?.marketRouteMap, this.seasonId);
+      ?? graphContext(data?.catalog?.eventRegions, "", data?.catalog?.marketRouteMap, this.seasonId, { economy: data?.catalog?.marketEconomy });
     const edge = graph.edges.find((row) => row.key === edgeKey(this.fromId, this.toId, this.routeId)) ?? null;
     if (edge) {
       edge.manualDistance = !edge.scaledDistanceSelected;

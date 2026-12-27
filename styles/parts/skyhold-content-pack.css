@@ -8,6 +8,7 @@
 }
 
 .fbl-skyhold.fbl-skyhold-content-pack-importer .fbls-content-pack-shell {
+  container: content-pack / inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -152,7 +153,7 @@
   font-size: var(--fbls-type-compact-sm);
 }
 
-@media (max-width: 760px) {
+@container content-pack (max-width: 760px) {
   .fbl-skyhold.fbl-skyhold-content-pack-importer .fbls-content-pack-row,
   .fbl-skyhold.fbl-skyhold-content-pack-importer .fbls-content-pack-file {
     grid-template-columns: 1fr;

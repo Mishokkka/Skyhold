@@ -22,6 +22,7 @@ import { normalizeEventArchive, normalizeEventHistory, normalizeEventSchedule, n
 import { clearBuildingReferences, clearPersonReferences, normalizeConstructionCrew, normalizePerson } from "./normalizers/resident.js";
 import { normalizeContentDoctrines } from "./content-packs.js";
 import { createDefaultMarketEconomy, normalizeMarketEconomy } from "./market/economy.js";
+import { normalizeRacesCatalog } from "./races.js";
 import { ensureSharedMarketsState } from "./market/shared-context.js";
 import { normalizeMarketRouteMap } from "./market/route-map.js";
 import { normalizeMarketStockState } from "./market/stock-state.js";
@@ -147,25 +148,13 @@ function normalizeCatalogWithResources(storedCatalog) {
   if (!Array.isArray(catalog.resources)) catalog.resources = [];
   catalog.resources = catalog.resources.map((row) => normalizeResourceCatalogRow(row));
   catalog.marketRouteMap = normalizeMarketRouteMap(catalog.marketRouteMap);
-  catalog.eventRegions = normalizeEventRegionOptions(catalog.eventRegions, { fallback: !Array.isArray(stored.eventRegions) });
+  catalog.eventRegions = normalizeEventRegionOptions(catalog.eventRegions, { fallback: false });
   catalog.markets = [];
   const hasStoredMarketEconomy = Boolean(stored.marketEconomy && typeof stored.marketEconomy === "object");
   catalog.marketEconomy = hasStoredMarketEconomy
-    ? normalizeMarketEconomy(stored.marketEconomy, { locations: catalog.eventRegions, includeLegacyLivestockOffers: true })
-    : createDefaultMarketEconomy(catalog.eventRegions);
-  if (!hasStoredMarketEconomy) {
-    // Promote former region-wide economy modifiers into the newly created
-    // country profile. Clear their location copies so the same factor is not
-    // multiplied twice. Legacy provider markets are discarded.
-    for (const location of catalog.eventRegions) {
-      location.marketPriceFactor = null;
-      location.marketAvailabilityFactor = null;
-      location.marketDeliveryFactor = null;
-      location.marketTimeFactor = null;
-      location.marketRiskFactor = null;
-      location.marketTaxRate = 0;
-    }
-  }
+    ? normalizeMarketEconomy(stored.marketEconomy)
+    : createDefaultMarketEconomy();
+  catalog.races = normalizeRacesCatalog(stored.races);
   catalog.combatDoctrines = normalizeContentDoctrines(catalog.combatDoctrines);
   return catalog;
 }
@@ -181,14 +170,14 @@ export function normalizeHoldingsPartition(storedHoldings, catalog) {
 export function reconcileHoldingRegions(holdings, catalog, { cloneOnWrite = false } = {}) {
   const rows = Array.isArray(holdings) ? holdings : [];
   const eventRegions = Array.isArray(catalog?.eventRegions) ? catalog.eventRegions : [];
-  const defaultRegion = String(eventRegions[0]?.value ?? "");
   const regionIds = new Set(eventRegions.map((row) => String(row.value ?? "")));
   let next = rows;
   let changed = false;
   for (let index = 0; index < rows.length; index += 1) {
     const holding = rows[index];
     const rawRegion = String(holding?.overview?.region ?? "").trim();
-    const resolvedRegion = rawRegion ? eventRegionOptionValue(rawRegion, eventRegions) : defaultRegion;
+    if (!rawRegion) continue;
+    const resolvedRegion = eventRegionOptionValue(rawRegion, eventRegions);
     if (!regionIds.has(resolvedRegion) || resolvedRegion === rawRegion) continue;
     if (cloneOnWrite) {
       if (!changed) next = [...rows];

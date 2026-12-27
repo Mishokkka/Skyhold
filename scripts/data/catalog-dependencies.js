@@ -20,7 +20,7 @@ function references(root, kind, ids, path = "", found = []) {
       organization: /^(organizationId|providerId|merchantId|carrierId|buyerId)$/.test(key),
       specialty: /^(specialtyIds?)$|SpecialtyIds?$/.test(key),
       sizeProfile: /^(sizeProfileId|marketSizeId|marketSize)$/.test(key),
-      condition: /^(conditionId|marketConditionId|marketStatus)$/.test(key)
+      condition: /^(conditionId|marketConditionId)$/.test(key)
     }[kind];
     if (dictionaryField) {
       for (const id of Array.isArray(value) ? value : [value]) {

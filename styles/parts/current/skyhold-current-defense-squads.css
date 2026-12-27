@@ -118,7 +118,7 @@
 .fbl-skyhold .fbls-defense-empty i { color: var(--fbls-info); font-size: 1.5rem; }
 .fbl-skyhold .fbls-defense-empty strong { color: var(--fbls-text-strong); }
 
-@media (max-width: 1380px) {
+@container skyhold-header (max-width: 1380px) {
   .fbl-skyhold .fbls-defense-workspace-head { grid-template-columns: minmax(14rem, 1fr) auto; }
   .fbl-skyhold .fbls-defense-workspace-head > button { grid-column: 2; grid-row: 1; align-self: start; }
   .fbl-skyhold .fbls-defense-overview { grid-column: 1 / -1; }
@@ -127,20 +127,20 @@
   .fbl-skyhold .fbls-defense-squad-actions { grid-column: 2; grid-row: 2; }
 }
 
-@media (max-width: 1180px) {
+@container skyhold-header (max-width: 1180px) {
   .fbl-skyhold .fbls-defense-squad-head { grid-template-columns: 1fr; }
   .fbl-skyhold .fbls-defense-squad-metrics,
   .fbl-skyhold .fbls-defense-squad-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
   .fbl-skyhold .fbls-defense-squad-actions { flex-wrap: wrap; }
 }
 
-@media (max-width: 840px) {
+@container skyhold-header (max-width: 840px) {
   .fbl-skyhold .fbls-defense-command-bar { grid-template-columns: 2rem minmax(0, 1fr); }
   .fbl-skyhold .fbls-defense-command-bar > small { grid-column: 1 / -1; white-space: normal; }
   .fbl-skyhold .fbls-defense-member-grid { grid-template-columns: repeat(2, minmax(8rem, 1fr)); }
 }
 
-@media (max-width: 560px) {
+@container skyhold-header (max-width: 620px) {
   .fbl-skyhold .fbls-defense-workspace-head { grid-template-columns: 1fr; }
   .fbl-skyhold .fbls-defense-workspace-head > button { grid-column: 1; grid-row: auto; justify-self: start; }
   .fbl-skyhold .fbls-defense-overview { flex-wrap: wrap; }

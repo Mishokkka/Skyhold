@@ -7,6 +7,9 @@ import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeResourceCatalogRow } from "../core/resources.js";
 import { ECONOMY_RESOURCE_CATALOG_SIZE } from "../data/resources/resource-base-definitions.js";
+import { CANONICAL_RACE_IDS } from "../data/races.js";
+import { eventRequirementFacts } from "../data/random-events.js";
+import { CULTURE_NAMES } from "../generators/name-pools.js";
 import { composeMarketLocation } from "../engines/market/composition.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -45,7 +48,8 @@ export function checkContentPackCharacterization() {
   assert.deepEqual(pack.content.resources[0].materialGroups, ["textile", "organic"]);
   assert.equal(pack.content.events.general[0].effects.length, 1, "event effects must survive pack normalization");
   assert.equal(pack.content.regions[0].contentSource, pack.source, "pack metadata must be projected onto regions");
-  assert.equal(pack.content.regions[0].marketProfile, "aerial", "region market profile must survive pack normalization");
+  assert.equal(Object.hasOwn(pack.content.regions[0], "marketProfile"), false, "retired marketProfile must not survive pack normalization");
+  assert.equal(pack.content.regions[0].marketPriceFactor, 1.1, "region price factor must survive pack normalization");
   assert.equal(pack.content.regions[0].marketDeliveryFactor, 1.25, "region delivery factor must survive pack normalization");
   assert.equal(pack.content.marketEconomy.countries[0].offers[0].resourceId, "wood", "country-market offers must survive pack normalization");
   assert.equal(pack.content.marketEconomy.organizations[0].merchant.countryShares[0].sharePct, 35, "merchant presence must survive pack normalization");
@@ -126,7 +130,22 @@ export function checkContentPackCharacterization() {
   const builtinResources = new Map(BUILTIN_RESOURCE_DEFS
     .map((row) => normalizeResourceCatalogRow(row))
     .map((row) => [row.id, row]));
-  assert.equal(loreTemplateRaw.version, 15, "revised conditions and inheritance must carry a newer reproducible pack version");
+  assert.equal(loreTemplateRaw.version, 16, "revised world demographics, races and legacy cleanup must carry a newer reproducible pack version");
+  assert.equal(loreTemplate.install.replaceRaces, true, "full Air Islands pack must request a clean race-catalog installation");
+  assert.deepEqual(loreTemplate.content.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "Air Islands pack must ship all 6 canonical races");
+  assert.ok(loreTemplateRaw.content.regions.every((row) => !Object.hasOwn(row, "marketProfile") && !Object.hasOwn(row, "marketStatus")), "regenerated Air Islands regions must omit retired marketProfile and marketStatus");
+  const knownCultures = new Set(CULTURE_NAMES);
+  const canonicalRaceSet = new Set(CANONICAL_RACE_IDS);
+  for (const country of loreTemplate.content.marketEconomy.countries) {
+    const cultureKeys = Object.keys(country.population?.cultures ?? {});
+    const raceKeys = Object.keys(country.population?.races ?? {});
+    const faithKeys = Object.keys(country.population?.faiths ?? {});
+    assert.ok(cultureKeys.length > 0, `${country.id} must define population.cultures`);
+    assert.ok(cultureKeys.every((name) => knownCultures.has(name)), `${country.id} population.cultures must only reference valid CULTURE_NAMES`);
+    assert.ok(raceKeys.length > 0 && raceKeys.every((id) => canonicalRaceSet.has(id)), `${country.id} must define valid canonical population.races`);
+    assert.ok(faithKeys.length > 0, `${country.id} must define population.faiths`);
+    assert.ok(country.arrivals.localSharePct + country.arrivals.neighborSharePct <= 100, `${country.id} arrivals shares must not exceed 100%`);
+  }
   assert.equal(rawEconomy.conditions.length, 17, "Air Islands pack must carry the 17 canonical non-overlapping market conditions");
   assert.equal(rawEconomy.conditions.some((row) => ["bombed-contested", "resource-scarcity"].includes(row.id)), false, "retired conditions must not survive in the regenerated pack");
   assert.ok(rawEconomy.conditions.find((row) => row.id === "blockaded")?.demandFactor > 1.2, "blockaded condition must preserve high import demand");
@@ -247,6 +266,7 @@ export function checkContentPackCharacterization() {
     "Sangren live-horses stock must scale from species baseStock 8, not materialized 36");
   assert.equal(libraryRaw.version, loreTemplateRaw.version, "the materials library and full network must share one generator version");
   assert.deepEqual(libraryRaw.content.resources, loreTemplateRaw.content.resources, "both generated packs must carry the same canonical resource catalog");
+  assert.deepEqual(library.content.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "materials library must carry all 6 canonical races");
   assert.equal(library.content.resources.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "material library must provide every canonical good and omit system money");
   assert.equal(library.content.marketEconomy.countries.length, 16, "country library must provide one editable character per accessible state");
   assert.equal(new Set(library.content.marketEconomy.countries.map((row) => row.id)).size, 16, "country market characters must have unique state IDs");
@@ -293,6 +313,74 @@ export function checkContentPackCharacterization() {
   assert.equal(new Set(composedAulater.offers.map((row) => row.resourceId)).size, composedAulater.offers.length, "market composition must not duplicate consolidated resources");
   assert.ok(composedAulater.offers.some((row) => row.resourceId === "fuel-liquid"), "fishery tags must operate on the consolidated liquid-fuel stock");
 
+  // Fresh-world Air Islands v16 import must succeed out of the box with zero dependency blockers.
+  {
+    const freshWorld = normalizeSkyholdData(structuredClone(DEFAULT_SKYHOLD_DATA));
+    assert.equal(freshWorld.catalog.eventRegions.length, 0, "fresh world must start without legacy stub regions");
+    assert.equal(freshWorld.catalog.marketEconomy.countries.length, 0, "fresh world must start without legacy derived countries");
+    assert.equal(freshWorld.catalog.races.length, CANONICAL_RACE_IDS.length, "fresh world must initialize the 6 canonical races");
+    assert.equal(freshWorld.holdings[0].overview.region, "", "Laputa must start unplaced until a world pack or home point is configured");
+    assert.equal(freshWorld.holdings[0].special.ships.list[0].location.regionId, "", "Magnifique must start with an unplaced home regionId");
+    const freshPlan = planContentPackImport({ data: freshWorld, holdingId: freshWorld.holdings[0].id, rawPack: loreTemplateRaw });
+    assert.ok(freshPlan.changes.some((row) => row.resetScope === "races" && row.status === "remove"), "full world preview must disclose race catalog replacement");
+    const freshApplied = applyContentPackImport({ data: freshWorld, plan: freshPlan });
+    assert.equal(freshApplied.ok, true, `fresh world must install Air Islands cleanly without dependency errors: ${freshApplied.message ?? ""}`);
+    const afterLoad = normalizeSkyholdData(freshWorld);
+    assert.equal(afterLoad.catalog.eventRegions.length, 69);
+    assert.equal(afterLoad.catalog.marketEconomy.countries.length, 16);
+    assert.equal(afterLoad.catalog.races.length, 6);
+    assert.equal(afterLoad.holdings[0].overview.region, "", "installing Air Islands must not silently relocate Laputa to eventRegions[0]");
+    const novandHolding = { ...afterLoad.holdings[0], overview: { ...afterLoad.holdings[0].overview, region: "novand-alberve" } };
+    const facts = eventRequirementFacts(novandHolding, { regionOptions: afterLoad.catalog.eventRegions });
+    assert.equal(facts.regions.has("novand-alberve"), true, "location-level event facts must include the holding's city ID");
+    assert.equal(facts.regions.has("novand"), true, "location-level event facts must also include the holding's countryId for country-level events");
+
+    // Replacing market with a market-only pack (no demographics) must preserve custom country population & arrivals.
+    const targetCountry = afterLoad.catalog.marketEconomy.countries.find((row) => row.id === "sirosten");
+    targetCountry.population = { cultures: { "Сиростьен": 99 }, races: { human: 95, elf: 5 }, faiths: { "Ржавый": 100 } };
+    targetCountry.arrivals = { localSharePct: 60, neighborSharePct: 30, arrivalWeights: { settlers: 10, workers: 50, refugees: 5, specialists: 25, crew: 10 } };
+    const marketOnlyPack = {
+      schema: CONTENT_PACK_SCHEMA,
+      formatVersion: 1,
+      id: "market-only-replace",
+      source: "market-only",
+      version: 1,
+      install: { replaceMarket: true },
+      content: {
+        regions: [{ value: "sirosten-nikery", label: "Никерий", countryId: "sirosten" }],
+        marketEconomy: {
+          countries: [{ id: "sirosten", label: "Сиростьен", conditionId: "stable" }],
+          conditions: [{ id: "stable", label: "Стабильно" }],
+          sizeProfiles: [{ id: "town", label: "Город" }],
+          baseOffers: [],
+          specialties: [],
+          organizations: []
+        }
+      }
+    };
+    const marketOnlyPlan = planContentPackImport({ data: afterLoad, holdingId: afterLoad.holdings[0].id, rawPack: marketOnlyPack });
+    const marketOnlyApplied = applyContentPackImport({ data: afterLoad, plan: marketOnlyPlan });
+    assert.equal(marketOnlyApplied.ok, true);
+    const preservedCountry = afterLoad.catalog.marketEconomy.countries.find((row) => row.id === "sirosten");
+    assert.deepEqual(preservedCountry.population, { cultures: { "Сиростьен": 99 }, races: { human: 95, elf: 5 }, faiths: { "Ржавый": 100 } }, "replaceMarket without demographics must preserve custom country.population");
+    assert.deepEqual(preservedCountry.arrivals, { localSharePct: 60, neighborSharePct: 30, arrivalWeights: { settlers: 10, workers: 50, refugees: 5, specialists: 25, crew: 10 } }, "replaceMarket without demographics must preserve custom country.arrivals");
+
+    // Partial replaceRaces pack must still immediately leave all 6 canonical races normalized in catalog.races.
+    const partialRacesPack = {
+      schema: CONTENT_PACK_SCHEMA,
+      formatVersion: 1,
+      id: "partial-races-replace",
+      source: "partial-races",
+      version: 1,
+      install: { replaceRaces: true },
+      content: { races: [{ id: "elf", label: "Светлый эльф", countrySharePct: 40, ownFaithWeights: { "Тримунэлия": 100 } }] }
+    };
+    const partialRacesPlan = planContentPackImport({ data: afterLoad, holdingId: afterLoad.holdings[0].id, rawPack: partialRacesPack });
+    assert.equal(applyContentPackImport({ data: afterLoad, plan: partialRacesPlan }).ok, true);
+    assert.deepEqual(afterLoad.catalog.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "partial replaceRaces must immediately normalize all 6 canonical races");
+    assert.equal(afterLoad.catalog.races.find((row) => row.id === "elf")?.countrySharePct, 40);
+  }
+
   const data = dataFixture();
   const plan = planContentPackImport({ data, holdingId: "holding-1", rawPack: versionTwo });
   assert.equal(plan.counts.update, 1, "newer entry from the same source must be an update");
@@ -327,7 +415,7 @@ export function checkContentPackCharacterization() {
   const replaced = applyContentPackImport({ data: replaceData, plan: replacePlan, resolutions: { [regionConflict.key]: "incoming" } });
   assert.equal(replaced.ok, true, "explicit incoming conflict choice must apply");
   assert.equal(replaceData.catalog.eventRegions[0].contentSource, pack.source, "resolved conflict must retain source metadata for future upgrades");
-  assert.equal(replaceData.catalog.eventRegions[0].marketProfile, "aerial", "resolved region conflict must retain market metadata");
+  assert.equal(replaceData.catalog.eventRegions[0].marketDeliveryFactor, 1.25, "resolved region conflict must retain market metadata");
 
   const poultryData = dataFixture();
   const poultryPack = {

@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_CONDITIONS, DEFAULT_MARKET_SPECIALTIES, normalizeMarketCondition, normalizeMarketEconomy } from "../data/market/economy.js";
+import {
+  COUNTRY_ARRIVAL_KEYS,
+  createDefaultMarketEconomy,
+  DEFAULT_MARKET_BASE_OFFERS,
+  DEFAULT_MARKET_CONDITIONS,
+  DEFAULT_MARKET_SPECIALTIES,
+  marketConditionStatusTone,
+  normalizeCountryArrivals,
+  normalizeCountryPopulation,
+  normalizeMarketCondition,
+  normalizeMarketEconomy
+} from "../data/market/economy.js";
+import { CANONICAL_RACE_IDS, createDefaultRacesCatalog, normalizeRacesCatalog } from "../data/races.js";
 import { assertMarketConditionUnused } from "../data/catalog-dependencies.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
@@ -74,22 +86,20 @@ const locations = normalizeEventRegionOptions([
 
 {
   const legacy = DEFAULT_MARKET_BASE_OFFERS.filter((row) => !row.id.startsWith("market-live-"));
-  const sheep = DEFAULT_MARKET_BASE_OFFERS.find((row) => row.id === "market-live-sheep");
   assert.equal(normalizeMarketEconomy({ baseOffers: legacy }).baseOffers.length, legacy.length,
     "default market normalization must preserve imported/edited baseOffers lengths without auto-inserting rows");
-  const upgraded = normalizeMarketEconomy({ baseOffers: legacy }, { includeLegacyLivestockOffers: true });
-  assert.equal(upgraded.baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 7);
+  assert.equal(createDefaultMarketEconomy().baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 7,
+    "fresh default market economy must include all 7 canonical livestock base offers");
   const afterDelete = normalizeMarketEconomy({
-    baseOffers: upgraded.baseOffers.filter((row) => row.id !== "market-live-sheep")
+    baseOffers: DEFAULT_MARKET_BASE_OFFERS.filter((row) => row.id !== "market-live-sheep")
   });
   assert.equal(afterDelete.baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 6,
     "deleting a livestock base offer in the editor must not resurrect it");
-  assert.equal(normalizeMarketEconomy(afterDelete, { includeLegacyLivestockOffers: true }).baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 6,
-    "subsequent world loads must not resurrect an explicitly deleted livestock offer once livestock is present");
-  const customOnly = normalizeMarketEconomy({ baseOffers: [...legacy, { ...sheep, id: "local-sheep", active: false }] }, { includeLegacyLivestockOffers: true });
-  assert.equal(customOnly.baseOffers.filter((row) => row.resourceId.startsWith("live-")).length, 1);
-  assert.equal(customOnly.baseOffers.find((row) => row.id === "local-sheep").active, false);
-  assert.deepEqual(normalizeMarketEconomy({ baseOffers: [] }, { includeLegacyLivestockOffers: true }).baseOffers, []);
+  assert.deepEqual(normalizeMarketEconomy({ baseOffers: [] }).baseOffers, []);
+  assert.deepEqual(createDefaultMarketEconomy().countries, [],
+    "fresh default market economy must start with an empty countries list instead of synthesizing derivedCountries");
+  assert.deepEqual(normalizeMarketEconomy({}).countries, [],
+    "missing countries in economy must normalize to an empty array without deriving countries from locations");
 }
 
 const economy = normalizeMarketEconomy({
@@ -328,8 +338,48 @@ const normalizedLegacy = normalizeSkyholdData({
 assert.deepEqual(normalizedLegacy.catalog.markets, [], "schema 66 must discard legacy provider markets instead of migrating them");
 assert.equal(normalizedLegacy.catalog.resources[0].id, "legacy-resource", "discarding markets must not remove unrelated catalog content");
 assert.equal(normalizedLegacy.holdings[0].storage.moneyCopper, 123, "discarding markets must not alter settlement storage");
-assert.equal(normalizedLegacy.catalog.marketEconomy.countries[0].priceFactor, 1.2, "former region-wide factor must be promoted into its generated country character");
-assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, null, "promoted factor must be cleared from the location to prevent double multiplication");
+assert.deepEqual(normalizedLegacy.catalog.marketEconomy.countries, [], "clean world load must not synthesize countries from locations");
+assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, 1.2, "location price factor must remain untouched without legacy promotion");
+assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "world normalization must always expose the 6 canonical races");
+
+// Step 1C contracts: catalog.races, country.population, country.arrivals, and condition status tones.
+{
+  const defaultRaces = createDefaultRacesCatalog();
+  assert.deepEqual(defaultRaces.map((row) => row.id), [...CANONICAL_RACE_IDS], "default races catalog must expose the 6 fixed canonical race IDs in order");
+  const customRaces = normalizeRacesCatalog([
+    { id: "elf", label: "Высокий эльф", countrySharePct: 140, subraces: { "Сенхедир": 80, "Нулевой": 0, "": 5 }, ownFaithWeights: { "Тримунэлия": 70, "Плохой": -3 } },
+    { id: "unknown-alien", label: "Чужой", countrySharePct: 50 }
+  ]);
+  assert.deepEqual(customRaces.map((row) => row.id), [...CANONICAL_RACE_IDS], "race normalization must ignore unknown IDs and fill missing canonical races");
+  const elf = customRaces.find((row) => row.id === "elf");
+  assert.equal(elf.label, "Высокий эльф");
+  assert.equal(elf.countrySharePct, 100, "race countrySharePct must clamp to 0..100");
+  assert.deepEqual(elf.subraces, { "Сенхедир": 80 }, "race subrace weights must drop non-positive and blank keys");
+  assert.deepEqual(elf.ownFaithWeights, { "Тримунэлия": 70 }, "race faith weights must drop negative weights");
+
+  const pop = normalizeCountryPopulation({
+    cultures: { "Нованд": 80, "Сангрен": 20, "Пустой": 0 },
+    races: { human: 85, elf: 15, alien: 99, dwarf: -5 },
+    faiths: { "Ржавый": 70, "Скепсис": 10, "": 5 }
+  });
+  assert.deepEqual(pop.cultures, { "Нованд": 80, "Сангрен": 20 });
+  assert.deepEqual(pop.races, { human: 85, elf: 15 }, "country race weights must keep only canonical race IDs with positive weights");
+  assert.deepEqual(pop.faiths, { "Ржавый": 70, "Скепсис": 10 });
+
+  const clampedArrivals = normalizeCountryArrivals({ localSharePct: 85, neighborSharePct: 40, arrivalWeights: { settlers: 10, workers: 0, refugees: 20, specialists: 0, crew: 0 } });
+  assert.equal(clampedArrivals.localSharePct, 85);
+  assert.equal(clampedArrivals.neighborSharePct, 15, "neighborSharePct must clamp to 100 - localSharePct");
+  assert.deepEqual(clampedArrivals.arrivalWeights, { settlers: 10, workers: 0, refugees: 20, specialists: 0, crew: 0 });
+  const allZeroArrivals = normalizeCountryArrivals({ arrivalWeights: Object.fromEntries(COUNTRY_ARRIVAL_KEYS.map((key) => [key, 0])) });
+  assert.ok(Object.values(allZeroArrivals.arrivalWeights).reduce((sum, n) => sum + n, 0) > 0, "all-zero arrivalWeights must fall back to non-zero defaults");
+
+  assert.equal(marketConditionStatusTone("systemic-collapse"), "ruined");
+  assert.equal(marketConditionStatusTone("sealed-borders"), "blockaded");
+  assert.equal(marketConditionStatusTone("plague-depopulation"), "disrupted");
+  assert.equal(marketConditionStatusTone("war-mobilization"), "strained");
+  assert.equal(marketConditionStatusTone("good-harvest"), "thriving");
+  assert.equal(marketConditionStatusTone("stable"), "stable");
+}
 
 {
   // Step 1A core market contracts: ubiquity tiers, specialty modes/targets, strict restrict/zero-stock, unified airship predicate.

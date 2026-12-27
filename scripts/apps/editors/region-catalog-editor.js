@@ -4,7 +4,8 @@ import { MODULE_ID } from "../../data/constants.js";
 import { SkyholdData } from "../../data/store.js";
 import { assertAvailableEntityId } from "../../data/entity-identity.js";
 import { normalizeEventRegionOptions } from "../../data/random-events.js";
-import { normalizeMarketEconomy } from "../../data/market/economy.js";
+import { marketConditionStatusTone, normalizeMarketEconomy } from "../../data/market/economy.js";
+import { resolveEffectiveMarketCondition } from "../../engines/market/composition.js";
 import { fieldValue } from "../../core/helpers.js";
 import { dispatchDelegatedAction } from "../common/delegated-events.js";
 import { RenderSchedulerMixin } from "../common/render-scheduler.js";
@@ -16,7 +17,7 @@ import { DisclosureState } from "../common/disclosure-state.js";
 import { regionFolderName, regionCatalogGroups, moveCatalogRegion, moveCatalogFolder, placeCatalogRegion } from "../domains/region-catalog-order.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
-const REGION_FIELDS = new Set(["value", "label", "catalogFolder", "aliases", "countryId", "marketSizeId", "marketSpecialtyIds", "marketConditionId", "marketTags", "marketProfile", "marketPriceFactor", "marketAvailabilityFactor", "marketDeliveryFactor", "marketTimeFactor", "marketRiskFactor", "marketExportFactor", "marketImportFactor", "marketTaxRate", "marketStatus", "marketEnabled", "marketLandmassId", "marketAirshipOnly", "marketTransportModes", "marketLinks", "marketMapX", "marketMapY", "marketNotes"]);
+const REGION_FIELDS = new Set(["value", "label", "catalogFolder", "aliases", "countryId", "marketSizeId", "marketSpecialtyIds", "marketConditionId", "marketTags", "marketPriceFactor", "marketAvailabilityFactor", "marketDeliveryFactor", "marketTimeFactor", "marketRiskFactor", "marketExportFactor", "marketImportFactor", "marketTaxRate", "marketEnabled", "marketLandmassId", "marketAirshipOnly", "marketTransportModes", "marketLinks", "marketMapX", "marketMapY", "marketNotes"]);
 const MARKET_FACTOR_FIELDS = new Set(["marketPriceFactor", "marketAvailabilityFactor", "marketDeliveryFactor", "marketTimeFactor", "marketRiskFactor", "marketExportFactor", "marketImportFactor", "marketTaxRate"]);
 const MARKET_ARRAY_FIELDS = new Set(["aliases", "marketSpecialtyIds", "marketTags", "marketTransportModes", "marketLinks"]);
 const SPECIALTY_ICONS = { "Сельское хозяйство": "fa-wheat-awn", "Промыслы": "fa-fish", "Добыча": "fa-gem",
@@ -27,40 +28,23 @@ const MARKET_TRANSPORT_MODES = [
   { value: "rail", label: "Железная дорога", icon: "fa-solid fa-train" },
   { value: "airship", label: "Воздушный корабль", icon: "fa-solid fa-ship" }
 ];
-const MARKET_PROFILE_OPTIONS = [
-  { value: "", label: "Авто по названию" },
-  { value: "standard", label: "Обычный маршрут" },
-  { value: "connected", label: "Торговый узел" },
-  { value: "remote", label: "Удалённый регион" },
-  { value: "aerial", label: "Воздушный маршрут" }
-];
-const MARKET_STATUS_OPTIONS = [
-  { value: "thriving", label: "Процветает" },
-  { value: "stable", label: "Стабильно" },
-  { value: "strained", label: "Напряжение" },
-  { value: "disrupted", label: "Логистика нарушена" },
-  { value: "ruined", label: "Разрушен" },
-  { value: "blockaded", label: "Блокада" }
-];
 
 function regionCatalogRows(regionOptions = [], economySource = null, selectedId = "") {
   const normalizedRegions = normalizeEventRegionOptions(regionOptions, { fallback: false });
-  const economy = normalizeMarketEconomy(economySource, { locations: normalizedRegions });
+  const economy = normalizeMarketEconomy(economySource);
   const countriesById = new Map(economy.countries.map((row) => [row.id, row]));
   const sizesById = new Map(economy.sizeProfiles.map((row) => [row.id, row]));
   const conditionsById = new Map(economy.conditions.map((row) => [row.id, row]));
   const specialtiesById = new Map(economy.specialties.map((row) => [row.id, row]));
-  return normalizeEventRegionOptions(regionOptions, { fallback: false }).map((option, index) => {
+  return normalizedRegions.map((option, index) => {
     const country = countriesById.get(option.countryId) ?? null;
     const countryCondition = conditionsById.get(country?.conditionId) ?? conditionsById.get("stable") ?? null;
     const explicitCondition = option.marketConditionId ? (conditionsById.get(option.marketConditionId) ?? null) : null;
-    const condition = explicitCondition ?? countryCondition;
+    const { condition } = resolveEffectiveMarketCondition(option, country ?? {}, economy);
     const inheritConditionLabel = countryCondition ? `— как у страны (${countryCondition.label})` : "— как у страны";
     const size = sizesById.get(option.marketSizeId) ?? null;
     const specialtyIds = new Set(option.marketSpecialtyIds ?? []);
     const specialtyLabels = [...specialtyIds].map((id) => specialtiesById.get(id)?.label).filter(Boolean);
-    const status = MARKET_STATUS_OPTIONS.find((row) => row.value === option.marketStatus) ?? MARKET_STATUS_OPTIONS[1];
-    const profile = MARKET_PROFILE_OPTIONS.find((row) => row.value === option.marketProfile) ?? MARKET_PROFILE_OPTIONS[0];
     const modes = new Set(option.marketTransportModes ?? []);
     return {
       ...option,
@@ -73,15 +57,12 @@ function regionCatalogRows(regionOptions = [], economySource = null, selectedId 
       marketSizeLabel: size?.label ?? "Размер не найден",
       marketSizeOptions: economy.sizeProfiles.filter((row) => row.active !== false).map((row) => ({ value: row.id, label: row.label, selected: row.id === option.marketSizeId })),
       marketConditionLabel: explicitCondition ? explicitCondition.label : `${countryCondition?.label ?? "Стабильно"} (страна)`,
+      marketConditionTone: marketConditionStatusTone(condition?.id),
       marketConditionOptions: [{ value: "", label: inheritConditionLabel, selected: !option.marketConditionId }, ...economy.conditions.filter((row) => row.active !== false || row.id === option.marketConditionId).map((row) => ({ value: row.id, label: row.active === false ? `${row.label} (откл.)` : row.label, selected: row.id === option.marketConditionId }))],
       marketSpecialtyOptions: economy.specialties.filter((row) => row.active !== false).map((row) => ({ ...row, selected: specialtyIds.has(row.id) })),
       marketSpecialtyLabels: specialtyLabels,
       marketSpecialtyText: specialtyLabels.join(" · ") || "Без специализации",
       marketSpecialtyCount: specialtyLabels.length,
-      marketProfileOptions: MARKET_PROFILE_OPTIONS.map((row) => ({ ...row, selected: row.value === option.marketProfile })),
-      marketStatusOptions: MARKET_STATUS_OPTIONS.map((row) => ({ ...row, selected: row.value === option.marketStatus })),
-      marketStatusLabel: condition?.label ?? status.label,
-      marketProfileLabel: profile.label,
       marketLinkCount: Array.isArray(option.marketLinks) ? option.marketLinks.length : 0,
       marketTransportOptions: MARKET_TRANSPORT_MODES.map((row) => ({ ...row, selected: modes.has(row.value) })),
       searchText: [option.value, option.label, option.catalogFolder, country?.label, size?.label, condition?.label, ...specialtyLabels, ...(option.aliases ?? [])].filter(Boolean).join(" ").toLocaleLowerCase("ru")
@@ -458,10 +439,6 @@ export class SkyholdRegionCatalogEditor extends FloatingTooltipsMixin(PendingFie
       const icon = card.querySelector(".fbls-region-card-state i");
       icon?.classList.toggle("fa-check", Boolean(value));
       icon?.classList.toggle("fa-pause", !Boolean(value));
-    } else if (key === "marketStatus" && card) {
-      const status = MARKET_STATUS_OPTIONS.find((row) => row.value === String(value));
-      const label = card.querySelector(".fbls-region-card-meta em");
-      if (label && status) label.textContent = status.label;
     }
   }
 

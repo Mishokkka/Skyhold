@@ -22,7 +22,7 @@
         {{#each rows}}
         <div class="fbls-region-list-row" data-region-id="{{value}}" data-region-search-text="{{searchText}}" {{#if @root.canEdit}}draggable="true"{{/if}}>
           <button type="button" class="fbls-region-card {{#if selected}}active{{/if}} {{#unless marketEnabled}}is-disabled{{/unless}}" data-action="region-catalog-select" data-id="{{value}}" data-region-id="{{value}}" data-fbls-tooltip="{{label}} · {{countryLabel}}">
-            <span class="fbls-region-card-state {{marketStatus}}"><i class="fa-solid {{#if marketEnabled}}fa-check{{else}}fa-pause{{/if}}"></i></span>
+            <span class="fbls-region-card-state {{marketConditionTone}}"><i class="fa-solid {{#if marketEnabled}}fa-check{{else}}fa-pause{{/if}}"></i></span>
             <span class="fbls-region-card-copy"><strong>{{label}}</strong><small>{{countryLabel}} · {{marketSizeLabel}}</small></span>
             <span class="fbls-region-card-meta"><em>{{marketConditionLabel}}</em><small><i class="fa-solid fa-route"></i> {{marketLinkCount}}</small></span>
           </button>

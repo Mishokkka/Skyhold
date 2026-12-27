@@ -1,9 +1,9 @@
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../building-templates.js";
-import { DEFAULT_EVENT_REGION_OPTIONS } from "../random-events.js";
 import { LAPUTA_IMPORT, MAGNIFIC_PRESET, RESTORATION_SETTLEMENT_PRESET } from "../v74/presets.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../schema-version.js";
 import { DEFAULT_MARKET_ROUTE_MAP } from "../market/route-map.js";
 import { createDefaultMarketEconomy } from "../market/economy.js";
+import { createDefaultRacesCatalog } from "../races.js";
 import { clone } from "../utils.js";
 
 export const DEFAULT_SKYHOLD_DATA = {
@@ -32,9 +32,10 @@ export const DEFAULT_SKYHOLD_DATA = {
     deletedBuildingTemplateIds: [],
     resources: [],
     markets: [],
-    marketEconomy: createDefaultMarketEconomy(DEFAULT_EVENT_REGION_OPTIONS),
+    marketEconomy: createDefaultMarketEconomy(),
     marketRouteMap: DEFAULT_MARKET_ROUTE_MAP,
-    eventRegions: DEFAULT_EVENT_REGION_OPTIONS,
+    eventRegions: [],
+    races: createDefaultRacesCatalog(),
     combatDoctrines: []
   }
 };

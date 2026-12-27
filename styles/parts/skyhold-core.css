@@ -158,7 +158,7 @@
 }
 
 .fbls-grid.two-even {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .fbls-grid.compact-grid {
@@ -166,6 +166,7 @@
 }
 
 .fbls-card {
+  min-width: 0;
   border: 1px solid var(--fbls-border);
   border-radius: 12px;
   background: var(--fbls-panel);
@@ -296,8 +297,10 @@
 
 .fbls-footer {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.45rem 1rem;
   padding: 0.45rem 0.75rem;
   border-top: 1px solid var(--fbls-border);
   color: var(--fbls-muted);
@@ -313,7 +316,7 @@
   margin: 0.2rem 0;
 }
 
-@media (max-width: 980px) {
+@container skyhold-header (max-width: 980px) {
   .fbls-tabs {
     flex-wrap: wrap;
   }
@@ -322,5 +325,16 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
 
+@container skyhold-header (max-width: 780px) {
+  .fbls-grid.two-even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container skyhold-header (max-width: 620px) {
+  .fbls-form-grid.two-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

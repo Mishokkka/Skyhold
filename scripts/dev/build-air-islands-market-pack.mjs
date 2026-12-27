@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDefaultMarketEconomy, DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_CONDITIONS, DEFAULT_MARKET_SIZE_PROFILES, DEFAULT_MARKET_SPECIALTIES } from "../data/market/economy.js";
+import { createDefaultRacesCatalog } from "../data/races.js";
 import { parseCurrencyCopper } from "../core/currency.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeResourceCatalogRow } from "../core/resources.js";
 import { canonicalResourceId } from "./market-pack-resource-ids.mjs";
@@ -14,7 +15,7 @@ const library = JSON.parse(readFileSync(libraryPath, "utf8"));
 const previousNetwork = JSON.parse(readFileSync(networkPath, "utf8"));
 const LIBRARY_SOURCE = "fbl-skyhold.air-islands-market-library";
 const NETWORK_SOURCE = "fbl-skyhold.air-islands-trade-template";
-const CONTENT_VERSION = 15;
+const CONTENT_VERSION = 16;
 const KM_PER_PIXEL = 600 / 874;
 
 const hasOwn = (row, key) => Object.prototype.hasOwnProperty.call(row ?? {}, key);
@@ -254,25 +255,160 @@ const countryMeta = {
   }
 };
 
+const countryDemographics = {
+  sirosten: {
+    population: {
+      cultures: { "Сиростьен": 82, "Изуавер": 8, "Сангрен": 6, "Нованд": 4 },
+      races: { human: 82, elf: 10, dwarf: 5, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Ржавый": 58, "Скепсис": 16, "Народные святыни": 10, "Тримунэлия": 8, "Рамбар": 5, "Багровая Щука": 3 }
+    },
+    arrivals: { localSharePct: 75, neighborSharePct: 20, arrivalWeights: { settlers: 24, workers: 34, refugees: 14, specialists: 18, crew: 10 } }
+  },
+  izuaver: {
+    population: {
+      cultures: { "Изуавер": 58, "Сангрен": 10, "Сиростьен": 8, "Флеченранд": 8, "Лежнизем": 6, "Болтраск": 6, "Сарройо": 4 },
+      races: { human: 72, elf: 16, dwarf: 8, thinOrc: 1, goblin: 2, volkolak: 1 },
+      faiths: { "Ржавый": 38, "Скепсис": 18, "Тримунэлия": 18, "Народные святыни": 12, "Рамбар": 8, "Багровая Щука": 6 }
+    },
+    arrivals: { localSharePct: 55, neighborSharePct: 30, arrivalWeights: { settlers: 15, workers: 25, refugees: 15, specialists: 25, crew: 20 } }
+  },
+  lezhnizem: {
+    population: {
+      cultures: { "Лежнизем": 86, "Тиробор": 6, "Дихтбейр": 4, "Изуавер": 4 },
+      races: { human: 68, elf: 22, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Тримунэлия": 36, "Ржавый": 28, "Народные святыни": 20, "Рамбар": 10, "Скепсис": 6 }
+    },
+    arrivals: { localSharePct: 82, neighborSharePct: 14, arrivalWeights: { settlers: 40, workers: 30, refugees: 12, specialists: 12, crew: 6 } }
+  },
+  dihtbeir: {
+    population: {
+      cultures: { "Дихтбейр": 92, "Лежнизем": 4, "Изуавер": 4 },
+      races: { human: 86, elf: 6, dwarf: 5, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Багровая Щука": 76, "Ржавый": 8, "Народные святыни": 6, "Скепсис": 4, "Тримунэлия": 3, "Рамбар": 3 }
+    },
+    arrivals: { localSharePct: 86, neighborSharePct: 10, arrivalWeights: { settlers: 36, workers: 28, refugees: 16, specialists: 14, crew: 6 } }
+  },
+  tiribor: {
+    population: {
+      cultures: { "Тиробор": 85, "Лежнизем": 6, "Якнизем": 5, "Хорслия": 4 },
+      races: { human: 70, elf: 20, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Тримунэлия": 52, "Народные святыни": 18, "Ржавый": 18, "Рамбар": 8, "Скепсис": 4 }
+    },
+    arrivals: { localSharePct: 80, neighborSharePct: 15, arrivalWeights: { settlers: 20, workers: 42, refugees: 8, specialists: 22, crew: 8 } }
+  },
+  yaknizem: {
+    population: {
+      cultures: { "Якнизем": 82, "Тиробор": 6, "Хорслия": 6, "Онтаква": 6 },
+      races: { human: 78, elf: 13, dwarf: 6, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Ржавый": 40, "Тримунэлия": 25, "Народные святыни": 22, "Рамбар": 6, "Скепсис": 7 }
+    },
+    arrivals: { localSharePct: 74, neighborSharePct: 20, arrivalWeights: { settlers: 24, workers: 26, refugees: 16, specialists: 14, crew: 20 } }
+  },
+  "horslia-ontakva": {
+    population: {
+      cultures: { "Хорслия": 48, "Онтаква": 44, "Флеченранд": 4, "Якнизем": 4 },
+      races: { human: 75, elf: 15, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Тримунэлия": 46, "Ржавый": 26, "Народные святыни": 12, "Рамбар": 8, "Скепсис": 8 }
+    },
+    arrivals: { localSharePct: 76, neighborSharePct: 18, arrivalWeights: { settlers: 28, workers: 32, refugees: 10, specialists: 20, crew: 10 } }
+  },
+  fletchenrand: {
+    population: {
+      cultures: { "Флеченранд": 84, "Хорслия": 6, "Изуавер": 5, "Сангрен": 5 },
+      races: { human: 80, elf: 8, dwarf: 9, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Ржавый": 48, "Скепсис": 18, "Рамбар": 12, "Народные святыни": 10, "Тримунэлия": 7, "Багровая Щука": 5 }
+    },
+    arrivals: { localSharePct: 72, neighborSharePct: 22, arrivalWeights: { settlers: 14, workers: 40, refugees: 12, specialists: 24, crew: 10 } }
+  },
+  sangren: {
+    population: {
+      cultures: { "Сангрен": 84, "Изуавер": 7, "Нованд": 6, "Флеченранд": 3 },
+      races: { human: 88, elf: 7, dwarf: 3, thinOrc: 1, goblin: 1 },
+      faiths: { "Ржавый": 78, "Младой": 10, "Скепсис": 5, "Народные святыни": 4, "Тримунэлия": 3 }
+    },
+    arrivals: { localSharePct: 76, neighborSharePct: 18, arrivalWeights: { settlers: 32, workers: 26, refugees: 10, specialists: 18, crew: 14 } }
+  },
+  novand: {
+    population: {
+      cultures: { "Нованд": 86, "Сангрен": 8, "Изуавер": 4, "Флеченранд": 2 },
+      races: { human: 84, elf: 9, dwarf: 4, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Ржавый": 70, "Младой": 12, "Народные святыни": 8, "Скепсис": 6, "Тримунэлия": 4 }
+    },
+    arrivals: { localSharePct: 80, neighborSharePct: 15, arrivalWeights: { settlers: 20, workers: 24, refugees: 34, specialists: 12, crew: 10 } }
+  },
+  kaldvelg: {
+    population: {
+      cultures: { "Кальдвельг": 84, "Дихтбейр": 6, "Наэрдер": 5, "Изуавер": 5 },
+      races: { human: 84, elf: 6, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Ржавый": 62, "Народные святыни": 16, "Скепсис": 9, "Рамбар": 7, "Багровая Щука": 4, "Тримунэлия": 2 }
+    },
+    arrivals: { localSharePct: 78, neighborSharePct: 14, arrivalWeights: { settlers: 16, workers: 24, refugees: 18, specialists: 12, crew: 30 } }
+  },
+  naerder: {
+    population: {
+      cultures: { "Наэрдер": 92, "Кальдвельг": 4, "Изуавер": 4 },
+      races: { human: 82, elf: 10, dwarf: 4, thinOrc: 2, goblin: 1, volkolak: 1 },
+      faiths: { "Народные святыни": 42, "Ржавый": 22, "Скепсис": 16, "Тримунэлия": 12, "Рамбар": 8 }
+    },
+    arrivals: { localSharePct: 88, neighborSharePct: 8, arrivalWeights: { settlers: 22, workers: 26, refugees: 18, specialists: 22, crew: 12 } }
+  },
+  boltrask: {
+    population: {
+      cultures: { "Болтраск": 84, "Сангрен": 6, "Изуавер": 5, "Ройу Мидеки": 5 },
+      races: { human: 79, elf: 10, dwarf: 8, thinOrc: 1, goblin: 1, volkolak: 1 },
+      faiths: { "Ржавый": 52, "Скепсис": 16, "Рамбар": 12, "Народные святыни": 10, "Тримунэлия": 7, "Багровая Щука": 3 }
+    },
+    arrivals: { localSharePct: 75, neighborSharePct: 20, arrivalWeights: { settlers: 28, workers: 34, refugees: 10, specialists: 18, crew: 10 } }
+  },
+  sarroyo: {
+    population: {
+      cultures: { "Сарройо": 82, "Ройу Мидеки": 8, "Болтраск": 5, "Изуавер": 5 },
+      races: { human: 80, elf: 9, dwarf: 5, thinOrc: 2, goblin: 2, volkolak: 2 },
+      faiths: { "Культ предков": 30, "Народные духи": 22, "Скепсис": 16, "Ржавый": 14, "Тримунэлия": 8, "Рамбар": 5, "Багровая Щука": 5 }
+    },
+    arrivals: { localSharePct: 74, neighborSharePct: 20, arrivalWeights: { settlers: 24, workers: 28, refugees: 14, specialists: 22, crew: 12 } }
+  },
+  "royu-sageki": {
+    population: {
+      cultures: { "Ройу Сагеки": 94, "Ройу Мидеки": 4, "Сарройо": 2 },
+      races: { human: 84, elf: 8, dwarf: 4, thinOrc: 2, goblin: 1, volkolak: 1 },
+      faiths: { "Культ предков": 36, "Народные духи": 20, "Ржавый": 18, "Скепсис": 14, "Тримунэлия": 8, "Рамбар": 4 }
+    },
+    arrivals: { localSharePct: 92, neighborSharePct: 6, arrivalWeights: { settlers: 16, workers: 32, refugees: 28, specialists: 14, crew: 10 } }
+  },
+  "royu-mideki": {
+    population: {
+      cultures: { "Ройу Мидеки": 82, "Ройу Сагеки": 8, "Сарройо": 6, "Болтраск": 4 },
+      races: { human: 82, elf: 10, dwarf: 4, thinOrc: 2, goblin: 1, volkolak: 1 },
+      faiths: { "Культ предков": 34, "Народные духи": 24, "Ржавый": 18, "Тримунэлия": 8, "Скепсис": 12, "Рамбар": 4 }
+    },
+    arrivals: { localSharePct: 78, neighborSharePct: 16, arrivalWeights: { settlers: 22, workers: 26, refugees: 26, specialists: 14, crew: 12 } }
+  }
+};
+
 const oldCountries = new Map((library.content.marketEconomy?.countries ?? []).map((row) => [row.id, row]));
 const countries = Object.entries(countryMeta).map(([id, meta]) => {
+  const { extras, ...countryFields } = meta;
   const previous = oldCountries.get(id) ?? { id, label: id, offers: [] };
   const offers = new Map((previous.offers ?? []).map((offer) => {
     const resourceId = mappedResourceId(offer.resourceId);
     return [resourceId, canonicalizeMarketOffer({ ...offer, id: `${id}-${resourceId}`, resourceId, tags: offerTags(resourceId) })];
   }));
-  for (const [resourceId, price, stock, volatility = 0.24, load = 1, ubiquity = "ordinary"] of meta.extras) {
+  for (const [resourceId, price, stock, volatility = 0.24, load = 1, ubiquity = "ordinary"] of extras) {
     const canonicalId = mappedResourceId(resourceId);
     offers.set(canonicalId, makeOffer(id, canonicalId, { price, stock, volatility, load, ubiquity, forceAvailable: ubiquity === "restricted" }));
   }
+  const demographics = countryDemographics[id];
   return {
     ...previous,
-    ...meta,
+    ...countryFields,
     id,
     active: true,
     visibility: "public",
     offers: [...offers.values()],
     tags: [...new Set([...(previous.tags ?? []), "air-islands", "year-882"])],
+    population: demographics.population,
+    arrivals: demographics.arrivals,
     contentSource: LIBRARY_SOURCE,
     contentVersion: CONTENT_VERSION
   };
@@ -316,22 +452,6 @@ const specialtyAliases = {
 };
 
 const countryLabels = Object.fromEntries(countries.map((row) => [row.id, row.label]));
-const locationStatus = (conditionId) => ({
-  ruined: "ruined",
-  "systemic-collapse": "ruined",
-  disrupted: "disrupted",
-  "plague-depopulation": "disrupted",
-  "humanitarian-relief": "disrupted",
-  strained: "strained",
-  "labor-shortage": "strained",
-  blockaded: "blockaded",
-  "sealed-borders": "blockaded",
-  "permit-only-isolation": "blockaded",
-  "criminal-control": "strained",
-  "war-mobilization": "strained",
-  reconstruction: "strained",
-  thriving: "thriving"
-})[conditionId] ?? "stable";
 
 // id, label, country, x, y, size, specialties, localConditionOverride ("" = inherit country), modes, notes, enabled
 const locationRows = [
@@ -440,8 +560,6 @@ const regions = locationRows.map(([id, label, countryId, marketMapX, marketMapY,
   marketSpecialtyIds: [...new Set(marketSpecialtyIds.map((id) => specialtyAliases[id] ?? id))],
   marketConditionId,
   marketTags: [countryId, ...marketSpecialtyIds],
-  marketProfile: marketTransportModes.length === 1 && marketTransportModes[0] === "airship" ? "aerial" : "connected",
-  marketStatus: locationStatus(marketConditionId || countryMeta[countryId]?.conditionId || "stable"),
   marketEnabled,
   marketLandmassId: countryId,
   marketAirshipOnly: marketTransportModes.length === 1 && marketTransportModes[0] === "airship",
@@ -529,9 +647,10 @@ const retire = [
   { kind: "market.organizations", id: "elbow-guilds", sources: [NETWORK_SOURCE] }
 ];
 
-const marketSettings = createDefaultMarketEconomy([]).settings;
+const marketSettings = createDefaultMarketEconomy().settings;
 marketSettings.handlingLoadCopper = library.content.marketEconomy?.settings?.handlingLoadCopper ?? marketSettings.handlingLoadCopper;
 const withSharedMetadata = (row) => ({ ...row, contentSource: LIBRARY_SOURCE, contentVersion: CONTENT_VERSION });
+const sharedRaces = createDefaultRacesCatalog().map(withSharedMetadata);
 const sharedConditions = DEFAULT_MARKET_CONDITIONS.map(withSharedMetadata);
 const sharedSpecialties = [
   ...DEFAULT_MARKET_SPECIALTIES.filter((row) => !customSpecialties.some((specialty) => specialty.id === row.id)),
@@ -541,9 +660,10 @@ const sharedSizeProfiles = DEFAULT_MARKET_SIZE_PROFILES.map(withSharedMetadata);
 
 library.id = "air-islands-materials-and-country-markets";
 library.name = "Воздушные Острова: материалы и рынки 882 П.П.";
-library.description = `Полный редактируемый каталог: ${library.content.resources.length} материалов и характерные рынки ${countries.length} доступных государств. Пай Оргул исключён.`;
+library.description = `Полный редактируемый каталог: ${library.content.resources.length} материалов, ${sharedRaces.length} рас мира и профили ${countries.length} доступных государств (экономика и демография). Пай Оргул исключён.`;
 library.version = CONTENT_VERSION;
 library.content.resources = library.content.resources;
+library.content.races = sharedRaces;
 library.content.marketEconomy = {
   settings: marketSettings,
   baseOffers: preparedBaseOffers,
@@ -559,16 +679,17 @@ const network = {
   ...previousNetwork,
   id: "air-islands-trade-network-template",
   name: "Воздушные Острова: торговая сеть 882 П.П.",
-  description: `Чистая установка экономики 882 года: ${regions.length} расставленных рынков-локаций и ${organizations.length} организаций. Связи намеренно не заданы — GM строит их самостоятельно.`,
+  description: `Чистая установка мира 882 года: ${sharedRaces.length} рас, ${countries.length} государств с экономикой и демографией, ${regions.length} расставленных рынков-локаций и ${organizations.length} организаций. Связи намеренно не заданы — GM строит их самостоятельно.`,
   version: CONTENT_VERSION,
-  install: { replaceMarket: true, replaceResources: true, overwriteResources: true },
+  install: { replaceMarket: true, replaceResources: true, overwriteResources: true, replaceRaces: true },
   content: {
     ...previousNetwork.content,
-    buildings: previousNetwork.content.buildings.map((building) => ({
+    buildings: previousNetwork.content.buildings.map(({ marketAccessLevel, ...building }) => ({
       ...building, workersMin: 0, labor: { version: 2, capacityQd: building.id === "sky-dock" ? 18 : 0 },
       production: { version: 2, operations: [] }
     })),
     resources: library.content.resources,
+    races: sharedRaces,
     regions,
     marketRouteMap: routeMap,
     marketEconomy: {

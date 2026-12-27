@@ -432,13 +432,13 @@
   background: var(--fbls-surface-0);
 }
 
-@media (max-width: 950px) {
+@container skyhold-header (max-width: 950px) {
   .fbl-skyhold .fbls-resident-filters {
     grid-template-columns: 1fr 1fr;
   }
 }
 
-@media (max-width: 860px) {
+@container skyhold-header (max-width: 860px) {
   .fbl-skyhold .fbls-resident-toolbar.stacked-toolbar {
     grid-template-columns: minmax(0, 1fr);
   }

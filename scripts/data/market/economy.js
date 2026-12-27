@@ -1,11 +1,91 @@
 import { DEFAULT_EXTERNAL_MARKET } from "./default-market.js";
 import { normalizeMarketOffer } from "./market-catalog.js";
+import { CANONICAL_RACE_IDS, normalizeWeightMap } from "../races.js";
 import { clone, toBoolean, toNumber } from "../utils.js";
 
 const VISIBILITY = new Set(["public", "gm"]);
 const TRANSPORT_MODES = new Set(["caravan", "rail", "airship"]);
 const RULE_MODES = new Set(["produce", "consume", "adjust", "restrict"]);
 const ACCESS_DIFFICULTY_BY_UBIQUITY = Object.freeze({ essential: 0, common: 0, ordinary: 1, specialized: 2, restricted: 4 });
+const CANONICAL_RACE_SET = new Set(CANONICAL_RACE_IDS);
+
+export const COUNTRY_ARRIVAL_KEYS = Object.freeze(["settlers", "workers", "refugees", "specialists", "crew"]);
+export const DEFAULT_COUNTRY_ARRIVALS = Object.freeze({
+  localSharePct: 75,
+  neighborSharePct: 20,
+  arrivalWeights: Object.freeze({
+    settlers: 30,
+    workers: 30,
+    refugees: 15,
+    specialists: 15,
+    crew: 10
+  })
+});
+
+export function marketConditionStatusTone(conditionId = "stable") {
+  return ({
+    ruined: "ruined",
+    "systemic-collapse": "ruined",
+    blockaded: "blockaded",
+    "sealed-borders": "blockaded",
+    "permit-only-isolation": "blockaded",
+    disrupted: "disrupted",
+    "plague-depopulation": "disrupted",
+    "humanitarian-relief": "disrupted",
+    strained: "strained",
+    "labor-shortage": "strained",
+    "criminal-control": "strained",
+    "war-mobilization": "strained",
+    reconstruction: "strained",
+    "poor-harvest": "strained",
+    thriving: "thriving",
+    "good-harvest": "thriving"
+  })[String(conditionId ?? "").trim()] ?? "stable";
+}
+
+export function normalizeCountryPopulation(source = null) {
+  const row = source && typeof source === "object" && !Array.isArray(source) ? source : {};
+  return {
+    cultures: normalizeWeightMap(row.cultures, { limit: 60, maxKeyLen: 120 }),
+    races: normalizeWeightMap(row.races, { limit: 20, maxKeyLen: 40, allowedKeys: CANONICAL_RACE_SET }),
+    faiths: normalizeWeightMap(row.faiths, { limit: 60, maxKeyLen: 120 })
+  };
+}
+
+export function normalizeCountryArrivals(source = null) {
+  const row = source && typeof source === "object" && !Array.isArray(source) ? source : {};
+  const rawLocal = row.localSharePct;
+  const parsedLocal = rawLocal === undefined || rawLocal === null || rawLocal === ""
+    ? DEFAULT_COUNTRY_ARRIVALS.localSharePct
+    : Number(rawLocal);
+  const localSharePct = Math.max(0, Math.min(100, Math.round(Number.isFinite(parsedLocal) ? parsedLocal : DEFAULT_COUNTRY_ARRIVALS.localSharePct)));
+  const maxNeighbor = 100 - localSharePct;
+  const rawNeighbor = row.neighborSharePct;
+  const defaultNeighbor = Math.min(DEFAULT_COUNTRY_ARRIVALS.neighborSharePct, maxNeighbor);
+  const parsedNeighbor = rawNeighbor === undefined || rawNeighbor === null || rawNeighbor === ""
+    ? defaultNeighbor
+    : Number(rawNeighbor);
+  const neighborSharePct = Math.max(0, Math.min(maxNeighbor, Math.round(Number.isFinite(parsedNeighbor) ? parsedNeighbor : defaultNeighbor)));
+  const rawWeights = row.arrivalWeights && typeof row.arrivalWeights === "object" && !Array.isArray(row.arrivalWeights)
+    ? row.arrivalWeights
+    : {};
+  const arrivalWeights = {};
+  let total = 0;
+  for (const key of COUNTRY_ARRIVAL_KEYS) {
+    const raw = rawWeights[key];
+    const fallback = DEFAULT_COUNTRY_ARRIVALS.arrivalWeights[key];
+    const parsed = raw === undefined || raw === null || raw === "" ? fallback : Number(raw);
+    const value = Math.max(0, Math.min(1000, Math.round(Number.isFinite(parsed) ? parsed : fallback)));
+    arrivalWeights[key] = value;
+    total += value;
+  }
+  if (total <= 0) Object.assign(arrivalWeights, DEFAULT_COUNTRY_ARRIVALS.arrivalWeights);
+  return {
+    localSharePct,
+    neighborSharePct,
+    arrivalWeights
+  };
+}
 
 function bounded(value, fallback, min, max) {
   const parsed = Number(value);
@@ -369,7 +449,7 @@ export function normalizeMarketCountry(row = {}, index = 0) {
     active: toBoolean(source.active, true),
     visibility: VISIBILITY.has(String(source.visibility ?? "")) ? String(source.visibility) : "public",
     description: String(source.description ?? source.marketNotes ?? "").trim().slice(0, 4000),
-    conditionId: String(source.conditionId ?? source.marketConditionId ?? source.marketStatus ?? "stable").trim() || "stable",
+    conditionId: String(source.conditionId ?? source.marketConditionId ?? "stable").trim() || "stable",
     tradeRegime: String(source.tradeRegime ?? "open").trim().slice(0, 120) || "open",
     taxRate: bounded(source.taxRate ?? source.marketTaxRate, 0, 0, 1),
     exportTaxRate: bounded(source.exportTaxRate, 0, 0, 1),
@@ -381,6 +461,8 @@ export function normalizeMarketCountry(row = {}, index = 0) {
     rules: normalizeRules(source.rules ?? source.characterRules),
     offers: normalizeOffers(source.offers),
     tags: stringList(source.tags),
+    population: normalizeCountryPopulation(source.population),
+    arrivals: normalizeCountryArrivals(source.arrivals),
     contentVersion: Math.max(1, Math.floor(toNumber(source.contentVersion ?? source.version, 1))),
     contentSource: String(source.contentSource ?? source.source ?? "").trim().slice(0, 300)
   };
@@ -463,30 +545,7 @@ function uniqueRows(rows, normalizer, limit = 1000) {
   return result.slice(0, limit);
 }
 
-function derivedCountries(locations = []) {
-  const result = [];
-  const seen = new Set();
-  for (const location of Array.isArray(locations) ? locations : []) {
-    const id = String(location?.countryId ?? location?.value ?? "").trim();
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    result.push(normalizeMarketCountry({
-      id,
-      label: String(location?.countryLabel ?? location?.label ?? id),
-      conditionId: String(location?.marketStatus ?? "stable"),
-      taxRate: location?.marketTaxRate,
-      priceFactor: location?.marketPriceFactor,
-      stockFactor: location?.marketAvailabilityFactor,
-      deliveryFactor: location?.marketDeliveryFactor,
-      timeFactor: location?.marketTimeFactor,
-      riskFactor: location?.marketRiskFactor,
-      description: location?.marketNotes
-    }, result.length));
-  }
-  return result;
-}
-
-export function createDefaultMarketEconomy(locations = []) {
+export function createDefaultMarketEconomy() {
   return normalizeMarketEconomy({
     schemaVersion: 3,
     settings: {
@@ -507,33 +566,20 @@ export function createDefaultMarketEconomy(locations = []) {
     sizeProfiles: clone(DEFAULT_MARKET_SIZE_PROFILES),
     conditions: clone(DEFAULT_MARKET_CONDITIONS),
     specialties: clone(DEFAULT_MARKET_SPECIALTIES),
-    countries: derivedCountries(locations),
+    countries: [],
     organizations: []
-  }, { locations });
+  });
 }
 
-export function normalizeMarketEconomy(source = null, { locations = [], includeLegacyLivestockOffers = false } = {}) {
+export function normalizeMarketEconomy(source = null) {
   const hasSource = source && typeof source === "object" && !Array.isArray(source);
   const row = hasSource ? source : {};
   const settings = row.settings && typeof row.settings === "object" ? row.settings : {};
   const baseOffers = normalizeOffers(Array.isArray(row.baseOffers) ? row.baseOffers : DEFAULT_MARKET_BASE_OFFERS);
-  if (includeLegacyLivestockOffers) {
-    const ids = new Set(baseOffers.map((offer) => offer.id));
-    const livestockResourceIds = new Set(DEFAULT_MARKET_BASE_OFFERS
-      .filter((offer) => offer.id.startsWith("market-live-"))
-      .map((offer) => offer.resourceId));
-    const hasStandardOffer = DEFAULT_MARKET_BASE_OFFERS.some((offer) => !offer.id.startsWith("market-live-") && ids.has(offer.id));
-    const hasAnyLivestockOffer = baseOffers.some((offer) => offer.id.startsWith("market-live-") || livestockResourceIds.has(offer.resourceId));
-    if (hasStandardOffer && !hasAnyLivestockOffer) {
-      for (const offer of DEFAULT_MARKET_BASE_OFFERS) {
-        if (offer.id.startsWith("market-live-")) baseOffers.push(normalizeMarketOffer(offer, baseOffers.length));
-      }
-    }
-  }
   const sizeProfiles = Array.isArray(row.sizeProfiles) ? row.sizeProfiles : DEFAULT_MARKET_SIZE_PROFILES;
   const conditions = Array.isArray(row.conditions) ? row.conditions : DEFAULT_MARKET_CONDITIONS;
   const specialties = Array.isArray(row.specialties) ? row.specialties : DEFAULT_MARKET_SPECIALTIES;
-  const countries = Array.isArray(row.countries) && row.countries.length ? row.countries : derivedCountries(locations);
+  const countries = Array.isArray(row.countries) ? row.countries : [];
   return {
     schemaVersion: 3,
     settings: {
@@ -560,7 +606,7 @@ export function normalizeMarketEconomy(source = null, { locations = [], includeL
 }
 
 export function marketEconomySummary(source = null, locations = []) {
-  const economy = normalizeMarketEconomy(source, { locations });
+  const economy = normalizeMarketEconomy(source);
   return {
     baseOfferCount: economy.baseOffers.filter((row) => row.active).length,
     countryCount: economy.countries.filter((row) => row.active).length,

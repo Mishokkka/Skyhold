@@ -60,7 +60,7 @@
   padding: 0.4rem 0;
 }
 
-@media (max-width: 980px) {
+@container skyhold-header (max-width: 980px) {
   .fbl-skyhold .fbls-ship-overview-row {
     grid-template-columns: minmax(12rem, 1fr) minmax(12rem, 1fr);
   }
@@ -70,7 +70,7 @@
   }
 }
 
-@media (max-width: 620px) {
+@container skyhold-header (max-width: 620px) {
   .fbl-skyhold .fbls-ship-overview-row {
     grid-template-columns: 1fr;
   }

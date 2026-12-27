@@ -116,7 +116,6 @@ export function normalizeBuilding(building, options = {}) {
   }
   if (!isPlainObject(building.functions)) building.functions = {};
   for (const key of ["production", "income", "defense", "housing", "storage", "culture"]) building.functions[key] = toBoolean(building.functions[key], false);
-  building.marketAccessLevel = Math.max(0, Math.min(4, Math.floor(toNumber(building.marketAccessLevel, 0))));
   delete building.functions.special;
   delete building.functions.trade;
 
