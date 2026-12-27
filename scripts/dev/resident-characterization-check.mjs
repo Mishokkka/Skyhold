@@ -7,6 +7,9 @@ import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { ResidentGeneratorEventDomain } from "../apps/domains/events/resident/generator-events.js";
 import { clearPersonReferences, normalizePerson } from "../data/normalizers/resident.js";
+import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
+import { normalizeSkyholdData } from "../data/normalizers.js";
+import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
 import { buildPlannedWorkSlots, validateWorkAllocationPlan } from "../data/work-allocations.js";
 import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity } from "../data/labor-budget.js";
 import { plannedWorkerQd } from "../engines/economy/finance-period.js";
@@ -234,6 +237,40 @@ function checkRegionalGeneration() {
   assert.equal(previewHarness.generatorPreview[0].raceId, "elf");
   assert.equal(previewHarness.generatorPreview[0].ageGroup, "Вз");
   assert.equal(previewHarness.generatorPreview[0].subrace, "-");
+
+  // Live smoke T2 regression: player with playersCanEditResidents=true changing race to renamed elf "Сиды"
+  // produces derived ageGroup change ("Ст" -> "Вз") via normalizeSkyholdData and must pass validatePlayerPatch.
+  const playerBase = normalizeSkyholdData({
+    ...structuredClone(DEFAULT_SKYHOLD_DATA),
+    meta: { ...DEFAULT_SKYHOLD_DATA.meta, revision: 1 },
+    catalog: { ...structuredClone(DEFAULT_SKYHOLD_DATA.catalog), races: [{ id: "elf", label: "Сиды" }] },
+    holdings: [{
+      id: "h-pub",
+      name: "Лапута",
+      visibility: "public",
+      gm: { playersCanEditResidents: true },
+      people: { list: [{ id: "p-55", name: "Степан", age: 55, race: "Человек", raceId: "human", subrace: "Горец", ageGroup: "Ст" }] }
+    }]
+  });
+  const playerProposed = structuredClone(playerBase);
+  const editedPerson = playerProposed.holdings[0].people.list[0];
+  editedPerson.race = "Сиды";
+  editedPerson.raceId = resolveCatalogRaceId("Сиды", editedPerson.subrace, playerProposed.catalog.races);
+  editedPerson.subrace = "-";
+  const normalizedProposed = normalizeSkyholdData(playerProposed);
+  assert.equal(normalizedProposed.holdings[0].people.list[0].ageGroup, "Вз");
+  const playerRacePatch = buildPlayerPatch(playerBase, normalizedProposed);
+  assert.ok(playerRacePatch.changes.some((c) => c.path.endsWith(".ageGroup")), "patch must carry derived ageGroup");
+  assert.equal(validatePlayerPatch(playerBase, playerRacePatch, "player-1").ok, true,
+    "player resident race edit with derived ageGroup transition must pass player-write-guard");
+  const spoofedGroup = structuredClone(playerBase);
+  spoofedGroup.holdings[0].people.list[0].ageGroup = "Мл";
+  assert.equal(validatePlayerPatch(playerBase, buildPlayerPatch(playerBase, spoofedGroup), "player-1").ok, false,
+    "player cannot spoof ageGroup inconsistent with age and race");
+  const deniedBase = structuredClone(playerBase);
+  deniedBase.holdings[0].gm.playersCanEditResidents = false;
+  assert.equal(validatePlayerPatch(deniedBase, playerRacePatch, "player-1").ok, false,
+    "player without playersCanEditResidents cannot edit race or ageGroup");
 
   // m1: prototype property culture names must not crash resident generation.
   for (const protoCulture of ["constructor", "toString", "__proto__"]) {

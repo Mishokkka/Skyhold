@@ -1281,8 +1281,18 @@ async _savePersonEditorDraft(event) {
       }
     }
     if (Object.hasOwn(committed, "raceId")) baseline.person.raceId = committed.raceId;
+    if (Object.hasOwn(committed, "ageGroup")) {
+      baseline.person.ageGroup = committed.ageGroup;
+      const categoryEl = editor?.querySelector?.(".person-category strong");
+      if (categoryEl) categoryEl.textContent = String(committed.ageGroup ?? "");
+    }
     if (updates.some(({ field }) => field === "race") && !updates.some(({ field }) => field === "subrace")) {
       baseline.person.subrace = committed.subrace;
+      const subraceInput = editor?.querySelector?.(".person-subrace input");
+      if (subraceInput) {
+        subraceInput.value = String(committed.subrace ?? "");
+        baseline.fields.set(subraceInput, fieldValue(subraceInput));
+      }
     }
     if (superseded) {
       ui.notifications.warn("Смена основной должности заменила несохранённые правки строк QD.");
