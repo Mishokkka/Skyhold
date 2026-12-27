@@ -8,7 +8,7 @@ import { validateTransportConfiguration } from "../engines/transport/services.js
 // The bundled map has no route lengths. Only this offline fixture supplies links;
 // its goods, prices, market sizes, specialties, handling and country conditions come from the pack.
 const { content } = JSON.parse(readFileSync(new URL("../../examples/content-packs/air-islands-trade-network-template.json", import.meta.url), "utf8"));
-const pairs = [["lezhnizem-ispol", "sirosten-nikery"], ["sirosten-nikery", "izuaver-cradle"], ["izuaver-cradle", "lezhnizem-ispol"]];
+const pairs = [["lezhnizem-ispol", "sirosten-sw-port"], ["sirosten-sw-port", "izuaver-cradle"], ["izuaver-cradle", "lezhnizem-ispol"]];
 const seeded = seed => () => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
   return seed / 0x100000000;

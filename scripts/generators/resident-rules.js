@@ -58,10 +58,13 @@ export function adjustResidentAttributesForAgeTransition(attrs = {}, fromGroup =
 export const AGE_THRESHOLDS = {
   human: { young: 18, adult: 30, old: 55, max: 70 },
   elf: { young: 18, adult: 30, old: 90, max: 200 },
-  dwarf: { young: 30, adult: 60, old: 100, max: 130 },
+  halfElf: { young: 16, adult: 26, old: 80, max: 85 },
+  dwarf: { young: 30, adult: 60, old: 100, max: 140 },
   thinOrc: { young: 10, adult: 20, old: 30, max: 40 },
   goblin: { young: 10, adult: 20, old: 30, max: 40 },
-  volkolak: { young: 15, adult: 25, old: 40, max: 50 }
+  volkolak: { young: 15, adult: 25, old: 40, max: 55 },
+  halfling: { young: 18, adult: 30, old: 55, max: 70 },
+  mortar: { young: 0, adult: 0, old: 120, max: 200 }
 };
 
 export function raceKeyFromResident(person = {}) {
@@ -70,11 +73,14 @@ export function raceKeyFromResident(person = {}) {
 
 export function raceKeyFromRace(race = "", subrace = "") {
   const raw = `${race} ${subrace}`.toLowerCase();
+  if (raw.includes("полуэльф") || raw.includes("halfelf") || raw.includes("half-elf")) return "halfElf";
   if (raw.includes("эльф")) return "elf";
   if (raw.includes("дварф")) return "dwarf";
   if (raw.includes("гоблин")) return "goblin";
   if (raw.includes("волколак")) return "volkolak";
   if (raw.includes("орк")) return "thinOrc";
+  if (raw.includes("полурослик") || raw.includes("halfling")) return "halfling";
+  if (raw.includes("мортар") || raw.includes("mortar")) return "mortar";
   return "human";
 }
 
@@ -90,10 +96,18 @@ export function clampAgeForRace(age, race = "", subrace = "") {
   return Math.max(0, Math.min(t.max, Math.floor(parsed)));
 }
 
+export function normalizeStoredAge(age, race = "", subrace = "") {
+  const key = raceKeyFromRace(race, subrace);
+  const t = ageThresholdsFor(key);
+  const parsed = Number(age);
+  if (!Number.isFinite(parsed)) return t.adult;
+  return Math.max(0, Math.min(10000, Math.floor(parsed)));
+}
+
 export function ageGroupFromAge(age, race = "", subrace = "") {
   const key = raceKeyFromRace(race, subrace);
   const t = ageThresholdsFor(key);
-  const value = clampAgeForRace(age, race, subrace);
+  const value = normalizeStoredAge(age, race, subrace);
   if (value < t.young) return "Ре";
   if (value < t.adult) return "Мл";
   if (value < t.old) return "Вз";
@@ -186,12 +200,40 @@ export function workerTypeStyleFromAttributes(attrs = {}) {
   return `background: linear-gradient(90deg, ${stops}); color: var(--fbls-text-strong);`;
 }
 
+export const CANONICAL_BELIEFS = Object.freeze([
+  "Стальная Вера (Ржавый)",
+  "Стальная Вера (Младой)",
+  "Багровая Щука (Янтарная)",
+  "Багровая Щука (Андриаты)",
+  "Тримунэлия",
+  "Рамбар",
+  "Фаэлиранство",
+  "Критики",
+  "Прочие религии",
+  "Замуд"
+]);
+
+const EXACT_BELIEF_ALIASES = Object.freeze({
+  "стальная вера (ржавый)": "Стальная Вера (Ржавый)",
+  "ржавый": "Стальная Вера (Ржавый)",
+  "стальная вера": "Стальная Вера (Ржавый)",
+  "стальная вера (младой)": "Стальная Вера (Младой)",
+  "младой": "Стальная Вера (Младой)",
+  "багровая щука (янтарная)": "Багровая Щука (Янтарная)",
+  "багровая щука": "Багровая Щука (Янтарная)",
+  "багровая щука (андриаты)": "Багровая Щука (Андриаты)",
+  "тримунэлия": "Тримунэлия",
+  "рамбар": "Рамбар",
+  "фаэлиранство": "Фаэлиранство",
+  "критики": "Критики",
+  "скепсис": "Критики",
+  "прочие религии": "Прочие религии",
+  "замуд": "Замуд"
+});
+
 export function normalizeBelief(value = "") {
-  const raw = String(value ?? "").trim();
-  const low = raw.toLowerCase();
+  const raw = String(value ?? "").replace(/\s+/g, " ").trim();
   if (!raw) return "";
-  if (low.includes("млад")) return "Младой";
-  if (low.includes("ржав")) return "Ржавый";
-  if (low === "стальная вера" || low.includes("стальн")) return "Ржавый";
-  return raw;
+  const key = raw.toLowerCase();
+  return Object.hasOwn(EXACT_BELIEF_ALIASES, key) ? EXACT_BELIEF_ALIASES[key] : raw;
 }

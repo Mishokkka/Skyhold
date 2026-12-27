@@ -3,19 +3,24 @@ import { clone, toNumber } from "./utils.js";
 export const CANONICAL_RACE_IDS = Object.freeze([
   "human",
   "elf",
+  "halfElf",
   "dwarf",
   "thinOrc",
   "goblin",
-  "volkolak"
+  "volkolak",
+  "halfling",
+  "mortar"
 ]);
 
 const CANONICAL_RACE_SET = new Set(CANONICAL_RACE_IDS);
+const VALID_SEX_MODES = new Set(["binary", "neutral"]);
 
 export const DEFAULT_RACES_CATALOG = Object.freeze([
   Object.freeze({
     id: "human",
     label: "Человек",
-    subraces: Object.freeze({ "Гвирл": 90, "Конкист": 10 }),
+    sexMode: "binary",
+    subraces: Object.freeze({ "Гвирл": 88, "Конкист": 12 }),
     countrySharePct: 100,
     ownFaithWeights: Object.freeze({}),
     notes: "Основное население большинства стран; вероисповедание следует распределению государства.",
@@ -25,50 +30,88 @@ export const DEFAULT_RACES_CATALOG = Object.freeze([
   Object.freeze({
     id: "elf",
     label: "Эльф",
-    subraces: Object.freeze({ "Сенхедир": 75, "Аркандар": 25 }),
-    countrySharePct: 60,
-    ownFaithWeights: Object.freeze({ "Тримунэлия": 75, "Скепсис": 25 }),
-    notes: "Частично перенимают местную веру, но часто сохраняют приверженность Тримунэлии.",
+    sexMode: "binary",
+    subraces: Object.freeze({ "Сенхедир": 80, "Аркандар": 20 }),
+    countrySharePct: 50,
+    ownFaithWeights: Object.freeze({ "Тримунэлия": 50, "Критики": 35, "Фаэлиранство": 15 }),
+    notes: "Половина следует вере страны, остальные чаще сохраняют Тримунэлию, Критику или Фаэлиранство.",
+    contentVersion: 1,
+    contentSource: ""
+  }),
+  Object.freeze({
+    id: "halfElf",
+    label: "Полуэльф",
+    sexMode: "binary",
+    subraces: Object.freeze({}),
+    countrySharePct: 65,
+    ownFaithWeights: Object.freeze({ "Тримунэлия": 55, "Критики": 30, "Фаэлиранство": 15 }),
+    notes: "Составляют примерно треть от эльфийской доли стран; после 80 лет стареют ускоренно.",
     contentVersion: 1,
     contentSource: ""
   }),
   Object.freeze({
     id: "dwarf",
     label: "Дварф",
+    sexMode: "neutral",
     subraces: Object.freeze({ "Висверт": 80, "Галстер": 20 }),
-    countrySharePct: 65,
-    ownFaithWeights: Object.freeze({ "Рамбар": 80, "Народные святыни": 20 }),
-    notes: "Значительная часть хранит культ Рамбара и ремесленные традиции независимо от страны.",
+    countrySharePct: 15,
+    ownFaithWeights: Object.freeze({ "Рамбар": 92, "Критики": 8 }),
+    notes: "Дварфидитизм (нейтральный пол Н); подавляющее большинство хранит культ Рамбара (Фильминда).",
     contentVersion: 1,
     contentSource: ""
   }),
   Object.freeze({
     id: "thinOrc",
     label: "Орк (тонкий)",
+    sexMode: "binary",
     subraces: Object.freeze({}),
-    countrySharePct: 50,
-    ownFaithWeights: Object.freeze({ "Народные святыни": 70, "Скепсис": 30 }),
-    notes: "Нередко держатся обособленных общинных обычаев или скепсиса.",
+    countrySharePct: 40,
+    ownFaithWeights: Object.freeze({ "Прочие религии": 65, "Тримунэлия": 25, "Критики": 10 }),
+    notes: "Цивилизованные «тонкие» орки: караванщики, матросы и земледельцы.",
     contentVersion: 1,
     contentSource: ""
   }),
   Object.freeze({
     id: "goblin",
     label: "Гоблин",
+    sexMode: "binary",
     subraces: Object.freeze({}),
     countrySharePct: 45,
-    ownFaithWeights: Object.freeze({ "Народные святыни": 65, "Скепсис": 35 }),
-    notes: "Смешивают городские суеверия, народные святыни и прагматичный скепсис.",
+    ownFaithWeights: Object.freeze({ "Прочие религии": 55, "Тримунэлия": 30, "Критики": 15 }),
+    notes: "Охотники, проводники караванов и редкие городские ремесленники.",
     contentVersion: 1,
     contentSource: ""
   }),
   Object.freeze({
     id: "volkolak",
     label: "Волколак",
+    sexMode: "binary",
     subraces: Object.freeze({}),
-    countrySharePct: 40,
-    ownFaithWeights: Object.freeze({ "Народные святыни": 80, "Скепсис": 20 }),
-    notes: "Чаще придерживаются старых общинных и природных почитаний.",
+    countrySharePct: 25,
+    ownFaithWeights: Object.freeze({ "Багровая Щука (Янтарная)": 55, "Прочие религии": 45 }),
+    notes: "Священные братья Янтарной Щуки и почитатели Этты (Дети Подшёрстка).",
+    contentVersion: 1,
+    contentSource: ""
+  }),
+  Object.freeze({
+    id: "halfling",
+    label: "Полурослик",
+    sexMode: "binary",
+    subraces: Object.freeze({}),
+    countrySharePct: 95,
+    ownFaithWeights: Object.freeze({ "Критики": 100 }),
+    notes: "Очень редкая раса, встречающаяся малыми общинами преимущественно в Нованде, Изуавере и Сиростьене.",
+    contentVersion: 1,
+    contentSource: ""
+  }),
+  Object.freeze({
+    id: "mortar",
+    label: "Мортар",
+    sexMode: "neutral",
+    subraces: Object.freeze({}),
+    countrySharePct: 10,
+    ownFaithWeights: Object.freeze({ "Критики": 70, "Прочие религии": 30 }),
+    notes: "Гипер-редкие разумные конструкты (нейтральный пол Н, не бывают детьми); чаще встречаются во Флеченранде и Наэрдэре.",
     contentVersion: 1,
     contentSource: ""
   })
@@ -103,6 +146,8 @@ export function normalizeRaceEntry(row = {}, fallbackId = "") {
   if (!CANONICAL_RACE_SET.has(id)) return null;
   const fallback = DEFAULT_RACE_BY_ID.get(id);
   const label = cleanText(source.label ?? source.name ?? fallback?.label ?? id, 120) || fallback?.label || id;
+  const rawSexMode = String(source.sexMode ?? "").trim();
+  const sexMode = VALID_SEX_MODES.has(rawSexMode) ? rawSexMode : (fallback?.sexMode ?? "binary");
   const rawShare = source.countrySharePct;
   const parsedShare = rawShare === undefined || rawShare === null || rawShare === ""
     ? (fallback?.countrySharePct ?? 100)
@@ -117,6 +162,7 @@ export function normalizeRaceEntry(row = {}, fallbackId = "") {
   return {
     id,
     label,
+    sexMode,
     subraces,
     countrySharePct,
     ownFaithWeights,

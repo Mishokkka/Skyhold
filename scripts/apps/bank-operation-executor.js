@@ -29,12 +29,12 @@ export function createBankOperationExecutor({
         if (previous.type !== "bank" || previous.payload?.signature !== signature || previous.payload?.userId !== userId) throw fail("Этот идентификатор уже использован другой операцией.", "conflict");
         return skipTransaction({ ...previous.payload.result, replay: true });
       }
-      if (op.expectedRevision !== Number(data.meta?.revision) || op.sourceToken !== bankTermsToken(data, holding)) throw fail("Условия банка или казна изменились. Пересмотрите расчёт.", "conflict");
+      if (op.expectedRevision !== Number(data.meta?.revision) || op.sourceToken !== bankTermsToken(data, holding, { isGM: Boolean(user.isGM) })) throw fail("Условия банка или казна изменились. Пересмотрите расчёт.", "conflict");
       const at = now();
       let result;
       try {
         const operations = { "bank-borrow": issueBankLoan, "bank-repay": repayBankLoan, "bank-deposit": openBankDeposit, "bank-withdraw": withdrawBankDeposit };
-        result = operations[op.type]({ data, holding, ...op, createdAt: at, closedAt: at });
+        result = operations[op.type]({ data, holding, ...op, isGM: Boolean(user.isGM), createdAt: at, closedAt: at });
       } catch (error) {
         throw fail(error.message || "Банк отклонил операцию.", "invalid");
       }

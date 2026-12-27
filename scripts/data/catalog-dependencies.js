@@ -20,9 +20,11 @@ function references(root, kind, ids, path = "", found = []) {
       organization: /^(organizationId|providerId|merchantId|carrierId|buyerId)$/.test(key),
       specialty: /^(specialtyIds?)$|SpecialtyIds?$/.test(key),
       sizeProfile: /^(sizeProfileId|marketSizeId|marketSize)$/.test(key),
-      condition: /^(conditionId|marketConditionId)$/.test(key)
+      condition: /^(conditionId|marketConditionId)$/.test(key),
+      bank: /^(bankId)$/.test(key)
     }[kind];
-    if (dictionaryField) {
+    const closedBankContract = kind === "bank" && (root.status === "paid" || root.status === "closed");
+    if (dictionaryField && !closedBankContract) {
       for (const id of Array.isArray(value) ? value : [value]) {
         if (typeof id !== "string") continue;
         const resolvedId = kind === "resource" ? normalizeResourceId(id) : id;
@@ -88,6 +90,7 @@ export function removedCatalogDependencies(previous, next) {
   references(next, "region", removedRegions, "", found);
   const dictionaries = [
     ["market", previous?.catalog?.markets, next?.catalog?.markets],
+    ["bank", previous?.catalog?.banks, next?.catalog?.banks],
     ...[["country", "countries"], ["organization", "organizations"], ["specialty", "specialties"], ["sizeProfile", "sizeProfiles"], ["condition", "conditions"]]
       .map(([kind, key]) => [kind, previous?.catalog?.marketEconomy?.[key], next?.catalog?.marketEconomy?.[key]])
   ];

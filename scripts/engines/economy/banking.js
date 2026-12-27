@@ -17,11 +17,13 @@ function ensureState(holding) {
 export function bankLoanBalance(loan = {}) {
   return whole(loan.principalCopper) + whole(loan.interestCopper) + (whole(loan.interestRemainder) > 0 ? 1 : 0);
 }
-export function bankTermsToken(data, holding) {
-  return stableDataHash({ banks: bankCatalog(data), banking: bankState(holding), money: holding?.storage?.moneyCopper });
+export function bankTermsToken(data, holding, { isGM = true } = {}) {
+  const banks = bankCatalog(data).filter((bank) => isGM || bank.visibility !== "gm");
+  return stableDataHash({ banks, banking: bankState(holding), money: holding?.storage?.moneyCopper });
 }
-export function prepareBankingModel(data, holding) {
-  const banks = bankCatalog(data), loans = bankState(holding).loans ?? [], deposits = bankState(holding).deposits ?? [];
+export function prepareBankingModel(data, holding, { isGM = true } = {}) {
+  const banks = bankCatalog(data).filter((bank) => isGM || bank.visibility !== "gm");
+  const loans = bankState(holding).loans ?? [], deposits = bankState(holding).deposits ?? [];
   const exposure = new Map(), deposited = new Map();
   for (const loan of loans) if (loan.status !== "paid") exposure.set(loan.bankId, (exposure.get(loan.bankId) ?? 0) + whole(loan.principalCopper));
   for (const row of deposits) if (row.status !== "closed") deposited.set(row.bankId, (deposited.get(row.bankId) ?? 0) + whole(row.principalCopper));
@@ -29,11 +31,11 @@ export function prepareBankingModel(data, holding) {
     loanCount: loans.filter((loan) => loan.status !== "paid").length, depositCount: deposits.filter((row) => row.status !== "closed").length,
     overdue: loans.some((loan) => loan.status !== "paid" && whole(loan.elapsedQd) > whole(loan.termDays) * 4) };
 }
-export function quoteBankLoan({ data, holding, bankId, offerId, amountCopper, model = prepareBankingModel(data, holding) } = {}) {
+export function quoteBankLoan({ data, holding, bankId, offerId, amountCopper, isGM = true, model = prepareBankingModel(data, holding, { isGM }) } = {}) {
   const bank = model.byId.get(bankId);
   const offer = bank?.offers.find((row) => row.id === offerId && row.active);
   const principal = whole(amountCopper);
-  if (!bank?.active || !offer || !Number.isSafeInteger(principal) || !principal || principal > 100000000 || principal !== Number(amountCopper)) return { ok: false, message: "Выберите доступное предложение и целую сумму в медных монетах." };
+  if (!bank?.active || (!isGM && bank.visibility === "gm") || !offer || !Number.isSafeInteger(principal) || !principal || principal > 100000000 || principal !== Number(amountCopper)) return { ok: false, message: "Выберите доступное предложение и целую сумму в медных монетах." };
   if (model.overdue) return { ok: false, message: "Просрочка блокирует новые займы во всех банках. Сначала погасите просроченный заём." };
   if (model.loanCount >= 100) return { ok: false, message: "Достигнут предел активных займов." };
   const exposure = model.exposure.get(bank.id) ?? 0;
@@ -56,9 +58,9 @@ export function loanPrincipalForNet(receivedCopper, feeBps) {
 export function loanInterestForDays(principal, rateBps, days) {
   return Number((BigInt(principal) * BigInt(rateBps) * BigInt(days * 4) + DENOMINATOR - 1n) / DENOMINATOR);
 }
-export function issueBankLoan({ data, holding, bankId, offerId, amountCopper, operationId, createdAt = "" } = {}) {
+export function issueBankLoan({ data, holding, bankId, offerId, amountCopper, operationId, createdAt = "", isGM = true } = {}) {
   if ((bankState(holding).loans ?? []).some((loan) => loan.id === operationId)) throw new Error("Заём с этим идентификатором уже существует.");
-  const quote = quoteBankLoan({ data, holding, bankId, offerId, amountCopper });
+  const quote = quoteBankLoan({ data, holding, bankId, offerId, amountCopper, isGM });
   if (!quote.ok) throw new Error(quote.message);
   const money = whole(holding.storage?.moneyCopper) + quote.receivedCopper;
   if (money > 1000000000) throw new Error("Сумма превышает допустимый размер казны.");

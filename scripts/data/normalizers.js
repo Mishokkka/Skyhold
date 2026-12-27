@@ -23,6 +23,7 @@ import { clearBuildingReferences, clearPersonReferences, normalizeConstructionCr
 import { normalizeContentDoctrines } from "./content-packs.js";
 import { createDefaultMarketEconomy, normalizeMarketEconomy } from "./market/economy.js";
 import { normalizeRacesCatalog } from "./races.js";
+import { bankCatalog } from "./banks.js";
 import { ensureSharedMarketsState } from "./market/shared-context.js";
 import { normalizeMarketRouteMap } from "./market/route-map.js";
 import { normalizeMarketStockState } from "./market/stock-state.js";
@@ -155,6 +156,7 @@ function normalizeCatalogWithResources(storedCatalog) {
     ? normalizeMarketEconomy(stored.marketEconomy)
     : createDefaultMarketEconomy();
   catalog.races = normalizeRacesCatalog(stored.races);
+  catalog.banks = bankCatalog({ catalog: stored });
   catalog.combatDoctrines = normalizeContentDoctrines(catalog.combatDoctrines);
   return catalog;
 }

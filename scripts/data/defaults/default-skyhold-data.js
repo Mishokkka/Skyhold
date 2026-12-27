@@ -36,6 +36,7 @@ export const DEFAULT_SKYHOLD_DATA = {
     marketRouteMap: DEFAULT_MARKET_ROUTE_MAP,
     eventRegions: [],
     races: createDefaultRacesCatalog(),
+    banks: [],
     combatDoctrines: []
   }
 };

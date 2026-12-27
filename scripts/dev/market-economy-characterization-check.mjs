@@ -340,12 +340,12 @@ assert.equal(normalizedLegacy.catalog.resources[0].id, "legacy-resource", "disca
 assert.equal(normalizedLegacy.holdings[0].storage.moneyCopper, 123, "discarding markets must not alter settlement storage");
 assert.deepEqual(normalizedLegacy.catalog.marketEconomy.countries, [], "clean world load must not synthesize countries from locations");
 assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, 1.2, "location price factor must remain untouched without legacy promotion");
-assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "world normalization must always expose the 6 canonical races");
+assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "world normalization must always expose the 9 canonical races");
 
 // Step 1C contracts: catalog.races, country.population, country.arrivals, and condition status tones.
 {
   const defaultRaces = createDefaultRacesCatalog();
-  assert.deepEqual(defaultRaces.map((row) => row.id), [...CANONICAL_RACE_IDS], "default races catalog must expose the 6 fixed canonical race IDs in order");
+  assert.deepEqual(defaultRaces.map((row) => row.id), [...CANONICAL_RACE_IDS], "default races catalog must expose the 9 fixed canonical race IDs in order");
   const customRaces = normalizeRacesCatalog([
     { id: "elf", label: "Высокий эльф", countrySharePct: 140, subraces: { "Сенхедир": 80, "Нулевой": 0, "": 5 }, ownFaithWeights: { "Тримунэлия": 70, "Плохой": -3 } },
     { id: "unknown-alien", label: "Чужой", countrySharePct: 50 }

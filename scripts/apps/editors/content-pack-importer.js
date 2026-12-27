@@ -14,14 +14,14 @@ const BUNDLED_CONTENT_PACKS = [
   {
     id: "air-islands-materials-markets",
     label: "Материалы и характеры рынков Воздушных Островов",
-    description: "Чистый каталог материалов с УРС, настройки рас и 16 редактируемых государств 882 года с экономикой и демографией.",
+    description: "Чистый каталог материалов с УРС, 9 рас мира, 16 редактируемых государств 882 года (экономика и демография) и 6 банков.",
     path: "examples/content-packs/air-islands-materials-and-country-markets.json",
     icon: "fa-solid fa-boxes-stacked"
   },
   {
     id: "air-islands-trade-network",
     label: "Торговая сеть Воздушных Островов",
-    description: "Чистая установка: материалы с УРС, 6 рас мира, 16 государств с демографией, 69 локаций и новая экономика без готовых связей.",
+    description: "Полный мир 882 года: материалы с УРС, 9 рас, 16 государств с демографией, 68 локаций со 115 маршрутами, 28 организаций и 6 банков.",
     path: "examples/content-packs/air-islands-trade-network-template.json",
     icon: "fa-solid fa-route"
   },
@@ -74,7 +74,8 @@ export class SkyholdContentPackImporter extends WindowFrameMixin(RenderScheduler
       hasPlan: Boolean(this.plan),
       resetCatalogs: [this.plan?.pack.install.replaceMarket && "рынки, регионы и маршруты",
         this.plan?.pack.install.replaceResources && "пользовательские материалы",
-        this.plan?.pack.install.replaceRaces && "настройки рас мира"].filter(Boolean).join("; "),
+        this.plan?.pack.install.replaceRaces && "настройки рас мира",
+        this.plan?.pack.install.replaceBanks && "каталог банков"].filter(Boolean).join("; "),
       fileName: this.fileName,
       error: this.error || (preview?.ok === false ? preview.message : ""),
       pack: this.plan?.pack ?? null,
@@ -212,11 +213,12 @@ export class SkyholdContentPackImporter extends WindowFrameMixin(RenderScheduler
     if (!game.user?.isGM || !this.plan) return;
     const plan = this.plan;
     const resolutions = { ...this.resolutions };
-    if (plan.pack.install.replaceMarket || plan.pack.install.replaceResources || plan.pack.install.replaceRaces) {
+    if (plan.pack.install.replaceMarket || plan.pack.install.replaceResources || plan.pack.install.replaceRaces || plan.pack.install.replaceBanks) {
       const scopes = [
         plan.pack.install.replaceMarket ? "рынки, государства, компании, рыночные локации и связи" : "",
         plan.pack.install.replaceResources ? "пользовательский каталог материалов" : "",
-        plan.pack.install.replaceRaces ? "настройки рас мира" : ""
+        plan.pack.install.replaceRaces ? "настройки рас мира" : "",
+        plan.pack.install.replaceBanks ? "каталог банков" : ""
       ].filter(Boolean).join("; ");
       const message = `Этот импорт полностью очистит: ${scopes}. Затем набор будет установлен заново. Склады и поселения сохранятся. Продолжить?`;
       const DialogV2 = foundry?.applications?.api?.DialogV2;

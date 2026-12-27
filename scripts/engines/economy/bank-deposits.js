@@ -3,10 +3,10 @@ import { bankState, bankRelationship, prepareBankingModel } from "./banking.js";
 const whole = (n) => Math.max(0, Math.floor(Number(n) || 0));
 const DENOMINATOR = 9600000n;
 export const depositInterestAtTerm = (principal, rate, days) => Number(BigInt(principal) * BigInt(rate) * BigInt(days * 4) / DENOMINATOR);
-export function quoteBankDeposit({ data, holding, bankId, offerId, amountCopper, model = prepareBankingModel(data, holding) } = {}) {
+export function quoteBankDeposit({ data, holding, bankId, offerId, amountCopper, isGM = true, model = prepareBankingModel(data, holding, { isGM }) } = {}) {
   const bank = model.byId.get(bankId), offer = bank?.depositOffers.find((row) => row.id === offerId && row.active);
   const amount = Number(amountCopper);
-  if (!bank?.active || !offer) return { ok: false, message: "Выберите доступное предложение вклада." };
+  if (!bank?.active || (!isGM && bank.visibility === "gm") || !offer) return { ok: false, message: "Выберите доступное предложение вклада." };
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 100000000) return { ok: false, message: "Укажите целую сумму вклада от 1 до 100 000 000 ММ." };
   if (amount > whole(holding.storage?.moneyCopper)) return { ok: false, message: "В казне недостаточно денег для размещения." };
   if (model.depositCount >= 100) return { ok: false, message: "Достигнут предел 100 открытых вкладов." };
@@ -16,9 +16,9 @@ export function quoteBankDeposit({ data, holding, bankId, offerId, amountCopper,
   if (amount + interestCopper > 1000000000) return { ok: false, message: "Возврат вклада с процентами превысит предел казны. Уменьшите сумму размещения." };
   return { ok: true, bank, offer, principalCopper: amount, interestCopper, totalCopper: amount + interestCopper };
 }
-export function openBankDeposit({ data, holding, bankId, offerId, amountCopper, operationId, createdAt = "" } = {}) {
+export function openBankDeposit({ data, holding, bankId, offerId, amountCopper, operationId, createdAt = "", isGM = true } = {}) {
   if ((bankState(holding).deposits ?? []).some((row) => row.id === operationId)) throw new Error("Вклад с этим идентификатором уже существует.");
-  const quote = quoteBankDeposit({ data, holding, bankId, offerId, amountCopper });
+  const quote = quoteBankDeposit({ data, holding, bankId, offerId, amountCopper, isGM });
   if (!quote.ok) throw new Error(quote.message);
   const row = { id: operationId, bankId, bankName: quote.bank.name, offerId, offerName: quote.offer.name, createdAt, status: "active",
     kind: quote.offer.kind, annualRateBps: quote.offer.annualRateBps, termDays: quote.offer.termDays,

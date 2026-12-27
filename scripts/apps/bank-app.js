@@ -64,8 +64,8 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     if (!holding) { this._view = null; return { ...base, hasHolding: false }; }
     const permissions = holdingPermissionContext(holding), canTransact = permissions.canUseStorage;
     if (!permissions.isGM && this._bankViewState.tab === "admin") this._bankViewState.tab = "borrow";
-    const model = prepareBankingModel(data, holding), sourceToken = bankTermsToken(data, holding);
-    this._view = { data, holding, model, revision: data.meta?.revision, sourceToken, canTransact };
+    const model = prepareBankingModel(data, holding, { isGM: permissions.isGM }), sourceToken = bankTermsToken(data, holding, { isGM: permissions.isGM });
+    this._view = { data, holding, model, isGM: permissions.isGM, revision: data.meta?.revision, sourceToken, canTransact };
     const blocked = Boolean(this._busy || this._pendingOperation), deposits = (bankState(holding).deposits ?? []).filter((row) => row.status !== "closed");
     const placed = deposits.reduce((n, row) => n + row.principalCopper, 0);
     const projected = deposits.reduce((n, row) => n + (row.kind === "term" ? depositInterestAtTerm(row.principalCopper, row.annualRateBps, row.termDays) : 0), 0);

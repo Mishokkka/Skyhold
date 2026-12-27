@@ -163,6 +163,45 @@ export async function checkBankDeposits() {
     const withLoan = fixture(); issueBankLoan({ data: withLoan, holding: withLoan.holdings[0], bankId: "merchant", offerId: "working-capital", amountCopper: 1000, operationId: "existing-loan" });
     assert.equal(withLoan.holdings[0].special.banking.loans.length, 1);
   }
+  {
+    // GM-only banks stay hidden from players in comparisons and new bookings, while existing contracts remain serviceable.
+    let data = fixture();
+    data.catalog.banks[0].visibility = "gm";
+    const holding = data.holdings[0];
+    holding.storage.moneyCopper = 5000;
+    const playerModel = prepareBankingModel(data, holding, { isGM: false });
+    const gmModel = prepareBankingModel(data, holding, { isGM: true });
+    assert.equal(playerModel.banks.length, 0, "players must not see GM-only banks in banking model");
+    assert.equal(gmModel.banks.length, 1, "GM must still see GM-only banks");
+    assert.equal(prepareBankComparison({ data, holding, model: playerModel, state: { tab: "borrow", amount: 1000, days: 60 }, canTransact: true, isGM: false }).rows.length, 0);
+    assert.equal(prepareBankComparison({ data, holding, model: playerModel, state: { tab: "deposit", amount: 1000, days: 60 }, canTransact: true, isGM: false }).rows.length, 0);
+    assert.equal(prepareBankComparison({ data, holding, model: gmModel, state: { tab: "borrow", amount: 1000, days: 60 }, canTransact: true, isGM: true }).rows.length, 1);
+    const skipKey = Symbol();
+    const executor = createBankOperationExecutor({
+      getUser: (id) => ({ id, isGM: id === "gm" }),
+      skipTransaction: (result) => ({ [skipKey]: true, result }),
+      updateHolding: async (id, updater) => {
+        const draft = structuredClone(data);
+        const result = updater(draft.holdings.find((row) => row.id === id), draft);
+        if (result?.[skipKey]) return result.result;
+        draft.meta.revision += 1;
+        data = draft;
+        return result;
+      }
+    });
+    const req = (type, operationId, extra = {}, isGM = false) => ({
+      type, operationId, holdingId: "village", bankId: "merchant", offerId: type === "bank-deposit" ? "term" : "working-capital",
+      amountCopper: 1000, expectedRevision: data.meta.revision,
+      sourceToken: bankTermsToken(data, data.holdings[0], { isGM }), ...extra
+    });
+    await assert.rejects(executor(req("bank-borrow", "player-gm-loan", {}, false), { userId: "player", remote: true }), { code: "invalid" });
+    await assert.rejects(executor(req("bank-deposit", "player-gm-dep", {}, false), { userId: "player", remote: true }), { code: "invalid" });
+    assert.equal((await executor(req("bank-borrow", "gm-secret-loan", {}, true), { userId: "gm" })).principalCopper, 1000);
+    assert.equal((await executor(req("bank-deposit", "gm-secret-dep", {}, true), { userId: "gm" })).placedCopper, 1000);
+    // Existing contracts at a GM-only bank must still be serviceable by an authorized player.
+    assert.equal((await executor(req("bank-repay", "player-repay-gm", { loanId: "gm-secret-loan", amountCopper: 1000 }, false), { userId: "player", remote: true })).paidCopper, 1000);
+    assert.equal((await executor(req("bank-withdraw", "player-withdraw-gm", { depositId: "gm-secret-dep", amountCopper: 1000 }, false), { userId: "player", remote: true })).receivedCopper, 1000);
+  }
   await checkBankWorkflowIntegration();
   console.log("Bank deposit checks passed: storage, maturity, early closure, frozen terms, limits, rounding, authority/replay, failed writes, economy and large catalogs.");
 }

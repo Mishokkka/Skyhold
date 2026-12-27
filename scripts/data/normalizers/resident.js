@@ -1,4 +1,4 @@
-import { ageGroupFromAge, clampAgeForRace, normalizeBelief, normalizeResidentAttribute, representativeAgeForGroup } from "../../generators/resident-rules.js";
+import { ageGroupFromAge, normalizeBelief, normalizeResidentAttribute, normalizeStoredAge, representativeAgeForGroup } from "../../generators/resident-rules.js";
 import { isPlainObject, makeId, toBoolean, toNumber } from "../utils.js";
 import { normalizePersonWorkAllocations } from "../work-allocations.js";
 import { normalizeWorkerTypeSet } from "./building.js";
@@ -79,7 +79,7 @@ export function normalizePerson(person) {
   person.ageGroup = String(person.ageGroup ?? "Вз");
   person.age = person.age === undefined || person.age === null || person.age === ""
     ? representativeAgeForGroup(person.ageGroup, person.race, person.subrace)
-    : clampAgeForRace(person.age, person.race, person.subrace);
+    : normalizeStoredAge(person.age, person.race, person.subrace);
   person.ageGroup = ageGroupFromAge(person.age, person.race, person.subrace);
   person.culture = String(person.culture ?? "");
   person.belief = normalizeBelief(person.belief ?? "");

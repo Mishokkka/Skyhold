@@ -4,12 +4,17 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { applyContentPackImport, CONTENT_PACK_SCHEMA, contentPackDependencyLabel, normalizeContentPack, planContentPackImport } from "../data/content-packs.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
+import { normalizePerson } from "../data/normalizers/resident.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeResourceCatalogRow } from "../core/resources.js";
 import { ECONOMY_RESOURCE_CATALOG_SIZE } from "../data/resources/resource-base-definitions.js";
 import { CANONICAL_RACE_IDS } from "../data/races.js";
+import { validateBankCatalog } from "../data/banks.js";
 import { eventRequirementFacts } from "../data/random-events.js";
-import { CULTURE_NAMES } from "../generators/name-pools.js";
+import { CULTURE_NAMES, CULTURE_PROFILES } from "../generators/name-pools.js";
+import { ageGroupFromAge, ageThresholdsFor, CANONICAL_BELIEFS, normalizeBelief, raceKeyFromRace } from "../generators/resident-rules.js";
+import { generateResidents } from "../generators/resident-generator.js";
+import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { composeMarketLocation } from "../engines/market/composition.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -78,7 +83,10 @@ export function checkContentPackCharacterization() {
   const loreTemplateRaw = JSON.parse(readFileSync(loreTemplatePath, "utf8"));
   const loreTemplate = normalizeContentPack(loreTemplateRaw);
   assert.equal(loreTemplate.install.replaceMarket, true, "the full 882 pack must explicitly request a clean market installation");
-  assert.equal(loreTemplate.content.regions.length, 69, "Air Islands template must include the prepared national and local markets");
+  assert.equal(loreTemplate.install.replaceBanks, true, "the full 882 pack must explicitly request a clean banks installation");
+  assert.equal(loreTemplate.content.regions.length, 68, "Air Islands template must include the 68 prepared trade centers");
+  assert.equal(loreTemplate.content.banks.length, 6, "Air Islands template must include the 6 canonical lore banks");
+  assert.equal(validateBankCatalog(loreTemplate.content.banks), "", "every bundled lore bank must pass editor validation");
   assert.equal(loreTemplate.content.marketEconomy.baseOffers.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "every storable canonical good must own one base market offer");
   assert.equal(loreTemplate.content.marketEconomy.specialties.length, 135, "the full pack must carry both universal and lore-specific specialties instead of relying on installed defaults");
   const rawEconomy = loreTemplateRaw.content.marketEconomy;
@@ -110,6 +118,7 @@ export function checkContentPackCharacterization() {
     for (const role of ["merchant", "buyer"]) {
       for (const tag of [...(organization[role]?.includeTags ?? []), ...(organization[role]?.excludeTags ?? [])]) {
         assert.equal(bannedTypoSelectors.has(tag), false, `${organization.id}/${role} must not use broken selector ${tag}`);
+        assert.ok(availableTags.has(tag), `${organization.id}/${role} tag ${tag} must match a stocked canonical material`);
       }
     }
   }
@@ -130,10 +139,14 @@ export function checkContentPackCharacterization() {
   const builtinResources = new Map(BUILTIN_RESOURCE_DEFS
     .map((row) => normalizeResourceCatalogRow(row))
     .map((row) => [row.id, row]));
-  assert.equal(loreTemplateRaw.version, 16, "revised world demographics, races and legacy cleanup must carry a newer reproducible pack version");
+  assert.equal(loreTemplateRaw.version, 17, "Air Islands 882 world canon rebuild must carry reproducible pack version 17");
   assert.equal(loreTemplate.install.replaceRaces, true, "full Air Islands pack must request a clean race-catalog installation");
-  assert.deepEqual(loreTemplate.content.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "Air Islands pack must ship all 6 canonical races");
+  assert.deepEqual(loreTemplate.content.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "Air Islands pack must ship all 9 canonical races");
+  assert.equal(loreTemplate.content.races.find((row) => row.id === "dwarf")?.sexMode, "neutral", "dwarfs must declare neutral sexMode (dwarfiditism)");
+  assert.equal(loreTemplate.content.races.find((row) => row.id === "mortar")?.sexMode, "neutral", "mortars must declare neutral sexMode");
   assert.ok(loreTemplateRaw.content.regions.every((row) => !Object.hasOwn(row, "marketProfile") && !Object.hasOwn(row, "marketStatus")), "regenerated Air Islands regions must omit retired marketProfile and marketStatus");
+  assert.equal(loreTemplate.content.regions.some((row) => row.value === "kald-prize-port"), false, "invented Kaldvelg prize port must remain removed");
+  assert.equal(loreTemplate.content.regions.find((row) => row.value === "sirosten-valdera")?.label, "Вальдера", "new Sirosten junction town Valdera must be present");
   const knownCultures = new Set(CULTURE_NAMES);
   const canonicalRaceSet = new Set(CANONICAL_RACE_IDS);
   for (const country of loreTemplate.content.marketEconomy.countries) {
@@ -223,7 +236,41 @@ export function checkContentPackCharacterization() {
   assert.equal(aulater.countryId, "novand");
   assert.ok(riud.marketSpecialtyIds.includes("crystal-shipyard"));
   assert.ok(aulater.marketSpecialtyIds.includes("coastal-fishery"));
-  assert.ok(loreTemplate.content.regions.every((row) => row.marketLinks.length === 0), "prepared locations must not invent route links for the GM");
+  const totalPackRoutes = loreTemplate.content.regions.reduce((sum, row) => sum + row.marketLinks.length, 0);
+  assert.equal(totalPackRoutes, 115, "Air Islands v17 must ship all 115 curated trade routes");
+  {
+    const regionMap = new Map(loreTemplate.content.regions.map((row) => [row.value, row]));
+    const adj = new Map(loreTemplate.content.regions.map((row) => [row.value, []]));
+    let parallelAirRoutes = 0;
+    for (const region of loreTemplate.content.regions) {
+      for (const link of region.marketLinks) {
+        const target = regionMap.get(link.regionId);
+        assert.ok(target, `route ${region.value} -> ${link.regionId} must target an existing location`);
+        assert.equal(link.distanceMode, "scaled", `route ${region.value} -> ${link.regionId} must use map-calibrated scaled distance`);
+        assert.ok(link.distanceKm > 0, `route ${region.value} -> ${link.regionId} must carry positive distanceKm`);
+        for (const mode of link.modes) {
+          assert.ok(region.marketTransportModes.includes(mode) && target.marketTransportModes.includes(mode),
+            `route ${region.value} -> ${link.regionId} mode ${mode} must be enabled on both endpoints`);
+        }
+        if (link.routeId === "air") parallelAirRoutes += 1;
+        adj.get(region.value).push(target.value);
+        adj.get(target.value).push(region.value);
+      }
+    }
+    assert.equal(parallelAirRoutes, 3, "parallel overland + coastal airship route pairs must retain distinct routeIds");
+    const visited = new Set([loreTemplate.content.regions[0].value]);
+    const queue = [loreTemplate.content.regions[0].value];
+    while (queue.length) {
+      const current = queue.shift();
+      for (const next of adj.get(current) ?? []) {
+        if (!visited.has(next)) { visited.add(next); queue.push(next); }
+      }
+    }
+    assert.equal(visited.size, loreTemplate.content.regions.length, "all 68 trade centers must form one connected trade network");
+  }
+  assert.equal(loreTemplate.content.marketEconomy.organizations.length, 28, "Air Islands v17 must ship all 5 supranational and 23 regional organizations");
+  assert.equal(loreTemplate.content.marketEconomy.organizations.find((row) => row.id === "collector-shops")?.visibility, "public", "Collector must be public");
+  assert.equal(loreTemplate.content.marketEconomy.organizations.find((row) => row.id === "inferno-caravans")?.visibility, "gm", "Inferno Caravans must stay GM-only");
   assert.equal(loreTemplate.content.marketRouteMap.worldWidth, 5000, "the bundled map must keep its native image width");
   assert.equal(loreTemplate.content.marketRouteMap.calibration.distanceKm, 600, "the printed scale bar must survive pack normalization");
   assert.ok(Math.abs(loreTemplate.content.marketRouteMap.kmPerPixel - (600 / 874)) < 1e-9, "route distances must use the calibrated map scale");
@@ -266,7 +313,8 @@ export function checkContentPackCharacterization() {
     "Sangren live-horses stock must scale from species baseStock 8, not materialized 36");
   assert.equal(libraryRaw.version, loreTemplateRaw.version, "the materials library and full network must share one generator version");
   assert.deepEqual(libraryRaw.content.resources, loreTemplateRaw.content.resources, "both generated packs must carry the same canonical resource catalog");
-  assert.deepEqual(library.content.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "materials library must carry all 6 canonical races");
+  assert.deepEqual(library.content.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "materials library must carry all 9 canonical races");
+  assert.equal(library.content.banks.length, 6, "materials library must carry all 6 lore banks");
   assert.equal(library.content.resources.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "material library must provide every canonical good and omit system money");
   assert.equal(library.content.marketEconomy.countries.length, 16, "country library must provide one editable character per accessible state");
   assert.equal(new Set(library.content.marketEconomy.countries.map((row) => row.id)).size, 16, "country market characters must have unique state IDs");
@@ -292,10 +340,11 @@ export function checkContentPackCharacterization() {
   const retirementPlan = planContentPackImport({ data: retirementData, holdingId: "holding-1", rawPack: JSON.parse(readFileSync(loreTemplatePath, "utf8")) });
   assert.ok(retirementPlan.changes.some((row) => row.resetScope === "market"), "clean install must be represented by a dedicated preview row");
   assert.equal(applyContentPackImport({ data: retirementData, plan: retirementPlan }).ok, true);
-  assert.equal(retirementData.catalog.eventRegions.length, 69, "clean install must replace every old location with the prepared set");
-  assert.ok(retirementData.catalog.eventRegions.every((row) => row.marketLinks.length === 0), "clean install must remove all old and generated route links");
+  assert.equal(retirementData.catalog.eventRegions.length, 68, "clean install must replace every old location with the prepared set");
+  assert.equal(retirementData.catalog.eventRegions.reduce((sum, row) => sum + row.marketLinks.length, 0), 115, "clean install must replace old links with the 115 prepared trade routes");
   assert.equal(retirementData.catalog.marketEconomy.countries.length, 16, "clean install must replace the country layer");
-  assert.equal(retirementData.catalog.marketEconomy.organizations.length, 22, "clean install must replace seller, buyer and carrier companies");
+  assert.equal(retirementData.catalog.marketEconomy.organizations.length, 28, "clean install must replace seller, buyer and carrier companies");
+  assert.equal(retirementData.catalog.banks.length, 6, "clean install must install all 6 canonical lore banks");
   assert.equal(retirementData.catalog.marketEconomy.baseOffers.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "clean install must install one base offer per canonical good");
   assert.equal(retirementData.catalog.marketEconomy.specialties.length, 135, "clean install must install the complete specialty catalog");
   assert.equal(retirementData.catalog.resources.length, ECONOMY_RESOURCE_CATALOG_SIZE - 1, "clean material import must replace the experimental user catalog with the canonical goods");
@@ -313,22 +362,82 @@ export function checkContentPackCharacterization() {
   assert.equal(new Set(composedAulater.offers.map((row) => row.resourceId)).size, composedAulater.offers.length, "market composition must not duplicate consolidated resources");
   assert.ok(composedAulater.offers.some((row) => row.resourceId === "fuel-liquid"), "fishery tags must operate on the consolidated liquid-fuel stock");
 
-  // Fresh-world Air Islands v16 import must succeed out of the box with zero dependency blockers.
+  // Fresh-world Air Islands v17 import must succeed out of the box with zero dependency blockers.
   {
     const freshWorld = normalizeSkyholdData(structuredClone(DEFAULT_SKYHOLD_DATA));
     assert.equal(freshWorld.catalog.eventRegions.length, 0, "fresh world must start without legacy stub regions");
     assert.equal(freshWorld.catalog.marketEconomy.countries.length, 0, "fresh world must start without legacy derived countries");
-    assert.equal(freshWorld.catalog.races.length, CANONICAL_RACE_IDS.length, "fresh world must initialize the 6 canonical races");
+    assert.equal(freshWorld.catalog.races.length, CANONICAL_RACE_IDS.length, "fresh world must initialize the 9 canonical races");
+    assert.equal(freshWorld.catalog.banks.length, 0, "fresh world must start without bundled banks until a world pack is installed");
     assert.equal(freshWorld.holdings[0].overview.region, "", "Laputa must start unplaced until a world pack or home point is configured");
     assert.equal(freshWorld.holdings[0].special.ships.list[0].location.regionId, "", "Magnifique must start with an unplaced home regionId");
     const freshPlan = planContentPackImport({ data: freshWorld, holdingId: freshWorld.holdings[0].id, rawPack: loreTemplateRaw });
     assert.ok(freshPlan.changes.some((row) => row.resetScope === "races" && row.status === "remove"), "full world preview must disclose race catalog replacement");
+    assert.ok(freshPlan.changes.some((row) => row.resetScope === "banks" && row.status === "remove"), "full world preview must disclose bank catalog replacement");
     const freshApplied = applyContentPackImport({ data: freshWorld, plan: freshPlan });
     assert.equal(freshApplied.ok, true, `fresh world must install Air Islands cleanly without dependency errors: ${freshApplied.message ?? ""}`);
     const afterLoad = normalizeSkyholdData(freshWorld);
-    assert.equal(afterLoad.catalog.eventRegions.length, 69);
+    assert.equal(afterLoad.catalog.eventRegions.length, 68);
     assert.equal(afterLoad.catalog.marketEconomy.countries.length, 16);
-    assert.equal(afterLoad.catalog.races.length, 6);
+    assert.equal(afterLoad.catalog.races.length, 9);
+    assert.equal(afterLoad.catalog.banks.length, 6);
+
+    // Replacing banks while an active loan/deposit references an existing bank must be blocked safely,
+    // while already paid loans and closed deposits must NOT permanently block bank removal.
+    const withLoan = structuredClone(afterLoad);
+    withLoan.holdings[0].special.banking = { loans: [{ id: "loan-1", bankId: "stl-cash-house", status: "active" }], relationships: {} };
+    const wipeBanksPack = {
+      schema: CONTENT_PACK_SCHEMA,
+      formatVersion: 1,
+      id: "wipe-banks-test",
+      source: "wipe-banks-test",
+      version: 1,
+      install: { replaceBanks: true },
+      content: { banks: [] }
+    };
+    const wipeBanksPlan = planContentPackImport({ data: withLoan, holdingId: withLoan.holdings[0].id, rawPack: wipeBanksPack });
+    const wipeBanksApplied = applyContentPackImport({ data: withLoan, plan: wipeBanksPlan });
+    assert.equal(wipeBanksApplied.ok, false, "replaceBanks must block removing a bank referenced by an active loan");
+    assert.ok(wipeBanksApplied.dependencies?.some((dep) => dep.kind === "bank" && dep.id === "stl-cash-house"));
+
+    const withClosedContracts = structuredClone(afterLoad);
+    withClosedContracts.holdings[0].special.banking = {
+      loans: [{ id: "loan-paid", bankId: "stl-cash-house", status: "paid" }],
+      deposits: [{ id: "dep-closed", bankId: "house-campanella", status: "closed" }],
+      relationships: {}
+    };
+    const wipeClosedPlan = planContentPackImport({ data: withClosedContracts, holdingId: withClosedContracts.holdings[0].id, rawPack: wipeBanksPack });
+    const wipeClosedApplied = applyContentPackImport({ data: withClosedContracts, plan: wipeClosedPlan });
+    assert.equal(wipeClosedApplied.ok, true, "paid loans and closed deposits must not permanently block bank removal");
+    assert.equal(withClosedContracts.catalog.banks.length, 0);
+
+    // replaceMarket: true without replaceBanks must NOT suppress independent bank retirements.
+    const withRetireBank = structuredClone(afterLoad);
+    const retireBankWithMarketReset = {
+      schema: CONTENT_PACK_SCHEMA,
+      formatVersion: 1,
+      id: "market-reset-retire-bank",
+      source: "market-reset-retire-bank",
+      version: 1,
+      install: { replaceMarket: true, replaceBanks: false },
+      content: {
+        regions: [{ value: "sirosten-nikery", label: "Никерий", countryId: "sirosten" }],
+        marketEconomy: {
+          countries: [{ id: "sirosten", label: "Сиростьен", conditionId: "stable" }],
+          conditions: [{ id: "stable", label: "Стабильно" }],
+          sizeProfiles: [{ id: "town", label: "Город" }],
+          baseOffers: [],
+          specialties: [],
+          organizations: []
+        },
+        retire: [{ kind: "banks", id: "small-change-sarroyo", sources: ["fbl-skyhold.air-islands-trade-template"] }]
+      }
+    };
+    const retireBankPlan = planContentPackImport({ data: withRetireBank, holdingId: withRetireBank.holdings[0].id, rawPack: retireBankWithMarketReset });
+    assert.ok(retireBankPlan.changes.some((row) => row.retire && row.kind === "banks" && row.id === "small-change-sarroyo" && row.status === "remove"),
+      "replaceMarket must not suppress independent bank retirement entries");
+    assert.equal(applyContentPackImport({ data: withRetireBank, plan: retireBankPlan }).ok, true);
+    assert.equal(withRetireBank.catalog.banks.some((row) => row.id === "small-change-sarroyo"), false, "retired bank must be removed even when replaceMarket is true");
     assert.equal(afterLoad.holdings[0].overview.region, "", "installing Air Islands must not silently relocate Laputa to eventRegions[0]");
     const novandHolding = { ...afterLoad.holdings[0], overview: { ...afterLoad.holdings[0].overview, region: "novand-alberve" } };
     const facts = eventRequirementFacts(novandHolding, { regionOptions: afterLoad.catalog.eventRegions });
@@ -416,8 +525,75 @@ export function checkContentPackCharacterization() {
     };
     const partialRacesPlan = planContentPackImport({ data: afterLoad, holdingId: afterLoad.holdings[0].id, rawPack: partialRacesPack });
     assert.equal(applyContentPackImport({ data: afterLoad, plan: partialRacesPlan }).ok, true);
-    assert.deepEqual(afterLoad.catalog.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "partial replaceRaces must immediately normalize all 6 canonical races");
+    assert.deepEqual(afterLoad.catalog.races.map((row) => row.id), [...CANONICAL_RACE_IDS], "partial replaceRaces must immediately normalize all 9 canonical races");
     assert.equal(afterLoad.catalog.races.find((row) => row.id === "elf")?.countrySharePct, 40);
+  }
+
+  // World canon v17 resident rules, neutral sex, canonical religions, and Seiku name pools.
+  {
+    assert.equal(raceKeyFromRace("Полуэльф"), "halfElf", "halfElf must match before elf");
+    assert.equal(raceKeyFromRace("Эльф", "Сенхедир"), "elf");
+    assert.equal(raceKeyFromRace("Полурослик"), "halfling");
+    assert.equal(raceKeyFromRace("Мортар"), "mortar");
+    assert.equal(ageThresholdsFor("halfElf").max, 85);
+    assert.equal(ageThresholdsFor("dwarf").max, 140);
+    assert.equal(ageThresholdsFor("mortar").old, 120);
+    assert.equal(ageGroupFromAge(10, "Мортар"), "Вз", "mortars never fall into child/young age groups");
+    assert.equal(ageGroupFromAge(150, "Мортар"), "Ст");
+    assert.equal(normalizeBelief("Стальная Вера (Ржавый)"), "Стальная Вера (Ржавый)");
+    assert.equal(normalizeBelief("Стальная Вера (Младой)"), "Стальная Вера (Младой)");
+    assert.equal(normalizeBelief("Ржавый"), "Стальная Вера (Ржавый)");
+    assert.equal(normalizeBelief("Младой"), "Стальная Вера (Младой)");
+    assert.equal(normalizeBelief("Багровая Щука (Янтарная)"), "Багровая Щука (Янтарная)");
+    assert.equal(normalizeBelief("Багровая Щука (Андриаты)"), "Багровая Щука (Андриаты)");
+    assert.equal(normalizeBelief("Скепсис"), "Критики");
+    assert.equal(normalizeBelief("Прочие религии"), "Прочие религии");
+    assert.equal(normalizeBelief("Замуд"), "Замуд");
+    assert.equal(normalizeBelief("Отступники Андриатов"), "Отступники Андриатов", "custom belief must not be rewritten by substring match");
+    assert.equal(normalizeBelief("Противники Тримунэлии"), "Противники Тримунэлии", "custom belief must not be rewritten by substring match");
+    assert.equal(normalizeBelief("Реформированное Фаэлиранство"), "Реформированное Фаэлиранство", "custom belief must not be rewritten by substring match");
+    assert.equal(normalizeBelief("Народные святыни"), "Народные святыни", "historical distinct belief labels must survive normalization intact");
+    assert.equal(normalizeBelief("Культ предков"), "Культ предков", "historical distinct belief labels must survive normalization intact");
+    assert.equal(normalizeBelief("constructor"), "constructor", "Object.prototype property names must not match belief aliases");
+    assert.equal(normalizeBelief("__proto__"), "__proto__", "__proto__ must not match belief aliases");
+    const savedHalfElf = { id: "saved-half-elf", race: "Полуэльф", age: 120 };
+    normalizePerson(savedHalfElf);
+    assert.equal(savedHalfElf.age, 120, "normalizePerson must not silently truncate saved half-elf ages on read");
+    assert.equal(savedHalfElf.ageGroup, "Ст", "saved 120-year-old half-elf must resolve to elder group");
+    const beliefSelectOptions = ResidentDomain._beliefOptions("Своя секта");
+    for (const belief of CANONICAL_BELIEFS) {
+      assert.ok(beliefSelectOptions.some((opt) => opt.value === belief), `resident editor must offer canonical belief ${belief}`);
+    }
+    assert.ok(beliefSelectOptions.some((opt) => opt.value === "Своя секта" && opt.selected), "resident editor must preserve custom selected belief");
+    assert.ok(CULTURE_PROFILES["Ройу Сагеки"].surnames.includes("Мацукари"), "Royu Sageki must use Japanese names/surnames");
+    assert.ok(CULTURE_PROFILES["Сарройо"].surnames.includes("Ван"), "Sarroyo must use Chinese names/surnames");
+    const withSeededRandom = (seed, fn) => {
+      let state = seed >>> 0;
+      const original = Math.random;
+      Math.random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 0x100000000;
+      };
+      try { return fn(); }
+      finally { Math.random = original; }
+    };
+    withSeededRandom(0x51a7c0de, () => {
+      const tiriborSample = [];
+      for (let i = 0; i < 6; i += 1) tiriborSample.push(...generateResidents({ quantity: 20, culture: "Тиробор" }));
+      const dwarfs = tiriborSample.filter((person) => person.race === "Дварф");
+      assert.ok(dwarfs.length > 0, "Tiribor generation must produce dwarfs");
+      assert.ok(dwarfs.every((person) => person.sex === "Н"), "generated dwarfs must use neutral sex Н");
+      // Verify ageMode: "adults" never produces old (Ст) or child (Ре) mortars.
+      const savedWeights = CULTURE_PROFILES["Флеченранд"].raceWeights;
+      try {
+        CULTURE_PROFILES["Флеченранд"].raceWeights = { mortar: 100 };
+        const adultMortars = generateResidents({ quantity: 20, culture: "Флеченранд", ageMode: "adults" });
+        assert.ok(adultMortars.every((person) => person.race === "Мортар" && person.sex === "Н" && person.ageGroup === "Вз"),
+          "ageMode 'adults' must produce only adult (Вз) neutral-sex mortars");
+      } finally {
+        CULTURE_PROFILES["Флеченранд"].raceWeights = savedWeights;
+      }
+    });
   }
 
   const data = dataFixture();
@@ -656,5 +832,5 @@ async function checkImporterErrors() {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   checkContentPackCharacterization();
   await checkImporterErrors();
-  console.log(`FBL Skyhold content packs: clean market reset, ${ECONOMY_RESOURCE_CATALOG_SIZE - 1} canonical goods, unlinked calibrated map, 16 country characters, 69 locations and 22 organizations passed.`);
+  console.log(`FBL Skyhold content packs: clean world reset, ${ECONOMY_RESOURCE_CATALOG_SIZE - 1} canonical goods, 9 races, calibrated map with 115 routes, 16 countries, 68 locations, 28 organizations and 6 banks passed.`);
 }

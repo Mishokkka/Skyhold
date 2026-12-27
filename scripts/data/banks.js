@@ -12,9 +12,14 @@ export const BANK_PRESETS = Object.freeze([
     depositOffers: depositPresets(200, 30), offers: [{ id: "urgent", name: "Неотложное содержание", annualRateBps: 2000, termDays: 30, feeBps: 0, limitCopper: 6000, minimumRelationship: -50 }] }
 ]);
 export function normalizeBank(raw = {}) {
+  const contentSource = String(raw.contentSource ?? raw.source ?? "").trim().slice(0, 300);
+  const rawVersion = Number(raw.contentVersion ?? raw.version);
+  const contentVersion = Number.isFinite(rawVersion) && rawVersion >= 1 ? Math.min(1_000_000, Math.floor(rawVersion)) : null;
+  const visibility = raw.visibility === "gm" ? "gm" : (raw.visibility === "public" ? "public" : "");
   return {
     id: String(raw.id ?? "").slice(0, 100), name: String(raw.name ?? "Банк").slice(0, 160),
     description: String(raw.description ?? "").slice(0, 3000), active: raw.active !== false,
+    ...(visibility ? { visibility } : {}),
     depositOffers: (Array.isArray(raw.depositOffers) ? raw.depositOffers : []).slice(0, 20).map((offer) => ({
       id: String(offer.id ?? "").slice(0, 100), name: String(offer.name ?? "Вклад").slice(0, 160), active: offer.active !== false,
       kind: offer.kind === "storage" ? "storage" : "term",
@@ -30,7 +35,9 @@ export function normalizeBank(raw = {}) {
       feeBps: Math.round(number(offer.feeBps, 0, 0, 5000)),
       limitCopper: Math.round(number(offer.limitCopper, 10000, 1, 100000000)),
       minimumRelationship: Math.round(number(offer.minimumRelationship, 0, -100, 100))
-    })).filter((offer, i, rows) => offer.id && rows.findIndex((other) => other.id === offer.id) === i)
+    })).filter((offer, i, rows) => offer.id && rows.findIndex((other) => other.id === offer.id) === i),
+    ...(contentSource ? { contentSource } : {}),
+    ...(contentVersion !== null ? { contentVersion } : {})
   };
 }
 export function bankCatalog(data = {}) {
