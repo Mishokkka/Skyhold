@@ -23,7 +23,8 @@ function references(root, kind, ids, path = "", found = []) {
       condition: /^(conditionId|marketConditionId)$/.test(key),
       bank: /^(bankId)$/.test(key)
     }[kind];
-    if (dictionaryField) {
+    const closedBankContract = kind === "bank" && (root.status === "paid" || root.status === "closed");
+    if (dictionaryField && !closedBankContract) {
       for (const id of Array.isArray(value) ? value : [value]) {
         if (typeof id !== "string") continue;
         const resolvedId = kind === "resource" ? normalizeResourceId(id) : id;

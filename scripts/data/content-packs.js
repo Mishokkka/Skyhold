@@ -335,11 +335,12 @@ export function planContentPackImport({ data, holdingId = "", rawPack } = {}) {
       incoming: null
     });
   }
+  const isKindReplaced = (kind) => (pack.install.replaceMarket && (kind === "regions" || kind === "market.routeMap" || kind.startsWith("market.")))
+    || (pack.install.replaceResources && kind === "resources")
+    || (pack.install.replaceRaces && kind === "races")
+    || (pack.install.replaceBanks && kind === "banks");
   for (const kind of CONTENT_KINDS) {
-    const replaceKind = (pack.install.replaceMarket && (kind === "regions" || kind === "market.routeMap" || kind.startsWith("market.")))
-      || (pack.install.replaceResources && kind === "resources")
-      || (pack.install.replaceRaces && kind === "races")
-      || (pack.install.replaceBanks && kind === "banks");
+    const replaceKind = isKindReplaced(kind);
     const existing = replaceKind ? [] : existingRows(data, holding, kind);
     const byId = new Map(existing.map((row) => [rowId(row, kind), row]).filter(([id]) => Boolean(id)));
     for (const incoming of incomingRows(pack, kind)) {
@@ -360,7 +361,8 @@ export function planContentPackImport({ data, holdingId = "", rawPack } = {}) {
       });
     }
   }
-  for (const retirement of pack.install.replaceMarket ? [] : (pack.content.retire ?? [])) {
+  for (const retirement of pack.content.retire ?? []) {
+    if (isKindReplaced(retirement.kind)) continue;
     const existing = existingRows(data, holding, retirement.kind);
     const current = existing.find((row) => rowId(row, retirement.kind) === retirement.id) ?? null;
     if (!current) {

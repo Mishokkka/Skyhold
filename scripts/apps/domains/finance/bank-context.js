@@ -9,17 +9,17 @@ export function bankPage(rows, page = 0, size = 10) {
   page = Math.max(0, Math.min(pages - 1, Number.isSafeInteger(page) ? page : 0));
   return { rows: rows.slice(page * size, (page + 1) * size), page, pageText: `${page + 1} / ${pages}`, total: rows.length, previous: page > 0, next: page + 1 < pages };
 }
-export function prepareBankComparison({ data, holding, model, state, canTransact, blocked }) {
+export function prepareBankComparison({ data, holding, model, state, canTransact, blocked, isGM = true }) {
   const deposit = state.tab === "deposit", amount = Number(state.amount), days = Number(state.days);
   const valid = Number.isSafeInteger(amount) && amount > 0 && amount <= 100000000 && Number.isSafeInteger(days) && days >= 1 && days <= 2400;
   let rows = [];
   if (valid) for (const bank of model.banks) {
-    if (!bank.active || (state.query && !`${bank.name} ${bank.description}`.toLocaleLowerCase().includes(state.query.toLocaleLowerCase()))) continue;
+    if (!bank.active || (!isGM && bank.visibility === "gm") || (state.query && !`${bank.name} ${bank.description}`.toLocaleLowerCase().includes(state.query.toLocaleLowerCase()))) continue;
     for (const offer of (deposit ? bank.depositOffers : bank.offers)) {
       if (!offer.active) continue;
       const principal = deposit ? amount : loanPrincipalForNet(amount, offer.feeBps);
-      const quote = deposit ? quoteBankDeposit({ data, holding, model, bankId: bank.id, offerId: offer.id, amountCopper: principal })
-        : quoteBankLoan({ data, holding, model, bankId: bank.id, offerId: offer.id, amountCopper: principal });
+      const quote = deposit ? quoteBankDeposit({ data, holding, model, isGM, bankId: bank.id, offerId: offer.id, amountCopper: principal })
+        : quoteBankLoan({ data, holding, model, isGM, bankId: bank.id, offerId: offer.id, amountCopper: principal });
       const withinTerm = deposit || offer.termDays >= days;
       const message = quote.message || (!withinTerm ? "Срок договора короче выбранного срока возврата." : "");
       const eligible = quote.ok && withinTerm;

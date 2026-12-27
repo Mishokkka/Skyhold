@@ -186,7 +186,7 @@ function rollRace(weights = {}) {
 function rollAge(mode, raceKey, arrival) {
   const t = ageThresholdsFor(raceKey);
   if (t.adult <= 0 && t.young <= 0) {
-    const group = mode === "young" ? "Вз" : weightedPick({ "Вз": 75, "Ст": 25 });
+    const group = (mode === "adults" || mode === "young") ? "Вз" : weightedPick({ "Вз": 75, "Ст": 25 });
     return group === "Ст" ? randomInt(t.old, t.max) : randomInt(1, Math.max(1, t.old - 1));
   }
   const group = rollAgeGroup(mode, raceKey, arrival);

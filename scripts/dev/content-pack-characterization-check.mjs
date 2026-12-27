@@ -11,8 +11,9 @@ import { CANONICAL_RACE_IDS } from "../data/races.js";
 import { validateBankCatalog } from "../data/banks.js";
 import { eventRequirementFacts } from "../data/random-events.js";
 import { CULTURE_NAMES, CULTURE_PROFILES } from "../generators/name-pools.js";
-import { ageGroupFromAge, ageThresholdsFor, normalizeBelief, raceKeyFromRace } from "../generators/resident-rules.js";
+import { ageGroupFromAge, ageThresholdsFor, CANONICAL_BELIEFS, normalizeBelief, raceKeyFromRace } from "../generators/resident-rules.js";
 import { generateResidents } from "../generators/resident-generator.js";
+import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { composeMarketLocation } from "../engines/market/composition.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -380,7 +381,8 @@ export function checkContentPackCharacterization() {
     assert.equal(afterLoad.catalog.races.length, 9);
     assert.equal(afterLoad.catalog.banks.length, 6);
 
-    // Replacing banks while an active loan references an existing bank must be blocked safely.
+    // Replacing banks while an active loan/deposit references an existing bank must be blocked safely,
+    // while already paid loans and closed deposits must NOT permanently block bank removal.
     const withLoan = structuredClone(afterLoad);
     withLoan.holdings[0].special.banking = { loans: [{ id: "loan-1", bankId: "stl-cash-house", status: "active" }], relationships: {} };
     const wipeBanksPack = {
@@ -396,6 +398,45 @@ export function checkContentPackCharacterization() {
     const wipeBanksApplied = applyContentPackImport({ data: withLoan, plan: wipeBanksPlan });
     assert.equal(wipeBanksApplied.ok, false, "replaceBanks must block removing a bank referenced by an active loan");
     assert.ok(wipeBanksApplied.dependencies?.some((dep) => dep.kind === "bank" && dep.id === "stl-cash-house"));
+
+    const withClosedContracts = structuredClone(afterLoad);
+    withClosedContracts.holdings[0].special.banking = {
+      loans: [{ id: "loan-paid", bankId: "stl-cash-house", status: "paid" }],
+      deposits: [{ id: "dep-closed", bankId: "house-campanella", status: "closed" }],
+      relationships: {}
+    };
+    const wipeClosedPlan = planContentPackImport({ data: withClosedContracts, holdingId: withClosedContracts.holdings[0].id, rawPack: wipeBanksPack });
+    const wipeClosedApplied = applyContentPackImport({ data: withClosedContracts, plan: wipeClosedPlan });
+    assert.equal(wipeClosedApplied.ok, true, "paid loans and closed deposits must not permanently block bank removal");
+    assert.equal(withClosedContracts.catalog.banks.length, 0);
+
+    // replaceMarket: true without replaceBanks must NOT suppress independent bank retirements.
+    const withRetireBank = structuredClone(afterLoad);
+    const retireBankWithMarketReset = {
+      schema: CONTENT_PACK_SCHEMA,
+      formatVersion: 1,
+      id: "market-reset-retire-bank",
+      source: "market-reset-retire-bank",
+      version: 1,
+      install: { replaceMarket: true, replaceBanks: false },
+      content: {
+        regions: [{ value: "sirosten-nikery", label: "Никерий", countryId: "sirosten" }],
+        marketEconomy: {
+          countries: [{ id: "sirosten", label: "Сиростьен", conditionId: "stable" }],
+          conditions: [{ id: "stable", label: "Стабильно" }],
+          sizeProfiles: [{ id: "town", label: "Город" }],
+          baseOffers: [],
+          specialties: [],
+          organizations: []
+        },
+        retire: [{ kind: "banks", id: "small-change-sarroyo", sources: ["fbl-skyhold.air-islands-trade-template"] }]
+      }
+    };
+    const retireBankPlan = planContentPackImport({ data: withRetireBank, holdingId: withRetireBank.holdings[0].id, rawPack: retireBankWithMarketReset });
+    assert.ok(retireBankPlan.changes.some((row) => row.retire && row.kind === "banks" && row.id === "small-change-sarroyo" && row.status === "remove"),
+      "replaceMarket must not suppress independent bank retirement entries");
+    assert.equal(applyContentPackImport({ data: withRetireBank, plan: retireBankPlan }).ok, true);
+    assert.equal(withRetireBank.catalog.banks.some((row) => row.id === "small-change-sarroyo"), false, "retired bank must be removed even when replaceMarket is true");
     assert.equal(afterLoad.holdings[0].overview.region, "", "installing Air Islands must not silently relocate Laputa to eventRegions[0]");
     const novandHolding = { ...afterLoad.holdings[0], overview: { ...afterLoad.holdings[0].overview, region: "novand-alberve" } };
     const facts = eventRequirementFacts(novandHolding, { regionOptions: afterLoad.catalog.eventRegions });
@@ -505,8 +546,18 @@ export function checkContentPackCharacterization() {
     assert.equal(normalizeBelief("Багровая Щука (Янтарная)"), "Багровая Щука (Янтарная)");
     assert.equal(normalizeBelief("Багровая Щука (Андриаты)"), "Багровая Щука (Андриаты)");
     assert.equal(normalizeBelief("Скепсис"), "Критики");
-    assert.equal(normalizeBelief("Народные святыни"), "Прочие религии");
+    assert.equal(normalizeBelief("Прочие религии"), "Прочие религии");
     assert.equal(normalizeBelief("Замуд"), "Замуд");
+    assert.equal(normalizeBelief("Отступники Андриатов"), "Отступники Андриатов", "custom belief must not be rewritten by substring match");
+    assert.equal(normalizeBelief("Противники Тримунэлии"), "Противники Тримунэлии", "custom belief must not be rewritten by substring match");
+    assert.equal(normalizeBelief("Реформированное Фаэлиранство"), "Реформированное Фаэлиранство", "custom belief must not be rewritten by substring match");
+    assert.equal(normalizeBelief("Народные святыни"), "Народные святыни", "historical distinct belief labels must survive normalization intact");
+    assert.equal(normalizeBelief("Культ предков"), "Культ предков", "historical distinct belief labels must survive normalization intact");
+    const beliefSelectOptions = ResidentDomain._beliefOptions("Своя секта");
+    for (const belief of CANONICAL_BELIEFS) {
+      assert.ok(beliefSelectOptions.some((opt) => opt.value === belief), `resident editor must offer canonical belief ${belief}`);
+    }
+    assert.ok(beliefSelectOptions.some((opt) => opt.value === "Своя секта" && opt.selected), "resident editor must preserve custom selected belief");
     assert.ok(CULTURE_PROFILES["Ройу Сагеки"].surnames.includes("Мацукари"), "Royu Sageki must use Japanese names/surnames");
     assert.ok(CULTURE_PROFILES["Сарройо"].surnames.includes("Ван"), "Sarroyo must use Chinese names/surnames");
     const tiriborSample = [];
@@ -514,6 +565,16 @@ export function checkContentPackCharacterization() {
     const dwarfs = tiriborSample.filter((person) => person.race === "Дварф");
     assert.ok(dwarfs.length > 0, "Tiribor generation must produce dwarfs");
     assert.ok(dwarfs.every((person) => person.sex === "Н"), "generated dwarfs must use neutral sex Н");
+    // Verify ageMode: "adults" never produces old (Ст) or child (Ре) mortars.
+    const savedWeights = CULTURE_PROFILES["Флеченранд"].raceWeights;
+    try {
+      CULTURE_PROFILES["Флеченранд"].raceWeights = { mortar: 100 };
+      const adultMortars = generateResidents({ quantity: 20, culture: "Флеченранд", ageMode: "adults" });
+      assert.ok(adultMortars.every((person) => person.race === "Мортар" && person.sex === "Н" && person.ageGroup === "Вз"),
+        "ageMode 'adults' must produce only adult (Вз) neutral-sex mortars");
+    } finally {
+      CULTURE_PROFILES["Флеченранд"].raceWeights = savedWeights;
+    }
   }
 
   const data = dataFixture();
