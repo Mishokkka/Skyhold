@@ -1,3 +1,4 @@
+import { readableWorkHolding } from "../../data/access-guard.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 
 export const POPULATION_REPUTATION_TIERS = Object.freeze([
@@ -10,11 +11,15 @@ export const POPULATION_REPUTATION_TIERS = Object.freeze([
 
 /**
  * Compute stepped reputation bonus from living public in-settlement resident count (capped at +4).
- * Dead, GM-only hidden, and ship-bound (away or resting on ship) residents do not inflate the tier.
+ * Uses a public work projection so GM and players always compute the identical tier even when
+ * a resting ship crew member has work allocations only in a GM-only hidden building.
  */
 export function populationReputationBonus(holding = {}) {
-  const people = Array.isArray(holding?.people?.list) ? holding.people.list : [];
-  const livingCount = people.filter((person) => person && person.visibility !== "gm" && isResidentInPopulation(person, holding)).length;
+  const scoped = holding && typeof holding === "object"
+    ? readableWorkHolding({ ...holding, visibility: "public" }, { isGM: false })
+    : {};
+  const people = Array.isArray(scoped?.people?.list) ? scoped.people.list : [];
+  const livingCount = people.filter((person) => person && person.visibility !== "gm" && isResidentInPopulation(person, scoped)).length;
   const tier = POPULATION_REPUTATION_TIERS.find((row) => livingCount >= row.minPopulation)
     ?? POPULATION_REPUTATION_TIERS[POPULATION_REPUTATION_TIERS.length - 1];
   return {

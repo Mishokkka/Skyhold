@@ -9,6 +9,7 @@ import {
 import { clone, makeId } from "../data/utils.js";
 import { escapeHtml } from "../core/helpers.js";
 import { holdingHousingAvailability } from "../engines/arrivals/engine.js";
+import { ageThresholdsFor, raceKeyFromRace } from "../generators/resident-rules.js";
 import { foundryDialogV2 } from "../integrations/foundry-runtime.js";
 
 const SOURCE_LABELS = Object.freeze({
@@ -136,7 +137,8 @@ export function buildArrivalsBoardContext(holding, {
     const housingWarning = liveHousingWarning(memberCount, housing.freeBeds);
     const gmSecret = isGM ? String(group.gmSecret ?? "").trim() : "";
     const rollMetaText = isGM ? formatRollMeta(group.rollMeta) : "";
-    const canVote = isOpen && !busy && Boolean(actorId) && hasAuthority;
+    const hasPendingRetry = Boolean(canRetry);
+    const canVote = isOpen && !busy && !hasPendingRetry && Boolean(actorId) && hasAuthority;
     return {
       id: String(group.id ?? ""),
       title: String(group.title ?? "Прибывшие"),
@@ -170,7 +172,8 @@ export function buildArrivalsBoardContext(holding, {
       canVote,
       voteDisabledTitle: !hasAuthority
         ? "Для голосования нужен активный ГМ и подключение к сети."
-        : (busy ? "Выполняется сохранение..." : "")
+        : (hasPendingRetry ? "Сначала завершите проверку предыдущего действия с неизвестным исходом."
+          : (busy ? "Выполняется сохранение..." : ""))
     };
   };
 
@@ -271,18 +274,22 @@ export function parseArrivalMemberRows(rows, existingMembers = []) {
     existing.delete(row.memberId);
     const name = String(row.name ?? "").trim();
     if (!name) return { ok: false, reason: "Укажите имя каждого участника." };
+    const race = row.race?.trim() || "Человек";
+    const maxAge = ageThresholdsFor(raceKeyFromRace(race, prior?.subrace)).max;
     const age = Number(row.age);
-    if (!String(row.age ?? "").trim() || !Number.isInteger(age) || age < 0 || age > 120) {
-      return { ok: false, reason: `${name}: укажите целый возраст от 0 до 120 лет.` };
+    if (!String(row.age ?? "").trim() || !Number.isInteger(age) || age < 0 || age > maxAge) {
+      return { ok: false, reason: `${name}: укажите целый возраст от 0 до ${maxAge} лет для расы «${race}».` };
     }
     members.push({ ...(prior ? clone(prior) : {}), name, age,
-      background: row.background?.trim() || "переселенец", race: row.race?.trim() || "Человек",
+      background: row.background?.trim() || "переселенец", race,
       traitsText: row.traitsText?.trim() ?? "" });
   }
   return { ok: true, members };
 }
 
 function memberRowHtml(member = {}) {
+  const race = String(member.race ?? "Человек").trim() || "Человек";
+  const maxAge = ageThresholdsFor(raceKeyFromRace(race, member.subrace)).max;
   const field = (key, label, fallback = "", attributes = 'type="text"') => `
     <label class="fbls-field"><span>${label}</span>
       <input ${attributes} name="${key}" value="${escapeHtml(String(member[key] ?? fallback))}" />
@@ -290,7 +297,7 @@ function memberRowHtml(member = {}) {
   return `<div class="fbls-arrivals-dialog-row" data-member-id="${escapeHtml(member.id ?? "")}">
     ${field("name", "Имя", "", 'type="text" required')}
     ${field("background", "Прошлое", "переселенец")}
-    ${field("age", "Возраст", 28, 'type="number" min="0" max="120" step="1" required')}
+    ${field("age", "Возраст", 28, `type="number" min="0" max="${maxAge}" step="1" required`)}
     ${field("race", "Раса", "Человек")}
     ${field("traitsText", "Черты")}
     <button type="button" class="fbls-button compact" data-remove-member>Удалить участника</button>
@@ -318,6 +325,13 @@ function bindMemberEditor(event, dialog) {
     click.target.closest("[data-member-id]").remove();
     refresh();
     add.focus();
+  };
+  list.oninput = (inputEvent) => {
+    const raceInput = inputEvent.target?.closest?.("input[name='race']");
+    if (!raceInput) return;
+    const row = raceInput.closest("[data-member-id]");
+    const ageInput = row?.querySelector?.("input[name='age']");
+    if (ageInput) ageInput.max = String(ageThresholdsFor(raceKeyFromRace(raceInput.value)).max);
   };
   refresh();
 }
@@ -468,10 +482,19 @@ function currentHoldingAndRevision(holdingId) {
 
 async function submitArrivalOperation(host, { holdingId, action, payload = {}, operationId = "", expectedRevision = null }, request) {
   if (host._arrivalsBusy) return null;
+  const opId = String(operationId || makeId("arrival", 20));
+  const pending = host._pendingArrivalRetry;
+  if (pending && pending.operationId !== opId) {
+    host._arrivalsError = host._arrivalsError || "Сначала завершите проверку предыдущего действия с неизвестным исходом.";
+    host.requestRender?.({ focus: false });
+    return null;
+  }
+  const clearIfOwnPending = () => {
+    if (host._pendingArrivalRetry?.operationId === opId) host._pendingArrivalRetry = null;
+  };
   host._arrivalsBusy = true;
   host._arrivalsError = "";
   host.requestRender?.({ focus: false });
-  const opId = String(operationId || makeId("arrival", 20));
   const revision = Number.isSafeInteger(expectedRevision) ? expectedRevision : currentHoldingAndRevision(holdingId).revision;
   try {
     const result = await request({
@@ -482,11 +505,11 @@ async function submitArrivalOperation(host, { holdingId, action, payload = {}, o
       payload
     });
     if (!result?.ok) {
-      host._pendingArrivalRetry = null;
+      clearIfOwnPending();
       host._arrivalsError = String(result?.reason || "Действие со списком прибывших не выполнено.");
       return result;
     }
-    host._pendingArrivalRetry = null;
+    clearIfOwnPending();
     host._arrivalsError = "";
     return result;
   } catch (error) {
@@ -494,13 +517,13 @@ async function submitArrivalOperation(host, { holdingId, action, payload = {}, o
       host._pendingArrivalRetry = { operationId: opId, holdingId, expectedRevision: revision, action, payload };
       host._arrivalsError = String(error.message || "Ответ ГМа не получен: исход неизвестен. Нажмите «Повторить проверку» или обновите окно.");
     } else if (error?.code === COMMAND_ERROR.CONFLICT) {
-      host._pendingArrivalRetry = null;
+      clearIfOwnPending();
       host._arrivalsError = "";
       globalThis.ui?.notifications?.warn?.(["decide", "dismiss", "edit"].includes(action)
         ? "Пока диалог был открыт, данные поселения изменились. Проверьте состав и повторите действие."
         : error.message || "Данные поселения обновились — повторите действие.");
     } else {
-      host._pendingArrivalRetry = null;
+      clearIfOwnPending();
       host._arrivalsError = String(error?.message || "Не удалось выполнить действие со списком прибывших.");
     }
     return null;
@@ -539,7 +562,7 @@ export async function handleArrivalsBoardAction(host, action, element, { holding
     return true;
   }
 
-  if (host._arrivalsBusy) return true;
+  if (host._arrivalsBusy || host._pendingArrivalRetry) return true;
 
   if (action === "arrival-vote") {
     const groupId = String(element?.dataset?.groupId ?? "").trim();

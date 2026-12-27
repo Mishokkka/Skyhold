@@ -105,8 +105,8 @@
 
           <article class="fbls-card fbls-gm-card">
             <h2><i class="fa-solid fa-people-group" aria-hidden="true"></i> Прибывшие</h2>
-            <label class="compact-check fbls-checkbox-label fbls-choice-toggle"><span>Самотёк без маршрутов</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsAllowWithoutRoutes" {{#if holding.gm.arrivalsAllowWithoutRoutes}}checked{{/if}} /></label>
-            <label class="compact-check fbls-checkbox-label fbls-choice-toggle"><span>Изолировать от самотёка</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsIsolated" {{#if holding.gm.arrivalsIsolated}}checked{{/if}} /></label>
+            <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Разрешить самотёк по Репутации, даже если у региона нет открытых маршрутов (не действует при включённой изоляции)."><span>Самотёк без маршрутов</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsAllowWithoutRoutes" {{#if holding.gm.arrivalsAllowWithoutRoutes}}checked{{/if}} /></label>
+            <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Полностью отключить самотёк по Репутации (имеет приоритет над обходом маршрутов)."><span>Изолировать от самотёка</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsIsolated" {{#if holding.gm.arrivalsIsolated}}checked{{/if}} /></label>
           </article>
           <article class="fbls-card fbls-gm-card fbls-gm-politics-card">
             <h2><i class="fa-solid fa-landmark"></i> Политика</h2>

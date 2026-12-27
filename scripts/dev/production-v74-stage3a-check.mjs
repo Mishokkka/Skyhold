@@ -702,7 +702,7 @@ const profile = (minimum) => ({ source: "custom", admission: { hard: true, claus
     name: "Дом совета", notes: "Заметки", description: "Описание", icon: "fa-solid fa-house", img: "house.webp",
     operations: [service("guests")], visibility: "gm", audioTrack: "song.ogg", audio: { mode: "file", src: "song.ogg" }, medical: { maxPatients: 3 },
     contents: [{ id: "banner", name: "Знамя", qty: 1, capacity: 2, notes: "В зале" }],
-    constructionCrewId: "crew", overtimeAllowed: true, repeatSettlementEffects: true, lifecycle: "disabled", condition: "damaged",
+    constructionCrewId: "crew", hiringProfile: "workers", overtimeAllowed: true, repeatSettlementEffects: true, lifecycle: "disabled", condition: "damaged",
     buildProgress: 2, buildTarget: 6, buildDifficulty: 3, materialCosts: [{ resourceId: "wood", qty: 1 }],
     repair: { active: false, fromCondition: "damaged", progress: 1, target: 3, startedAt: "date" },
     baseUpkeepMonthlyCopper: 3, operatingUpkeepMonthlyCopper: 2, wageDailyCopper: 1, bonuses: { food: 1 },
@@ -941,7 +941,7 @@ for (const target of ["building", "operation", "override"]) {
     service: { id: "desk", values: { enabled: false } }
   };
   const fields = { name: "Имя", notes: "Заметки", description: "Описание", icon: "fa-solid fa-tools", img: "shop.webp",
-    constructionCrewId: "", overtimeAllowed: true, operations: [{ operationId: "desk", patch: { enabled: false } }] };
+    constructionCrewId: "", hiringProfile: "any", overtimeAllowed: true, operations: [{ operationId: "desk", patch: { enabled: false } }] };
   const extraInstanceFields = ["id", "templateId", "visibility", "special", "serviceState", "production",
     ...BUILDING_FIELD_POLICY.gm.gmInstance.filter((field) => !BUILDING_FIELD_POLICY.player.instance.includes(field))];
   for (const role of ["player", "gm"]) {

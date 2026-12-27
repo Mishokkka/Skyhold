@@ -61,11 +61,11 @@ export function holdingHousingAvailability(holding = {}) {
  * at least one route link for the holding's region unless the GM allows arrivals without routes.
  */
 export function holdingHasOpenArrivalRoute(holding = {}, regionOptions = []) {
-  if (holding?.gm?.arrivalsAllowWithoutRoutes === true) {
-    return { open: true, reason: "" };
-  }
   if (holding?.gm?.arrivalsIsolated === true) {
     return { open: false, reason: "Поселение изолировано настройкой ГМа." };
+  }
+  if (holding?.gm?.arrivalsAllowWithoutRoutes === true) {
+    return { open: true, reason: "" };
   }
   const regions = Array.isArray(regionOptions) ? regionOptions : [];
   const linksOf = (region) => region?.marketLinks ?? region?.links ?? [];

@@ -123,6 +123,9 @@ export async function checkArrivalsCharacterization() {
   assert.equal(holdingHasOpenArrivalRoute(holding, isolatedGraph).open, false, "isolated region in configured graph blocks natural arrivals");
   holding.gm.arrivalsAllowWithoutRoutes = true;
   assert.equal(holdingHasOpenArrivalRoute(holding, isolatedGraph).open, true, "GM override enables arrivals without routes");
+  holding.gm.arrivalsIsolated = true;
+  assert.equal(holdingHasOpenArrivalRoute(holding, isolatedGraph).open, false, "arrivalsIsolated takes precedence over arrivalsAllowWithoutRoutes");
+  holding.gm.arrivalsIsolated = false;
   holding.gm.arrivalsAllowWithoutRoutes = false;
   isolatedGraph[0].links = [{ to: "port-a", distanceKm: 180 }];
   assert.equal(holdingHasOpenArrivalRoute(holding, isolatedGraph).open, true, "linked region allows arrivals");
@@ -204,21 +207,36 @@ export async function checkArrivalsCharacterization() {
   assert.equal(holding.people.arrivalArchive[0].status, "expired");
 
   // 4. Hidden GM resident & ship-bound crew privacy/consistency in population reputation:
-  // GM-only residents and ship crew resting/away on ship never inflate the settlement's population reputation tier.
+  // GM-only residents, away-ship crew (even without shipAssignment), and home ship crew working only
+  // in hidden GM buildings never inflate or diverge the settlement's population reputation tier.
   const repHolding = mergeHoldingDefaults({
     id: "rep-hold",
     visibility: "public",
-    special: { ships: { list: [{ id: "ship-mag", navigationMode: "world", status: "home", crewResidentIds: ["sailor-rest", "sailor-away"] }] } },
+    buildings: {
+      list: [{ id: "secret-lab", name: "Тайная лавка", visibility: "gm", constructionStatus: "built", lifecycle: "active", condition: "intact" }]
+    },
+    special: {
+      ships: {
+        list: [
+          { id: "ship-mag", navigationMode: "world", status: "home", crewResidentIds: ["sailor-rest", "sailor-hidden-work"] },
+          { id: "ship-far", navigationMode: "world", status: "away", crewResidentIds: ["sailor-away", "sailor-away-no-marker"] }
+        ]
+      }
+    },
     people: {
       list: [
         ...Array.from({ length: 24 }, (_, i) => ({ id: `pub-${i}`, name: `Публичный ${i}`, visibility: "public" })),
         { id: "gm-spy", name: "Скрытый агент", visibility: "gm" },
         { id: "sailor-rest", name: "Отдыхающий матрос", visibility: "public", shipAssignment: { shipId: "ship-mag", away: false } },
-        { id: "sailor-away", name: "Матрос в рейсе", visibility: "public", shipAssignment: { shipId: "ship-mag", away: true } }
+        { id: "sailor-hidden-work", name: "Матрос в тайном здании", visibility: "public",
+          shipAssignment: { shipId: "ship-mag", away: false },
+          workAllocations: [{ id: "hw1", sourceId: "secret-lab", functionId: "service:secret", normalQd: 4, overtimeQd: 0 }] },
+        { id: "sailor-away", name: "Матрос в рейсе", visibility: "public", shipAssignment: { shipId: "ship-far", away: true } },
+        { id: "sailor-away-no-marker", name: "Матрос без отметки рейса", visibility: "public" }
       ]
     }
   });
-  assert.equal(populationReputationBonus(repHolding).bonus, 0, "GM-only and ship-bound crew must not push population tier to +1");
+  assert.equal(populationReputationBonus(repHolding).bonus, 0, "GM-only, away-ship, and hidden-work ship crew must not push population tier to +1");
   assert.equal(populationReputationBonus(readableHeaderHolding(repHolding, { id: "pl", isGM: false })).bonus, 0,
     "player header projection matches GM on excluding hidden and ship-bound residents");
 
@@ -800,7 +818,32 @@ export async function checkArrivalsCharacterization() {
     assert.equal(afterReorder.members[2].notes, undefined);
     assert.equal(parseArrivalMemberRows([]).ok, false);
     assert.equal(parseArrivalMemberRows(Array(7).fill({ name: "A", age: 25 })).ok, false);
-    for (const age of ["", "oops", 1.5, -1, 121]) assert.match(parseArrivalMemberRows([{ ...renamed, age }], twoMembers).reason, /возраст/);
+    for (const age of ["", "oops", 1.5, -1, 71]) assert.match(parseArrivalMemberRows([{ ...renamed, age }], twoMembers).reason, /возраст/);
+    assert.equal(parseArrivalMemberRows([{ name: "Аэлин", race: "Эльф", age: 150 }]).ok, true, "elf age 150 is valid up to 200");
+    assert.equal(parseArrivalMemberRows([{ name: "Аэлин", race: "Эльф", age: 201 }]).ok, false, "elf age > 200 is rejected");
+    assert.equal(parseArrivalMemberRows([{ name: "Торин", race: "Дварф", age: 130 }]).ok, true, "dwarf age 130 is valid");
+
+    // Pending OUTCOME_UNKNOWN retry on group A blocks unrelated mutations and is never cleared by another action
+    const lockedHost = {
+      _arrivalsBusy: false,
+      _arrivalsError: "Ответ ГМа не получен",
+      _pendingArrivalRetry: {
+        operationId: "op-pending-a",
+        holdingId: boardHolding.id,
+        expectedRevision: 7,
+        action: "vote",
+        payload: { groupId: "arr-open", choice: "reject" }
+      }
+    };
+    let leakedOtherCalls = 0;
+    await handleArrivalsBoardAction(lockedHost, "arrival-vote", { dataset: { groupId: "arr-other", choice: "accept" } }, {
+      holdingId: boardHolding.id,
+      request: async () => { leakedOtherCalls += 1; return { ok: true }; }
+    });
+    assert.equal(leakedOtherCalls, 0, "new arrival writes are blocked while an OUTCOME_UNKNOWN retry is pending");
+    assert.equal(lockedHost._pendingArrivalRetry?.operationId, "op-pending-a", "pending OUTCOME_UNKNOWN retry stays intact");
+    assert.equal(buildArrivalsBoardContext(boardHolding, { user: player1, revision: 7, canRetry: true }).openGroups[0].canVote, false,
+      "vote buttons are disabled while an OUTCOME_UNKNOWN retry is unresolved");
 
     // syncPendingArrivalRetry clears OUTCOME_UNKNOWN banner once live data confirms the vote
     const retryHost = {
