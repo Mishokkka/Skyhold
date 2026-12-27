@@ -9,6 +9,7 @@ import { applyPoliticsBalanceEdit } from "../engines/politics/balance-edit.js";
 import { appendPoliticsHistory, politicsAllowedSlots, politicsEffects, politicsRepresentativeStatus } from "../engines/politics/rules.js";
 import { preparePoliticsPeriod, finishPoliticsPeriod, politicsPeriodTracked } from "../engines/politics/period.js";
 import { politicsRouteAvailable } from "../engines/politics/route-context.js";
+import { hasReachableExternalMarketRoute } from "../engines/market/logistics.js";
 import { findCandidateHiredRoutes } from "../engines/transport/router.js";
 import { normalizeMarketEconomy } from "../data/market/economy.js";
 import { marketLocationFactors } from "../engines/market/composition.js";
@@ -204,6 +205,22 @@ function checkEconomyContext() {
   assert.equal(politicsRouteAvailable(holding, crossData), false, "cross-landmass link without airship cannot unlock external political route");
   crossData.catalog.eventRegions[0].marketLinks[0].modes = ["airship"];
   assert.equal(politicsRouteAvailable(holding, crossData), true, "cross-landmass airship link unlocks external political route");
+  const transitRegions = [
+    { value: "a", countryId: "north", marketLandmassId: "north", marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+    { value: "b", countryId: "north", marketLandmassId: "", marketEnabled: false, marketLinks: [{ regionId: "c", ursCost: 1, modes: ["caravan"] }] },
+    { value: "c", countryId: "south", marketLandmassId: "south" }
+  ];
+  const transitData = { catalog: { eventRegions: transitRegions } };
+  assert.equal(politicsRouteAvailable(holding, transitData), false, "unknown transit landmass cannot bridge continents by caravan");
+  const transfer = {
+    holding, accessLevel: 2, countries: [{ id: "transit", active: false }],
+    regions: [transitRegions[0], { ...transitRegions[1], countryId: "transit", marketEnabled: true }, transitRegions[2]]
+  };
+  assert.equal(hasReachableExternalMarketRoute(transfer), false, "a transfer stop alone cannot unlock an external market");
+  transitRegions[0].marketLinks[0].modes = ["airship"];
+  assert.equal(hasReachableExternalMarketRoute(transfer), true, "an airship leg before a caravan must count toward endpoint reachability");
+  transitRegions[1].marketLinks[0].modes = ["airship"];
+  assert.equal(politicsRouteAvailable(holding, transitData), true, "a through airship may cross continents via a closed market");
   // Public holding cannot unlock political external routes solely via a GM-hidden country.
   const secretData = {
     catalog: {

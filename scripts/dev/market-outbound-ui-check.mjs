@@ -388,10 +388,19 @@ for (const isGM of [false, true]) {
   assert.equal(fresh.offers[0].id, "town");
   assert.equal(fresh.logisticsReason, "updated");
   const stale = { dataset: { resourceId: "wood", action: "market-outbound-clear" }, value: "8", max: "12",
-    matches: () => true, closest: (sel) => sel === "[data-market-id]" ? shell : stale };
+    matches: () => true, closest: (sel) => sel === "[data-market-id]" ? shell : sel === "[data-market-provider]" ? null : stale };
   for (const handler of ["_onInput", "_onChange", "_onClick", "_onContextMenu"]) {
     app[handler]({ target: stale, preventDefault() {} }, { contains: () => true });
     assert.equal(app.outboundQuantities.wood, 1, `${handler} must ignore stale market controls`);
+  }
+
+  app.marketId = shell.dataset.marketId;
+  app.requestRender = () => {};
+  const provider = { closest: (sel) => sel === "[data-market-provider]" ? provider : sel === "[data-market-id]" ? shell : null };
+  for (const marketId of ["town", "village"]) {
+    provider.value = marketId;
+    app._onChange({ target: provider }, { contains: (element) => element === provider });
+    assert.equal(app.marketId, marketId, "rapid market changes must apply before the previous shell re-renders");
   }
 }
 

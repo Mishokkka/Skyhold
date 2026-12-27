@@ -114,8 +114,8 @@ function allocationRows(stock = 0, providers = [], seed = "") {
 
 export function allocateQuoteToMerchantProviders({ offers = [], organizations = [], countryId = "", quoteKey = "", isGM = false } = {}) {
   const allProviders = merchantProvidersForCountry({ organizations, countryId, isGM: true });
-  const hiddenProviderIds = new Set(allProviders.filter((row) => row.visibility === "gm").map((row) => row.id));
-  const result = [];
+  const priceOffers = [];
+  const visibleOffers = [];
   for (const offer of offers ?? []) {
     const eligibleCompanies = allProviders.filter((provider) => providerEligible(provider, offer));
     const excludedShare = allProviders.filter((provider) => !providerEligible(provider, offer)).reduce((sum, row) => sum + row.sharePct, 0);
@@ -134,7 +134,7 @@ export function allocateQuoteToMerchantProviders({ offers = [], organizations = 
       const providerFactor = Math.max(0.25, finite(provider.priceFactor, 1) * variation);
       const unitPriceCopper = Math.max(1, Math.round(finite(offer.unitPriceCopper, 1) * providerFactor));
       const movementPercent = Math.round(((1 + finite(offer.movementPercent, 0) / 100) * providerFactor - 1) * 100);
-      result.push({
+      const allocatedOffer = {
         ...offer,
         id: `${offer.id}::merchant:${provider.id}`,
         sourceOfferId: String(offer.sourceOfferId ?? offer.id ?? ""),
@@ -148,12 +148,13 @@ export function allocateQuoteToMerchantProviders({ offers = [], organizations = 
         unitPriceCopper,
         movementPercent,
         movementClass: movementPercent > 1 ? "up" : (movementPercent < -1 ? "down" : "stable")
-      });
+      };
+      priceOffers.push(allocatedOffer);
+      if (allocation.qty > 0 && (isGM || provider.visibility !== "gm")) visibleOffers.push(allocatedOffer);
     }
   }
-  const visibleOffers = isGM ? result : result.filter((offer) => !hiddenProviderIds.has(offer.providerId));
   const providers = isGM ? allProviders : allProviders.filter((row) => row.visibility !== "gm");
-  return { offers: visibleOffers.filter((offer) => offer.stock > 0), priceOffers: result, providers };
+  return { offers: visibleOffers, priceOffers, providers };
 }
 
 function carrierSupports(carrier = {}, transportMode = "", routeModes = []) {

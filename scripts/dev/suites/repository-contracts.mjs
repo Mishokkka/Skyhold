@@ -396,7 +396,7 @@ function checkMarketBoundaries() {
     // keep narrow declared dependencies without retired V1 transport planners.
     const expectedImports = {
       pricing: ["../../core/economy-calendar.js"],
-      logistics: ["../politics/runtime-effects.js"]
+      logistics: ["../politics/runtime-effects.js", "./providers.js"]
     }[name];
     assert.deepEqual(imports, expectedImports, `market ${name} engine may only import its declared domain helpers`);
     assert.doesNotMatch(engine, /\bimport\s*\(/, `market ${name} engine must not hide dynamic runtime dependencies`);
@@ -486,7 +486,8 @@ function checkMarketBoundaries() {
   assert.match(marketTemplate, /fbls-market-money[\s\S]{0,250}fbls-market-movement[\s\S]{0,180}movementTooltip/, "market movement percentage must follow the price on the same semantic row and explain itself on hover");
   assert.match(app, /bindFloatingTooltips\(this, root\)/, "market hover explanations must use the shared element-anchored tooltip surface without a mousemove hot path");
   assert.doesNotMatch(app, /planMarketPurchase\(/, "the goods window must not compute the retired delivery quote");
-  assert.match(app, /await this\._enrichMarketQuoteItems\(quote\)/, "Item details remain hydrated before rendering goods");
+  assert.match(app, /const enriched = await this\._enrichMarketQuoteItems\(snapshot\.quote\)/, "Item details remain hydrated before rendering goods");
+  assert.match(app, /snapshot\.quote = enriched;/, "the rendered market snapshot must use the hydrated quote");
   assert.match(app, /addEventListener\("contextmenu"[\s\S]{0,5000}step > 0 \? stock : 0/, "right-clicking market steppers must set the selected provider to maximum or zero");
   assert.match(app, /capturePersistentImages\(this\.element\)/, "every market rerender must retain already loaded offer images, including delivery controls");
   assert.match(imageFallback, /export function restorePersistentImages[\s\S]{0,900}replaceWith\(previous\)/, "shared image continuity must transplant loaded image nodes instead of reloading them");

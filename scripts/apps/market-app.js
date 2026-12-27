@@ -454,7 +454,6 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
   }
 
   _onChange(event, root) {
-    if (this._isStaleMarketEvent(event)) return;
     const provider = event.target?.closest?.("[data-market-provider]");
     if (provider && root.contains(provider)) {
       this.marketId = String(provider.value ?? "");
@@ -465,6 +464,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       this.requestRender({ focus: false });
       return;
     }
+    if (this._isStaleMarketEvent(event)) return;
     const outboundQuantity = event.target?.closest?.("[data-market-outbound-quantity]");
     if (outboundQuantity && root.contains(outboundQuantity)) {
       if (this._invalidQuantity(outboundQuantity, root)) return;

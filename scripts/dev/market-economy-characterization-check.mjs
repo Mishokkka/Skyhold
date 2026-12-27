@@ -331,6 +331,12 @@ assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" &&
   assert.deepEqual(excluded.playerAlloc.offers.map(({ providerId, stock }) => [providerId, stock]),
     [["independent-merchants", 100]], "tag-excluded hidden share goes to independent merchants");
 
+  const collision = allocateQuoteToMerchantProviders({
+    offers: quotedOffers, organizations: [{ ...secret, id: "independent-merchants" }], countryId: "northland", isGM: false
+  });
+  assert.deepEqual(collision.offers.map(({ sourceOfferId, providerIndependent, stock }) => [sourceOfferId, providerIndependent, stock]),
+    [["base-grain", true, 100]], "an ID collision must show independent grain but not the hidden company's iron");
+
   const holding = { special: { market: {} } };
   const discount = structuredClone(withSecretOrg);
   discount.at(-1).merchant.priceFactor = 0.5;

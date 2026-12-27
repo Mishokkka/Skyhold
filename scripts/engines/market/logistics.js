@@ -159,8 +159,10 @@ export function hasReachableExternalMarketRoute({
   const floating = ["sky-island", "ship"].includes(String(holding?.type ?? ""));
   const localAirshipAvailable = Boolean(home.marketTransportModes?.includes("airship"));
   const carrierKeys = new Map();
-  const bestAccess = new Map([[`${homeId}||`, 0]]);
-  const queue = [{ node: homeId, mode: "", carrierKey: "", access: 0, hops: 0 }];
+  const stateKey = ({ node, mode, carrierKey, hasAirship }) => `${node}|${mode}|${carrierKey}|${hasAirship ? 1 : 0}`;
+  const start = { node: homeId, mode: "", carrierKey: "", hasAirship: false, access: 0, hops: 0 };
+  const bestAccess = new Map([[stateKey(start), 0]]);
+  const queue = [start];
 
   while (queue.length) {
     let bestIndex = 0;
@@ -168,8 +170,7 @@ export function hasReachableExternalMarketRoute({
       if (queue[i].access < queue[bestIndex].access) bestIndex = i;
     }
     const current = queue.splice(bestIndex, 1)[0];
-    const stateKey = `${current.node}|${current.mode}|${current.carrierKey}`;
-    if (current.access > (bestAccess.get(stateKey) ?? Infinity)) continue;
+    if (current.access > (bestAccess.get(stateKey(current)) ?? Infinity)) continue;
     const fromRegion = byId.get(current.node);
     const countryId = String(fromRegion?.countryId ?? current.node);
     const closedTransit = current.hops > 0 && factors(current.node).enabled === false;
@@ -190,13 +191,16 @@ export function hasReachableExternalMarketRoute({
           carrierKeys.set(key, carrierProvidersForRoute({ organizations, countryId, transportMode: mode, routeModes: [mode], isGM })
             .map((carrier) => carrier.id === "independent-carriers" ? `${carrier.id}:${countryId}` : carrier.id));
         }
+        const nextHasAirship = current.hasAirship || mode === "airship";
         for (const carrierKey of carrierKeys.get(key)) {
           if (closedTransit && (current.mode !== mode || current.carrierKey !== carrierKey)) continue;
-          if (factors(edge.to).enabled !== false && !countryDisabled(edge.to)) return true;
-          const nextKey = `${edge.to}|${mode}|${carrierKey}`;
+          if (factors(edge.to).enabled !== false && !countryDisabled(edge.to)
+            && (!requiresAirshipBetweenRegions(home, toRegion) || nextHasAirship)) return true;
+          const next = { node: edge.to, mode, carrierKey, hasAirship: nextHasAirship, access: nextAccess, hops: current.hops + 1 };
+          const nextKey = stateKey(next);
           if (nextAccess >= (bestAccess.get(nextKey) ?? Infinity)) continue;
           bestAccess.set(nextKey, nextAccess);
-          queue.push({ node: edge.to, mode, carrierKey, access: nextAccess, hops: current.hops + 1 });
+          queue.push(next);
         }
       }
     }
