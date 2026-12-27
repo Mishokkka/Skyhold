@@ -134,7 +134,10 @@ export function normalizeWeightMap(source = null, { limit = 60, maxKeyLen = 120,
     if (allowedKeys && !allowedKeys.has(key)) continue;
     const parsed = Number(rawValue);
     if (!Number.isFinite(parsed) || parsed <= 0) continue;
-    result[key] = Math.min(maxWeight, Math.round(parsed * 100) / 100);
+    Object.defineProperty(result, key, {
+      value: Math.min(maxWeight, Math.round(parsed * 100) / 100),
+      enumerable: true, configurable: true, writable: true
+    });
     count += 1;
   }
   return result;

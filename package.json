@@ -57,6 +57,7 @@
     "content:check": "node scripts/dev/content-pack-characterization-check.mjs",
     "suite:structure": "node scripts/dev/suites/structure.mjs",
     "suite:data": "node scripts/dev/suites/data.mjs",
+    "demographics:check": "node scripts/dev/demographics-resolver-check.mjs",
     "suite:economy": "node scripts/dev/suites/economy.mjs",
     "production:v74-stage1:check": "node scripts/dev/production-v74-stage1-check.mjs",
     "production:v74:stage2:check": "node scripts/dev/production-v74-stage2-check.mjs",
