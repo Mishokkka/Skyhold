@@ -103,7 +103,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     this.generatorConfig = {
       quantity: 3,
       culture: "current",
-      arrival: "settlers",
+      arrival: "regional",
       ageMode: "normal",
       traitMode: "normal"
     };

@@ -30,12 +30,12 @@ _onGenerateResidents(event) {
   event.preventDefault();
   if (!game.user?.isGM) return;
 
-  const data = SkyholdData.get();
+  const data = SkyholdData.view();
   const holding = data.holdings.find((item) => item.id === this.activeHoldingId);
   if (!holding) { this._warnNoActiveHolding(); return; }
   this.generatorPreview = generateResidents({
     ...this.generatorConfig,
-    holding
+    holding, data, isGM: true
   }).map((person) => ({ ...person, _selected: true }));
   this.activeGeneratedPersonIndex = null;
 
@@ -154,14 +154,14 @@ _actorAttribute(actor, key) {
   return null;
 },
 
-_residentFromActorGenerated(actor, holding = null) {
+_residentFromActorGenerated(actor, holding = null, data = null) {
   const generated = generateResidents({
     quantity: 1,
     culture: "current",
     arrival: "settlers",
     ageMode: "normal",
     traitMode: "normal",
-    holding
+    holding, data, isGM: true
   })[0] ?? {};
   const valueToText = (value) => {
     if (Array.isArray(value)) return value.map((item) => valueToText(item)).filter(Boolean).join(", ");
@@ -198,8 +198,11 @@ _residentFromActorGenerated(actor, holding = null) {
   }
 
   const age = actorNumber("system.bio.age", "system.age", "system.details.age");
-  const race = actorString("system.bio.kin", "system.race", "system.details.race") || generated.race || "Человек";
-  const subrace = actorString("system.kin", "system.details.kin", "system.subrace", "system.details.subrace") || generated.subrace || "";
+  const actorRace = actorString("system.bio.kin", "system.race", "system.details.race");
+  const race = actorRace || generated.race || "Человек";
+  const actorSubrace = actorString("system.kin", "system.details.kin", "system.subrace", "system.details.subrace");
+  const sameRace = !actorRace || actorRace.toLowerCase() === String(generated.race ?? "").trim().toLowerCase();
+  const subrace = actorSubrace || (sameRace ? (generated.subrace || "") : "-");
   const background = actorString("system.bio.profession", "system.background", "system.details.background", "system.profession", "system.details.profession") || generated.background || "";
   const traitsText = actorString("system.traitsText", "system.traits", "system.details.traits", "system.bio.traits");
   const actorNote = `Создан из Actor ${actor?.name ?? ""}.`;
@@ -243,10 +246,10 @@ async _onResidentActorDrop(event) {
   }
   const documentName = actor?.documentName ?? actor?.constructor?.documentName;
   if (!actor || documentName !== "Actor") { ui.notifications.warn("Перетащи сюда Actor Foundry."); return; }
-  const person = await this._updateActiveHolding((holding) => {
+  const person = await this._updateActiveHolding((holding, data) => {
     if (!holding.people) holding.people = { notes: "", list: [] };
     if (!Array.isArray(holding.people.list)) holding.people.list = [];
-    const created = this._residentFromActorGenerated(actor, holding);
+    const created = this._residentFromActorGenerated(actor, holding, data);
     holding.people.list.push(created);
     return created;
   }, { reason: "resident:actor-drop" });

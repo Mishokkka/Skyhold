@@ -253,7 +253,7 @@
                     <label class="pick" title="Добавить этого жителя"><input type="checkbox" aria-label="Добавить жителя {{name}}" data-type="checkbox" data-generator-person-index="{{_index}}" data-generator-person-field="_selected" {{#if selected}}checked{{/if}} /><span></span></label>
                     <div class="identity">
                       <strong>{{name}}</strong>
-                      <span>{{ageLine}} · {{raceLine}} · {{culture}}</span>
+                      <span>{{ageLine}} · {{raceLine}}{{#if culture}} · {{culture}}{{/if}}</span>
                     </div>
                     <span class="fbls-worker-badge inline-tip" style="{{workerTypeStyle}}" data-fbls-tooltip="{{attributeSummary}}">{{workerTypeLabel}}</span>
                     <em>Дов. {{moraleValue}}</em>
@@ -285,7 +285,7 @@
               {{/each}}
             </div>
           {{else}}
-            <p class="fbls-generator-hint">Текущая зона без отдельного поля берется из курса/дрейфа владения; если там ничего узнаваемого нет, используется Нованд.</p>
+            <p class="fbls-generator-hint">«Текущая зона владения» подбирает жителей по стране локации, соседям и настройкам рас; «По региону» применяет веса прибытия страны владения или выбранной культуры.</p>
           {{/if}}
         </article>
 

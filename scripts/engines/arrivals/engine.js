@@ -1,7 +1,9 @@
 import { clone, makeId, toNumber } from "../../data/utils.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
 import { buildingOperationalState } from "../../core/building-state.js";
-import { generateResidents } from "../../generators/resident-generator.js";
+import { normalizeEventRegionOptions } from "../../data/random-events.js";
+import { combineArrivalWeights, resolveHoldingCountryContext, sampleFamilyDemographics } from "../demographics/resolver.js";
+import { generateResidents, weightedPick } from "../../generators/resident-generator.js";
 import {
   HIRING_AGENCY_PROFILE_LABELS,
   MAX_ARRIVAL_ARCHIVE,
@@ -134,12 +136,21 @@ function applySharedFamilySurname(members = []) {
   return surname;
 }
 
-function profileForMorale(morale, upgraded, random) {
+function profileForMorale(morale, upgraded, random, countryArrivals) {
   if (upgraded === "specialist") {
     return { arrival: "specialists", ageMode: "adults", traitMode: morale >= 15 ? "soft" : "normal" };
   }
   if (upgraded === "family") {
-    return { arrival: morale < 0 ? "refugees" : "settlers", ageMode: "families", traitMode: morale >= 15 ? "soft" : "normal" };
+    let arrival = morale < 0 ? "refugees" : "settlers";
+    if (countryArrivals) {
+      const { settlers, refugees } = combineArrivalWeights({ countryArrivals, morale });
+      arrival = weightedPick({ settlers, refugees }, random) ?? arrival;
+    }
+    return { arrival, ageMode: "families", traitMode: morale >= 15 ? "soft" : "normal" };
+  }
+  if (countryArrivals) {
+    const arrival = weightedPick(combineArrivalWeights({ countryArrivals, morale }), random);
+    return { arrival, ageMode: "normal", traitMode: morale <= -15 ? "danger" : morale >= 15 ? "soft" : "normal" };
   }
   if (morale < 0) {
     return { arrival: "refugees", ageMode: "normal", traitMode: morale <= -15 ? "danger" : "normal" };
@@ -148,10 +159,6 @@ function profileForMorale(morale, upgraded, random) {
     return { arrival: random() < 0.35 ? "workers" : "settlers", ageMode: "normal", traitMode: "soft" };
   }
   return { arrival: random() < 0.45 ? "workers" : "settlers", ageMode: "normal", traitMode: "normal" };
-}
-
-function defaultMemberGenerator({ holding, quantity, arrival, ageMode, traitMode }) {
-  return generateResidents({ quantity, culture: "current", arrival, ageMode, traitMode, holding });
 }
 
 function buildPublicHook({ kind, members, upgraded, morale }) {
@@ -203,16 +210,20 @@ export function rollReputationArrivals(holding = {}, {
   periodKey = "",
   ttlQd = ARRIVAL_DEFAULT_TTL_QD,
   createdAt = new Date().toISOString(),
+  data = null,
+  isGM = false,
   random = Math.random,
   d100 = null,
   generateMembers = null
 } = {}) {
   const count = Math.max(0, whole(successes, 0));
   const housing = holdingHousingAvailability(holding);
+  if (!regionOptions?.length && data?.catalog?.eventRegions) regionOptions = normalizeEventRegionOptions(data.catalog.eventRegions);
   const route = holdingHasOpenArrivalRoute(holding, regionOptions);
   const odds = computeArrivalChance({ morale, freeBeds: housing.freeBeds, routeOpen: route.open });
   const roll100 = typeof d100 === "function" ? d100 : () => rollPercent(random);
-  const makeMembers = typeof generateMembers === "function" ? generateMembers : defaultMemberGenerator;
+  const localCountry = data ? resolveHoldingCountryContext({ data, holding, isGM }).localCountry : null;
+  const makeMembers = typeof generateMembers === "function" ? generateMembers : generateResidents;
 
   const outcomes = [];
   const rawGroups = [];
@@ -259,9 +270,11 @@ export function rollReputationArrivals(holding = {}, {
       continue;
     }
 
-    const profile = profileForMorale(odds.morale, upgraded, random);
+    const profile = profileForMorale(odds.morale, upgraded, random, localCountry?.arrivals);
     const quantity = upgraded === "family" ? (random() < 0.55 ? 2 : 3) : 1;
-    const generated = (makeMembers({ holding, quantity, ...profile }) ?? [])
+    const family = upgraded === "family";
+    const demographics = family && data ? sampleFamilyDemographics({ data, holding, isGM, random }) : null;
+    const generated = (makeMembers({ holding, quantity, ...profile, data, isGM, random, family, demographics }) ?? [])
       .slice(0, MAX_ARRIVAL_MEMBERS_PER_GROUP)
       .map((entry) => normalizeArrivalMember(entry));
     if (!generated.length) {
@@ -458,7 +471,12 @@ export function appendArrivalGroups(holding, groups = []) {
   return { added, droppedIds };
 }
 
-function hiringProfileGeneratorConfig(profile, random) {
+const HIRING_WEIGHTS = { workers: 45, settlers: 35, specialists: 20, crew: 10, refugees: 0 };
+
+function hiringProfileGeneratorConfig(profile, random, countryArrivals) {
+  if (profile === "any" && countryArrivals) {
+    profile = weightedPick(combineArrivalWeights({ baseWeights: HIRING_WEIGHTS, countryArrivals }), random);
+  }
   if (profile === "workers") return { arrival: "workers", ageMode: "adults", traitMode: "normal" };
   if (profile === "settlers") return { arrival: "settlers", ageMode: "normal", traitMode: "normal" };
   if (profile === "specialists") return { arrival: "specialists", ageMode: "adults", traitMode: "soft" };
@@ -479,6 +497,8 @@ export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
   currentQd = 0,
   ttlQd = ARRIVAL_DEFAULT_TTL_QD,
   createdAt = new Date().toISOString(),
+  data = null,
+  isGM = false,
   random = Math.random,
   generateMembers = null
 } = {}) {
@@ -499,18 +519,21 @@ export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
     return { profile, profileLabel, housing, groups: [], skippedDuplicate: true };
   }
 
-  const makeMembers = typeof generateMembers === "function" ? generateMembers : defaultMemberGenerator;
+  const localCountry = data ? resolveHoldingCountryContext({ data, holding, isGM }).localCountry : null;
+  const makeMembers = typeof generateMembers === "function" ? generateMembers : generateResidents;
   const groupCount = random() < 0.45 ? 2 : 1;
   const nowQd = Math.max(0, whole(currentQd, 0));
   const expiresAtQd = ttlQd > 0 ? nowQd + whole(ttlQd, ARRIVAL_DEFAULT_TTL_QD) : 0;
   const groups = [];
 
   for (let index = 1; index <= groupCount; index += 1) {
-    const config = hiringProfileGeneratorConfig(profile, random);
+    const config = hiringProfileGeneratorConfig(profile, random, localCountry?.arrivals);
     const isFamily = profile === "settlers" && random() < 0.25;
     const quantity = isFamily ? 2 : 1;
     const generated = (makeMembers({
-      holding,
+      holding, data, isGM, random,
+      family: isFamily,
+      demographics: isFamily && data ? sampleFamilyDemographics({ data, holding, isGM, random }) : null,
       quantity,
       arrival: config.arrival,
       ageMode: isFamily ? "families" : config.ageMode,

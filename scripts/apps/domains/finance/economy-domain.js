@@ -285,6 +285,7 @@ async _runTendayCycleV74(data, holding, options) {
         const opId = `hiring-agency:${agency.id}:month-${monthIndex}`;
         if (findHoldingOperation(owner, opId)) continue;
         const generated = arrivalsEngine.generateHiringAgencyArrivals(owner, agency, {
+          data,
           monthIndex,
           periodKey: period.periodKey,
           currentQd: endQd,

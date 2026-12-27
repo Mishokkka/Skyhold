@@ -560,8 +560,11 @@ export async function checkFinanceRuntimeCharacterization() {
     const monthEnd = makeAgencyHolding(80, "specialists"); // periodIndex 3 -> periodIndex % 3 === 0
     monthEnd.people.arrivals = Array.from({ length: 40 }, (_, index) => ({ id: `old-${index}`, status: "open",
       expiresAtQd: 120, members: [{ name: `Гость ${index}` }] }));
+    monthEnd.overview = { ...monthEnd.overview, region: "port" };
+    const catalog = { resources: [], eventRegions: [{ value: "port", countryId: "coast" }],
+      marketEconomy: { countries: [{ id: "coast", population: { cultures: { Берег: 1 } } }] } };
     const res = await harness._runTendayCycleV74(
-      { holdings: [monthEnd], catalog: { resources: [] } },
+      { holdings: [monthEnd], catalog },
       monthEnd,
       { operationId: "agency-period-3", preparedAt: "2026-08-11T10:07:00.000Z", rationUnitsPerResident: 0 }
     );
@@ -569,6 +572,7 @@ export async function checkFinanceRuntimeCharacterization() {
     assert.equal(res.report.expiredArrivals.expiredGroups.length, 40);
     assert.equal(res.report.expiredArrivals.openExpiredCount, 40);
     assert.equal(monthEnd.log[0].payload.droppedCount, 0);
+    assert.equal(monthEnd.people.arrivals[0].members[0].culture, "Берег", "monthly agency uses the execution catalog");
     const { prepareTendayRandomEvents } = await import("../apps/domains/events/gm-events.js");
     const events = prepareTendayRandomEvents(harness, monthEnd, { expiredArrivals: res.report.expiredArrivals, morale: 20 });
     assert.match(events.warnings.join(" "), /Не дождались.*: 40/);

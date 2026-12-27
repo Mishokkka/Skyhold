@@ -10,7 +10,8 @@ import { clearPersonReferences, normalizePerson } from "../data/normalizers/resi
 import { buildPlannedWorkSlots, validateWorkAllocationPlan } from "../data/work-allocations.js";
 import { DEFAULT_NORMAL_LABOR_QD, residentLaborCapacity } from "../data/labor-budget.js";
 import { plannedWorkerQd } from "../engines/economy/finance-period.js";
-import { generateResidents } from "../generators/resident-generator.js";
+import { SkyholdData } from "../data/store.js";
+import { generateResidents, weightedPick } from "../generators/resident-generator.js";
 import {
   getTraitDefinition,
   TRAIT_DEFINITIONS,
@@ -109,6 +110,59 @@ function checkTraitFlavor() {
   }
   const knownNames = new Set(TRAIT_DEFINITIONS.map((trait) => trait.name));
   assert.equal(Object.values(TRAIT_POOLS).flat().every((name) => knownNames.has(name)), true, "every generated trait pool entry must resolve to a definition");
+}
+
+function checkRegionalGeneration() {
+  const holding = { id: "port", overview: { region: "bay" } };
+  const country = { id: "island", label: "Остров", visibility: "gm",
+    population: { cultures: { Берег: 1 }, races: { elf: 1 }, faiths: { Море: 1 } },
+    arrivals: { localSharePct: 100, neighborSharePct: 0, arrivalWeights: { crew: 1, settlers: 0 } } };
+  const race = { id: "elf", label: "Морской эльф", sexMode: "neutral", subraces: { Риф: 1 },
+    countrySharePct: 0, ownFaithWeights: { Луна: 1 } };
+  const data = { holdings: [holding], catalog: { eventRegions: [{ value: "bay", countryId: country.id }],
+    races: [race], marketEconomy: { countries: [country] } } };
+  const options = { holding, data, isGM: true, arrival: "regional", quantity: 5 };
+  const generate = () => generateResidents({ ...options, random: seededRandom(42) }).map(({ id, ...person }) => person);
+  const residents = generate();
+  assert.deepEqual(generate(), residents, "seed controls every non-ID field");
+  for (const person of residents) {
+    assert.deepEqual([person.culture, person.race, person.sex, person.subrace, person.belief],
+      ["Берег", "Морской эльф", "Н", "Риф", "Луна"]);
+    assert.match(person.notes, /Команда корабля/);
+  }
+  const original = structuredClone(data);
+  const oldView = SkyholdData.view;
+  const oldGame = globalThis.game;
+  const oldFoundry = globalThis.foundry;
+  try {
+    globalThis.game = { user: { isGM: true } };
+    globalThis.foundry = { utils: { getProperty } };
+    SkyholdData.view = () => data;
+    const harness = { ...ResidentGeneratorEventDomain, activeHoldingId: holding.id,
+      generatorConfig: { quantity: 1, arrival: "regional" }, requestRender() {} };
+    withRandom(seededRandom(13), () => {
+      harness._onGenerateResidents({ preventDefault() {} });
+      assert.equal(harness.generatorPreview[0].belief, "Луна");
+      const actor = harness._residentFromActorGenerated({ name: "Капитан", system: { culture: "Своя", sex: "Ж" } }, holding, data);
+      assert.deepEqual([actor.name, actor.culture, actor.sex, actor.race, actor.subrace, actor.belief],
+        ["Капитан", "Своя", "Ж", "Морской эльф", "Риф", "Луна"]);
+      const otherRaceActor = harness._residentFromActorGenerated({ name: "Разведчик", system: { race: "Гоблин" } }, holding, data);
+      assert.deepEqual([otherRaceActor.race, otherRaceActor.subrace], ["Гоблин", "-"],
+        "Actor explicit race override must not inherit an unrelated regional subrace");
+    });
+    assert.deepEqual(data, original);
+  } finally {
+    SkyholdData.view = oldView;
+    globalThis.game = oldGame;
+    globalThis.foundry = oldFoundry;
+  }
+  assert.equal(weightedPick({ good: 1, bad: Number.POSITIVE_INFINITY, nan: Number.NaN }, () => 1), "good",
+    "weightedPick must ignore non-finite weights and clamp out-of-range RNG rolls");
+  race.countrySharePct = 100;
+  assert.equal(generate()[0].belief, "Море");
+  country.population = { races: { human: 1 } };
+  assert.equal(generate()[0].belief, "Не указано");
+  assert.equal(generateResidents({ quantity: 1, random: seededRandom(5) })[0].culture, "Нованд");
 }
 
 function checkActorImport() {
@@ -242,6 +296,7 @@ export function checkResidentCharacterization() {
   checkGeneratedPopulation();
   checkWonderworkerTrait();
   checkTraitFlavor();
+  checkRegionalGeneration();
   checkActorImport();
   checkChildWork();
   checkConstructionLeaderWork();

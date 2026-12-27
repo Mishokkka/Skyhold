@@ -66,6 +66,49 @@ function makeStore(initialData) {
   };
 }
 
+function checkRegionalArrivals(holding) {
+  const country = { id: "bay", label: "Бухта", population: {
+    cultures: { Север: 1, Юг: 1 }, races: { human: 1, elf: 1 }, faiths: { Море: 1, Небо: 1 }
+  }, arrivals: { localSharePct: 100, neighborSharePct: 0, arrivalWeights: { crew: 1, specialists: 0 } } };
+  const data = { catalog: { eventRegions: [{ value: holding.overview.region, countryId: country.id }],
+    marketEconomy: { countries: [country] }, races: ["human", "elf"].map((id) => ({ id,
+      subraces: { Риф: 1, Мыс: 1 }, countrySharePct: 100 })) } };
+  const roll = (options = {}) => rollReputationArrivals(holding, { data, successes: 1, morale: 30, d100: () => 99, ...options });
+  const profile = ({ arrival }) => [makeFakeMember("Имя Фамилия", arrival)];
+  const archetype = (options) => roll({ generateMembers: profile, ...options }).groups[0].members[0].background;
+  assert.equal(archetype({ random: () => 0 }), "crew");
+  assert.equal(archetype({ random: () => 0.8, d100: () => 1 }), "specialists");
+  country.arrivals.arrivalWeights = { settlers: 1, refugees: 1 };
+  assert.equal(archetype({ random: () => 0.6 }), "settlers");
+  assert.equal(archetype({ morale: -5, d100: () => 1, random: () => 0.6 }), "refugees");
+  const hire = (hiringProfile, options) => generateHiringAgencyArrivals(holding, { hiringProfile }, { data, ...options });
+  const hired = (key) => hire(key, { random: () => 0.7, generateMembers: profile }).groups[0].members[0].background;
+  country.arrivals.arrivalWeights = { refugees: 100, crew: 1 };
+  for (const key of ["workers", "settlers", "specialists", "crew"]) assert.equal(hired(key), key);
+  assert.equal(hired("any"), "crew");
+  country.arrivals.arrivalWeights = { refugees: 1 };
+  assert.equal(hired("any"), "workers");
+  const stream = (...prefix) => {
+    let seed = 41;
+    return () => prefix.shift() ?? ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+  };
+  const family = roll({ random: stream(0.1), d100: () => 1 }).groups[0];
+  assert.match(family.members[0].notes, /Беженцы/);
+  for (const group of [family, hire("settlers", { random: stream(0.7, 0.1) }).groups[0]]) {
+    assert.equal(group.kind, "family");
+    assert.ok(group.members.length > 1);
+    const fields = (person) => [person.culture, person.race, person.subrace, person.belief, person.name.split(" ").at(-1)];
+    for (const person of group.members) assert.deepEqual(fields(person), fields(group.members[0]));
+  }
+  const party = roll({ successes: 6, random: stream() }).groups.find((group) => group.kind === "party");
+  assert.ok(new Set(party.members.map((person) => [person.culture, person.race, person.subrace, person.belief].join())).size > 1);
+  country.visibility = "gm";
+  for (const result of [roll({ random: stream() }), hire("any", { random: stream() })]) {
+    assert.ok(result.groups.length);
+    for (const member of result.groups.flatMap((group) => group.members)) assert.ok(!["Север", "Юг"].includes(member.culture));
+  }
+}
+
 export async function checkArrivalsCharacterization() {
   // 1. Pure formula: 66% + 2*morale - 30% (if no free beds); excess > 100% triggers bonus roll.
   assert.deepEqual(computeArrivalChance({ morale: 0, freeBeds: 5, routeOpen: true }), {
@@ -142,6 +185,7 @@ export async function checkArrivalsCharacterization() {
   }
 
   // 3. Roll engine: guaranteed arrival + family upgrade on excess > 100%, consolidation <= 3 group cards, expiry.
+  checkRegionalArrivals(holding);
   let genSeq = 0;
   const deterministicGenerator = ({ quantity, arrival }) => Array.from({ length: quantity }, (_, idx) => {
     genSeq += 1;
@@ -638,6 +682,20 @@ export async function checkArrivalsCharacterization() {
     assert.equal(tendayRes.expiredArrivalGroups.length, 1, "prepareTendayRandomEvents expires stale arrival groups");
     assert.ok(tendayRes.warnings.some((w) => w.includes("Не дождались решения")), "expired open group adds warning");
     assert.equal(tendayHolding.people.arrivalArchive.some((g) => g.id === "old-open" && g.status === "expired"), true);
+
+    const regional = clone(tendayHolding);
+    regional.overview.region = "port";
+    const world = { catalog: { eventRegions: [{ value: "port", countryId: "coast" }],
+      marketEconomy: { countries: [{ id: "coast", population: { cultures: { Берег: 1 } } }] } } };
+    const oldRandom = Math.random;
+    try {
+      Math.random = () => 0.95;
+      const events = prepareTendayRandomEvents({ ...fakeApp, _reputationSummary: () => ({ total: 1 }) }, regional,
+        { data: world, morale: 30 });
+      assert.equal(events.generatedArrivalGroups[0].members[0].culture, "Берег");
+    } finally {
+      Math.random = oldRandom;
+    }
 
     const batchSource = clone(tendayHolding);
     batchSource.gm.calendaria.lastQd = 0;

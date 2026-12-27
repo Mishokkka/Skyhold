@@ -117,6 +117,7 @@ export async function prepareSingleTenday(input, deps) {
   const eventPeriods = Math.max(1, Math.floor(periodQd / 40));
   const events = typeof deps.prepareEvents === "function"
     ? deps.prepareEvents(previewHolding, {
+      data: executionData,
       periods: eventPeriods,
       expiredArrivals: rawReport.expiredArrivals,
       operationId,

@@ -142,6 +142,15 @@ async function checkTendays() {
     }
   };
   const original = structuredClone(data);
+  let eventData;
+  await prepareSingleTenday({ ...input, operationId: "draft-events" }, {
+    ...deps,
+    prepareEvents: (_holding, options) => {
+      eventData = options.data;
+      return { events: [], entries: [], warnings: [] };
+    }
+  });
+  assert.equal(eventData.meta.transportV2.clockQd, 40, "events receive the execution draft, not the initial world");
   const first = await prepareSingleTenday({ ...input, operationId: "batch-p1" }, deps);
   const secondData = { ...data, holdings: [first.preparedHolding], meta: { ...data.meta, transportV2: first.preparedSharedTransport } };
   const second = await prepareSingleTenday({ ...input, data: secondData, operationId: "batch-p2" }, deps);
