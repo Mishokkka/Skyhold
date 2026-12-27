@@ -101,9 +101,10 @@ function checkPreparedSnapshotContract() {
     catalog: {
       resources: data.catalog.resources,
       marketEconomy: {},
-      eventRegions: data.catalog.eventRegions
+      eventRegions: data.catalog.eventRegions,
+      races: []
     }
-  }, "stale protection must cover the holding, labor norm and catalogs used by a tenday forecast");
+  }, "stale protection must cover the holding, labor norm and catalogs (including races) used by a tenday forecast");
 
   const current = { id: "one", value: 1 };
   const prepared = { id: "one", value: 2, nested: { exact: true } };

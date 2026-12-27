@@ -275,7 +275,7 @@ export function parseArrivalMemberRows(rows, existingMembers = []) {
     const name = String(row.name ?? "").trim();
     if (!name) return { ok: false, reason: "Укажите имя каждого участника." };
     const race = row.race?.trim() || "Человек";
-    const maxAge = ageThresholdsFor(raceKeyFromRace(race, prior?.subrace)).max;
+    const maxAge = ageThresholdsFor(raceKeyFromRace(race, prior?.subrace, prior?.raceId)).max;
     const age = Number(row.age);
     if (!String(row.age ?? "").trim() || !Number.isInteger(age) || age < 0 || age > maxAge) {
       return { ok: false, reason: `${name}: укажите целый возраст от 0 до ${maxAge} лет для расы «${race}».` };
@@ -289,12 +289,12 @@ export function parseArrivalMemberRows(rows, existingMembers = []) {
 
 function memberRowHtml(member = {}) {
   const race = String(member.race ?? "Человек").trim() || "Человек";
-  const maxAge = ageThresholdsFor(raceKeyFromRace(race, member.subrace)).max;
+  const maxAge = ageThresholdsFor(raceKeyFromRace(race, member.subrace, member.raceId)).max;
   const field = (key, label, fallback = "", attributes = 'type="text"') => `
     <label class="fbls-field"><span>${label}</span>
       <input ${attributes} name="${key}" value="${escapeHtml(String(member[key] ?? fallback))}" />
     </label>`;
-  return `<div class="fbls-arrivals-dialog-row" data-member-id="${escapeHtml(member.id ?? "")}">
+  return `<div class="fbls-arrivals-dialog-row" data-member-id="${escapeHtml(member.id ?? "")}" data-race-id="${escapeHtml(member.raceId ?? "")}">
     ${field("name", "Имя", "", 'type="text" required')}
     ${field("background", "Прошлое", "переселенец")}
     ${field("age", "Возраст", 28, `type="number" min="0" max="${maxAge}" step="1" required`)}
@@ -331,7 +331,7 @@ function bindMemberEditor(event, dialog) {
     if (!raceInput) return;
     const row = raceInput.closest("[data-member-id]");
     const ageInput = row?.querySelector?.("input[name='age']");
-    if (ageInput) ageInput.max = String(ageThresholdsFor(raceKeyFromRace(raceInput.value)).max);
+    if (ageInput) ageInput.max = String(ageThresholdsFor(raceKeyFromRace(raceInput.value, "", row?.dataset?.raceId)).max);
   };
   refresh();
 }

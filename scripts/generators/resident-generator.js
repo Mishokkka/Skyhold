@@ -80,10 +80,10 @@ const EVEN_ARRIVALS = { settlers: 1, workers: 1, refugees: 1, specialists: 1, cr
 
 export function generateResidents({
   quantity = 3, culture = "current", arrival = "settlers", ageMode = "normal", traitMode = "normal",
-  holding = null, data = null, demographics = null, family = false, morale = null, isGM = false, random = Math.random
+  holding = null, data = null, demographics = null, family = false, morale = null, raceId = "", isGM = false, random = Math.random
 } = {}) {
   const count = clampNumber(quantity, 1, 20);
-  const context = { data, holding, culture, isGM, random };
+  const context = { data, holding, culture, ...(raceId ? { raceId } : {}), isGM, random };
   const sample = family ? sampleFamilyDemographics : sampleResidentDemographics;
   const localCountry = arrival === "regional" && culture === "current"
     ? resolveHoldingCountryContext(context).localCountry : null;
@@ -133,7 +133,7 @@ function generateResident({ sampled, arrival, ageMode, traitMode, random }) {
   const firstName = pick(namePool, random);
   const surname = pick(profile.surnames, random);
   const age = rollAge(ageMode, raceId, arrival, random);
-  const ageGroup = ageGroupFromAge(age, raceLabel, subrace);
+  const ageGroup = ageGroupFromAge(age, raceLabel, subrace, raceId);
   const attributes = rollAttributes(ageGroup, arrival, random);
   const background = pick(BACKGROUNDS[arrival] ?? BACKGROUNDS.settlers, random);
   const traits = rollTraits(traitMode, { ordinaryTraits: ageGroup !== "Ре" }, random);
@@ -153,6 +153,7 @@ function generateResident({ sampled, arrival, ageMode, traitMode, random }) {
     belief,
     background,
     race: raceLabel,
+    raceId,
     subrace,
     militarySalaryModifier: 0,
     wageDailyOverrideCopper: null,

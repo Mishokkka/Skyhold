@@ -136,19 +136,31 @@ function applySharedFamilySurname(members = []) {
   return surname;
 }
 
+function explicitCountryArrivalWeights(countryArrivals) {
+  const raw = countryArrivals?.arrivalWeights;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const hasPositive = Object.values(raw).some((value) => Number.isFinite(Number(value)) && Number(value) > 0);
+  return hasPositive ? raw : null;
+}
+
+function familyWeightsForCountry(morale, countryArrivals) {
+  if (!explicitCountryArrivalWeights(countryArrivals)) return null;
+  const { settlers, refugees } = combineArrivalWeights({ countryArrivals, morale });
+  return { settlers, refugees };
+}
+
 function profileForMorale(morale, upgraded, random, countryArrivals) {
   if (upgraded === "specialist") {
     return { arrival: "specialists", ageMode: "adults", traitMode: morale >= 15 ? "soft" : "normal" };
   }
   if (upgraded === "family") {
-    let arrival = morale < 0 ? "refugees" : "settlers";
-    if (countryArrivals) {
-      const { settlers, refugees } = combineArrivalWeights({ countryArrivals, morale });
-      arrival = weightedPick({ settlers, refugees }, random) ?? arrival;
-    }
+    const familyWeights = familyWeightsForCountry(morale, countryArrivals);
+    const arrival = familyWeights
+      ? weightedPick(familyWeights, random)
+      : (morale < 0 ? "refugees" : "settlers");
     return { arrival, ageMode: "families", traitMode: morale >= 15 ? "soft" : "normal" };
   }
-  if (countryArrivals) {
+  if (explicitCountryArrivalWeights(countryArrivals)) {
     const arrival = weightedPick(combineArrivalWeights({ countryArrivals, morale }), random);
     return { arrival, ageMode: "normal", traitMode: morale <= -15 ? "danger" : morale >= 15 ? "soft" : "normal" };
   }
@@ -268,6 +280,13 @@ export function rollReputationArrivals(holding = {}, {
         blockedReason: ""
       });
       continue;
+    }
+
+    if (upgraded === "family") {
+      const familyWeights = familyWeightsForCountry(odds.morale, localCountry?.arrivals);
+      if (familyWeights && !(familyWeights.settlers > 0 || familyWeights.refugees > 0)) {
+        upgraded = "";
+      }
     }
 
     const profile = profileForMorale(odds.morale, upgraded, random, localCountry?.arrivals);
@@ -473,9 +492,24 @@ export function appendArrivalGroups(holding, groups = []) {
 
 const HIRING_WEIGHTS = { workers: 45, settlers: 35, specialists: 20, crew: 10, refugees: 0 };
 
+function hiringIntersectionWeights(countryArrivals) {
+  const raw = explicitCountryArrivalWeights(countryArrivals);
+  if (!raw) return null;
+  const intersection = Object.fromEntries(Object.entries(HIRING_WEIGHTS).map(([key, base]) => {
+    const weight = Number(raw[key]);
+    return [key, base * (Number.isFinite(weight) && weight > 0 ? weight : 0)];
+  }));
+  return intersection;
+}
+
 function hiringProfileGeneratorConfig(profile, random, countryArrivals) {
-  if (profile === "any" && countryArrivals) {
-    profile = weightedPick(combineArrivalWeights({ baseWeights: HIRING_WEIGHTS, countryArrivals }), random);
+  if (profile === "any") {
+    const intersection = hiringIntersectionWeights(countryArrivals);
+    if (intersection) {
+      const picked = weightedPick(intersection, random);
+      if (!picked) return null;
+      profile = picked;
+    }
   }
   if (profile === "workers") return { arrival: "workers", ageMode: "adults", traitMode: "normal" };
   if (profile === "settlers") return { arrival: "settlers", ageMode: "normal", traitMode: "normal" };
@@ -520,6 +554,12 @@ export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
   }
 
   const localCountry = data ? resolveHoldingCountryContext({ data, holding, isGM }).localCountry : null;
+  if (profile === "any") {
+    const intersection = hiringIntersectionWeights(localCountry?.arrivals);
+    if (intersection && !Object.values(intersection).some((weight) => weight > 0)) {
+      return { profile, profileLabel, housing, groups: [], skippedDuplicate: false, emptyRegionPool: true };
+    }
+  }
   const makeMembers = typeof generateMembers === "function" ? generateMembers : generateResidents;
   const groupCount = random() < 0.45 ? 2 : 1;
   const nowQd = Math.max(0, whole(currentQd, 0));
@@ -528,6 +568,7 @@ export function generateHiringAgencyArrivals(holding = {}, agency = {}, {
 
   for (let index = 1; index <= groupCount; index += 1) {
     const config = hiringProfileGeneratorConfig(profile, random, localCountry?.arrivals);
+    if (!config) continue;
     const isFamily = profile === "settlers" && random() < 0.25;
     const quantity = isFamily ? 2 : 1;
     const generated = (makeMembers({

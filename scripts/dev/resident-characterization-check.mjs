@@ -147,8 +147,22 @@ function checkRegionalGeneration() {
       assert.deepEqual([actor.name, actor.culture, actor.sex, actor.race, actor.subrace, actor.belief],
         ["Капитан", "Своя", "Ж", "Морской эльф", "Риф", "Луна"]);
       const otherRaceActor = harness._residentFromActorGenerated({ name: "Разведчик", system: { race: "Гоблин" } }, holding, data);
-      assert.deepEqual([otherRaceActor.race, otherRaceActor.subrace], ["Гоблин", "-"],
-        "Actor explicit race override must not inherit an unrelated regional subrace");
+      assert.deepEqual([otherRaceActor.race, otherRaceActor.raceId, otherRaceActor.subrace], ["Гоблин", "goblin", "-"],
+        "Actor explicit race override must resolve race-matched defaults and not inherit an unrelated regional subrace");
+      assert.ok(otherRaceActor.age <= 40, "Actor explicit goblin race must generate goblin age range");
+      const holdingB = { id: "other", overview: { region: "bay" }, people: { list: [] } };
+      harness.activeHoldingId = holdingB.id;
+      let wroteToOtherHolding = false;
+      harness._updateActiveHolding = async () => { wroteToOtherHolding = true; return true; };
+      const oldUi = globalThis.ui;
+      globalThis.ui = { notifications: { warn() {}, info() {}, error() {} } };
+      try {
+        harness._onAcceptGeneratedResidents({ preventDefault() {} });
+      } finally {
+        globalThis.ui = oldUi;
+      }
+      assert.equal(wroteToOtherHolding, false, "switching holding must block accepting another holding's generated preview");
+      assert.equal(harness.generatorPreview.length, 0, "stale preview from another holding must be cleared");
     });
     assert.deepEqual(data, original);
   } finally {
@@ -156,6 +170,29 @@ function checkRegionalGeneration() {
     globalThis.game = oldGame;
     globalThis.foundry = oldFoundry;
   }
+  const renamedDwarfData = {
+    catalog: {
+      eventRegions: [{ value: "bay", countryId: "mines" }],
+      races: [{ id: "dwarf", label: "Камнерождённый", sexMode: "neutral", subraces: {}, countrySharePct: 100 }],
+      marketEconomy: { countries: [{ id: "mines", population: { cultures: { Тиробор: 1 }, races: { dwarf: 1 }, faiths: { Камень: 1 } } }] }
+    }
+  };
+  const renamedDwarf = generateResidents({
+    holding, data: renamedDwarfData, ageMode: "adults", quantity: 1, random: seededRandom(17)
+  })[0];
+  assert.equal(renamedDwarf.race, "Камнерождённый");
+  assert.equal(renamedDwarf.raceId, "dwarf");
+  assert.ok(renamedDwarf.age >= 60 && renamedDwarf.age < 100, "renamed dwarf adult age must use dwarf thresholds");
+  assert.equal(renamedDwarf.ageGroup, "Вз", "renamed dwarf adult ageGroup must match dwarf thresholds");
+  assert.equal(Object.values(renamedDwarf.attributes).reduce((sum, v) => sum + v, 0), 14, "renamed dwarf adult attribute budget must be 14");
+  const normalizedDwarf = structuredClone(renamedDwarf);
+  normalizePerson(normalizedDwarf);
+  assert.equal(normalizedDwarf.ageGroup, "Вз", "normalizePerson must preserve dwarf ageGroup for renamed race labels");
+  assert.equal(normalizedDwarf.raceId, "dwarf");
+  normalizedDwarf.race = "Гоблин";
+  normalizePerson(normalizedDwarf);
+  assert.equal(normalizedDwarf.raceId, "goblin", "explicitly editing race to a known race must update raceId");
+  assert.equal(normalizedDwarf.ageGroup, "Ст");
   assert.equal(weightedPick({ good: 1, bad: Number.POSITIVE_INFINITY, nan: Number.NaN }, () => 1), "good",
     "weightedPick must ignore non-finite weights and clamp out-of-range RNG rolls");
   race.countrySharePct = 100;

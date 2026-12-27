@@ -108,6 +108,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       traitMode: "normal"
     };
     this.generatorPreview = [];
+    this.generatorPreviewHoldingId = null;
     this.activeGeneratedPersonIndex = null;
     this._activeTabContextCache = createDerivedContextCache({ limit: 16 });
   }

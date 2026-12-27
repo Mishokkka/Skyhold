@@ -29,7 +29,7 @@ export function isInjuredResident(person = {}) {
 
 export function isAdultResident(person) {
   if (!person || person.dead || isInjuredResident(person)) return false;
-  const group = String(person.ageGroup ?? ageGroupFromAge(person.age, person.race, person.subrace) ?? "");
+  const group = String(person.ageGroup ?? ageGroupFromAge(person.age, person.race, person.subrace, person.raceId) ?? "");
   return group && group !== "Ре";
 }
 

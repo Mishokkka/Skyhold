@@ -221,13 +221,13 @@ _advanceResidentAges(holding, years = 1, { schoolPeriodKey = "", school: periodS
   for (const person of holding?.people?.list ?? []) {
     if (!person || person.dead) continue;
     const oldAge = Math.max(0, Math.floor(this._safeNumber(person.age, 0)));
-    const oldGroup = ageGroupFromAge(person.age, person.race, person.subrace);
+    const oldGroup = ageGroupFromAge(person.age, person.race, person.subrace, person.raceId);
     const newAge = Math.max(0, oldAge + count);
     if (school.active && isResidentInPopulation(person, holding)) {
       for (const decision of this._applySchoolEducation(holding, person, oldAge, newAge, school)) education.push(decision);
     }
     person.age = newAge;
-    const newGroup = ageGroupFromAge(person.age, person.race, person.subrace);
+    const newGroup = ageGroupFromAge(person.age, person.race, person.subrace, person.raceId);
     person.ageGroup = newGroup;
     aged += 1;
     if (oldGroup !== newGroup) {
@@ -291,7 +291,7 @@ _schoolEducationContext(holding, periodKey) {
       : workedPeople.length === recordedIds.length ? traceFunctionQd(state, traceFnId) : 0;
     const requiredQd = Math.max(1, recordedWorkThreshold(holding, building, traceFnId, provider ?? building.culture, { periodKey }).minQd);
     if (totalWorkedQd < requiredQd) continue;
-    const adults = workedPeople.filter((person) => ageGroupFromAge(person.age, person.race, person.subrace) !== "Ре");
+    const adults = workedPeople.filter((person) => ageGroupFromAge(person.age, person.race, person.subrace, person.raceId) !== "Ре");
     if (!adults.length) continue;
     const composition = buildingCompositionStatus(building, adults, { excludeGroups: ["ЧУДОТВОРЕЦ"] });
     if (!composition.met) continue;
@@ -316,7 +316,7 @@ _childEducationMilestones(person = {}) {
 },
 
 _applySchoolEducation(holding, person = {}, oldAge = 0, newAge = 0, school = {}) {
-  const oldGroup = ageGroupFromAge(oldAge, person.race, person.subrace);
+  const oldGroup = ageGroupFromAge(oldAge, person.race, person.subrace, person.raceId);
   if (oldGroup !== "Ре") return [];
   if (!Array.isArray(person.educationMilestones)) person.educationMilestones = [];
   const done = new Set(person.educationMilestones.map((value) => String(value)));

@@ -810,7 +810,7 @@ _raceLine(person) {
 },
 
 _ageGroup(person) {
-  return ageGroupFromAge(person?.age, person?.race, person?.subrace);
+  return ageGroupFromAge(person?.age, person?.race, person?.subrace, person?.raceId);
 },
 
 _ageLine(person) {
@@ -824,7 +824,7 @@ _isResidentInjured(person = {}) {
 },
 
 _isChildResident(person = {}) {
-  return String(person?.ageGroup ?? ageGroupFromAge(person?.age, person?.race, person?.subrace) ?? "") === "Ре";
+  return String(person?.ageGroup ?? ageGroupFromAge(person?.age, person?.race, person?.subrace, person?.raceId) ?? "") === "Ре";
 },
 
 _canResidentWork(person = {}, holding = null) {

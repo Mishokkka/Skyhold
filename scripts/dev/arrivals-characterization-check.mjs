@@ -87,7 +87,10 @@ function checkRegionalArrivals(holding) {
   for (const key of ["workers", "settlers", "specialists", "crew"]) assert.equal(hired(key), key);
   assert.equal(hired("any"), "crew");
   country.arrivals.arrivalWeights = { refugees: 1 };
-  assert.equal(hired("any"), "workers");
+  const emptyHire = hire("any", { random: () => 0.7, generateMembers: profile });
+  assert.equal(emptyHire.groups.length, 0, "Hiring Agency 'any' must not fabricate zeroed types when country only allows refugees");
+  assert.equal(emptyHire.emptyRegionPool, true);
+  assert.equal(hired("workers"), "workers", "explicit Hiring Agency profile keeps priority even when country only allows refugees");
   const stream = (...prefix) => {
     let seed = 41;
     return () => prefix.shift() ?? ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
@@ -100,6 +103,21 @@ function checkRegionalArrivals(holding) {
     const fields = (person) => [person.culture, person.race, person.subrace, person.belief, person.name.split(" ").at(-1)];
     for (const person of group.members) assert.deepEqual(fields(person), fields(group.members[0]));
   }
+  country.arrivals.arrivalWeights = { workers: 1, settlers: 0, refugees: 0 };
+  const cancelledFamily = roll({ random: stream(0.1), d100: () => 1, generateMembers: profile });
+  assert.equal(cancelledFamily.groups[0].kind, "solo", "family upgrade must cancel rather than bypass zeroed settlers/refugees");
+  assert.equal(cancelledFamily.outcomes[0].upgraded, "");
+  assert.equal(cancelledFamily.groups[0].members[0].background, "workers");
+  assert.equal(archetype({ random: () => 0.8, d100: () => 1 }), "specialists", "specialist bonus keeps priority over zeroed country specialists");
+  country.arrivals.arrivalWeights = { settlers: 0, workers: 0, refugees: 0, specialists: 0, crew: 0 };
+  assert.equal(hired("any"), "settlers", "completely unconfigured all-zero weights fall back to default Hiring Agency pool");
+  assert.equal(roll({ random: stream(0.1), d100: () => 1 }).groups[0].kind, "family", "all-zero unconfigured table allows default family fallback");
+  const renamedMemberParse = parseArrivalMemberRows(
+    [{ memberId: "m-dwarf", name: "Торин", age: "95", race: "Камнерождённый", background: "рудокоп", traitsText: "" }],
+    [{ id: "m-dwarf", name: "Торин", age: 70, race: "Камнерождённый", raceId: "dwarf", subrace: "-" }]
+  );
+  assert.equal(renamedMemberParse.ok, true, "Arrivals Board editor must honor canonical raceId maxAge for renamed races");
+  country.arrivals.arrivalWeights = { refugees: 1 };
   const party = roll({ successes: 6, random: stream() }).groups.find((group) => group.kind === "party");
   assert.ok(new Set(party.members.map((person) => [person.culture, person.race, person.subrace, person.belief].join())).size > 1);
   country.visibility = "gm";

@@ -37,7 +37,7 @@ function childWorkThreshold(person) {
 }
 
 function residentAgeGroup(person) {
-  return text(person?.ageGroup) || ageGroupFromAge(person?.age, person?.race, person?.subrace);
+  return text(person?.ageGroup) || ageGroupFromAge(person?.age, person?.race, person?.subrace, person?.raceId);
 }
 
 const activeAllocation = (row) => Number(row?.normalQd ?? row?.qd ?? 0) > 0 || Number(row?.overtimeQd ?? 0) > 0;
