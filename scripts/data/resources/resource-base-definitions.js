@@ -329,8 +329,8 @@ function construction(id, label, price, loadPoints = 4, options = {}) {
     basePriceCopper: price,
     loadPoints,
     useInConstruction: true,
-    marketTags: ["construction", ...(options.marketTags ?? [])],
-    ...options
+    ...options,
+    marketTags: [...new Set(["construction", ...(options.marketTags ?? [])])]
   });
 }
 
@@ -341,8 +341,8 @@ function metal(id, label, price, options = {}) {
     basePriceCopper: price,
     loadPoints: 4,
     useInConstruction: true,
-    marketTags: ["metal", ...(options.marketTags ?? [])],
-    ...options
+    ...options,
+    marketTags: [...new Set(["metal", ...(options.marketTags ?? [])])]
   });
 }
 
@@ -369,8 +369,8 @@ function preparedFood(id, label, foodType, price, shelfLifeQd, options = {}) {
     shelfLifeQd,
     foodEdible: true,
     foodType,
-    marketTags: ["food", "food.prepared", foodType, ...(options.marketTags ?? [])],
-    ...options
+    ...options,
+    marketTags: [...new Set(["food", "food.prepared", foodType, ...(options.marketTags ?? [])])]
   });
 }
 

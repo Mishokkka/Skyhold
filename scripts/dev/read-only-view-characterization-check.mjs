@@ -6,7 +6,8 @@ import { AssignmentDomain } from "../apps/domains/assignment-domain.js";
 import { prepareRowContext } from "../apps/editors/random-event/context.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
-import { normalizeMarketEconomy } from "../data/market/economy.js";
+import { allResourceDefs } from "../core/resources.js";
+import { marketEconomySummary, normalizeMarketEconomy } from "../data/market/economy.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import {
   eventRequirementFacts,
@@ -40,6 +41,10 @@ export function checkReadOnlyViewCharacterization() {
 
   assert.doesNotThrow(() => prepareResourceCatalogEditor(data.catalog.resources, { canEdit: true }), "resource editor projection must accept a frozen storage view");
   const regionOptions = normalizeEventRegionOptions(data.catalog.eventRegions, { fallback: false });
+  const locations = data.catalog.eventRegions;
+  const economy = deepFreeze(normalizeMarketEconomy(data.catalog.marketEconomy, { locations }));
+  assert.equal(marketEconomySummary(economy, locations).countryCount, economy.countries.filter((row) => row.active).length);
+  assert.ok(allResourceDefs({ catalogRows: data.catalog.resources }).length, "market editor must resolve resources from a frozen catalog");
   assert.doesNotThrow(() => normalizeMarketEconomy(data.catalog.marketEconomy, { locations: regionOptions }), "region/economy projections must accept a frozen storage view");
   const eventFacts = eventRequirementFacts(holding, { regionOptions });
   assert.doesNotThrow(() => eventRequirementFacts(holding, { regionOptions }), "event facts must accept a frozen holding view");
@@ -64,6 +69,8 @@ export function checkReadOnlyViewCharacterization() {
   const crewEditor = source("scripts/apps/editors/crew-editor.js");
   const resourceEditor = source("scripts/apps/editors/resource-catalog-editor.js");
   const regionEditor = source("scripts/apps/editors/region-catalog-editor.js");
+  const marketEditor = source("scripts/apps/editors/market-catalog-editor.js");
+  assert.doesNotMatch(marketEditor, /SkyholdData\.get\(\)/, "market editor must not clone the full root for display");
   const eventEditor = source("scripts/apps/editors/random-event-editor.js");
   const eventContextEditor = source("scripts/apps/editors/random-event/context-editor.js");
   const registry = source("scripts/apps/unique-buildings/registry.js");

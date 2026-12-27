@@ -1,6 +1,6 @@
 import { stableDataHash } from "../../data/storage-commit.js";
 import { carrierProvidersForRoute } from "../market/providers.js";
-import { MARKET_DEFAULT_TRANSPORT_CAPACITY_LOAD, MARKET_TRANSPORT_TARIFFS, edgeSeasonalModifier, findHoldingRegion, holdingMarketAccessLevel } from "../market/logistics.js";
+import { MARKET_DEFAULT_TRANSPORT_CAPACITY_LOAD, MARKET_TRANSPORT_TARIFFS, edgeSeasonalModifier, findHoldingRegion, holdingMarketAccessLevel, requiresAirshipBetweenRegions } from "../market/logistics.js";
 import { marketTransportFreightFactor } from "../market/pricing.js";
 import { localMarketDistanceKm, referenceTransportCosts, configuredTransportCharges, transportPortHandlingQd, transportRiskBps } from "./economics.js";
 import { transportServicesFromRoutes } from "./services.js";
@@ -94,8 +94,7 @@ function buildGraph(regions = []) {
 }
 
 function edgeModes(edge, fromRegion, toRegion, { allowedModes = null, fromStop = true, toStop = true } = {}) {
-  const mustFly = Boolean(fromRegion?.marketLandmassId && toRegion?.marketLandmassId
-    && fromRegion.marketLandmassId !== toRegion.marketLandmassId);
+  const mustFly = requiresAirshipBetweenRegions(fromRegion, toRegion);
   return (edge.modes?.length ? edge.modes : MODES).filter((mode) => MARKET_TRANSPORT_TARIFFS[mode]
     && (!allowedModes || allowedModes.has(mode))
     && (!mustFly || mode === "airship")
@@ -509,7 +508,7 @@ export function diagnoseHiredRouteFailure({
       if (regionHidden(from) || regionHidden(edge.to)) {
         return `${prefix} (проверьте режимы узлов, УРС и доступность перевозчиков).`;
       }
-      if (a?.marketLandmassId && b?.marketLandmassId && a.marketLandmassId !== b.marketLandmassId) {
+      if (requiresAirshipBetweenRegions(a, b)) {
         return `${prefix}: узлы «${a.label || from}» и «${b.label || edge.to}» на разных островах/материках — между ними допустим только воздушный корабль.`;
       }
       return `${prefix}: на связи «${a?.label || from} → ${b?.label || edge.to}» нет общего вида транспорта между узлами (проверьте режимы узлов и связи).`;

@@ -166,5 +166,8 @@
 
 @media (max-width: 760px) {
   .fbls-titlebar-runbar-button span { display: none; }
+}
+
+@container fbls-storage (max-width: 760px) {
   .fbl-skyhold .fbls-storage-context-hint { display: none; }
 }

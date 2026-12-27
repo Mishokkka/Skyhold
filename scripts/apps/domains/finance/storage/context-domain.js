@@ -4,8 +4,7 @@ import {
   storageResourceId,
   resourceDef,
   resourceLabel,
-  resourceUnitLoad,
-  resourceOptions
+  resourceUnitLoad
 } from "../../../../core/resources.js";
 import {
   buildStorageRooms,
@@ -82,7 +81,6 @@ _prepareStorageRows(holding, canEdit = false, roomsArg = null, rawRowsArg = null
       unit: "ед.",
       unitLoad: this._storageUnitLoad(row),
       loadText: this._formatStorageLoad(this._storageRowLoad(row)),
-      resourceOptions: resourceOptions(id, row.name, { includeMoney: false }),
       roomId,
       roomLabel: labelFor(roomId),
       roomOptions: isLiveLivestockResource(row) ? optionsFor("outdoors").filter((option) => option.value === "outdoors") : optionsFor(roomId),
@@ -220,7 +218,7 @@ _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
       hasRows: false, hasVisibleRows: false, hasActiveRoomRows: false, hasActiveItemRows: false,
       zeroCount: 0, categories: [], money: this._moneyContext(holding),
       rooms: { rows: [], hasRooms: false, builtCount: 0, buildingCount: 0 },
-      roomOptions: [], moveFromOptions: [], moveToOptions: [], logRows: [], resourceOptions: [],
+      roomOptions: [], moveFromOptions: [], moveToOptions: [], logRows: [],
       actorOptions: [], hasActorOptions: false, targetActor: this._storageTargetActorContext(),
       searchQuery: String(this.storageSearchQuery ?? ""), searchRows: this._storageSearchRows(holding),
       notes: holding?.storage?.notes ?? "",
@@ -256,8 +254,6 @@ _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
   const categories = Array.from(byCategory.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, "ru"));
   const moveToDefault = roomsAll.find((room) => room.available && room.id !== activeRoom)?.id ?? activeRoom;
   const targetActor = this._storageTargetActorContext();
-  const selectableResourceOptions = activeSubtab === "resources" ? resourceOptions("", "", { includeMoney: false }) : [];
-  const defaultResourceOption = selectableResourceOptions.find((row) => row.selected) ?? selectableResourceOptions[0] ?? { value: "custom", label: "Другой материал…" };
   return {
     rows: activeRoomRows, visibleRows: visibleRawRows, activeRoomRows, activeItemRows,
     activeRoomId: activeRoom, activeRoom: activeRoomInfo, resourceRooms, resourceRoomCount: resourceRooms.length,
@@ -271,9 +267,6 @@ _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
     moveFromOptions: activeSubtab === "resources" ? this._storageRoomOptionsFromRooms(roomsAll, activeRoom) : [],
     moveToOptions: ["resources", "items"].includes(activeSubtab) ? this._storageRoomOptionsFromRooms(roomsAll, moveToDefault) : [],
     logRows: activeSubtab === "log" ? this._storageLogRows(holding, roomsAll) : [],
-    resourceOptions: selectableResourceOptions,
-    defaultResourceId: defaultResourceOption.value,
-    defaultResourceLabel: defaultResourceOption.label,
     actorOptions: [], hasActorOptions: false, targetActor,
     searchQuery: String(this.storageSearchQuery ?? ""), searchRows: this._storageSearchRows(holding, roomsAll, hiddenRooms),
     notes: holding?.storage?.notes ?? "",

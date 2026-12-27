@@ -56,12 +56,14 @@
 .fbls-storage-log-row strong { text-align: right; font-size: 0.92rem; }
 .fbls-storage-log-row.positive strong { color: var(--fbls-success); }
 .fbls-storage-log-row.negative strong { color: var(--fbls-danger); }
-@media (max-width: 1050px) {
+@container fbls-storage (max-width: 1050px) {
   .fbls-storage-log-row { grid-template-columns: minmax(7rem, 1fr) minmax(6rem, .8fr) minmax(8rem, 1fr) 4.6rem; }
   .fbls-storage-log-row .source,
   .fbls-storage-log-row .note { grid-column: span 2; }
 }
-@media (max-width: 620px) {
+@container fbls-storage (max-width: 620px) {
   .fbls-storage-log-row { grid-template-columns: 1fr; }
+  .fbls-storage-log-row .source,
+  .fbls-storage-log-row .note { grid-column: auto; }
   .fbls-storage-log-row strong { text-align: left; }
 }

@@ -159,7 +159,7 @@ const countryMeta = {
   sirosten: {
     conditionId: "reconstruction", tradeRegime: "regulated-open", taxRate: 0.06, priceFactor: 1.02, stockFactor: 1.08, deliveryFactor: 0.95, timeFactor: 0.9, riskFactor: 0.95,
     description: "882 П.П.: восстановившаяся парламентская республика, крупнейший военный рынок Гристона. Регулярная армия массово закупает казнозарядное оружие, порох, металл и провиант.",
-    rules: [rule("siro-arms", "Республиканские арсеналы", "produce", ["gunpowder", "cartridges", "lead", "steel", "military-supply"], 1.8, 0.86, 0.9), rule("siro-rebuild", "Восстановление после войн", "consume", ["construction", "tools", "machine-parts"], 1.25, 1.08, 1.15)],
+    rules: [rule("siro-arms", "Республиканские арсеналы", "produce", ["explosive", "ammunition", "steel", "military-supply"], 1.8, 0.86, 0.9), rule("siro-rebuild", "Восстановление после войн", "consume", ["construction", "tools", "machine-parts"], 1.25, 1.08, 1.15)],
     extras: [["gunpowder", 28, 150], ["cartridges", 34, 130], ["steel", 42, 120], ["machine-parts", 68, 80], ["telegraph-components", 135, 45]]
   },
   izuaver: {
@@ -183,13 +183,13 @@ const countryMeta = {
   tiribor: {
     conditionId: "stable", tradeRegime: "licensed-guilds", taxRate: 0.07, priceFactor: 1.06, stockFactor: 1.05, deliveryFactor: 1.1, timeFactor: 1.12, riskFactor: 0.9,
     description: "Закрытый клановый рынок руды, металлов, камня, драгоценностей и точного оружейного ремесла. Продажа иностранцам идёт через лицензированные гильдии.",
-    rules: [rule("tir-metals", "Глубинные шахты", "produce", ["metal", "ore", "gem", "coal"], 1.8, 0.82, 0.8), rule("tir-guilds", "Гильдейская лицензия", "adjust", ["tools", "machine-parts", "gunpowder"], 0.75, 1.2, 0.8)],
+    rules: [rule("tir-metals", "Глубинные шахты", "produce", ["metal", "ore", "gem", "coal"], 1.8, 0.82, 0.8), rule("tir-guilds", "Гильдейская лицензия", "adjust", ["tools", "machine-parts", "explosive"], 0.75, 1.2, 0.8)],
     extras: [["pig-iron", 24, 240], ["wrought-iron", 38, 150], ["steel", 48, 90], ["coal", 9, 260], ["gemstones", 160, 55], ["tools", 48, 120]]
   },
   yaknizem: {
     conditionId: "war-mobilization", tradeRegime: "open-air-corridor", taxRate: 0.05, priceFactor: 1.04, stockFactor: 1.08, deliveryFactor: 0.84, timeFactor: 0.76, riskFactor: 1.14,
     description: "Воинственное ханство и свободный воздушный коридор. Рада Купаловых поддерживает перевалку грузов, пока уделы покупают оружие, картофель, мясо и спирт.",
-    rules: [rule("yak-food", "Хуторской избыток", "produce", ["potatoes", "pork", "spirits", "meat"], 1.55, 0.86, 1), rule("yak-war", "Ежегодная борьба за ханство", "consume", ["gunpowder", "cartridges", "steel", "military-supply"], 1.35, 1.15, 1.25)],
+    rules: [rule("yak-food", "Хуторской избыток", "produce", ["potatoes", "pork", "spirits", "meat"], 1.55, 0.86, 1), rule("yak-war", "Ежегодная борьба за ханство", "consume", ["explosive", "ammunition", "steel", "military-supply"], 1.35, 1.15, 1.25)],
     extras: [["potatoes", 4, 340], ["pork", 15, 180], ["spirits", 20, 140], ["gunpowder", 34, 120], ["cartridges", 39, 90], ["rope", 24, 190]]
   },
   "horslia-ontakva": {
@@ -243,13 +243,13 @@ const countryMeta = {
   "royu-sageki": {
     conditionId: "sealed-borders", tradeRegime: "closed-sanctions", taxRate: 0.12, priceFactor: 1.22, stockFactor: 0.82, deliveryFactor: 1.7, timeFactor: 1.5, riskFactor: 2,
     description: "882 П.П.: границы закрыты. Государство угрожает возмездием перевозчикам и покупателям грузов из Ройу Мидеки. Внутренний рынок милитаризован и недоступен обычной внешней торговле.",
-    rules: [rule("sageki-war", "Государственный военный заказ", "produce", ["steel", "gunpowder", "cartridges", "weapons", "military-supply"], 1.9, 0.9, 0.7), rule("sageki-closed", "Закрытые границы", "restrict", ["all"], 0, 5, 2)],
+    rules: [rule("sageki-war", "Государственный военный заказ", "produce", ["steel", "explosive", "ammunition", "weapon", "military-supply"], 1.9, 0.9, 0.7), rule("sageki-closed", "Закрытые границы", "restrict", ["all"], 0, 5, 2)],
     extras: [["steel", 44, 180], ["gunpowder", 31, 220], ["cartridges", 31, 190], ["machine-parts", 62, 100], ["rice", 9, 280]]
   },
   "royu-mideki": {
     conditionId: "war-mobilization", tradeRegime: "decentralized-open", taxRate: 0.02, priceFactor: 1.04, stockFactor: 0.92, deliveryFactor: 1.22, timeFactor: 1.1, riskFactor: 1.55,
     description: "Децентрализованная каррия свободных семей. Торговля открыта, но война, частные заставы и угроза санкций Сагеки делают перевозки дорогими и опасными.",
-    rules: [rule("mideki-farms", "Свободные коммуны", "produce", ["rice", "edible", "tea"], 1.45, 0.88, 1), rule("mideki-workshops", "Пороховой берег", "produce", ["gunpowder", "cartridges", "tools", "machine-parts"], 1.55, 0.92, 1.3)],
+    rules: [rule("mideki-farms", "Свободные коммуны", "produce", ["rice", "edible", "tea"], 1.45, 0.88, 1), rule("mideki-workshops", "Пороховой берег", "produce", ["explosive", "ammunition", "tools", "machine-parts"], 1.55, 0.92, 1.3)],
     extras: [["rice", 8, 320], ["gunpowder", 33, 160], ["cartridges", 35, 140], ["tools", 49, 130], ["machine-parts", 66, 90], ["tea", 18, 150]]
   }
 };
@@ -295,12 +295,13 @@ const specialty = (id, label, category, description, rules) => ({
 });
 const produce = (id, tags, stockFactor = 1.8, priceFactor = 0.88, volatilityFactor = 0.95) => ({ id: `${id}-output`, label: "Местная продукция", mode: "produce", targetTags: tags, resourceIds: [], stockFactor, priceFactor, volatilityFactor, active: true });
 const consume = (id, tags, stockFactor = 0.72, priceFactor = 1.2, volatilityFactor = 1.15) => ({ id: `${id}-input`, label: "Местный спрос", mode: "consume", targetTags: tags, resourceIds: [], stockFactor, priceFactor, volatilityFactor, active: true });
+const adjust = (id, tags, stockFactor = 1, priceFactor = 1, volatilityFactor = 1) => ({ id: `${id}-output`, label: "Рыночный режим", mode: "adjust", targetTags: tags, resourceIds: [], stockFactor, priceFactor, volatilityFactor, active: true });
 const customSpecialties = [
   specialty("art-market", "Художественный рынок", "Культура", "Картины, пигменты, бумага и предметы роскоши.", [produce("art-market", ["art", "paper", "dye", "luxury"], 1.55, 0.92)]),
-  specialty("artillery", "Артиллерийское производство", "Военная промышленность", "Орудия, боеприпасы и тяжёлая металлообработка.", [produce("artillery", ["weapon", "ammunition", "cartridges", "military-supply"], 1.7, 0.9), consume("artillery", ["metal", "fuel", "chemical"])]),
+  specialty("artillery", "Артиллерийское производство", "Военная промышленность", "Орудия, боеприпасы и тяжёлая металлообработка.", [produce("artillery", ["weapon", "ammunition", "military-supply"], 1.7, 0.9), consume("artillery", ["metal", "fuel", "chemical"])]),
   specialty("bombed-capital", "Разбомбленный столичный рынок", "Кризис", "Руины дают лом, но жизненно важные товары и стройматериалы в дефиците.", [produce("bombed-capital", ["metalwork", "masonry"], 1.9, 0.78, 1.6), consume("bombed-capital", ["construction", "food", "edible", "medicine", "fuel"], 0.42, 1.45, 1.6)]),
   specialty("captured-goods", "Захваченные товары", "Нерегулярная торговля", "Трофеи и конфискованные грузы: дёшево, непредсказуемо и с правовым риском.", [produce("captured-goods", ["captured-goods", "salvage", "metal", "tools", "weapon"], 1.45, 0.82, 1.8)]),
-  specialty("cartridges", "Патронное производство", "Военная промышленность", "Серийный выпуск унитарных патронов для казнозарядного оружия.", [produce("cartridges", ["cartridges", "ammunition"], 2.1, 0.82), consume("cartridges", ["lead", "copper", "gunpowder", "metal"])]),
+  specialty("cartridges", "Патронное производство", "Военная промышленность", "Серийный выпуск унитарных патронов для казнозарядного оружия.", [produce("cartridges", ["ammunition"], 2.1, 0.82), consume("cartridges", ["nonferrous", "copper", "explosive", "metal"])]),
   specialty("electrical-industry", "Электротехническая промышленность", "Передовая технология", "Провод, элементы, изоляторы и редкие электрические приборы.", [produce("electrical-industry", ["electrical", "conductor", "telegraph"], 1.8, 0.88), consume("electrical-industry", ["copper", "glass", "chemical", "machine-parts"])]),
   specialty("fish-oil", "Вытапливание рыбьего жира", "Пищевая переработка", "Технический, ламповый и лекарственный рыбий жир.", [produce("fish-oil", ["fish-oil", "oil", "lamp-fuel"], 1.9, 0.84), consume("fish-oil", ["fish", "fuel", "barrel"])]),
   specialty("gem-mines", "Самоцветные копи", "Добыча", "Малые партии драгоценных и поделочных камней.", [produce("gem-mines", ["gem", "precious", "luxury"], 1.55, 0.9, 1.25), consume("gem-mines", ["tools", "fuel", "food"])]),
@@ -311,7 +312,7 @@ const customSpecialties = [
   specialty("observatory", "Обсерватории и навигационные станции", "Наука", "Спрос на точные приборы, стекло, карты и бумагу.", [produce("observatory", ["paper", "writing", "technology"], 1.3, 0.95), consume("observatory", ["instrument", "glass", "paper", "electrical"])]),
   specialty("olive-groves", "Оливковые рощи", "Сельское хозяйство", "Масличные плоды для пищи, мыла и ламп.", [produce("olive-groves", ["olive", "organic", "oil"], 2, 0.84), consume("olive-groves", ["tools", "barrel"])]),
   specialty("olive-oil", "Маслобойни", "Пищевая переработка", "Пищевое, ламповое и мыловаренное масло.", [produce("olive-oil", ["olive-oil", "oil", "edible"], 1.8, 0.86), consume("olive-oil", ["olive", "glass", "barrel"])]),
-  specialty("permit-market", "Лицензионный рынок", "Торговый режим", "Покупка возможна лишь через разрешённого фактора; ассортимент узок и дорог.", [produce("permit-market", ["all"], 0.48, 1.28, 0.75)]),
+  specialty("permit-market", "Лицензионный рынок", "Торговый режим", "Покупка возможна лишь через разрешённого фактора; ассортимент узок и дорог.", [adjust("permit-market", ["all"], 0.48, 1.28, 0.75)]),
   specialty("refugee-market", "Рынок беженцев", "Кризис", "Сильный спрос на дешёвую пищу, одежду, лекарства и временное жильё.", [consume("refugee-market", ["food", "edible", "cloth", "medicine", "construction"], 0.5, 1.32, 1.35)]),
   specialty("tea", "Чайные хозяйства", "Сельское хозяйство", "Чайный лист и сушёные смеси для внутреннего и внешнего рынка.", [produce("tea", ["tea"], 2, 0.84), consume("tea", ["paper", "wood", "tools"])]),
   specialty("telegraph", "Телеграфный узел", "Связь", "Распространённая сеть связи создаёт запас провода, реле и линейных инструментов.", [produce("telegraph", ["telegraph", "copper-wire"], 1.55, 0.91), consume("telegraph", ["copper", "glass", "electrical"])]),
@@ -472,7 +473,7 @@ const org = (id, label, description, countriesForMerchant = [], merchantTags = [
 const openCountries = Object.keys(countryMeta).filter((id) => id !== "royu-sageki");
 const organizations = [
   org("free-trade-league", "Свободная Торговая Лига", "Межгосударственная сеть независимых факторов, страховщиков и перевозчиков. Сильнее всего представлена в открытых портах; в Сагеки не работает.", openCountries, [], openCountries, ["caravan", "rail", "airship"]),
-  org("sirosten-republican-arsenals", "Республиканские арсеналы Сиростьена", "Казённые и подрядные оружейные заводы регулярной армии.", ["sirosten"], ["weapons", "gunpowder", "cartridges", "steel", "military-supply"]),
+  org("sirosten-republican-arsenals", "Республиканские арсеналы Сиростьена", "Казённые и подрядные оружейные заводы регулярной армии.", ["sirosten"], ["weapon", "explosive", "ammunition", "steel", "military-supply"]),
   org("izuaver-merchant-chamber", "Изуаверская купеческая палата", "Банкиры, оптовики и складские дома мирового торгового центра.", ["izuaver", "dihtbeir", "lezhnizem", "sangren"], ["luxury", "crystal", "spices", "textile"], ["izuaver", "sangren"], ["airship"]),
   org("lezhnizem-clan-convoys", "Клановые обозы Лежниземья", "Договорная сеть лесных кланов и сухопутных перевозчиков.", ["lezhnizem"], ["wood", "organic", "livestock"], ["lezhnizem", "tiribor", "dihtbeir"], ["caravan"]),
   org("dihtbeir-monastery-markets", "Монастырские рынки Дихтбейра", "Учёные и монастырские хозяйства продают книги, травы, лекарства и простые припасы.", ["dihtbeir"], ["medicine", "paper", "herbal", "edible"]),
@@ -485,14 +486,14 @@ const organizations = [
   org("amalfi-merchant-guilds", "Купеческие гильдии Амальфи", "Вино, масло, мрамор, дорогие ткани и портовая торговля.", ["sangren", "izuaver", "novand"], ["wine", "oil", "marble", "luxury"], ["sangren", "izuaver", "novand", "boltrask"], ["airship"]),
   org("novand-wine-syndicate", "Новандский винный синдикат", "Раздробленные хозяйства, чьи валютные поступления финансируют воюющих королей.", ["novand"], ["wine", "grapes", "barrel"]),
   org("riud-crystal-shipyard-board", "Правление кристаллической верфи Риюда", "Оставшиеся специалисты верфи продают ремонт, детали и лицензированные корабельные ядра.", ["novand"], ["crystal", "shipbuilding", "strategic"]),
-  org("kaldvelg-prize-council", "Призовой совет Кальдвельга", "Государственные факторы железной древесины, горных материалов и захваченных грузов.", ["kaldvelg"], ["ironwood", "stone", "ore", "captured-goods"]),
+  org("kaldvelg-prize-council", "Призовой совет Кальдвельга", "Государственные факторы железной древесины, горных материалов и захваченных грузов.", ["kaldvelg"], ["rare-wood", "stone", "ore", "captured-goods"]),
   org("naerder-licensed-factors", "Лицензированные факторы Наэрдера", "Узкий круг торговцев с разрешением на операции в изолированном государстве.", ["naerder"], ["crystal", "chemical", "rare", "luxury"], ["naerder"], ["airship", "caravan"]),
-  { ...org("zulfia-smugglers", "Контрабандисты Зульфии", "Скрытая сеть, обходящая разрешения Наэрдера и санкционные границы.", ["naerder", "sarroyo", "royu-mideki"], ["restricted", "weapons", "crystal", "luxury"], ["naerder", "sarroyo", "royu-mideki"], ["airship", "caravan"]), visibility: "gm" },
-  org("boltrask-imperial-industrial", "Болтраскская имперская промышленная компания", "Сталь, уголь, оружие, сельскохозяйственные машины и колониальные контракты.", ["boltrask"], ["metal", "fuel", "weapons", "machine-parts"]),
+  { ...org("zulfia-smugglers", "Контрабандисты Зульфии", "Скрытая сеть, обходящая разрешения Наэрдера и санкционные границы.", ["naerder", "sarroyo", "royu-mideki"], ["restricted", "weapon", "crystal", "luxury"], ["naerder", "sarroyo", "royu-mideki"], ["airship", "caravan"]), visibility: "gm" },
+  org("boltrask-imperial-industrial", "Болтраскская имперская промышленная компания", "Сталь, уголь, оружие, сельскохозяйственные машины и колониальные контракты.", ["boltrask"], ["metal", "fuel", "weapon", "machine-parts"]),
   org("sarroyo-five-families", "Торговые дома Пяти Семей", "Семейные монополии на бумагу, искусство, импорт и частную охрану.", ["sarroyo"], ["paper", "art", "luxury", "textile"]),
   org("sarroyo-tsukami-cooperative", "Кооператив цуками", "Сельские производители волокна, бумаги и дешёвых тканей.", ["sarroyo"], ["tsukami", "paper", "textile"]),
-  org("sageki-state-arsenal", "Государственный арсенал Сагеки", "Внутренняя милитаризованная система снабжения; для внешнего покупателя недоступна.", ["royu-sageki"], ["weapons", "cartridges", "steel", "military-supply"]),
-  org("mideki-free-factors", "Свободные факторы Мидеки", "Разрозненные торговые дома коммун, принимающие высокий санкционный риск.", ["royu-mideki"], ["rice", "tea", "gunpowder", "tools"], ["royu-mideki", "boltrask", "sarroyo"], ["caravan", "airship"])
+  org("sageki-state-arsenal", "Государственный арсенал Сагеки", "Внутренняя милитаризованная система снабжения; для внешнего покупателя недоступна.", ["royu-sageki"], ["weapon", "ammunition", "steel", "military-supply"]),
+  org("mideki-free-factors", "Свободные факторы Мидеки", "Разрозненные торговые дома коммун, принимающие высокий санкционный риск.", ["royu-mideki"], ["rice", "tea", "explosive", "tools"], ["royu-mideki", "boltrask", "sarroyo"], ["caravan", "airship"])
 ];
 
 // Keep a meaningful residual for independent merchants and carriers. The runtime

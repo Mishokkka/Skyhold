@@ -90,7 +90,7 @@
   box-shadow: 0 0 0 1px var(--fbls-panel-strong) inset;
 }
 
-@media (max-width: 720px) {
+@container fbls-storage (max-width: 720px) {
   .fbls-storage-tabs-row { align-items: stretch; }
   .fbls-money-stepper { grid-template-columns: 1.5rem minmax(2.5rem, 1fr) 1.5rem; }
 }

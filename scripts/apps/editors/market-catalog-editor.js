@@ -218,7 +218,7 @@ export class SkyholdMarketCatalogEditor extends FloatingTooltipsMixin(PendingFie
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const data = SkyholdData.get();
+    const data = SkyholdData.view();
     const locations = data?.catalog?.eventRegions ?? [];
     const economy = normalizeMarketEconomy(data?.catalog?.marketEconomy, { locations });
     const resources = allResourceDefs({ catalogRows: data?.catalog?.resources });
