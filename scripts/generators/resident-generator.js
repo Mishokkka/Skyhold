@@ -1,3 +1,4 @@
+import { DEFAULT_RACES_CATALOG } from "../data/races.js";
 import { CULTURE_NAMES, CULTURE_PROFILES } from "./name-pools.js";
 import {
   TRAIT_BY_NAME,
@@ -100,10 +101,13 @@ export function generatorOptionSets(config = {}) {
 
 function generateResident({ culture, arrival, ageMode, traitMode }) {
   const profile = CULTURE_PROFILES[culture] ?? CULTURE_PROFILES["Нованд"];
-  const sex = chance(50) ? "М" : "Ж";
-  const firstName = pick(sex === "М" ? profile.male : profile.female);
-  const surname = pick(profile.surnames);
   const raceData = rollRace(profile.raceWeights);
+  const sex = raceData.sexMode === "neutral" ? "Н" : (chance(50) ? "М" : "Ж");
+  const namePool = sex === "Н"
+    ? [...(profile.male ?? []), ...(profile.female ?? [])]
+    : (sex === "М" ? profile.male : profile.female);
+  const firstName = pick(namePool);
+  const surname = pick(profile.surnames);
   const age = rollAge(ageMode, raceData.race, arrival);
   const ageGroup = ageGroupFromAge(age, raceData.label, raceData.subrace);
   const attributes = rollAttributes(ageGroup, arrival);
@@ -156,21 +160,36 @@ function randomCulture() {
   return pick(CULTURE_NAMES);
 }
 
+const DEFAULT_RACE_BY_ID = new Map(DEFAULT_RACES_CATALOG.map((row) => [row.id, row]));
+
 function rollRace(weights = {}) {
-  const pickKey = weightedPick({ human: 80, elf: 12, dwarf: 5, other: 3, ...weights });
-  if (pickKey === "human") return { race: "human", label: "Человек", subrace: weightedPick({ "Гвирл": 90, "Конкист": 10 }) };
-  if (pickKey === "elf") return { race: "elf", label: "Эльф", subrace: weightedPick({ "Сенхедир": 75, "Аркандар": 25 }) };
-  if (pickKey === "dwarf") return { race: "dwarf", label: "Дварф", subrace: weightedPick({ "Висверт": 80, "Галстер": 20 }) };
-  return pick([
-    { race: "thinOrc", label: "Орк (тонкий)", subrace: "-" },
-    { race: "goblin", label: "Гоблин", subrace: "-" },
-    { race: "volkolak", label: "Волколак", subrace: "-" }
-  ]);
+  const source = weights && typeof weights === "object" ? weights : {};
+  const hasExplicit = Object.keys(source).some((key) => Number(source[key]) > 0);
+  const pool = hasExplicit
+    ? source
+    : { human: 79, elf: 7.7, halfElf: 3.3, dwarf: 6, thinOrc: 1, goblin: 1.2, volkolak: 0.6, halfling: 1, mortar: 0.2 };
+  const pickKey = weightedPick(pool);
+  const raceKey = pickKey === "other"
+    ? pick(["thinOrc", "goblin", "volkolak", "halfling"])
+    : (DEFAULT_RACE_BY_ID.has(pickKey) ? pickKey : "human");
+  const def = DEFAULT_RACE_BY_ID.get(raceKey) ?? DEFAULT_RACE_BY_ID.get("human");
+  const subraceEntries = Object.entries(def?.subraces ?? {}).filter(([, weight]) => Number(weight) > 0);
+  const subrace = subraceEntries.length ? weightedPick(def.subraces) : "-";
+  return {
+    race: def.id,
+    label: def.label,
+    subrace,
+    sexMode: def.sexMode === "neutral" ? "neutral" : "binary"
+  };
 }
 
 function rollAge(mode, raceKey, arrival) {
-  const group = rollAgeGroup(mode, raceKey, arrival);
   const t = ageThresholdsFor(raceKey);
+  if (t.adult <= 0 && t.young <= 0) {
+    const group = mode === "young" ? "Вз" : weightedPick({ "Вз": 75, "Ст": 25 });
+    return group === "Ст" ? randomInt(t.old, t.max) : randomInt(1, Math.max(1, t.old - 1));
+  }
+  const group = rollAgeGroup(mode, raceKey, arrival);
   if (group === "Ре") return randomInt(0, Math.max(0, t.young - 1));
   if (group === "Мл") return randomInt(t.young, Math.max(t.young, t.adult - 1));
   if (group === "Ст") return randomInt(t.old, t.max);
@@ -261,19 +280,37 @@ function rollTraits(mode, { ordinaryTraits = true } = {}) {
 }
 
 function rollBelief(profile, race) {
-  if (race === "dwarf" && chance(70)) return "Рамбар";
-  if (race === "elf" && chance(65)) return "Тримунэлия";
-  return weightedPick(profile.beliefs ?? { "Ржавый": 60, "Народные святыни": 20, "Скепсис": 20 });
+  const def = DEFAULT_RACE_BY_ID.get(race);
+  const ownFaiths = def?.ownFaithWeights ?? {};
+  const hasOwnFaiths = Object.values(ownFaiths).some((weight) => Number(weight) > 0);
+  const countrySharePct = Number.isFinite(Number(def?.countrySharePct)) ? Number(def.countrySharePct) : 100;
+  if (hasOwnFaiths && !chance(countrySharePct)) {
+    return weightedPick(ownFaiths);
+  }
+  return weightedPick(profile.beliefs ?? { "Стальная Вера (Ржавый)": 60, "Прочие религии": 20, "Критики": 20 });
 }
 
+const MORTAR_APPEARANCE_BITS = [
+  "потёртые латунные пластины корпуса", "тёмный воронёный панцирь со следами ремонта",
+  "ровный матовый металлический корпус", "узкие световые прорези вместо глаз",
+  "гравированные номера на плечевых щитках", "тихий мерный шорох сочленений"
+];
+
 function buildAppearance(raceData, ageGroup) {
+  if (raceData.race === "mortar") {
+    const bits = [pick(MORTAR_APPEARANCE_BITS), pick(MORTAR_APPEARANCE_BITS), "механическая выправка"];
+    if (ageGroup === "Ст") bits.push("следы многовековой патины и латок");
+    return Array.from(new Set(bits)).join(", ");
+  }
   const bits = [pick(FACE_BITS), pick(HAIR_BITS), pick(BUILD_BITS)];
   if (chance(70)) bits.push(pick(MARK_BITS));
   if (raceData.race === "elf") bits.push("удлиненные черты лица");
+  if (raceData.race === "halfElf") bits.push("чуть заостренные уши и мягкие черты");
   if (raceData.race === "dwarf") bits.push("плотная посадка корпуса");
   if (raceData.race === "thinOrc") bits.push("сухая жилистая фигура");
   if (raceData.race === "goblin") bits.push("маленький рост и крупные глаза");
   if (raceData.race === "volkolak") bits.push("звериная пластика и густые волосы");
+  if (raceData.race === "halfling") bits.push("невысокий рост и живой взгляд");
   if (ageGroup === "Ст") bits.push("глубокие морщины");
   if (ageGroup === "Ре") bits.push("детские округлые черты");
   return Array.from(new Set(bits)).join(", ");

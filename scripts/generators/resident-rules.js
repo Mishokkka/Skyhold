@@ -58,10 +58,13 @@ export function adjustResidentAttributesForAgeTransition(attrs = {}, fromGroup =
 export const AGE_THRESHOLDS = {
   human: { young: 18, adult: 30, old: 55, max: 70 },
   elf: { young: 18, adult: 30, old: 90, max: 200 },
-  dwarf: { young: 30, adult: 60, old: 100, max: 130 },
+  halfElf: { young: 16, adult: 26, old: 80, max: 85 },
+  dwarf: { young: 30, adult: 60, old: 100, max: 140 },
   thinOrc: { young: 10, adult: 20, old: 30, max: 40 },
   goblin: { young: 10, adult: 20, old: 30, max: 40 },
-  volkolak: { young: 15, adult: 25, old: 40, max: 50 }
+  volkolak: { young: 15, adult: 25, old: 40, max: 55 },
+  halfling: { young: 18, adult: 30, old: 55, max: 70 },
+  mortar: { young: 0, adult: 0, old: 120, max: 200 }
 };
 
 export function raceKeyFromResident(person = {}) {
@@ -70,11 +73,14 @@ export function raceKeyFromResident(person = {}) {
 
 export function raceKeyFromRace(race = "", subrace = "") {
   const raw = `${race} ${subrace}`.toLowerCase();
+  if (raw.includes("полуэльф") || raw.includes("halfelf") || raw.includes("half-elf")) return "halfElf";
   if (raw.includes("эльф")) return "elf";
   if (raw.includes("дварф")) return "dwarf";
   if (raw.includes("гоблин")) return "goblin";
   if (raw.includes("волколак")) return "volkolak";
   if (raw.includes("орк")) return "thinOrc";
+  if (raw.includes("полурослик") || raw.includes("halfling")) return "halfling";
+  if (raw.includes("мортар") || raw.includes("mortar")) return "mortar";
   return "human";
 }
 
@@ -187,11 +193,18 @@ export function workerTypeStyleFromAttributes(attrs = {}) {
 }
 
 export function normalizeBelief(value = "") {
-  const raw = String(value ?? "").trim();
+  const raw = String(value ?? "").replace(/\s+/g, " ").trim();
   const low = raw.toLowerCase();
   if (!raw) return "";
-  if (low.includes("млад")) return "Младой";
-  if (low.includes("ржав")) return "Ржавый";
-  if (low === "стальная вера" || low.includes("стальн")) return "Ржавый";
+  if (low === "стальная вера (младой)" || low === "младой" || (low.includes("стальн") && low.includes("млад"))) return "Стальная Вера (Младой)";
+  if (low === "стальная вера (ржавый)" || low === "ржавый" || low === "стальная вера" || (low.includes("стальн") && low.includes("ржав"))) return "Стальная Вера (Ржавый)";
+  if (low === "багровая щука (андриаты)" || low.includes("андриат")) return "Багровая Щука (Андриаты)";
+  if (low === "багровая щука (янтарная)" || low === "багровая щука" || (low.includes("щук") && low.includes("янтар"))) return "Багровая Щука (Янтарная)";
+  if (low === "тримунэлия" || low.includes("тримун")) return "Тримунэлия";
+  if (low === "рамбар") return "Рамбар";
+  if (low === "фаэлиранство" || low.includes("фаэлиран")) return "Фаэлиранство";
+  if (low === "критики" || low === "скепсис") return "Критики";
+  if (low === "прочие религии" || low === "народные святыни" || low === "народные духи" || low === "культ предков") return "Прочие религии";
+  if (low === "замуд") return "Замуд";
   return raw;
 }

@@ -466,7 +466,9 @@ function checkMarketBoundaries() {
   assert.match(gmTemplate, /gm\.modifiers\.marketConnectionsLevel/, "the GM tab must expose manual settlement URS");
   assert.match(resourceCore, /marketAccessDifficulty/, "resource catalog rows must own an editable market-access difficulty");
   assert.equal(tradePack.install?.replaceResources, true, "the clean trade-network import must clear the previous user resource catalog");
-  assert.equal((tradePack.content?.regions ?? []).reduce((sum, row) => sum + (row.marketLinks?.length ?? 0), 0), 0, "the clean trade-network import must not invent route links");
+  assert.equal(tradePack.install?.replaceBanks, true, "the clean trade-network import must install the curated bank catalog cleanly");
+  assert.equal((tradePack.content?.banks ?? []).length, 6, "the v17 trade-network import must carry the 6 curated lore banks");
+  assert.equal((tradePack.content?.regions ?? []).reduce((sum, row) => sum + (row.marketLinks?.length ?? 0), 0), 115, "the v17 trade-network import must ship the 115 curated trade routes");
   assert.ok((tradePack.content?.resources ?? []).every((row) => Number.isInteger(row.marketAccessDifficulty)), "every imported material must define URS difficulty");
   assert.match(providers, /export function allocateQuoteToMerchantProviders\b/, "provider engine must split stock between companies and independent merchants");
   assert.match(providers, /export function carrierProvidersForRoute\b/, "provider engine must resolve transport companies independently from merchants");

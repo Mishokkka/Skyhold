@@ -4,9 +4,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDefaultMarketEconomy, DEFAULT_MARKET_BASE_OFFERS, DEFAULT_MARKET_CONDITIONS, DEFAULT_MARKET_SIZE_PROFILES, DEFAULT_MARKET_SPECIALTIES } from "../data/market/economy.js";
 import { createDefaultRacesCatalog } from "../data/races.js";
+import { validateBankCatalog } from "../data/banks.js";
 import { parseCurrencyCopper } from "../core/currency.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeResourceCatalogRow } from "../core/resources.js";
 import { canonicalResourceId } from "./market-pack-resource-ids.mjs";
+import {
+  AIR_ISLANDS_COUNTRY_DEMOGRAPHICS,
+  AIR_ISLANDS_LOCATION_META,
+  AIR_ISLANDS_NODES,
+  AIR_ISLANDS_ROUTES,
+  buildAirIslandsBanks,
+  buildAirIslandsOrganizations
+} from "./air-islands-v17-world-data.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const libraryPath = path.join(root, "examples/content-packs/air-islands-materials-and-country-markets.json");
@@ -15,7 +24,7 @@ const library = JSON.parse(readFileSync(libraryPath, "utf8"));
 const previousNetwork = JSON.parse(readFileSync(networkPath, "utf8"));
 const LIBRARY_SOURCE = "fbl-skyhold.air-islands-market-library";
 const NETWORK_SOURCE = "fbl-skyhold.air-islands-trade-template";
-const CONTENT_VERSION = 16;
+const CONTENT_VERSION = 17;
 const KM_PER_PIXEL = 600 / 874;
 
 const hasOwn = (row, key) => Object.prototype.hasOwnProperty.call(row ?? {}, key);
@@ -255,136 +264,7 @@ const countryMeta = {
   }
 };
 
-const countryDemographics = {
-  sirosten: {
-    population: {
-      cultures: { "Сиростьен": 82, "Изуавер": 8, "Сангрен": 6, "Нованд": 4 },
-      races: { human: 82, elf: 10, dwarf: 5, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Ржавый": 58, "Скепсис": 16, "Народные святыни": 10, "Тримунэлия": 8, "Рамбар": 5, "Багровая Щука": 3 }
-    },
-    arrivals: { localSharePct: 75, neighborSharePct: 20, arrivalWeights: { settlers: 24, workers: 34, refugees: 14, specialists: 18, crew: 10 } }
-  },
-  izuaver: {
-    population: {
-      cultures: { "Изуавер": 58, "Сангрен": 10, "Сиростьен": 8, "Флеченранд": 8, "Лежнизем": 6, "Болтраск": 6, "Сарройо": 4 },
-      races: { human: 72, elf: 16, dwarf: 8, thinOrc: 1, goblin: 2, volkolak: 1 },
-      faiths: { "Ржавый": 38, "Скепсис": 18, "Тримунэлия": 18, "Народные святыни": 12, "Рамбар": 8, "Багровая Щука": 6 }
-    },
-    arrivals: { localSharePct: 55, neighborSharePct: 30, arrivalWeights: { settlers: 15, workers: 25, refugees: 15, specialists: 25, crew: 20 } }
-  },
-  lezhnizem: {
-    population: {
-      cultures: { "Лежнизем": 86, "Тиробор": 6, "Дихтбейр": 4, "Изуавер": 4 },
-      races: { human: 68, elf: 22, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Тримунэлия": 36, "Ржавый": 28, "Народные святыни": 20, "Рамбар": 10, "Скепсис": 6 }
-    },
-    arrivals: { localSharePct: 82, neighborSharePct: 14, arrivalWeights: { settlers: 40, workers: 30, refugees: 12, specialists: 12, crew: 6 } }
-  },
-  dihtbeir: {
-    population: {
-      cultures: { "Дихтбейр": 92, "Лежнизем": 4, "Изуавер": 4 },
-      races: { human: 86, elf: 6, dwarf: 5, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Багровая Щука": 76, "Ржавый": 8, "Народные святыни": 6, "Скепсис": 4, "Тримунэлия": 3, "Рамбар": 3 }
-    },
-    arrivals: { localSharePct: 86, neighborSharePct: 10, arrivalWeights: { settlers: 36, workers: 28, refugees: 16, specialists: 14, crew: 6 } }
-  },
-  tiribor: {
-    population: {
-      cultures: { "Тиробор": 85, "Лежнизем": 6, "Якнизем": 5, "Хорслия": 4 },
-      races: { human: 70, elf: 20, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Тримунэлия": 52, "Народные святыни": 18, "Ржавый": 18, "Рамбар": 8, "Скепсис": 4 }
-    },
-    arrivals: { localSharePct: 80, neighborSharePct: 15, arrivalWeights: { settlers: 20, workers: 42, refugees: 8, specialists: 22, crew: 8 } }
-  },
-  yaknizem: {
-    population: {
-      cultures: { "Якнизем": 82, "Тиробор": 6, "Хорслия": 6, "Онтаква": 6 },
-      races: { human: 78, elf: 13, dwarf: 6, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Ржавый": 40, "Тримунэлия": 25, "Народные святыни": 22, "Рамбар": 6, "Скепсис": 7 }
-    },
-    arrivals: { localSharePct: 74, neighborSharePct: 20, arrivalWeights: { settlers: 24, workers: 26, refugees: 16, specialists: 14, crew: 20 } }
-  },
-  "horslia-ontakva": {
-    population: {
-      cultures: { "Хорслия": 48, "Онтаква": 44, "Флеченранд": 4, "Якнизем": 4 },
-      races: { human: 75, elf: 15, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Тримунэлия": 46, "Ржавый": 26, "Народные святыни": 12, "Рамбар": 8, "Скепсис": 8 }
-    },
-    arrivals: { localSharePct: 76, neighborSharePct: 18, arrivalWeights: { settlers: 28, workers: 32, refugees: 10, specialists: 20, crew: 10 } }
-  },
-  fletchenrand: {
-    population: {
-      cultures: { "Флеченранд": 84, "Хорслия": 6, "Изуавер": 5, "Сангрен": 5 },
-      races: { human: 80, elf: 8, dwarf: 9, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Ржавый": 48, "Скепсис": 18, "Рамбар": 12, "Народные святыни": 10, "Тримунэлия": 7, "Багровая Щука": 5 }
-    },
-    arrivals: { localSharePct: 72, neighborSharePct: 22, arrivalWeights: { settlers: 14, workers: 40, refugees: 12, specialists: 24, crew: 10 } }
-  },
-  sangren: {
-    population: {
-      cultures: { "Сангрен": 84, "Изуавер": 7, "Нованд": 6, "Флеченранд": 3 },
-      races: { human: 88, elf: 7, dwarf: 3, thinOrc: 1, goblin: 1 },
-      faiths: { "Ржавый": 78, "Младой": 10, "Скепсис": 5, "Народные святыни": 4, "Тримунэлия": 3 }
-    },
-    arrivals: { localSharePct: 76, neighborSharePct: 18, arrivalWeights: { settlers: 32, workers: 26, refugees: 10, specialists: 18, crew: 14 } }
-  },
-  novand: {
-    population: {
-      cultures: { "Нованд": 86, "Сангрен": 8, "Изуавер": 4, "Флеченранд": 2 },
-      races: { human: 84, elf: 9, dwarf: 4, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Ржавый": 70, "Младой": 12, "Народные святыни": 8, "Скепсис": 6, "Тримунэлия": 4 }
-    },
-    arrivals: { localSharePct: 80, neighborSharePct: 15, arrivalWeights: { settlers: 20, workers: 24, refugees: 34, specialists: 12, crew: 10 } }
-  },
-  kaldvelg: {
-    population: {
-      cultures: { "Кальдвельг": 84, "Дихтбейр": 6, "Наэрдер": 5, "Изуавер": 5 },
-      races: { human: 84, elf: 6, dwarf: 7, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Ржавый": 62, "Народные святыни": 16, "Скепсис": 9, "Рамбар": 7, "Багровая Щука": 4, "Тримунэлия": 2 }
-    },
-    arrivals: { localSharePct: 78, neighborSharePct: 14, arrivalWeights: { settlers: 16, workers: 24, refugees: 18, specialists: 12, crew: 30 } }
-  },
-  naerder: {
-    population: {
-      cultures: { "Наэрдер": 92, "Кальдвельг": 4, "Изуавер": 4 },
-      races: { human: 82, elf: 10, dwarf: 4, thinOrc: 2, goblin: 1, volkolak: 1 },
-      faiths: { "Народные святыни": 42, "Ржавый": 22, "Скепсис": 16, "Тримунэлия": 12, "Рамбар": 8 }
-    },
-    arrivals: { localSharePct: 88, neighborSharePct: 8, arrivalWeights: { settlers: 22, workers: 26, refugees: 18, specialists: 22, crew: 12 } }
-  },
-  boltrask: {
-    population: {
-      cultures: { "Болтраск": 84, "Сангрен": 6, "Изуавер": 5, "Ройу Мидеки": 5 },
-      races: { human: 79, elf: 10, dwarf: 8, thinOrc: 1, goblin: 1, volkolak: 1 },
-      faiths: { "Ржавый": 52, "Скепсис": 16, "Рамбар": 12, "Народные святыни": 10, "Тримунэлия": 7, "Багровая Щука": 3 }
-    },
-    arrivals: { localSharePct: 75, neighborSharePct: 20, arrivalWeights: { settlers: 28, workers: 34, refugees: 10, specialists: 18, crew: 10 } }
-  },
-  sarroyo: {
-    population: {
-      cultures: { "Сарройо": 82, "Ройу Мидеки": 8, "Болтраск": 5, "Изуавер": 5 },
-      races: { human: 80, elf: 9, dwarf: 5, thinOrc: 2, goblin: 2, volkolak: 2 },
-      faiths: { "Культ предков": 30, "Народные духи": 22, "Скепсис": 16, "Ржавый": 14, "Тримунэлия": 8, "Рамбар": 5, "Багровая Щука": 5 }
-    },
-    arrivals: { localSharePct: 74, neighborSharePct: 20, arrivalWeights: { settlers: 24, workers: 28, refugees: 14, specialists: 22, crew: 12 } }
-  },
-  "royu-sageki": {
-    population: {
-      cultures: { "Ройу Сагеки": 94, "Ройу Мидеки": 4, "Сарройо": 2 },
-      races: { human: 84, elf: 8, dwarf: 4, thinOrc: 2, goblin: 1, volkolak: 1 },
-      faiths: { "Культ предков": 36, "Народные духи": 20, "Ржавый": 18, "Скепсис": 14, "Тримунэлия": 8, "Рамбар": 4 }
-    },
-    arrivals: { localSharePct: 92, neighborSharePct: 6, arrivalWeights: { settlers: 16, workers: 32, refugees: 28, specialists: 14, crew: 10 } }
-  },
-  "royu-mideki": {
-    population: {
-      cultures: { "Ройу Мидеки": 82, "Ройу Сагеки": 8, "Сарройо": 6, "Болтраск": 4 },
-      races: { human: 82, elf: 10, dwarf: 4, thinOrc: 2, goblin: 1, volkolak: 1 },
-      faiths: { "Культ предков": 34, "Народные духи": 24, "Ржавый": 18, "Тримунэлия": 8, "Скепсис": 12, "Рамбар": 4 }
-    },
-    arrivals: { localSharePct: 78, neighborSharePct: 16, arrivalWeights: { settlers: 22, workers: 26, refugees: 26, specialists: 14, crew: 12 } }
-  }
-};
+const countryDemographics = AIR_ISLANDS_COUNTRY_DEMOGRAPHICS;
 
 const oldCountries = new Map((library.content.marketEconomy?.countries ?? []).map((row) => [row.id, row]));
 const countries = Object.entries(countryMeta).map(([id, meta]) => {
@@ -452,178 +332,82 @@ const specialtyAliases = {
 };
 
 const countryLabels = Object.fromEntries(countries.map((row) => [row.id, row.label]));
+const validSpecialtyIds = new Set([
+  ...DEFAULT_MARKET_SPECIALTIES.map((row) => row.id),
+  ...customSpecialties.map((row) => row.id)
+]);
+const validSizeIds = new Set(DEFAULT_MARKET_SIZE_PROFILES.map((row) => row.id));
+const validConditionIds = new Set(["", ...DEFAULT_MARKET_CONDITIONS.map((row) => row.id)]);
 
-// id, label, country, x, y, size, specialties, localConditionOverride ("" = inherit country), modes, notes, enabled
-const locationRows = [
-  ["sirosten-nikery", "Никерий", "sirosten", 1850, 1160, "capital", ["capital-market", "financial-center", "weapons", "university"], "", ["caravan", "rail", "airship"], "Столица и главный государственный рынок республики."],
-  ["sirosten-arsenal-ridge", "Арсенальный кряж", "sirosten", 1990, 1020, "city", ["arms-manufacture", "explosives", "steelworks", "military-depot"], "war-mobilization", ["caravan", "rail", "airship"], "Казённые арсеналы, патронные и орудийные заводы."],
-  ["sirosten-free-tract", "Свободный тракт", "sirosten", 2220, 1240, "town", ["rail-junction", "warehouses", "wholesale-hub"], "stable", ["caravan", "rail"], "Сухопутный перевалочный рынок восточного направления."],
-  ["sirosten-old-damia", "Старая Дамия", "sirosten", 1650, 1030, "town", ["grain-district", "livestock", "tanneries"], "", ["caravan", "rail"], "Сельскохозяйственный рынок на восстанавливаемых землях."],
-
-  ["izuaver-cradle", "Колыбель", "izuaver", 2520, 1510, "metropolis", ["capital-market", "financial-center", "wholesale-hub", "warehouses", "book-market"], "", ["caravan", "rail", "airship"], "Крупнейший биржевой и складской узел островов."],
-  ["izuaver-south-ports", "Южные воздушные порты", "izuaver", 2540, 1650, "city", ["air-harbor", "repair-docks", "warehouses", "customs"], "", ["airship"], "Дальние воздушные рейсы и перегрузка межконтинентальных товаров."],
-  ["izuaver-stone-spires", "Каменные шпили", "izuaver", 2440, 1450, "city", ["crystal-refining", "glassworks", "jewelers", "university-town"], "", ["caravan", "rail", "airship"], "Кристаллические, стекольные и ювелирные мастерские."],
-  ["izuaver-dark-zones", "Тёмные кварталы", "izuaver", 2640, 1430, "town", ["black-market", "ship-salvage", "warehouses"], "criminal-control", ["caravan", "airship"], "Серый импорт, скупка груза и неофициальный кредит."],
-
-  ["lezhnizem-ispol", "Исполь", "lezhnizem", 3580, 1650, "capital", ["capital-market", "timber-district", "sawmills", "wholesale-hub"], "", ["caravan", "rail", "airship"], "Столица кланового государства и центр древесной торговли."],
-  ["lezhnizem-patchwork-fields", "Лоскутные поля", "lezhnizem", 3400, 1530, "town", ["grain-district", "sheep-country", "wool-market"], "", ["caravan", "rail"], "Раздробленные хозяйства зерна, шерсти и скота."],
-  ["lezhnizem-miracle-ridge", "Хребет Чудес", "lezhnizem", 3160, 1470, "town", ["rare-minerals", "herbalism", "university-town"], "", ["caravan", "airship"], "Редкие минералы и сбор необычного лекарственного сырья."],
-  ["lezhnizem-deepwood", "Глубоколесье", "lezhnizem", 3870, 1470, "town", ["forestry", "timber-district", "resins", "hunting"], "", ["caravan"], "Лесные артели, смолы, дичь и строительная древесина."],
-
-  ["dihtbeir-domigrad", "Домиград", "dihtbeir", 2980, 950, "capital", ["capital-market", "university", "printing-quarter", "chemical-industry"], "", ["caravan", "rail", "airship"], "Учёный и административный рынок Дихтбейра."],
-  ["dihtbeir-world-throat", "Горло Мира", "dihtbeir", 2860, 780, "town", ["observatory", "rare-minerals", "crystal-mines"], "", ["caravan", "airship"], "Высокогорные шахты и научные станции."],
-  ["dihtbeir-fisher-coast", "Рыбацкий берег", "dihtbeir", 2760, 1050, "town", ["coastal-fishery", "canning", "fish-oil"], "", ["caravan", "airship"], "Рыба, консервы и технический жир."],
-  ["dihtbeir-lands-of-silence", "Земли Тишины", "dihtbeir", 3120, 1020, "village", ["monastery", "herbalism", "paper-parchment"], "", ["caravan"], "Монастырские хозяйства, травы и рукописные материалы."],
-
-  ["tiribor-kergotog", "Керготог", "tiribor", 4200, 1370, "capital", ["capital-market", "steelworks", "machine-tools", "rail-junction"], "", ["caravan", "rail", "airship"], "Столица тяжёлой промышленности и инженерных гильдий."],
-  ["tiribor-kemphermen", "Кемпхермен", "tiribor", 4060, 1140, "city", ["chemical-industry", "glassworks", "explosives"], "", ["caravan", "rail", "airship"], "Химические, стекольные и пороховые заводы."],
-  ["tiribor-thunder-anvil", "Громовая Наковальня", "tiribor", 4300, 1260, "city", ["arms-manufacture", "artillery", "machine-tools"], "war-mobilization", ["caravan", "rail"], "Орудийное производство и тяжёлое машиностроение."],
-  ["tiribor-genfen-mines", "Генфенские копи", "tiribor", 4410, 1180, "town", ["iron-mines", "coal-mines", "nonferrous-mines"], "", ["caravan", "rail"], "Рудная база тироборской металлургии."],
-
-  ["yaknizem-gulyai-grad", "Гуляй-Град", "yaknizem", 4490, 1750, "capital", ["capital-market", "wholesale-hub", "air-harbor", "weapons"], "", ["caravan", "rail", "airship"], "Столица и шумный рынок пограничного государства."],
-  ["yaknizem-drygva", "Дрыгва", "yaknizem", 4660, 1980, "town", ["peat", "herbalism", "livestock"], "", ["caravan"], "Болотное топливо, травы и выносливый скот."],
-  ["yaknizem-sky-tract", "Небесный тракт", "yaknizem", 4410, 1620, "city", ["air-harbor", "warehouses", "customs"], "", ["caravan", "rail", "airship"], "Восточный перевалочный порт между континентами."],
-  ["yaknizem-iron-winds", "Железные Ветры", "yaknizem", 4270, 1800, "town", ["iron-mines", "smithies", "repair-docks"], "", ["caravan", "rail", "airship"], "Руда, кузницы и ремонт караванного транспорта."],
-
-  ["ho-zratog", "Зратог", "horslia-ontakva", 4250, 2250, "capital", ["capital-market", "financial-center", "electrical-industry", "telegraph"], "", ["caravan", "rail", "airship"], "Финансовый и электротехнический центр двойной державы."],
-  ["ho-tsoshnya", "Цошня", "horslia-ontakva", 4460, 2230, "city", ["steelworks", "machine-tools", "railway-junction"], "", ["caravan", "rail", "airship"], "Металлургия и железнодорожное машиностроение."],
-  ["ho-diamond-peaks", "Алмазные пики", "horslia-ontakva", 4110, 2110, "town", ["precious-metals", "gem-mines", "rare-minerals"], "", ["caravan", "rail", "airship"], "Драгоценные камни и цветные металлы."],
-  ["ho-bread-valleys", "Хлебные долины", "horslia-ontakva", 4370, 2370, "town", ["grain-belt", "mills", "livestock"], "", ["caravan", "rail"], "Зерновой и мясной экспорт государства."],
-  ["ho-transcarpathian-tunnel", "Транскарпатский тоннель", "horslia-ontakva", 4200, 2190, "city", ["rail-junction", "warehouses", "coal-depot"], "", ["rail", "caravan"], "Стратегический сухопутный коридор и железнодорожный склад."],
-
-  ["fletch-graturin", "Гратурин", "fletchenrand", 3210, 1930, "capital", ["capital-market", "electrical-industry", "telegraph", "university"], "", ["caravan", "rail", "airship"], "Столица передовой электротехники и государственной науки."],
-  ["fletch-gut", "Гут", "fletchenrand", 3370, 2000, "city", ["arms-manufacture", "cartridges", "machine-tools"], "war-mobilization", ["caravan", "rail", "airship"], "Казнозарядное оружие, патроны и точные станки."],
-  ["fletch-shakhtgraben", "Шахтграбен", "fletchenrand", 3450, 1890, "city", ["coal-mines", "iron-mines", "steelworks"], "", ["caravan", "rail"], "Уголь, железо и коксующие печи."],
-  ["fletch-rust-coast", "Ржавый Берег", "fletchenrand", 3250, 2250, "city", ["shipyard", "repair-docks", "air-harbor", "canning"], "", ["rail", "airship"], "Воздушные верфи, доки и дальнее снабжение."],
-  ["fletch-gedenken", "Геденкен", "fletchenrand", 3100, 2050, "town", ["chemical-industry", "pharmaceuticals", "glassworks"], "", ["caravan", "rail"], "Химия, лекарства и лабораторная посуда."],
-
-  ["sangren-mekto-merde", "Мекто-Мерде", "sangren", 2390, 1800, "capital", ["capital-market", "luxury-market", "financial-center", "wineries"], "", ["caravan", "rail", "airship"], "Королевская столица, роскошь и винная торговля."],
-  ["sangren-amalfi", "Амальфи", "sangren", 2600, 2030, "city", ["air-harbor", "wholesale-hub", "olive-oil", "warehouses"], "", ["airship"], "Главный воздушный порт и купеческая биржа Сангрена."],
-  ["sangren-umi-valley", "Долина Уми", "sangren", 2450, 2110, "town", ["vineyards", "olive-groves", "fruit-district"], "", ["caravan", "rail"], "Вино, масло и фрукты."],
-  ["sangren-royal-pasture", "Королевские пастбища", "sangren", 2260, 1950, "town", ["livestock", "wool-market", "tanneries"], "", ["caravan", "rail"], "Скот, шерсть, кожа и сыр."],
-  ["sangren-marble-hills", "Мраморные холмы", "sangren", 2740, 1900, "town", ["quarries", "marble", "art-market"], "", ["caravan", "airship"], "Белый камень, скульптура и художественные товары."],
-
-  ["novand-alberve", "Альберве", "novand", 2700, 2380, "city", ["bombed-capital", "salvage", "humanitarian-depot", "black-market"], "ruined", ["caravan", "airship"], "Разбомбленная и многократно переходившая из рук в руки столица."],
-  ["novand-vensel", "Венсель", "novand", 2600, 2470, "city", ["hospital", "textiles", "warehouses"], "plague-depopulation", ["caravan", "airship"], "Почти не затронут войной, но выкошен Заразой."],
-  ["novand-riud", "Риюд", "novand", 2810, 2300, "city", ["crystal-shipyard", "crystal-refining", "repair-docks", "strategic-licenses"], "labor-shortage", ["airship"], "Действующая кристаллическая верфь; не хватает людей и надёжных денег."],
-  ["novand-aulater", "Аулатер", "novand", 2980, 2440, "town", ["coastal-fishery", "deep-fishery", "canning", "fish-oil"], "plague-depopulation", ["airship"], "Рыбацкий город, поддерживающий продовольственные поставки."],
-  ["novand-wine-country", "Виноградные земли", "novand", 2780, 2510, "town", ["vineyards", "wineries", "wine-cellars"], "labor-shortage", ["caravan", "airship"], "Работающий экспортный сектор и главный источник денег воюющих королей."],
-  ["novand-lisserdo", "Лиссердо", "novand", 2840, 2600, "town", ["humanitarian-depot", "grain-district", "refugee-market"], "humanitarian-relief", ["caravan", "airship"], "Южный канал гуманитарных поставок и рынок беженцев."],
-
-  ["kald-pyatiy", "Пятый", "kaldvelg", 3560, 410, "capital", ["capital-market", "state-monopoly", "strategic-licenses"], "", ["caravan", "airship"], "Административный рынок сурового северного государства."],
-  ["kald-sky-shipyards", "Северные верфи", "kaldvelg", 3620, 560, "city", ["shipyard", "ironwood", "repair-docks"], "", ["airship"], "Верфи, использующие железную древесину и горный металл."],
-  ["kald-frost-forests", "Морозные леса", "kaldvelg", 3750, 400, "town", ["forestry", "ironwood", "hunting"], "", ["caravan", "airship"], "Главный источник железной древесины и пушнины."],
-  ["kald-prize-port", "Призовой порт", "kaldvelg", 3440, 520, "town", ["captured-goods", "ship-salvage", "black-market"], "criminal-control", ["airship"], "Продажа захваченных и спасённых грузов с неясным происхождением."],
-
-  ["naer-ungva", "Унгва", "naerder", 4310, 750, "capital", ["capital-market", "permit-market", "state-monopoly", "crystal-refining"], "", ["caravan", "airship"], "Единственный крупный лицензируемый внешний рынок Наэрдера."],
-  ["naer-crystal-forest", "Кристаллический лес", "naerder", 4400, 600, "town", ["crystal-mines", "rare-minerals", "strategic-licenses"], "", ["caravan", "airship"], "Охраняемая добыча редких кристаллов."],
-  ["naer-peklo", "Пекло", "naerder", 4570, 760, "town", ["geothermal", "chemical-industry", "sulfur"], "", ["caravan"], "Сера, минералы и опасные химические промыслы."],
-  ["naer-crystal-quarters", "Кристальные кварталы", "naerder", 4240, 650, "town", ["jewelers", "glassworks", "black-market"], "criminal-control", ["caravan", "airship"], "Лицензионные мастерские и скрытый рынок контрабанды."],
-
-  ["bolt-tarriya", "Таррия", "boltrask", 1410, 2340, "capital", ["capital-market", "arms-manufacture", "financial-center"], "", ["caravan", "rail", "airship"], "Имперская столица и центр военных контрактов."],
-  ["bolt-pembridge", "Пембридж", "boltrask", 1500, 2150, "city", ["air-harbor", "shipyard", "warehouses"], "", ["rail", "airship"], "Западные верфи и межконтинентальная торговля."],
-  ["bolt-steel-belt", "Стальной пояс", "boltrask", 1670, 2030, "city", ["coal-mines", "iron-mines", "steelworks", "machine-tools"], "", ["caravan", "rail"], "Основная промышленная область империи."],
-  ["bolt-greenvale", "Зелёная долина", "boltrask", 1250, 2050, "town", ["grain-belt", "livestock", "mills"], "", ["caravan", "rail", "airship"], "Зерно, мясо и мука западных земель."],
-  ["bolt-wild-north", "Дикий Север", "boltrask", 1650, 1850, "town", ["forestry", "hunting", "nonferrous-mines"], "", ["caravan", "airship"], "Лес, меха и небольшие горные промыслы."],
-
-  ["sar-nagotaro", "Наготаро", "sarroyo", 600, 560, "capital", ["capital-market", "printing-quarter", "art-market", "wholesale-hub"], "criminal-control", ["caravan", "airship"], "Столица Пяти Семей, издательский и художественный рынок."],
-  ["sar-white-meadows", "Белые луга", "sarroyo", 720, 700, "town", ["tsukami", "paper", "textiles"], "", ["caravan", "airship"], "Волокно цуками, бумага и дешёвые ткани."],
-  ["sar-iron-vortex", "Железный Вихрь", "sarroyo", 600, 900, "town", ["ship-salvage", "smithies", "black-market"], "criminal-control", ["caravan", "airship"], "Разбор судов, переделка металла и серые сделки."],
-  ["sar-dritrikh", "Дритрих", "sarroyo", 780, 420, "town", ["dyes", "art-market", "luxury-market"], "", ["caravan", "airship"], "Красители, пигменты, живопись и предметы роскоши."],
-
-  ["sageki-shikuta", "Шикута", "royu-sageki", 560, 1400, "capital", ["capital-market", "state-monopoly", "arms-manufacture"], "", ["caravan", "airship"], "Закрытая столица; внешний рынок недоступен.", false],
-  ["sageki-shiguchi", "Шигучи", "royu-sageki", 680, 1250, "city", ["steelworks", "cartridges", "military-depot"], "", ["caravan", "airship"], "Военно-промышленный узел закрытого государства.", false],
-  ["sageki-tears-front", "Фронт Слёз", "royu-sageki", 700, 1600, "town", ["fortress", "military-depot", "black-market"], "", ["caravan"], "Пограничная зона войны и санкционного контроля.", false],
-
-  ["mideki-assur", "Ассур", "royu-mideki", 800, 2150, "capital", ["capital-market", "wholesale-hub", "weapons"], "", ["caravan", "airship"], "Крупнейший рынок свободных семей Мидеки."],
-  ["mideki-green-belt", "Зелёный пояс", "royu-mideki", 620, 1950, "town", ["rice-belt", "tea", "livestock"], "stable", ["caravan", "airship"], "Рис, чай и продовольствие коммун."],
-  ["mideki-gunpowder-coast", "Пороховой берег", "royu-mideki", 500, 2150, "city", ["explosives", "cartridges", "shipyard"], "", ["caravan", "airship"], "Пороховые мастерские и вооружение частных судов."],
-  ["mideki-nakabayashi", "Накабаяси", "royu-mideki", 650, 1750, "town", ["warehouses", "black-market", "smuggling"], "criminal-control", ["caravan", "airship"], "Пограничный рынок под угрозой возмездия Сагеки."]
-];
-
-const canonicalMarketSizeIds = Object.freeze({
-  village: "local",
-  town: "town",
-  city: "regional",
-  capital: "metropolis",
-  metropolis: "metropolis"
-});
-
-const regions = locationRows.map(([id, label, countryId, marketMapX, marketMapY, marketSizeId, marketSpecialtyIds, marketConditionId, marketTransportModes, marketNotes, marketEnabled = true]) => ({
-  id,
-  value: id,
-  label,
-  aliases: [],
-  countryId,
-  countryLabel: countryLabels[countryId] ?? countryId,
-  marketSizeId: canonicalMarketSizeIds[marketSizeId] ?? "town",
-  marketSpecialtyIds: [...new Set(marketSpecialtyIds.map((id) => specialtyAliases[id] ?? id))],
-  marketConditionId,
-  marketTags: [countryId, ...marketSpecialtyIds],
-  marketEnabled,
-  marketLandmassId: countryId,
-  marketAirshipOnly: marketTransportModes.length === 1 && marketTransportModes[0] === "airship",
-  marketTransportModes,
-  marketLinks: [],
-  marketMapX,
-  marketMapY,
-  marketNotes,
-  contentSource: NETWORK_SOURCE,
-  contentVersion: CONTENT_VERSION
-}));
-
-const shares = (countryIds, sharePct, modeShares = null) => countryIds.map((countryId) => ({ countryId, sharePct, active: true, ...(modeShares ? { modeShares } : {}) }));
-const org = (id, label, description, countriesForMerchant = [], merchantTags = [], carrierCountries = [], modes = []) => ({
-  id, label, description, active: true, visibility: "public", icon: carrierCountries.length ? "fa-solid fa-truck-fast" : "fa-solid fa-building-columns", tags: ["air-islands", "year-882"],
-  merchant: { enabled: countriesForMerchant.length > 0, countryShares: shares(countriesForMerchant, countriesForMerchant.length > 8 ? 18 : 34), includeTags: merchantTags, excludeTags: [], priceFactor: 1, priceVolatility: 0.05, stockStability: 1.05 },
-  buyer: { enabled: countriesForMerchant.length > 0, countryShares: shares(countriesForMerchant, countriesForMerchant.length > 8 ? 18 : 34), includeTags: merchantTags, excludeTags: [] },
-  carrier: { enabled: carrierCountries.length > 0, countryShares: shares(carrierCountries, carrierCountries.length > 8 ? 16 : 36), modes, priceFactor: 1, timeFactor: 1, riskFactor: 1, capacityFactor: 1 },
-  contentSource: NETWORK_SOURCE, contentVersion: CONTENT_VERSION
-});
-
-const openCountries = Object.keys(countryMeta).filter((id) => id !== "royu-sageki");
-const organizations = [
-  org("free-trade-league", "Свободная Торговая Лига", "Межгосударственная сеть независимых факторов, страховщиков и перевозчиков. Сильнее всего представлена в открытых портах; в Сагеки не работает.", openCountries, [], openCountries, ["caravan", "rail", "airship"]),
-  org("sirosten-republican-arsenals", "Республиканские арсеналы Сиростьена", "Казённые и подрядные оружейные заводы регулярной армии.", ["sirosten"], ["weapon", "explosive", "ammunition", "steel", "military-supply"]),
-  org("izuaver-merchant-chamber", "Изуаверская купеческая палата", "Банкиры, оптовики и складские дома мирового торгового центра.", ["izuaver", "dihtbeir", "lezhnizem", "sangren"], ["luxury", "crystal", "spices", "textile"], ["izuaver", "sangren"], ["airship"]),
-  org("lezhnizem-clan-convoys", "Клановые обозы Лежниземья", "Договорная сеть лесных кланов и сухопутных перевозчиков.", ["lezhnizem"], ["wood", "organic", "livestock"], ["lezhnizem", "tiribor", "dihtbeir"], ["caravan"]),
-  org("dihtbeir-monastery-markets", "Монастырские рынки Дихтбейра", "Учёные и монастырские хозяйства продают книги, травы, лекарства и простые припасы.", ["dihtbeir"], ["medicine", "paper", "herbal", "edible"]),
-  org("tiribor-trade-guilds", "Тироборские промышленные гильдии", "Объединения шахт, металлургии, химиков и машиностроителей.", ["tiribor"], ["metal", "fuel", "chemical", "machine-parts"], ["tiribor", "yaknizem", "lezhnizem"], ["rail", "caravan"]),
-  org("kupalov-air-carriers", "Воздушные перевозчики Купаловых", "Крупный частный воздушный флот дальних и опасных маршрутов.", [], [], ["izuaver", "sirosten", "sangren", "novand", "kaldvelg", "naerder", "boltrask", "sarroyo", "royu-mideki"], ["airship"]),
-  org("zratog-ingot-house", "Слитковый Дом Зратога", "Финансирует металл, самоцветы, телеграф и электротехнические товары.", ["horslia-ontakva", "fletchenrand", "tiribor"], ["metal", "precious", "electrical", "telegraph"]),
-  org("transcarpathian-rail-company", "Транскарпатская железнодорожная компания", "Сухопутные перевозки между промышленными районами востока.", [], [], ["horslia-ontakva", "fletchenrand", "tiribor", "yaknizem"], ["rail"]),
-  org("fletchen-mining-conglomerate", "Флеченский горнопромышленный концерн", "Уголь, кокс, руда, сталь и машиностроительное сырьё.", ["fletchenrand"], ["coal", "coke", "ore", "metal", "fuel"]),
-  org("rust-coast-consortium", "Консорциум Ржавого Берега", "Верфи, ремонтные доки и поставщики электрического оборудования.", ["fletchenrand", "horslia-ontakva"], ["shipbuilding", "machine-parts", "electrical"], ["fletchenrand", "horslia-ontakva", "novand"], ["airship"]),
-  org("amalfi-merchant-guilds", "Купеческие гильдии Амальфи", "Вино, масло, мрамор, дорогие ткани и портовая торговля.", ["sangren", "izuaver", "novand"], ["wine", "oil", "marble", "luxury"], ["sangren", "izuaver", "novand", "boltrask"], ["airship"]),
-  org("novand-wine-syndicate", "Новандский винный синдикат", "Раздробленные хозяйства, чьи валютные поступления финансируют воюющих королей.", ["novand"], ["wine", "grapes", "barrel"]),
-  org("riud-crystal-shipyard-board", "Правление кристаллической верфи Риюда", "Оставшиеся специалисты верфи продают ремонт, детали и лицензированные корабельные ядра.", ["novand"], ["crystal", "shipbuilding", "strategic"]),
-  org("kaldvelg-prize-council", "Призовой совет Кальдвельга", "Государственные факторы железной древесины, горных материалов и захваченных грузов.", ["kaldvelg"], ["rare-wood", "stone", "ore", "captured-goods"]),
-  org("naerder-licensed-factors", "Лицензированные факторы Наэрдера", "Узкий круг торговцев с разрешением на операции в изолированном государстве.", ["naerder"], ["crystal", "chemical", "rare", "luxury"], ["naerder"], ["airship", "caravan"]),
-  { ...org("zulfia-smugglers", "Контрабандисты Зульфии", "Скрытая сеть, обходящая разрешения Наэрдера и санкционные границы.", ["naerder", "sarroyo", "royu-mideki"], ["restricted", "weapon", "crystal", "luxury"], ["naerder", "sarroyo", "royu-mideki"], ["airship", "caravan"]), visibility: "gm" },
-  org("boltrask-imperial-industrial", "Болтраскская имперская промышленная компания", "Сталь, уголь, оружие, сельскохозяйственные машины и колониальные контракты.", ["boltrask"], ["metal", "fuel", "weapon", "machine-parts"]),
-  org("sarroyo-five-families", "Торговые дома Пяти Семей", "Семейные монополии на бумагу, искусство, импорт и частную охрану.", ["sarroyo"], ["paper", "art", "luxury", "textile"]),
-  org("sarroyo-tsukami-cooperative", "Кооператив цуками", "Сельские производители волокна, бумаги и дешёвых тканей.", ["sarroyo"], ["tsukami", "paper", "textile"]),
-  org("sageki-state-arsenal", "Государственный арсенал Сагеки", "Внутренняя милитаризованная система снабжения; для внешнего покупателя недоступна.", ["royu-sageki"], ["weapon", "ammunition", "steel", "military-supply"]),
-  org("mideki-free-factors", "Свободные факторы Мидеки", "Разрозненные торговые дома коммун, принимающие высокий санкционный риск.", ["royu-mideki"], ["rice", "tea", "explosive", "tools"], ["royu-mideki", "boltrask", "sarroyo"], ["caravan", "airship"])
-];
-
-// Keep a meaningful residual for independent merchants and carriers. The runtime
-// also normalizes overcommitted shares, but prepared data should be legible in the editor.
-const capCountryShares = (role, cap) => {
-  const totals = {};
-  for (const organization of organizations) {
-    for (const presence of organization[role]?.countryShares ?? []) totals[presence.countryId] = (totals[presence.countryId] ?? 0) + presence.sharePct;
+const regions = AIR_ISLANDS_NODES.map(([id, label, countryId, marketMapX, marketMapY, marketSizeId, marketLandmassId, marketTransportModes, marketEnabled]) => {
+  const meta = AIR_ISLANDS_LOCATION_META[id];
+  if (!meta) throw new Error(`Missing AIR_ISLANDS_LOCATION_META for ${id}`);
+  if (!validSizeIds.has(marketSizeId)) throw new Error(`Invalid marketSizeId ${marketSizeId} for ${id}`);
+  if (!validConditionIds.has(meta.conditionId)) throw new Error(`Invalid marketConditionId ${meta.conditionId} for ${id}`);
+  const marketSpecialtyIds = [...new Set(meta.specialties.map((specId) => specialtyAliases[specId] ?? specId))];
+  for (const specId of marketSpecialtyIds) {
+    if (!validSpecialtyIds.has(specId)) throw new Error(`Unknown specialtyId ${specId} for ${id}`);
   }
-  for (const organization of organizations) {
-    for (const presence of organization[role]?.countryShares ?? []) {
-      const total = totals[presence.countryId] ?? 0;
-      if (total > cap) presence.sharePct = Math.round((presence.sharePct * cap / total) * 10) / 10;
+  return {
+    id,
+    value: id,
+    label,
+    aliases: [],
+    countryId,
+    countryLabel: countryLabels[countryId] ?? countryId,
+    marketSizeId,
+    marketSpecialtyIds,
+    marketConditionId: meta.conditionId,
+    marketTags: [countryId, ...marketSpecialtyIds],
+    marketEnabled,
+    marketLandmassId,
+    marketAirshipOnly: marketTransportModes.length === 1 && marketTransportModes[0] === "airship",
+    marketTransportModes,
+    marketLinks: [],
+    marketMapX,
+    marketMapY,
+    marketNotes: meta.notes,
+    contentSource: NETWORK_SOURCE,
+    contentVersion: CONTENT_VERSION
+  };
+});
+
+const regionById = new Map(regions.map((row) => [row.value, row]));
+for (const [fromId, toId, modes, ursCost, rawPathPoints = [], routeId = ""] of AIR_ISLANDS_ROUTES) {
+  const from = regionById.get(fromId);
+  const to = regionById.get(toId);
+  if (!from || !to) throw new Error(`Invalid route endpoint: ${fromId} -> ${toId}`);
+  for (const mode of modes) {
+    if (!from.marketTransportModes.includes(mode) || !to.marketTransportModes.includes(mode)) {
+      throw new Error(`Route ${fromId} -> ${toId} mode "${mode}" not enabled on both endpoints`);
     }
   }
-};
-capCountryShares("merchant", 82);
-capCountryShares("buyer", 82);
-capCountryShares("carrier", 78);
+  const pathPoints = rawPathPoints.map(([x, y]) => ({ x, y }));
+  const polyline = [{ x: from.marketMapX, y: from.marketMapY }, ...pathPoints, { x: to.marketMapX, y: to.marketMapY }];
+  let pixelLength = 0;
+  for (let i = 1; i < polyline.length; i += 1) {
+    pixelLength += Math.hypot(polyline[i].x - polyline[i - 1].x, polyline[i].y - polyline[i - 1].y);
+  }
+  const distanceKm = Math.max(1, Math.round(pixelLength * KM_PER_PIXEL));
+  const link = {
+    regionId: toId,
+    ursCost,
+    distanceKm,
+    distanceMode: "scaled",
+    pathPoints,
+    modes,
+    seasonalModifiers: {}
+  };
+  if (routeId) link.routeId = routeId;
+  from.marketLinks.push(link);
+}
+
+const openCountries = Object.keys(countryMeta).filter((id) => id !== "royu-sageki");
+const organizations = buildAirIslandsOrganizations(openCountries, { source: NETWORK_SOURCE, version: CONTENT_VERSION });
+const libraryBanks = buildAirIslandsBanks({ source: LIBRARY_SOURCE, version: CONTENT_VERSION });
+const networkBanks = buildAirIslandsBanks({ source: NETWORK_SOURCE, version: CONTENT_VERSION });
+const bankValidationError = validateBankCatalog(networkBanks);
+if (bankValidationError) throw new Error(`Invalid Air Islands banks: ${bankValidationError}`);
 
 const routeMap = {
   background: "modules/fbl-skyhold/assets/maps/air-islands-world.jpg",
@@ -640,7 +424,7 @@ const routeMap = {
   contentVersion: CONTENT_VERSION
 };
 
-const obsoleteRegionIds = ["sirosten", "izuaver", "pai-orgul", "lezhnizem", "dihtbeir", "tiribor", "yaknizem", "horslia-ontakva", "fletchenrand", "sangren", "novand", "kaldvelg", "naerder", "boltrask", "sarroyo", "royu-sageki", "royu-mideki"];
+const obsoleteRegionIds = ["sirosten", "izuaver", "pai-orgul", "lezhnizem", "dihtbeir", "tiribor", "yaknizem", "horslia-ontakva", "fletchenrand", "sangren", "novand", "kaldvelg", "naerder", "boltrask", "sarroyo", "royu-sageki", "royu-mideki", "kald-prize-port"];
 const retire = [
   { kind: "market.countries", id: "pai-orgul", sources: [LIBRARY_SOURCE, "fbl-skyhold.air-islands-material-market-library"] },
   ...obsoleteRegionIds.map((id) => ({ kind: "regions", id, sources: [NETWORK_SOURCE] })),
@@ -658,12 +442,15 @@ const sharedSpecialties = [
 ].map((row) => ({ ...withSharedMetadata(row), offers: (row.offers ?? []).map((offer) => canonicalizeMarketOffer(offer)) }));
 const sharedSizeProfiles = DEFAULT_MARKET_SIZE_PROFILES.map(withSharedMetadata);
 
+const totalLinks = regions.reduce((sum, row) => sum + row.marketLinks.length, 0);
+
 library.id = "air-islands-materials-and-country-markets";
 library.name = "Воздушные Острова: материалы и рынки 882 П.П.";
-library.description = `Полный редактируемый каталог: ${library.content.resources.length} материалов, ${sharedRaces.length} рас мира и профили ${countries.length} доступных государств (экономика и демография). Пай Оргул исключён.`;
+library.description = `Полный редактируемый каталог: ${library.content.resources.length} материалов, ${sharedRaces.length} рас мира, профили ${countries.length} государств (экономика и демография) и ${libraryBanks.length} банков. Пай Оргул исключён.`;
 library.version = CONTENT_VERSION;
 library.content.resources = library.content.resources;
 library.content.races = sharedRaces;
+library.content.banks = libraryBanks;
 library.content.marketEconomy = {
   settings: marketSettings,
   baseOffers: preparedBaseOffers,
@@ -679,9 +466,9 @@ const network = {
   ...previousNetwork,
   id: "air-islands-trade-network-template",
   name: "Воздушные Острова: торговая сеть 882 П.П.",
-  description: `Чистая установка мира 882 года: ${sharedRaces.length} рас, ${countries.length} государств с экономикой и демографией, ${regions.length} расставленных рынков-локаций и ${organizations.length} организаций. Связи намеренно не заданы — GM строит их самостоятельно.`,
+  description: `Чистая установка мира 882 года: ${sharedRaces.length} рас, ${countries.length} государств с экономикой и демографией, ${regions.length} рынков-локаций со ${totalLinks} торговыми маршрутами, ${organizations.length} организаций и ${networkBanks.length} банков.`,
   version: CONTENT_VERSION,
-  install: { replaceMarket: true, replaceResources: true, overwriteResources: true, replaceRaces: true },
+  install: { replaceMarket: true, replaceResources: true, overwriteResources: true, replaceRaces: true, replaceBanks: true },
   content: {
     ...previousNetwork.content,
     buildings: previousNetwork.content.buildings.map(({ marketAccessLevel, ...building }) => ({
@@ -690,6 +477,7 @@ const network = {
     })),
     resources: library.content.resources,
     races: sharedRaces,
+    banks: networkBanks,
     regions,
     marketRouteMap: routeMap,
     marketEconomy: {
@@ -710,4 +498,4 @@ if (JSON.stringify(library) !== JSON.stringify(JSON.parse(readFileSync(libraryPa
   writeFileSync(libraryPath, updatedLibrary, "utf8");
 }
 writeFileSync(networkPath, `${JSON.stringify(network, null, 2)}\n`, "utf8");
-console.log(`Built ${library.content.resources.length} resources, ${preparedBaseOffers.length} base offers, ${countries.length} countries, ${regions.length} unlinked locations, ${sharedSpecialties.length} specialties and ${organizations.length} organizations.`);
+console.log(`Built ${library.content.resources.length} resources, ${preparedBaseOffers.length} base offers, ${countries.length} countries, ${regions.length} locations, ${totalLinks} routes, ${sharedSpecialties.length} specialties, ${organizations.length} organizations and ${networkBanks.length} banks.`);

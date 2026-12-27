@@ -155,14 +155,15 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   }
 }
 
-// 4. Real Air Islands trade network pack (69 real regions connected with a dense campaign network):
-//    ZERO search limits and fast execution across 15+ real islands and inland markets!
+// 4. Real Air Islands trade network pack (68 real regions + 115 curated routes AND dense mesh stress check):
+//    ZERO search limits and fast execution across real islands and inland markets!
 {
   const networkPack = JSON.parse(fs.readFileSync(new URL("../../examples/content-packs/air-islands-trade-network-template.json", import.meta.url), "utf8"));
   const marketPack = JSON.parse(fs.readFileSync(new URL("../../examples/content-packs/air-islands-materials-and-country-markets.json", import.meta.url), "utf8"));
-  const regions = structuredClone(networkPack.content?.regions ?? []);
-  assert.ok(regions.length >= 20, `expected real Air Islands map, got ${regions.length} regions`);
-  // Connect the real 69-region catalog into a dense trade mesh (airship hubs + regional cross-links + inland spurs).
+  const curatedRegions = structuredClone(networkPack.content?.regions ?? []);
+  assert.ok(curatedRegions.length >= 20, `expected real Air Islands map, got ${curatedRegions.length} regions`);
+  const regions = structuredClone(curatedRegions);
+  // Connect the real catalog into a dense trade mesh (airship hubs + regional cross-links + inland spurs).
   for (let i = 0; i < regions.length; i++) {
     const links = [];
     for (const step of [1, 2, 5, 11]) {
@@ -177,42 +178,49 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
     }
     regions[i].marketLinks = links;
   }
-  const data = normalizeSkyholdData({
-    meta: { ...DEFAULT_SKYHOLD_DATA.meta },
-    holdings: [structuredClone(BASE_HOLDING)],
-    catalog: {
-      eventRegions: regions,
-      marketEconomy: structuredClone(marketPack.content?.marketEconomy ?? networkPack.content?.marketEconomy),
-      resources: structuredClone(marketPack.content?.resources ?? networkPack.content?.resources)
-    }
-  });
-  ensureTransportState(data);
-  const holding = data.holdings[0];
-  holding.type = "sky-island";
-  holding.overview.region = data.catalog.eventRegions[0].value;
-  holding.gm.modifiers.marketConnectionsLevel = 6;
-  holding.storage.moneyCopper = 10_000_000;
-  const marketList = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: [] });
-  const started = performance.now();
-  let checked = 0;
-  for (const stub of marketList.slice(0, 20)) {
-    const market = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: [stub.id] })
-      .find((row) => row.id === stub.id);
-    if (!market) continue;
-    const quote = authorityMarketQuote({ data, holding, market, isGM: true, discoverTransport: true });
-    const offer = (quote?.offers ?? []).find((row) => row.stock > 0);
-    if (!offer) continue;
-    const options = prepareTransportOptions({
-      data, holding, isGM: true,
-      request: { direction: "inbound", marketId: market.id, quantities: { [offer.id]: 1 }, mode: "regular" }
+  const runRealNetworkCheck = (label, regionList) => {
+    const data = normalizeSkyholdData({
+      meta: { ...DEFAULT_SKYHOLD_DATA.meta },
+      holdings: [structuredClone(BASE_HOLDING)],
+      catalog: {
+        eventRegions: regionList,
+        marketEconomy: structuredClone(networkPack.content?.marketEconomy ?? marketPack.content?.marketEconomy),
+        resources: structuredClone(networkPack.content?.resources ?? marketPack.content?.resources)
+      }
     });
-    assert.equal(options.options.regular.search?.limited ?? false, false, `no search limit on ${market.regionId}`);
-    assert.equal(options.options.charter.search?.limited ?? false, false, `no search limit on ${market.regionId}`);
-    if (options.options.regular.ok && options.options.charter.ok) checked += 1;
-  }
-  const elapsedMs = performance.now() - started;
-  assert.ok(checked >= 10, `expected at least 10 real Air Islands markets quoted, got ${checked}`);
-  console.log(`Real Air Islands network (${regions.length} regions, ${checked} markets quoted) finished in ${elapsedMs.toFixed(1)} ms with ZERO search limits.`);
+    ensureTransportState(data);
+    const holding = data.holdings[0];
+    holding.type = "sky-island";
+    const airHome = data.catalog.eventRegions.find((row) => row.marketEnabled !== false && row.marketTransportModes?.includes("airship"));
+    assert.ok(airHome, `${label}: expected an open airship-capable home region`);
+    holding.overview.region = airHome.value;
+    holding.gm.modifiers.marketConnectionsLevel = 6;
+    holding.storage.moneyCopper = 10_000_000;
+    const marketList = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: [] });
+    const started = performance.now();
+    let checked = 0;
+    for (const stub of marketList.slice(0, 20)) {
+      const market = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: [stub.id] })
+        .find((row) => row.id === stub.id);
+      if (!market) continue;
+      const quote = authorityMarketQuote({ data, holding, market, isGM: true, discoverTransport: true });
+      const offer = (quote?.offers ?? []).find((row) => row.stock > 0);
+      if (!offer) continue;
+      const options = prepareTransportOptions({
+        data, holding, isGM: true,
+        request: { direction: "inbound", marketId: market.id, quantities: { [offer.id]: 1 }, mode: "regular" }
+      });
+      assert.equal(options.options.regular.search?.limited ?? false, false, `no search limit on ${market.regionId}`);
+      assert.equal(options.options.charter.search?.limited ?? false, false, `no search limit on ${market.regionId}`);
+      if (options.options.regular.ok && options.options.charter.ok) checked += 1;
+    }
+    const elapsedMs = performance.now() - started;
+    assert.ok(checked >= 10, `${label}: expected at least 10 real Air Islands markets quoted, got ${checked}`);
+    console.log(`${label} (${regionList.length} regions, ${checked} markets quoted) finished in ${elapsedMs.toFixed(1)} ms with ZERO search limits.`);
+    return { data, holding };
+  };
+  const { data, holding } = runRealNetworkCheck("Curated Air Islands v17 network", curatedRegions);
+  runRealNetworkCheck("Dense Air Islands stress mesh", regions);
 
   // 5. Diagnostic message pinpoints mode mismatch on link (and legacy marketAirshipOnly no longer blocks when modes allow caravan)!
   const blockedData = normalizeSkyholdData({
