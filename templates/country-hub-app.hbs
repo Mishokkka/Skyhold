@@ -198,7 +198,11 @@
             <label class="fbls-field"><span>Стабильный ID</span><input type="text" value="{{selectedCountry.id}}" disabled /></label>
             <label class="fbls-field"><span>Состояние страны</span><select data-economy-field="conditionId" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{#each selectedCountry.conditionOptions}}<option value="{{value}}" {{#if disabled}}disabled{{/if}} {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
             <label class="fbls-field"><span>Видимость</span><select data-economy-field="visibility" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{#each selectedCountry.visibilityOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-            <label class="fbls-field"><span>Торговый режим</span><select data-economy-field="tradeRegime" data-scope="country" data-owner-id="{{selectedCountry.id}}">{{#each selectedCountry.regimeOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label class="fbls-field">
+              <span>Торговый режим</span>
+              <input type="text" list="{{regimeListId}}" value="{{selectedCountry.tradeRegime}}" data-economy-field="tradeRegime" data-scope="country" data-owner-id="{{selectedCountry.id}}" placeholder="open" />
+              <datalist id="{{regimeListId}}">{{#each regimeSuggestions}}<option value="{{this}}"></option>{{/each}}</datalist>
+            </label>
             <label class="fbls-field"><span>Ввозная пошлина</span><input type="number" min="0" max="1" step="0.01" value="{{selectedCountry.taxRate}}" data-type="number" data-economy-field="taxRate" data-scope="country" data-owner-id="{{selectedCountry.id}}" /><small>В стране назначения; местная пошлина прибавляется к ней.</small></label>
             <label class="fbls-field"><span>Вывозная пошлина</span><input type="number" min="0" max="1" step="0.01" value="{{selectedCountry.exportTaxRate}}" data-type="number" data-economy-field="exportTaxRate" data-scope="country" data-owner-id="{{selectedCountry.id}}" /><small>В стране отправления.</small></label>
             <label class="wide fbls-field"><span>Теги для поиска (не влияют на цены и доступность)</span><input type="text" value="{{selectedCountry.tagsText}}" data-list data-economy-field="tags" data-scope="country" data-owner-id="{{selectedCountry.id}}" /></label>
@@ -374,15 +378,15 @@
               <div class="fbls-weight-add-row">
                 {{#if isSelect}}
                   {{#if hasChoices}}
-                    <select class="fbls-control" aria-label="Выбрать культуру" data-new-name>{{#each choices}}<option value="{{this}}">{{this}}</option>{{/each}}</select>
-                    <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="10" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+                    <select class="fbls-control" aria-label="Выбрать культуру" data-new-name>{{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>{{/each}}</select>
+                    <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
                     <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
                   {{else}}
                     <p class="fbls-muted-text">Все доступные культуры уже добавлены.</p>
                   {{/if}}
                 {{else}}
-                  <input class="fbls-control" type="text" data-new-name aria-label="{{label}}: новое название" placeholder="{{placeholder}}" {{#if faith}}list="{{@root.beliefListId}}"{{/if}} />
-                  <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="10" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
+                  <input class="fbls-control" type="text" data-new-name value="{{draftName}}" aria-label="{{label}}: новое название" placeholder="{{placeholder}}" {{#if faith}}list="{{@root.beliefListId}}"{{/if}} />
+                  <input class="fbls-control fbls-weight-new-num" type="number" min="1" max="10000" step="any" value="{{draftWeight}}" data-new-weight aria-label="Начальный вес" title="Начальный вес" />
                   <button type="button" class="fbls-button compact primary" data-action="weight-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить</button>
                 {{/if}}
               </div>

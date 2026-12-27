@@ -7,6 +7,7 @@ import { dispatchDelegatedAction } from "../common/delegated-events.js";
 import { PendingFieldSavesMixin } from "../common/pending-field-saves.js";
 import { RenderSchedulerMixin } from "../common/render-scheduler.js";
 import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
+import { bindInputGuards } from "../../utils/input-guards.js";
 import { refreshCatalogWindows, unwatchCatalog, watchCatalog } from "./catalog-windows.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -27,6 +28,11 @@ function renderFaithBarsHtml(bars = []) {
 }
 
 export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
+  constructor(options = {}) {
+    super(options);
+    this._weightDrafts = {};
+  }
+
   static open({ countryId, raceId } = {}) {
     if (!game.user?.isGM) return;
     const existing = foundry.applications?.instances?.get?.(this.DEFAULT_OPTIONS.id);
@@ -77,8 +83,8 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
       beliefListId: `${this.id}-${race.id}-faiths`,
       suggestions: collectFaithSuggestions({ data, isGM: true }),
       weightGroups: [
-        weightGroup("subraces", "Подрасы", race.subraces, [], { placeholder: "Например: Сенхедир, Аркандар…", emptyText: "Без разделения на подрасы." }),
-        weightGroup("ownFaithWeights", "Собственные верования расы", race.ownFaithWeights, [], { placeholder: "Выберите или введите верование…", emptyText: "Пусто — раса на 100% следует верованиям страны." })
+        weightGroup("subraces", "Подрасы", race.subraces, [], { placeholder: "Например: Сенхедир, Аркандар…", emptyText: "Без разделения на подрасы.", draft: this._weightDrafts?.[`${race.id}:subraces`] }),
+        weightGroup("ownFaithWeights", "Собственные верования расы", race.ownFaithWeights, [], { placeholder: "Выберите или введите верование…", emptyText: "Пусто — раса на 100% следует верованиям страны.", draft: this._weightDrafts?.[`${race.id}:ownFaithWeights`] })
       ]
     };
   }
@@ -86,7 +92,8 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
   async _save(field) {
     if (!game.user?.isGM) return;
     const id = this.raceId;
-    const { raceField } = field.dataset;
+    const { raceField, action } = field.dataset;
+    const groupKey = field.closest?.("[data-weight-group]")?.dataset?.weightGroup;
     const value = raceField === "countrySharePct" ? Number(field.value) : field.value;
     const edit = raceField ? null : weightEdit(field);
     const saved = await SkyholdData.transaction((data, { skip }) => {
@@ -100,6 +107,7 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
       return true;
     }, { reason: "races-catalog", scope: "catalog" });
     if (saved) {
+      if (action === "weight-add" && groupKey) delete this._weightDrafts[`${id}:${groupKey}`];
       refreshCatalogWindows(this);
       this.requestRender({ focus: false });
     }
@@ -132,9 +140,21 @@ export class SkyholdRacesEditorApp extends PendingFieldSavesMixin(RenderSchedule
     this._events?.abort();
     this._events = new AbortController();
     const { signal } = this._events;
+    bindInputGuards(root);
     root.addEventListener("input", ({ target }) => {
       if (target?.matches?.('input[type="range"][data-race-field="countrySharePct"]')) {
         this._updateLiveSliderPreview(root, target.value);
+        return;
+      }
+      if (target instanceof HTMLElement && target.matches("[data-new-name], [data-new-weight]")) {
+        const group = target.closest("[data-weight-group]");
+        const groupKey = group?.dataset?.weightGroup;
+        if (groupKey && this.raceId) {
+          this._weightDrafts[`${this.raceId}:${groupKey}`] = {
+            name: String(group.querySelector("[data-new-name]")?.value ?? ""),
+            weight: String(group.querySelector("[data-new-weight]")?.value ?? "10")
+          };
+        }
       }
     }, { signal });
     root.addEventListener("change", (event) => {

@@ -37,7 +37,7 @@ const TAB_META = [
 ];
 
 const TAB_KEYS = new Set(TAB_META.map((row) => row.key));
-const REGIMES = { open: "Открытый", licensed: "По лицензии", restricted: "Ограниченный", closed: "Закрытый" };
+const REGIME_SUGGESTIONS = ["open", "regulated-open", "licensed", "restricted", "closed"];
 const ARCHETYPES = {
   settlers: { label: "Поселенцы", icon: "fa-solid fa-house-user" },
   workers: { label: "Рабочие", icon: "fa-solid fa-hammer" },
@@ -243,13 +243,18 @@ export function countryHubContext(data, state) {
   if (!country) return result;
   if (tab === "economy") return { ...result, ...economyContext(data, economy, country, state) };
   if (tab === "general") {
+    const regimeSuggestions = [...new Set([
+      ...REGIME_SUGGESTIONS,
+      ...economy.countries.map((row) => String(row.tradeRegime ?? "").trim()).filter(Boolean)
+    ])];
     return {
       ...result,
+      regimeListId: `${state.id ?? "country-hub"}-regimes`,
+      regimeSuggestions,
       selectedCountry: {
         ...country,
         tagsText: country.tags.join(", "),
         visibilityOptions: selectedOptions(VISIBILITY_OPTIONS, country.visibility),
-        regimeOptions: selectedOptions(Object.entries(REGIMES).map(([value, label]) => ({ value, label })), country.tradeRegime),
         conditionOptions: economy.conditions
           .filter((row) => row.active || row.id === country.conditionId)
           .map((row) => ({ value: row.id, label: row.active ? row.label : `${row.label} (откл.)`, selected: row.id === country.conditionId, disabled: !row.active }))
@@ -285,8 +290,8 @@ export function countryHubContext(data, state) {
     suggestions: collectFaithSuggestions({ data, isGM: true }),
     hasExplicitRaces,
     weightGroups: [
-      weightGroup("cultures", "Культуры страны", country.population.cultures, CULTURE_NAMES, { emptyText: "Не заданы — определяется по названию страны." }),
-      weightGroup("faiths", "Верования страны", country.population.faiths, [], { placeholder: "Выберите или введите верование…", emptyText: "Не заданы — берутся из профилей культур." })
+      weightGroup("cultures", "Культуры страны", country.population.cultures, CULTURE_NAMES, { emptyText: "Не заданы — определяется по названию страны.", draft: state._weightDrafts?.[`${country.id}:cultures`] }),
+      weightGroup("faiths", "Верования страны", country.population.faiths, [], { placeholder: "Выберите или введите верование…", emptyText: "Не заданы — берутся из профилей культур.", draft: state._weightDrafts?.[`${country.id}:faiths`] })
     ],
     overallFaiths: formatFaiths(profile.overallFaiths),
     overallFaithBars: formatFaithBars(profile.overallFaiths),

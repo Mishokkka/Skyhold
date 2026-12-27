@@ -73,6 +73,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     this.activeSection = "overview";
     this.search = "";
     this.specialtySearch = "";
+    this._weightDrafts = {};
     this._disclosures = new DisclosureState();
   }
 
@@ -151,6 +152,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     if (action === "open-market-catalog") return openMarketCatalogEditor({ organizationId });
     if (action === "country-tab") this.tab = tab;
     if (action === "country-select") {
+      rememberApplicationFocusReturn(this, element);
       this.countryId = countryId;
       this.allLocations = false;
       this.search = this.previewSearch = "";
@@ -168,8 +170,11 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       this._refreshOwner();
     }
     if (action === "weight-add" || action === "weight-remove") {
+      const groupKey = element.closest("[data-weight-group]")?.dataset?.weightGroup;
       const edit = weightEdit(element);
-      return this._saveCountry((country) => edit(country.population));
+      const saved = await this._saveCountry((country) => edit(country.population));
+      if (saved && action === "weight-add" && groupKey) delete this._weightDrafts[`${this.countryId}:${groupKey}`];
+      return saved;
     }
     if (action === "arrival-preset") return this._saveCountry(({ arrivals }) => {
       arrivals.arrivalWeights = Object.fromEntries(COUNTRY_ARRIVAL_KEYS.map((key, index) => [key, presets[preset].weights[index]]));
@@ -189,12 +194,24 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       if (kind === "country") {
         const rawLabel = element.dataset.label || rowId;
         const safeLabel = foundry.utils?.escapeHTML?.(rawLabel) ?? String(rawLabel).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-        if (!await foundry.applications.api.DialogV2.confirm({ classes: ["fbl-skyhold"], window: { title: "Удаление государства" }, content: `<p>Удалить государство «${safeLabel}»? Если у него остались локации или связи организаций, удаление будет отменено.</p>` })) return;
+        if (!await foundry.applications.api.DialogV2.confirm({ classes: ["fbl-skyhold"], window: { title: "Удаление государства" }, content: `<p>Удалить государство «${safeLabel}»? Связи организаций с этим государством будут сняты. Если у государства остались локации, удаление будет отменено.</p>` })) return;
         const deleted = await this._saveCountry((country, economy, data) => {
+          const hasLocations = (data.catalog?.eventRegions ?? []).some((loc) => String(loc?.countryId ?? "") === country.id);
+          if (hasLocations) {
+            ui.notifications.warn("Сначала переназначьте или удалите локации этого государства.");
+            return false;
+          }
           economy.countries = economy.countries.filter((row) => row !== country);
+          for (const org of economy.organizations ?? []) {
+            for (const roleKey of ["merchant", "buyer", "carrier"]) {
+              if (Array.isArray(org?.[roleKey]?.countryShares)) {
+                org[roleKey].countryShares = org[roleKey].countryShares.filter((share) => String(share?.countryId ?? "") !== country.id);
+              }
+            }
+          }
           const next = { ...data, catalog: { ...data.catalog, marketEconomy: economy } };
           if (removedCatalogDependencies(data, next).length) {
-            ui.notifications.warn("Сначала переназначьте локации и связи организаций этой страны.");
+            ui.notifications.warn("Сначала переназначьте оставшиеся ссылки на это государство.");
             return false;
           }
         }, rowId);
@@ -247,9 +264,9 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     const root = this.element;
     if (!root) return;
     watchCatalog(this);
+    this._bindEvents(root);
     bindInputGuards(root);
     bindGlobalInputGuard(this, root);
-    this._bindEvents(root);
     restoreApplicationFocus(this, { root });
   }
 
@@ -292,15 +309,29 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       const field = target.closest?.("[data-region-catalog-field]");
       if (field && root.contains(field)) dispatchDelegatedAction(this, event, field, (e) => this._onRegionCatalogFieldChange(e, field));
     }, { signal: controller.signal });
-    root.addEventListener("keydown", (event) => {
+    globalThis.window?.addEventListener?.("keydown", (event) => {
       if (event.key !== "Enter") return;
       const target = event.target;
-      if (!(target instanceof HTMLElement) || !target.matches("[data-new-name], [data-new-weight]")) return;
+      if (!(target instanceof HTMLElement) || !root.contains(target) || !target.matches("[data-new-name], [data-new-weight]")) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
       const addBtn = target.closest("[data-weight-group]")?.querySelector('button[data-action="weight-add"]');
       if (addBtn) addBtn.click();
-    }, { signal: controller.signal });
+    }, { capture: true, signal: controller.signal });
+    const trackDraft = (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.matches("[data-new-name], [data-new-weight]")) return;
+      const group = target.closest("[data-weight-group]");
+      const groupKey = group?.dataset?.weightGroup;
+      if (!groupKey || !this.countryId) return;
+      this._weightDrafts[`${this.countryId}:${groupKey}`] = {
+        name: String(group.querySelector("[data-new-name]")?.value ?? ""),
+        weight: String(group.querySelector("[data-new-weight]")?.value ?? "10")
+      };
+    };
+    root.addEventListener("change", trackDraft, { signal: controller.signal });
     root.addEventListener("input", (event) => {
+      trackDraft(event);
       const key = event.target.getAttribute("data-hub-search");
       if (key) {
         this[key] = event.target.value;
@@ -436,6 +467,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     event.preventDefault();
     event.stopPropagation();
     if (!game.user?.isGM) return;
+    const targetCountryId = String(this.countryId ?? "");
     const saved = await SkyholdData.transaction((data) => {
       if (!data.catalog || typeof data.catalog !== "object") data.catalog = {};
       const rows = normalizeEventRegionOptions(data.catalog.eventRegions, { fallback: false });
@@ -447,7 +479,10 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
         value = `region-${index}`;
       }
       const economy = normalizeMarketEconomy(data.catalog.marketEconomy, { locations: rows });
-      rows.push({ value, label: "Новая рыночная локация", aliases: [], countryId: this.countryId || economy.countries[0]?.id || value, marketSizeId: "town", marketSpecialtyIds: [], marketConditionId: "" });
+      const resolvedCountryId = economy.countries.some((row) => row.id === targetCountryId)
+        ? targetCountryId
+        : (economy.countries[0]?.id || value);
+      rows.push({ value, label: "Новая рыночная локация", aliases: [], countryId: resolvedCountryId, marketSizeId: "town", marketSpecialtyIds: [], marketConditionId: "" });
       data.catalog.eventRegions = normalizeEventRegionOptions(rows, { fallback: false });
       return value;
     }, { reason: "region-catalog:add", scope: "catalog" });

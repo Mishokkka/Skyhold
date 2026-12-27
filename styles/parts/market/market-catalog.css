@@ -150,7 +150,7 @@
 }
 
 @container economy-studio (max-width: 800px) {
-  .fbls-economy-summary { display: none; }
+  .fbls-economy-summary .fbls-chip { display: none; }
   .fbls-economy-tabs { grid-template-columns: repeat(4,auto); overflow-x: auto; }
   .fbls-economy-tabs button small { display: none; }
   .fbls-economy-master-detail { grid-template-columns: 13rem minmax(0,1fr); }

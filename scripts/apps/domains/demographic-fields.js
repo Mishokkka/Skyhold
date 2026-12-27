@@ -21,19 +21,23 @@ export function formatFaithBars(weights) {
     });
 }
 
-export function weightGroup(key, label, weights, choices = [], { placeholder = "Новое название…", emptyText = "Список пока пуст." } = {}) {
+export function weightGroup(key, label, weights, choices = [], { placeholder = "Новое название…", emptyText = "Список пока пуст.", draft = null } = {}) {
   const source = weights && typeof weights === "object" ? weights : {};
   const rawEntries = Object.entries(source).filter(([, weight]) => Number(weight) > 0);
   const total = rawEntries.reduce((sum, [, weight]) => sum + Number(weight), 0);
   const availableChoices = choices.filter((choice) => !Object.hasOwn(source, choice));
+  const draftName = String(draft?.name ?? "");
+  const draftWeight = draft?.weight !== undefined && draft?.weight !== "" ? String(draft.weight) : "10";
   return {
     key,
     label,
     placeholder,
     emptyText,
+    draftName,
+    draftWeight,
     faith: key === "faiths" || key === "ownFaithWeights",
     isSelect: choices.length > 0,
-    choices: availableChoices,
+    choices: availableChoices.map((value) => ({ value, selected: value === draftName })),
     hasChoices: availableChoices.length > 0,
     entries: rawEntries
       .sort((a, b) => Number(b[1]) - Number(a[1]))
