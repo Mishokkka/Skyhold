@@ -196,10 +196,14 @@ const MARKET_TRANSPORT_MODES = new Set(["caravan", "rail", "airship"]);
 const MARKET_ROUTE_SEASONS = ["spring", "summer", "autumn", "winter"];
 export const LEGACY_MARKET_ROUTE_UNIT_KM = 40;
 
-function normalizeMarketTransportModes(value = []) {
+function parseMarketTransportModes(value = []) {
   const rows = Array.isArray(value) ? value : String(value ?? "").split(/[,;|\n]+/);
-  const result = [...new Set(rows.map((item) => String(item ?? "").trim()).filter((item) => MARKET_TRANSPORT_MODES.has(item)))];
-  return result.length ? result : ["caravan", "airship"];
+  return [...new Set(rows.map((item) => String(item ?? "").trim()).filter((item) => MARKET_TRANSPORT_MODES.has(item)))];
+}
+
+function normalizeMarketTransportModes(value = [], fallback = ["caravan", "airship"]) {
+  const result = parseMarketTransportModes(value);
+  return result.length ? result : [...fallback];
 }
 
 function normalizeMarketSeasonalModifiers(value = {}) {
@@ -272,6 +276,12 @@ export function normalizeEventRegionOption(row = {}, index = 0) {
   const marketTaxRate = source.marketTaxRate === undefined || source.marketTaxRate === null || source.marketTaxRate === ""
     ? 0
     : Math.min(1, Math.max(0, toNumber(source.marketTaxRate, 0)));
+  const legacyAirshipOnly = toBoolean(source.marketAirshipOnly, false);
+  const marketTransportModes = normalizeMarketTransportModes(
+    source.marketTransportModes ?? source.transportModes,
+    legacyAirshipOnly ? ["airship"] : ["caravan", "airship"]
+  );
+  const marketAirshipOnly = marketTransportModes.length === 1 && marketTransportModes[0] === "airship";
   return {
     value,
     label,
@@ -294,8 +304,8 @@ export function normalizeEventRegionOption(row = {}, index = 0) {
     marketStatus: MARKET_REGION_STATUSES.has(String(source.marketStatus ?? "")) ? String(source.marketStatus) : "stable",
     marketEnabled: toBoolean(source.marketEnabled, true),
     marketLandmassId: String(source.marketLandmassId ?? source.landmassId ?? source.continentId ?? "").trim().slice(0, 120),
-    marketAirshipOnly: toBoolean(source.marketAirshipOnly, false),
-    marketTransportModes: normalizeMarketTransportModes(source.marketTransportModes ?? source.transportModes),
+    marketAirshipOnly,
+    marketTransportModes,
     marketLinks: normalizeMarketLinks(source.marketLinks ?? source.links),
     marketMapX: Math.min(12000, Math.max(0, toNumber(source.marketMapX ?? source.mapX, 0))),
     marketMapY: Math.min(8000, Math.max(0, toNumber(source.marketMapY ?? source.mapY, 0))),

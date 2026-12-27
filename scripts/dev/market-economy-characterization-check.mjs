@@ -443,8 +443,12 @@ assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, null, "
   const airRegions = normalizeEventRegionOptions([
     { value: "same-a", label: "А", marketLandmassId: "main", marketAirshipOnly: true, marketTransportModes: ["caravan", "airship"], marketLinks: [{ regionId: "same-b", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] },
     { value: "same-b", label: "Б", marketLandmassId: "main", marketTransportModes: ["caravan"], marketLinks: [] },
-    { value: "other-c", label: "В", marketLandmassId: "island", marketTransportModes: ["caravan", "airship"], marketLinks: [] }
+    { value: "other-c", label: "В", marketLandmassId: "island", marketTransportModes: ["caravan", "airship"], marketLinks: [] },
+    { value: "legacy-sky", label: "Небесный", marketAirshipOnly: true, marketLinks: [{ regionId: "same-b", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] }
   ], { fallback: false });
+  assert.equal(airRegions[0].marketAirshipOnly, false, "explicit caravan+airship modes derive marketAirshipOnly=false");
+  assert.deepEqual(airRegions[3].marketTransportModes, ["airship"], "legacy marketAirshipOnly without explicit modes must normalize to airship-only transport");
+  assert.equal(airRegions[3].marketAirshipOnly, true, "legacy airship-only node retains derived marketAirshipOnly=true");
   assert.equal(requiresAirshipBetweenRegions(airRegions[0], airRegions[1]), false, "same-landmass route must not require airship due to legacy marketAirshipOnly");
   assert.equal(requiresAirshipBetweenRegions(airRegions[0], airRegions[2]), true, "cross-landmass route must require airship");
   const sameLandmassLogistics = resolveMarketLogistics({
@@ -453,6 +457,12 @@ assert.equal(normalizedLegacy.catalog.eventRegions[0].marketPriceFactor, null, "
     regions: airRegions
   });
   assert.equal(sameLandmassLogistics.ok, true, "V1 logistics must align with V2 and honor explicit marketTransportModes over legacy marketAirshipOnly");
+  const legacySkyLogistics = resolveMarketLogistics({
+    holding: { type: "settlement", overview: { region: "legacy-sky" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: { regionId: "same-b", transportModes: ["caravan"] },
+    regions: airRegions
+  });
+  assert.equal(legacySkyLogistics.ok, false, "legacy marketAirshipOnly node without explicit modes must stay airship-only in V1/V2");
   assert.equal(sameLandmassLogistics.transportMode, "caravan");
 }
 
