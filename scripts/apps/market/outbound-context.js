@@ -49,37 +49,6 @@ function resourceOfferGroups(offers = []) {
   }));
 }
 
-export function marketOutboundRouteFromPurchasePlan(plan = {}, carrier = null) {
-  if (!plan || plan.empty || plan.inaccessible || plan.capacityExceeded || plan.amountExceeded || !(whole(plan.deliveryQd) > 0)) return null;
-  const carrierId = text(carrier?.id ?? plan.carrierId ?? plan.logistics?.carrierId);
-  return {
-    id: carrierId || `route:${text(plan.marketId) || "external-market"}`,
-    label: text(carrier?.label ?? plan.carrierLabel ?? plan.logistics?.carrierLabel ?? "Независимые перевозчики"),
-    ok: true,
-    carrierId,
-    carrierLabel: text(carrier?.label ?? plan.carrierLabel ?? plan.logistics?.carrierLabel),
-    routePath: Array.isArray(plan.logistics?.routePath) ? [...plan.logistics.routePath] : [],
-    routeModes: Array.isArray(plan.logistics?.routeModes) ? [...plan.logistics.routeModes] : [],
-    transportMode: text(plan.logistics?.transportMode),
-    ...(plan.logistics?.transportPlan ? { transportPlan: structuredClone(plan.logistics.transportPlan) } : {}),
-    freightCopper: whole(plan.routeCopper) + whole(plan.handlingCopper) + whole(plan.expressSurchargeCopper),
-    tariffCopper: whole(plan.taxCopper),
-    importTaxCopper: whole(plan.importTaxCopper),
-    exportTaxCopper: whole(plan.exportTaxCopper),
-    insurancePremiumRate: Math.max(0, Number(plan.insuranceRate) || 0),
-    insuranceCoverageRate: Math.max(0, Math.min(1, Number(plan.insuranceCoverageRate) || 0)),
-    deliveryQd: Math.max(1, whole(plan.deliveryQd, 1)),
-    standardDeliveryQd: whole(plan.standardDeliveryQd),
-    serviceLevel: text(plan.serviceLevel) || "standard",
-    shipmentBatches: (plan.shipmentBatches ?? []).map((batch) => ({ ...batch,
-      lines: (batch.lines ?? []).map((line) => ({ ...line })) })),
-    riskFactor: Math.max(0.25, Number(plan.riskFactor) || 1),
-    riskLossChance: Math.max(0, Number(plan.riskLossChance) || 0),
-    riskDelayChance: Math.max(0, Number(plan.riskDelayChance) || 0),
-    riskMaxDelayQd: Math.max(1, whole(plan.riskMaxDelayQd, 1))
-  };
-}
-
 export function prepareMarketOutboundContext({
   holding = null,
   quote = null,

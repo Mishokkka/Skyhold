@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { normalizeMarketOutboundState } from "../data/market/outbound-state.js";
-import { marketOutboundRouteFromPurchasePlan, prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
+import { prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
 
 const holding = {
   storage: {
@@ -48,29 +48,25 @@ const resources = [
 ];
 
 const organizations = [{ id: "buyer", label: "Северная артель", active: true, buyer: { enabled: true, countryShares: [{ countryId: "north", sharePct: 60 }] } }];
-const purchasePlan = {
-  marketId: "north-market",
+const route = {
+  id: "carrier",
+  label: "Воздушная линия",
+  ok: true,
   carrierId: "carrier",
   carrierLabel: "Воздушная линия",
-  empty: false,
-  inaccessible: false,
-  capacityExceeded: false,
+  routePath: ["laputa", "north"],
+  routeModes: ["airship"],
+  transportMode: "airship",
+  freightCopper: 6,
+  tariffCopper: 1,
   deliveryQd: 5,
-  routeCopper: 4,
-  handlingCopper: 2,
-  taxCopper: 1,
-  insuranceRate: 0.1,
+  insurancePremiumRate: 0.1,
   insuranceCoverageRate: 0.84,
   riskFactor: 1.2,
   riskLossChance: 0.02,
   riskDelayChance: 0.1,
-  riskMaxDelayQd: 2,
-  logistics: { routePath: ["laputa", "north"], routeModes: ["airship"], transportMode: "airship" }
+  riskMaxDelayQd: 2
 };
-const route = marketOutboundRouteFromPurchasePlan(purchasePlan, { id: "carrier", label: "Воздушная линия" });
-assert.equal(route.freightCopper, 6);
-assert.equal(route.tariffCopper, 1);
-assert.equal(route.deliveryQd, 5);
 
 const context = prepareMarketOutboundContext({
   holding,

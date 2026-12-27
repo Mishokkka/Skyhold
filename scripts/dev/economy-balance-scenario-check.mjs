@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
-import { marketOutboundRouteFromPurchasePlan } from "../apps/market/outbound-context.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { transportServicesFromRoutes } from "../engines/transport/services.js";
+import { planTransportChain } from "../engines/transport/planner.js";
+import { transportInsuranceCopper } from "../engines/transport/economics.js";
+import { transportLoad } from "../engines/transport/quantities.js";
 // This calibrated scenario prices the existing-world staffing assumptions;
 // changing labor modes is covered by the explicit hybrid transition/runtime checks.
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
@@ -14,9 +18,7 @@ import { allResourceDefs, parseResourceCosts } from "../core/resources.js";
 import { foodRationTarget } from "../engines/economy/food-rations.js";
 import { buildInternalDemandPools, planInternalDemand } from "../engines/economy/internal-demand.js";
 import { planLivestockTenday } from "../engines/economy/livestock.js";
-import { resolveMarketLogistics } from "../engines/market/logistics.js";
 import { planMarketOutboundSale } from "../engines/market/outbound.js";
-import { planMarketPurchase } from "../engines/market/pricing.js";
 import {
   BUILDING_LIVESTOCK_PROFILES,
   BUILDING_PRODUCTION_ECONOMY,
@@ -594,17 +596,49 @@ function calibrationRoute() {
       marketLinks: []
     }
   ];
+  const normalizedRegions = regions.map((row) => ({ ...row, countryId: "calibration-country" }));
+  const homeMarket = {
+    id: "calibration-destination",
+    regionId: "calibration-destination",
+    countryId: "calibration-country",
+    sizeProfileId: "metropolis",
+    locationProfile: { deliveryFlatCopper: 8, deliveryLoadCopper: 1, deliverySubtotalRate: 0.02, deliveryQdFactor: 1 }
+  };
   const market = {
     id: "calibration-market",
     label: "Calibration market",
     regionId: "calibration-origin",
+    countryId: "calibration-country",
+    sizeProfileId: "metropolis",
     transportModes: ["airship"],
     baseDeliveryQd: 2,
     airshipCapacityLoad: 4000,
-    airshipHireCopper: 120
+    airshipHireCopper: 120,
+    locationProfile: { deliveryFlatCopper: 8, deliveryLoadCopper: 1, deliverySubtotalRate: 0.02, deliveryQdFactor: 1 }
   };
-  const logistics = resolveMarketLogistics({ holding, market, regions });
-  return { holding, market, logistics };
+  const { routes } = findCandidateHiredRoutes({
+    holding,
+    market,
+    regions: normalizedRegions,
+    organizations: [],
+    countries: [{ id: "calibration-country", active: true }],
+    direction: "outbound",
+    accessLimit: 9,
+    isGM: true
+  });
+  const regular = transportServicesFromRoutes(routes, {}, normalizedRegions, { markets: [homeMarket, market], homeRegionId: "calibration-destination" })
+    .find((row) => row.kind === "regular");
+  return {
+    holding,
+    market,
+    regular,
+    logistics: {
+      transportMode: regular.mode,
+      distanceKm: regular.distanceKm,
+      capacityLoad: regular.capacity / 4000,
+      travelQd: regular.travelQd
+    }
+  };
 }
 
 const routeFixture = calibrationRoute();
@@ -612,31 +646,26 @@ const routeFixture = calibrationRoute();
 function outboundTrade(resourceId, quantity, unitPriceCopper = price(resourceId)) {
   const qty = whole(quantity);
   if (!qty) return { resourceId, qty: 0, unitPriceCopper, revenueCopper: 0, upfrontCopper: 0, netAfterLogisticsCopper: 0, marginPct: 0 };
-  const offer = {
-    id: `calibration-offer:${resourceId}`,
+  const cargo = [{
+    lotId: `calibration:${resourceId}`,
     resourceId,
-    name: resourceId,
-    kind: "material",
-    stock: qty,
-    unitPriceCopper,
-    basePriceCopper: unitPriceCopper,
-    load: loadPoints(resourceId) / 4
+    qty,
+    unitLoad: transportLoad(loadPoints(resourceId) / 4),
+    unitCopper: unitPriceCopper,
+    ageQd: 0
+  }];
+  const transportPlan = planTransportChain({ cargo, services: [routeFixture.regular] });
+  const insuranceCopper = transportInsuranceCopper(transportPlan, { insuranceBps: 0, insuranceCoverageBps: 8400 });
+  const route = {
+    id: routeFixture.regular.id,
+    label: routeFixture.regular.label,
+    ok: true,
+    freightCopper: transportPlan.totalCopper,
+    tariffCopper: 0,
+    insuranceCopper,
+    insuranceCoverageRate: 0.84,
+    deliveryQd: Math.max(1, transportPlan.arrivalQd)
   };
-  const purchasePlan = planMarketPurchase({
-    holding: routeFixture.holding,
-    quote: {
-      marketId: routeFixture.market.id,
-      marketLabel: routeFixture.market.label,
-      location: { deliveryFlatCopper: 8, deliveryLoadCopper: 1, deliverySubtotalRate: 0.02, deliveryQdFactor: 1 },
-      logistics: routeFixture.logistics,
-      deliveryMode: "scheduled",
-      deliveryQd: 7,
-      offers: [offer]
-    },
-    quantities: { [offer.id]: qty },
-    serviceLevel: "standard"
-  });
-  const route = marketOutboundRouteFromPurchasePlan(purchasePlan);
   const plan = planMarketOutboundSale({
     resources: [{ id: `row:${resourceId}`, resourceId, qty, batches: [{ id: "batch", qty, ageQd: 0 }] }],
     outboundState: { orders: [] },
@@ -1016,7 +1045,7 @@ export function buildReport() {
       demand: "scripts/data/economy/internal-demand.js and scripts/engines/economy/internal-demand.js",
       food: "scripts/engines/economy/food-rations.js",
       livestock: "scripts/data/livestock.js and scripts/engines/economy/livestock.js",
-      transport: "scripts/engines/market/logistics.js, pricing.js and outbound.js"
+      transport: "scripts/engines/transport/router.js, services.js, planner.js, economics.js and market/outbound.js"
     },
     financeGaps,
     runtimeProductionContract: runtimeProductionContract(),

@@ -12,10 +12,12 @@ import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engi
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
 import { buildInternalDemandPools, planInternalDemand } from "../engines/economy/internal-demand.js";
 import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
-import { resolveMarketLogistics } from "../engines/market/logistics.js";
-import { planMarketPurchase } from "../engines/market/pricing.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { transportServicesFromRoutes } from "../engines/transport/services.js";
+import { planTransportChain } from "../engines/transport/planner.js";
+import { transportInsuranceCopper } from "../engines/transport/economics.js";
+import { transportLoad } from "../engines/transport/quantities.js";
 import { planMarketOutboundSale } from "../engines/market/outbound.js";
-import { marketOutboundRouteFromPurchasePlan } from "../apps/market/outbound-context.js";
 
 // A funded planning scenario, not a replacement for the application tenday
 // coordinator. Its scope and assumptions are reported alongside every result.
@@ -243,21 +245,59 @@ export function preparationProductionTradePlan({ distanceKm, imported, buildingI
   const inputs = line.inputs.map((entry) => ({ ...entry, qty: entry.qty * cycles }));
   const holding = { id: "industrial-plan", type: "sky-island", overview: { region: "home" }, gm: { modifiers: { marketConnectionsLevel: 9 } }, storage: { moneyCopper: Number.MAX_SAFE_INTEGER } };
   const regions = [
-    { value: "home", marketLandmassId: "test", marketTransportModes: ["airship"], marketLinks: [{ regionId: "market", distanceKm, ursCost: 1, modes: ["airship"] }] },
-    { value: "market", marketLandmassId: "test", marketTransportModes: ["airship"], marketLinks: [] }
+    { value: "home", countryId: "test", marketLandmassId: "test", marketTransportModes: ["airship"], marketLinks: [{ regionId: "market", distanceKm, ursCost: 1, modes: ["airship"] }] },
+    { value: "market", countryId: "test", marketLandmassId: "test", marketTransportModes: ["airship"], marketLinks: [] }
   ];
-  const market = { id: "market", label: "Test market", regionId: "market", transportModes: ["airship"], baseDeliveryQd: 2, airshipCapacityLoad: 4000, airshipHireCopper: 120 };
-  const logistics = resolveMarketLogistics({ holding, market, regions });
-  const purchase = (entries) => {
-    const offers = entries.map((entry) => ({ id: entry.resourceId, resourceId: entry.resourceId, name: entry.resourceId, kind: "material", stock: entry.qty,
-      unitPriceCopper: price(entry.resourceId), basePriceCopper: price(entry.resourceId), load: resources.get(entry.resourceId).loadPoints / 4 }));
-    return planMarketPurchase({ holding, quote: { marketId: "market", marketLabel: "Test market", location: { deliveryFlatCopper: 8, deliveryLoadCopper: 1, deliverySubtotalRate: 0.02, deliveryQdFactor: 1 },
-      logistics, deliveryMode: "scheduled", deliveryQd: Math.max(1, Math.ceil(distanceKm / 20) + 1), offers },
-    quantities: Object.fromEntries(entries.map((entry) => [entry.resourceId, entry.qty])), serviceLevel: "standard" });
+  const market = {
+    id: "market",
+    label: "Test market",
+    regionId: "market",
+    countryId: "test",
+    transportModes: ["airship"],
+    baseDeliveryQd: 2,
+    airshipCapacityLoad: 4000,
+    airshipHireCopper: 120,
+    locationProfile: { deliveryFlatCopper: 8, deliveryLoadCopper: 1, deliverySubtotalRate: 0.02, deliveryQdFactor: 1 }
   };
-  const inputPurchase = purchase(inputs);
+  const serviceFor = (direction) => {
+    const { routes } = findCandidateHiredRoutes({
+      holding, market, regions, organizations: [], countries: [{ id: "test", active: true }],
+      direction, accessLimit: 9, isGM: true
+    });
+    return transportServicesFromRoutes(routes, {}, regions, { markets: [market], homeRegionId: "home" })
+      .find((row) => row.kind === "regular");
+  };
+  const quoteShipment = (entries, direction) => {
+    if (!entries.length) return { ok: true, freightCopper: 0, insuranceCopper: 0, deliveryCopper: 0, totalCopper: 0, deliveryQd: 0 };
+    const service = serviceFor(direction);
+    const cargo = entries.map((entry, index) => ({
+      lotId: `${direction}:${entry.resourceId}:${index}`,
+      resourceId: entry.resourceId,
+      qty: entry.qty,
+      unitLoad: transportLoad(resources.get(entry.resourceId).loadPoints / 4),
+      unitCopper: price(entry.resourceId),
+      ageQd: 0
+    }));
+    const subtotalCopper = entries.reduce((sum, entry) => sum + entry.qty * price(entry.resourceId), 0);
+    const transportPlan = planTransportChain({ cargo, services: [service] });
+    const insuranceCopper = transportInsuranceCopper(transportPlan, { insuranceBps: 0, insuranceCoverageBps: 8400 });
+    const deliveryCopper = transportPlan.totalCopper + insuranceCopper;
+    return {
+      ok: true,
+      id: service.id,
+      label: service.label,
+      freightCopper: transportPlan.totalCopper,
+      tariffCopper: 0,
+      insuranceCopper,
+      insuranceCoverageRate: 0.84,
+      deliveryCopper,
+      totalCopper: subtotalCopper + deliveryCopper,
+      deliveryQd: Math.max(1, Math.ceil(distanceKm / 20) + 1)
+    };
+  };
+  const inputPurchase = quoteShipment(inputs, "inbound");
   const resourceId = line.resourceId;
-  const outRoute = marketOutboundRouteFromPurchasePlan(purchase([{ resourceId, qty }]));
+  const outRoute = quoteShipment([{ resourceId, qty }], "outbound");
   const outbound = planMarketOutboundSale({ resources: [{ id: resourceId, resourceId, qty, batches: [{ id: "sale-batch", qty, ageQd: 0 }] }], outboundState: { orders: [] },
     lines: [{ id: resourceId, resourceId, demandId: resourceId, qty, unitPriceCopper: Math.round(price(resourceId) * salePriceFactor), demandBaseDemand: qty, demandStateRevision: 0 }],
     routes: [outRoute], treasuryCopper: Number.MAX_SAFE_INTEGER, insuranceEnabled: true });

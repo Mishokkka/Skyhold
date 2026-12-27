@@ -132,7 +132,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       const catalog = availableAuthorityMarkets(data, { holding, isGM, economy, resources, offerLocationIds: [market.id] });
       const selected = catalog.find((row) => row.id === market.id);
       quotes.set(market.id, authorityMarketQuote({
-        data, holding, market: selected, isGM, economy, resources, discoverTransport: true, skipRouteDiscovery: true
+        data, holding, market: selected, isGM, economy, resources, discoverTransport: true
       }));
       availability.set(availabilityKey, evaluateMarketTransportAvailability({
         data, holding, market: selected, economy, isGM, canManageShips

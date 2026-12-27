@@ -6,7 +6,10 @@ import { ensureTransportState } from "../data/transport/state.js";
 import { bindSharedMarkets } from "../data/market/shared-context.js";
 import { marketDemandKey, marketDemandRecoveryDuration } from "../data/market/demand-state.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
-import { prepareMarketAuthorityContext, authorityMarketLogistics } from "../apps/market/authority-context.js";
+import { prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { marketLocationFactors } from "../engines/market/composition.js";
+import { holdingMarketAccessLevel } from "../engines/market/logistics.js";
 import { prepareTransportContext, transportSourceToken } from "../apps/domains/transport-context.js";
 import { createTransportOperationExecutor } from "../apps/transport-operation-executor.js";
 import { planTransportChain } from "../engines/transport/planner.js";
@@ -325,8 +328,19 @@ await check("R7 holding attachment preserves accepted regional endpoints, overri
     request.serviceIds = [service.id];
     const quoted = prepareTransportContext({ ...f, request, isGM });
     const market = prepareMarketAuthorityContext({ ...f, marketId: request.marketId, isGM });
-    const { logistics } = authorityMarketLogistics({ ...f, market: market.market, direction, isGM, preservePhysicalRoutes: true });
-    const legacyService = transportServicesFromRoutes(logistics.routeCandidates, f.data.catalog.transportV2,
+    const accessLimit = holdingMarketAccessLevel(f.holding).level;
+    const routes = findCandidateHiredRoutes({
+      holding: f.holding,
+      market: market.market,
+      regions: f.data.catalog.eventRegions,
+      organizations: market.economy.organizations,
+      countries: market.economy.countries,
+      direction,
+      accessLimit,
+      isGM,
+      regionFactors: (region) => marketLocationFactors(region, market.economy, f.data.catalog.eventRegions, { normalizedEconomy: true })
+    }).routes;
+    const legacyService = transportServicesFromRoutes(routes, f.data.catalog.transportV2,
       f.data.catalog.eventRegions, { markets: market.markets, homeRegionId: "home" }).find(row => row.id === service.id);
     assert.ok(legacyService, "service identity must match the original regional representation");
     const legacyPlan = planTransportChain({ cargo: quoted.plan.cargo, services: [legacyService] });

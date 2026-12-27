@@ -7,8 +7,31 @@ import { DEFAULT_MARKET_CONDITIONS, normalizeMarketEconomy } from "../data/marke
 import { marketLocationFactors } from "../engines/market/composition.js";
 import { normalizeEventRegionOptions } from "../data/random-events.js";
 import { marketRouteDistanceKm, marketRoutePolylineLength, normalizeMarketRouteMap } from "../data/market/route-map.js";
-import { MARKET_CHARTER_ETA_FACTOR, MARKET_DELIVERY_SERVICES, MARKET_EXPRESS_ETA_FACTOR, MARKET_EXPRESS_SURCHARGE_RATE, MARKET_FREIGHT_MAX_RATE, MARKET_FREIGHT_MIN_RATE, MARKET_STANDARD_ETA_FACTOR, marketHistoricalFreightRate, marketHistoricalInsuranceRate, marketLocationText, marketQuotePeriodKey, marketShipmentRiskProfile, planMarketPurchase, prepareMarketQuote, resolveMarketLocation, splitMarketShipmentLines } from "../engines/market/pricing.js";
-import { holdingMarketAccessLevel, marketRegionAccessCostMap, MARKET_TRANSPORT_TARIFFS, resolveMarketLogistics, shortestMarketRoute, shortestMarketRouteDistanceKm } from "../engines/market/logistics.js";
+import {
+  MARKET_CHARTER_ETA_FACTOR,
+  MARKET_DELIVERY_SERVICES,
+  MARKET_EXPRESS_ETA_FACTOR,
+  MARKET_EXPRESS_SURCHARGE_RATE,
+  MARKET_STANDARD_ETA_FACTOR,
+  marketLocationText,
+  marketQuotePeriodKey,
+  prepareMarketQuote,
+  resolveMarketLocation,
+  selectMarketPurchaseCargo
+} from "../engines/market/pricing.js";
+import {
+  hasReachableExternalMarketRoute,
+  holdingMarketAccessLevel,
+  marketDirectionalFactors,
+  marketRegionAccessCostMap,
+  MARKET_TRANSPORT_TARIFFS,
+  shortestMarketRoute,
+  shortestMarketRouteDistanceKm
+} from "../engines/market/logistics.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { transportServicesFromRoutes } from "../engines/transport/services.js";
+import { planTransportChain } from "../engines/transport/planner.js";
+import { transportLoad } from "../engines/transport/quantities.js";
 import { allResourceDefs, normalizeResourceCatalogRow } from "../core/resources.js";
 import { copperCurrencyParts, formatCopperCurrencyCompact } from "../core/currency.js";
 import { normalizeStorageLogRow } from "../data/normalizers/storage.js";
@@ -79,6 +102,7 @@ assert.deepEqual(
 );
 assert.equal(formatCopperCurrencyCompact(112), "1 З 1 С 2 М", "compact market currency must use one-letter denominations");
 assert.deepEqual(copperCurrencyParts(112).map(({ value, label, tone }) => [value, label, tone]), [[1, "З", "gold"], [1, "С", "silver"], [2, "М", "copper"]], "market currency must expose denomination tones to the template");
+
 const connected = holding();
 const quoteA = prepareMarketQuote({ holding: connected, market: DEFAULT_EXTERNAL_MARKET, resources });
 const quoteARepeat = prepareMarketQuote({ holding: connected, market: DEFAULT_EXTERNAL_MARKET, resources });
@@ -87,6 +111,7 @@ assert.equal(quoteA.location.id, "connected", "region text must resolve the conn
 assert.equal(quoteA.deliveryMode, "scheduled");
 assert.equal(quoteA.deliveryQd, 2, "built-in preparation time must remain separate from route travel time");
 assert.ok(quoteA.offers.every((offer) => offer.unitPriceCopper > 0 && offer.stock >= 0), "offers must have positive prices and non-negative stock");
+
 const basisRegionHolding = holding();
 basisRegionHolding.overview.altitude = "Небесный остров";
 basisRegionHolding.overview.drift = "Отдалённый маршрут";
@@ -161,6 +186,7 @@ assert.equal(MARKET_TRANSPORT_TARIFFS.caravan.loadDistanceCopper, 1, "historical
 assert.equal(MARKET_TRANSPORT_TARIFFS.airship.loadDistanceCopper, 0.02, "sea-like airship mass freight must retain the corrected bulk-shipping calibration");
 assert.equal(MARKET_TRANSPORT_TARIFFS.airship.operatingCopperPerQd, 20, "airship crew and upkeep must be funded separately from marginal cargo mass");
 assert.ok(MARKET_TRANSPORT_TARIFFS.airship.loadDistanceCopper < MARKET_TRANSPORT_TARIFFS.rail.loadDistanceCopper, "bulk airship freight must not remain four times dearer than rail while claiming a maritime calibration");
+
 const developedHolding = {
   ...holding({ region: "Флеченранд" }),
   type: "settlement",
@@ -171,6 +197,7 @@ const developedHolding = {
 assert.equal(holdingMarketAccessLevel(developedHolding).level, 3, "the GM-entered URS must be the market-access budget");
 assert.equal(holdingMarketAccessLevel(holding({ urs: 7 })).level, 7, "URS must not collapse all values of four or more into global access");
 assert.equal(marketRegionAccessCostMap({ holding: developedHolding, regions: logisticsRegions, dependencies: { regionResolver: marketRegionForValue } }).get("novand"), 2, "the reusable reachability map must sum URS costs from the settlement region");
+
 const weightedRegions = normalizeEventRegionOptions([
   { value: "weighted-a", label: "Weighted A", marketLinks: [{ regionId: "weighted-b", distanceKm: 10, ursCost: 4 }, { regionId: "weighted-c", distanceKm: 20, ursCost: 1 }] },
   { value: "weighted-b", label: "Weighted B", marketLinks: [] },
@@ -180,6 +207,7 @@ const weightedRoute = shortestMarketRoute("weighted-a", "weighted-b", weightedRe
 assert.deepEqual(weightedRoute.path, ["weighted-a", "weighted-c", "weighted-b"], "route access must prefer the lower total URS cost over fewer links");
 assert.equal(weightedRoute.accessCost, 2, "route access must sum per-link URS costs");
 assert.equal(marketRegionAccessCostMap({ holding: holding({ region: "Weighted A" }), regions: weightedRegions, dependencies: { regionResolver: marketRegionForValue } }).get("weighted-b"), 2, "market reachability must use weighted URS costs");
+
 const novandMarket = marketFixture({
   id: "novand-wine",
   label: "Новандские винные дома",
@@ -200,30 +228,30 @@ const logisticsEconomy = normalizeMarketEconomy({
   conditions: DEFAULT_MARKET_CONDITIONS,
   countries: logisticsRegions.map((row) => ({ id: row.countryId, label: row.label, conditionId: "stable" }))
 });
-const logisticsDependencies = {
-  regionFactors: (region) => marketLocationFactors(region, logisticsEconomy, logisticsRegions, { normalizedEconomy: true }),
-  regionResolver: marketRegionForValue
-};
-const novandLogistics = resolveMarketLogistics({ holding: developedHolding, market: novandMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
-assert.equal(novandLogistics.ok, true);
-assert.equal(novandLogistics.transportMode, "multimodal", "different landmasses may combine ground and air legs");
-assert.equal(novandLogistics.distance, 3);
-assert.equal(novandLogistics.distanceKm, 120);
-assert.equal(novandLogistics.hops, 2);
-assert.equal(novandLogistics.requiredAccessLevel, 2, "access difficulty must derive from the number of graph links");
-assert.deepEqual(novandLogistics.routeModes, ["rail", "airship"]);
-assert.equal(novandLogistics.baseCapacityLoad, 4000, "a multimodal route must use the capacity of its narrowest transport leg");
-assert.ok(novandLogistics.distanceFlatCopper >= 120, "airship route must include the editable hire fee");
-assert.ok(novandLogistics.priceFactor > 1 && novandLogistics.stockFactor < 1, "ruined origin status must affect export price and stock without lore hardcoding");
+const regionFactorsFn = (region) => marketLocationFactors(region, logisticsEconomy, logisticsRegions, { normalizedEconomy: true });
+const novandDirectional = marketDirectionalFactors(regionFactorsFn(logisticsRegions[2]));
+assert.ok(novandDirectional.priceFactor > 1 && novandDirectional.stockFactor < 1,
+  "ruined origin condition must affect export price and stock without lore hardcoding");
+
+// V2 multimodal routing across landmasses and holding relocation.
+const novandV2 = findCandidateHiredRoutes({
+  holding: developedHolding,
+  market: novandMarket,
+  regions: logisticsRegions,
+  organizations: [],
+  countries: logisticsEconomy.countries,
+  accessLimit: 3,
+  isGM: true,
+  regionFactors: regionFactorsFn
+}).routes;
+assert.ok(novandV2.length > 0, "V2 router combines ground and air legs across landmasses");
+assert.ok(novandV2.some((row) => row.transportPlan.distanceKm === 120 && row.transportPlan.legs.map((l) => l.mode).includes("airship")));
 const movedHolding = { ...developedHolding, overview: { ...developedHolding.overview, region: "Изуавер" } };
-const movedLogistics = resolveMarketLogistics({ holding: movedHolding, market: novandMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
-assert.equal(movedLogistics.requiredAccessLevel, 1, "moving a holding to a neighboring region must recalculate market access");
-assert.equal(movedLogistics.hops, 1);
-assert.equal(movedLogistics.distance, 2);
-assert.equal(movedLogistics.distanceKm, 80);
-assert.ok(novandLogistics.distanceFlatCopper > movedLogistics.distanceFlatCopper, "a longer route must cost more even when both routes require an airship");
-assert.ok(marketHistoricalFreightRate(novandLogistics) > marketHistoricalFreightRate(movedLogistics), "a longer, higher-URS route must produce a visibly higher value-based freight rate");
-assert.notDeepEqual(movedLogistics.routePath, novandLogistics.routePath, "moving the holding must replace the resolved route path");
+const movedAccess = marketRegionAccessCostMap({ holding: movedHolding, regions: logisticsRegions, dependencies: { regionResolver: marketRegionForValue } }).get("novand");
+assert.equal(movedAccess, 1, "moving a holding to a neighboring region must recalculate market access");
+assert.equal(shortestMarketRouteDistanceKm("izauver", "novand", logisticsRegions), 80);
+
+// URS offer gating: route access + item difficulty <= holding URS.
 const ursExampleLocalMarket = marketFixture({
   id: "urs-example-local",
   label: "Local strategic goods",
@@ -242,22 +270,22 @@ const ursExampleHolding1 = {
   ...developedHolding,
   gm: { ...developedHolding.gm, modifiers: { ...developedHolding.gm.modifiers, marketConnectionsLevel: 1 } }
 };
-const ursExampleLocalLogistics1 = resolveMarketLogistics({ holding: ursExampleHolding1, market: ursExampleLocalMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
-const ursExampleNeighborLogistics1 = resolveMarketLogistics({ holding: ursExampleHolding1, market: ursExampleNeighborMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
-const ursExampleLocalQuote1 = prepareMarketQuote({ holding: ursExampleHolding1, market: ursExampleLocalMarket, resources, logistics: ursExampleLocalLogistics1 });
-const ursExampleNeighborQuote1 = prepareMarketQuote({ holding: ursExampleHolding1, market: ursExampleNeighborMarket, resources, logistics: ursExampleNeighborLogistics1 });
-assert.equal(ursExampleLocalLogistics1.hops, 0, "a market in the settlement region must add zero route URS");
-assert.equal(ursExampleNeighborLogistics1.hops, 1, "a neighboring market must add exactly one route URS");
+const accessMap1 = marketRegionAccessCostMap({ holding: ursExampleHolding1, regions: logisticsRegions, dependencies: { regionResolver: marketRegionForValue } });
+assert.equal(accessMap1.get("fletchenrand"), 0, "a market in the settlement region must add zero route URS");
+assert.equal(accessMap1.get("izauver"), 1, "a neighboring market must add exactly one route URS");
+const ursExampleLocalQuote1 = prepareMarketQuote({ holding: ursExampleHolding1, market: ursExampleLocalMarket, resources, logistics: { accessLevel: 1, routeAccessLevel: 0 } });
+const ursExampleNeighborQuote1 = prepareMarketQuote({ holding: ursExampleHolding1, market: ursExampleNeighborMarket, resources, logistics: { accessLevel: 1, routeAccessLevel: 1 } });
 assert.equal(ursExampleLocalQuote1.offers.length, 0, "URS 1 must not reveal a local item with difficulty 4");
 assert.equal(ursExampleNeighborQuote1.offers.length, 0, "URS 1 must not reveal a neighboring item with difficulty 1 because the total is 2");
 const ursExampleHolding2 = {
   ...ursExampleHolding1,
   gm: { ...ursExampleHolding1.gm, modifiers: { ...ursExampleHolding1.gm.modifiers, marketConnectionsLevel: 2 } }
 };
-const ursExampleLocalQuote2 = prepareMarketQuote({ holding: ursExampleHolding2, market: ursExampleLocalMarket, resources, logistics: { ...ursExampleLocalLogistics1, accessLevel: 2 } });
-const ursExampleNeighborQuote2 = prepareMarketQuote({ holding: ursExampleHolding2, market: ursExampleNeighborMarket, resources, logistics: { ...ursExampleNeighborLogistics1, accessLevel: 2 } });
+const ursExampleLocalQuote2 = prepareMarketQuote({ holding: ursExampleHolding2, market: ursExampleLocalMarket, resources, logistics: { accessLevel: 2, routeAccessLevel: 0 } });
+const ursExampleNeighborQuote2 = prepareMarketQuote({ holding: ursExampleHolding2, market: ursExampleNeighborMarket, resources, logistics: { accessLevel: 2, routeAccessLevel: 1 } });
 assert.equal(ursExampleLocalQuote2.offers.length, 0, "URS 2 must still hide a local item with difficulty 4");
 assert.equal(ursExampleNeighborQuote2.offers[0]?.requiredUrs, 2, "one route hop plus item difficulty 1 must require URS 2");
+
 const routeMap = normalizeMarketRouteMap({
   background: "worlds/demo/map.webp",
   backgroundOpacity: 0.55,
@@ -287,174 +315,106 @@ assert.deepEqual(routeMap, {
 const bentRoutePoints = [{ x: 0, y: 0 }, { x: 30, y: 40 }, { x: 60, y: 40 }];
 assert.equal(marketRoutePolylineLength(bentRoutePoints), 80, "route geometry must sum every straight segment");
 assert.equal(marketRouteDistanceKm(bentRoutePoints, routeMap), 40, "calibrated route distance must follow the bent path instead of the direct chord");
-const caravanLeg = resolveMarketLogistics({ holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["caravan"] }, regions: logisticsRegions, dependencies: logisticsDependencies });
-const railLeg = resolveMarketLogistics({ holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["rail"] }, regions: logisticsRegions, dependencies: logisticsDependencies });
-assert.ok(caravanLeg.distanceFlatCopper + 20 * caravanLeg.distanceLoadCopper > railLeg.distanceFlatCopper + 20 * railLeg.distanceLoadCopper, "rail must become cheaper than a caravan for a sufficiently heavy shipment");
-const summerCaravanLeg = resolveMarketLogistics({ holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["caravan"] }, regions: logisticsRegions, seasonId: "summer", dependencies: logisticsDependencies });
-const winterCaravanLeg = resolveMarketLogistics({ holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["caravan"] }, regions: logisticsRegions, seasonId: "winter", dependencies: logisticsDependencies });
-assert.equal(winterCaravanLeg.seasonalEdgeCount, 1, "winter modifier must apply only to the configured edge");
-assert.ok(winterCaravanLeg.distanceFlatCopper + 20 * winterCaravanLeg.distanceLoadCopper > summerCaravanLeg.distanceFlatCopper + 20 * summerCaravanLeg.distanceLoadCopper, "winter road premium must raise route cost without a global hardcode");
-assert.ok(winterCaravanLeg.travelQd > summerCaravanLeg.travelQd, "seasonal edge time factor must affect ETA");
-assert.ok(winterCaravanLeg.riskFactor > summerCaravanLeg.riskFactor, "seasonal edge risk factor must affect shipment risk");
+
+// V2 rail vs caravan economics and seasonal winter modifier on configured edge.
+const caravanV2 = findCandidateHiredRoutes({
+  holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["caravan"] },
+  regions: logisticsRegions, organizations: [], countries: logisticsEconomy.countries, seasonId: "summer", accessLimit: 3, isGM: true, regionFactors: regionFactorsFn
+}).routes;
+const railV2 = findCandidateHiredRoutes({
+  holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["rail"] },
+  regions: logisticsRegions, organizations: [], countries: logisticsEconomy.countries, seasonId: "summer", accessLimit: 3, isGM: true, regionFactors: regionFactorsFn
+}).routes;
+const winterCaravanV2 = findCandidateHiredRoutes({
+  holding: developedHolding, market: { ...novandMarket, regionId: "izauver", transportModes: ["caravan"] },
+  regions: logisticsRegions, organizations: [], countries: logisticsEconomy.countries, seasonId: "winter", accessLimit: 3, isGM: true, regionFactors: regionFactorsFn
+}).routes;
+const heavyCargo = [{ lotId: "bulk", resourceId: "wood", qty: 50, unitLoad: transportLoad(1), unitCopper: 10, ageQd: 0 }];
+const caravanSvc = transportServicesFromRoutes(caravanV2, {}, logisticsRegions, { homeRegionId: "fletchenrand" }).find((s) => s.kind === "regular");
+const railSvc = transportServicesFromRoutes(railV2, {}, logisticsRegions, { homeRegionId: "fletchenrand" }).find((s) => s.kind === "regular");
+const winterSvc = transportServicesFromRoutes(winterCaravanV2, {}, logisticsRegions, { homeRegionId: "fletchenrand" }).find((s) => s.kind === "regular");
+assert.ok(planTransportChain({ cargo: heavyCargo, services: [caravanSvc] }).totalCopper > planTransportChain({ cargo: heavyCargo, services: [railSvc] }).totalCopper,
+  "rail must become cheaper than a caravan for a sufficiently heavy shipment");
+assert.ok(winterSvc.travelQd > caravanSvc.travelQd, "seasonal edge time factor must increase ETA");
+assert.ok(winterSvc.riskBps > caravanSvc.riskBps, "seasonal edge risk factor must increase shipment risk");
+assert.ok(planTransportChain({ cargo: heavyCargo, services: [winterSvc] }).totalCopper > planTransportChain({ cargo: heavyCargo, services: [caravanSvc] }).totalCopper,
+  "winter road premium must raise route cost without a global hardcode");
+
+// Altitude and drift must never substitute for the Basis region.
 const driftOnlyHolding = { ...developedHolding, overview: { ...developedHolding.overview, region: "", altitude: "Флеченранд", drift: "Флеченранд" } };
-const driftOnlyLogistics = resolveMarketLogistics({ holding: driftOnlyHolding, market: novandMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
-assert.equal(driftOnlyLogistics.ok, false, "altitude and drift must never substitute for the Basis region");
-assert.match(driftOnlyLogistics.reasons.join(" "), /Регион поселения не найден/i);
+assert.equal(hasReachableExternalMarketRoute({ holding: driftOnlyHolding, regions: logisticsRegions, isGM: true }), false,
+  "altitude and drift must never substitute for the Basis region");
+
+// Sky-island without local airship port cannot reach a ground-only neighboring region.
+const noAirHomeRegions = structuredClone(logisticsRegions);
+noAirHomeRegions[0].marketTransportModes = ["caravan", "rail"];
 const skyIslandHolding = { ...developedHolding, type: "sky-island", overview: { ...developedHolding.overview, region: "Изуавер" } };
-const localGroundMarket = { ...novandMarket, regionId: "fletchenrand", accessLevelOverride: 0, transportModes: ["caravan"] };
-const skyIslandRoute = resolveMarketLogistics({ holding: skyIslandHolding, market: localGroundMarket, regions: logisticsRegions, dependencies: logisticsDependencies });
-assert.equal(skyIslandRoute.ok, false);
-assert.match(skyIslandRoute.reasons.join(" "), /воздушн/i, "sky-island delivery must be locked when the provider cannot hire an airship");
+assert.equal(hasReachableExternalMarketRoute({ holding: skyIslandHolding, regions: noAirHomeRegions, isGM: true }), false,
+  "sky-island delivery must be locked when the home region cannot handle airships");
+
+// Mixed transfer route: ground-only supplier hands cargo to airship carriers at an intermediate transfer port.
 const { regions: transferRegions, holding: transferHolding, market: transferMarket } = mixedMarketRouteFixture();
-const transferRoute = resolveMarketLogistics({ holding: transferHolding, market: transferMarket, regions: transferRegions });
-assert.equal(transferRoute.ok, true, "a ground-only supplier can hand cargo to airship carriers at an intermediate transfer port");
-assert.deepEqual(transferRoute.routeModes, ["airship", "airship", "airship", "caravan"]);
-assert.equal(transferRoute.requiredAccessLevel, 4); assert.equal(transferRoute.transportMode, "multimodal");
-const transferQuote = prepareMarketQuote({ holding: { ...developedHolding, ...transferHolding }, market: { ...novandMarket, ...transferMarket }, resources,
-  location: resolveMarketLocation(developedHolding, DEFAULT_EXTERNAL_MARKET.locationProfiles), logistics: transferRoute });
-const transferPlan = planMarketPurchase({ holding: developedHolding, quote: transferQuote, quantities: { "novand-wine-offer": 2 } });
-assert.equal(transferPlan.inaccessible, false); assert.equal(transferPlan.ok, true, "mixed delivery must proceed beyond reachability to a valid purchase plan");
-assert.ok(transferPlan.routeCopper > 0, "all mixed delivery legs remain paid");
 for (const direction of ["inbound", "outbound"]) {
-  assert.equal(resolveMarketLogistics({ holding: transferHolding, market: transferMarket, regions: transferRegions, direction }).ok, true);
+  const routes = findCandidateHiredRoutes({
+    holding: transferHolding, market: transferMarket, regions: transferRegions,
+    organizations: [], countries: [], direction, accessLimit: 4, isGM: true
+  }).routes;
+  assert.ok(routes.length > 0, `a ground-only supplier can hand cargo to airship carriers at an intermediate transfer port (${direction})`);
 }
-assert.equal(resolveMarketLogistics({ holding: transferHolding, market: transferMarket, regions: transferRegions, accessLevel: 3 }).ok, false, "transfers still require the URS of the entire route");
-const noTransfer = structuredClone(transferRegions); noTransfer[3].marketTransportModes = ["caravan"];
-assert.equal(resolveMarketLogistics({ holding: transferHolding, market: transferMarket, regions: noTransfer }).ok, false, "a transfer port must support both adjacent transport modes");
-assert.equal(resolveMarketLogistics({ holding: transferHolding, market: { ...transferMarket, transportModes: ["rail"] }, regions: transferRegions }).ok, false, "supplier restrictions still apply to its own terminal leg");
+assert.equal(findCandidateHiredRoutes({
+  holding: transferHolding, market: transferMarket, regions: transferRegions,
+  organizations: [], countries: [], accessLimit: 3, isGM: true
+}).routes.length, 0, "transfers still require the URS of the entire route");
+const noTransfer = structuredClone(transferRegions);
+noTransfer[3].marketTransportModes = ["caravan"];
+assert.equal(findCandidateHiredRoutes({
+  holding: transferHolding, market: transferMarket, regions: noTransfer,
+  organizations: [], countries: [], accessLimit: 4, isGM: true
+}).routes.length, 0, "a transfer port must support both adjacent transport modes");
+assert.equal(findCandidateHiredRoutes({
+  holding: transferHolding, market: { ...transferMarket, transportModes: ["rail"] }, regions: transferRegions,
+  organizations: [], countries: [], accessLimit: 4, isGM: true
+}).routes.length, 0, "supplier restrictions still apply to its own terminal leg");
+
 const buildingAccessHolding = { ...developedHolding, overview: { ...developedHolding.overview, development: { technology: 0, culture: 0 } }, buildings: { list: [{ name: "Большой воздушный порт", lifecycle: "active", condition: "intact", marketAccessLevel: 4 }] } };
 assert.equal(holdingMarketAccessLevel(buildingAccessHolding).level, 3, "buildings must not silently replace the manually entered URS");
-const logisticsQuote = prepareMarketQuote({ holding: developedHolding, market: novandMarket, resources, location: resolveMarketLocation(developedHolding, DEFAULT_EXTERNAL_MARKET.locationProfiles), logistics: novandLogistics });
+
+const logisticsQuote = prepareMarketQuote({
+  holding: developedHolding,
+  market: novandMarket,
+  resources,
+  location: resolveMarketLocation(developedHolding, DEFAULT_EXTERNAL_MARKET.locationProfiles),
+  logistics: { accessLevel: 3, routeAccessLevel: 2, priceFactor: novandDirectional.priceFactor, stockFactor: novandDirectional.stockFactor }
+});
 assert.equal(logisticsQuote.offers.length, 1, "an item whose route hops plus difficulty exceed URS must stay hidden");
 assert.equal(logisticsQuote.offers[0].requiredUrs, 2, "a common item must require only the route hops");
 assert.equal(logisticsQuote.hiddenOfferCount, 1);
-const connectedRareQuote = prepareMarketQuote({ holding: { ...developedHolding, gm: { ...developedHolding.gm, modifiers: { ...developedHolding.gm.modifiers, marketConnectionsLevel: 4 } } }, market: novandMarket, resources, location: resolveMarketLocation(developedHolding, DEFAULT_EXTERNAL_MARKET.locationProfiles), logistics: { ...novandLogistics, accessLevel: 4 } });
+const connectedRareQuote = prepareMarketQuote({
+  holding: { ...developedHolding, gm: { ...developedHolding.gm, modifiers: { ...developedHolding.gm.modifiers, marketConnectionsLevel: 4 } } },
+  market: novandMarket,
+  resources,
+  location: resolveMarketLocation(developedHolding, DEFAULT_EXTERNAL_MARKET.locationProfiles),
+  logistics: { accessLevel: 4, routeAccessLevel: 2, priceFactor: novandDirectional.priceFactor, stockFactor: novandDirectional.stockFactor }
+});
 assert.equal(connectedRareQuote.offers.length, 2, "raising URS must reveal the difficult item without changing the market location");
 assert.equal(connectedRareQuote.offers.find((offer) => offer.id === "novand-licensed-offer")?.requiredUrs, 4);
-const logisticsPlan = planMarketPurchase({ holding: developedHolding, quote: logisticsQuote, quantities: { "novand-wine-offer": 2 } });
-const expressLogisticsPlan = planMarketPurchase({ holding: developedHolding, quote: logisticsQuote, quantities: { "novand-wine-offer": 2 }, serviceLevel: "express" });
-const overloadedLogisticsPlan = planMarketPurchase({ holding: developedHolding, quote: { ...logisticsQuote, logistics: { ...logisticsQuote.logistics, capacityLoad: 1 } }, quantities: { "novand-wine-offer": 2 } });
-assert.equal(logisticsPlan.inaccessible, false);
-assert.equal(logisticsPlan.capacityExceeded, false);
-assert.equal(overloadedLogisticsPlan.capacityExceeded, true, "orders above carrier capacity must remain previewable but invalid");
-assert.equal(overloadedLogisticsPlan.ok, false, "carrier overload must block purchase confirmation");
-assert.ok(logisticsPlan.routeCopper > 0);
-assert.equal(logisticsPlan.routeCopper, Math.max(logisticsPlan.deliveryBreakdown.valueFreightCopper, logisticsPlan.deliveryBreakdown.operationalFreightCopper), "route freight must use the greater of the ad-valorem quote and the prorated operating cost");
-assert.ok(logisticsPlan.deliveryBreakdown.capacityShare > 0 && logisticsPlan.deliveryBreakdown.capacityShare < 1, "a partial cargo must pay only its occupied share of fixed voyage costs");
-assert.ok(marketHistoricalFreightRate(logisticsQuote.logistics) >= MARKET_FREIGHT_MIN_RATE && marketHistoricalFreightRate(logisticsQuote.logistics) <= MARKET_FREIGHT_MAX_RATE, "historical freight rate must stay inside the calibrated peacetime band");
-assert.ok(marketHistoricalInsuranceRate({ location: logisticsQuote.location, logistics: logisticsQuote.logistics }) >= 0.01, "connected trade routes must retain a historically plausible insurance floor");
-assert.equal(logisticsPlan.deliveryCopper, logisticsPlan.routeCopper + logisticsPlan.handlingCopper + logisticsPlan.insuranceCopper + logisticsPlan.taxCopper + logisticsPlan.expressSurchargeCopper, "delivery preview must reconcile every displayed component exactly");
-assert.equal(logisticsPlan.deliveryBreakdown.routeCopper, logisticsPlan.routeCopper, "expanded delivery calculation must expose the exact route total");
-assert.equal(logisticsPlan.deliveryBreakdown.handlingCopper, logisticsPlan.handlingCopper, "expanded delivery calculation must expose the exact handling total");
-assert.equal(logisticsPlan.deliveryBreakdown.insuranceCopper, logisticsPlan.insuranceCopper, "expanded delivery calculation must expose the exact insurance total");
-assert.equal(logisticsPlan.deliveryBreakdown.taxCopper, logisticsPlan.taxCopper, "expanded delivery calculation must expose the exact tax total");
-assert.equal(logisticsPlan.deliveryBreakdown.deliveryCopper, logisticsPlan.deliveryCopper, "expanded delivery calculation must reconcile to the displayed delivery price");
-assert.ok(logisticsPlan.taxCopper > 0, "destination tax must be separated in the delivery preview");
-assert.ok(logisticsPlan.handlingCopper > 0, "terminal handling must be shown separately from transport");
-assert.ok(logisticsPlan.insuranceCopper > 0, "risk insurance must be shown separately from mass-based transport");
+
 assert.equal(MARKET_EXPRESS_SURCHARGE_RATE, 0.2);
 assert.equal(MARKET_EXPRESS_ETA_FACTOR, 0.7);
 assert.equal(MARKET_STANDARD_ETA_FACTOR, 1.25);
 assert.equal(MARKET_CHARTER_ETA_FACTOR, 0.85);
-assert.deepEqual(Object.keys(MARKET_DELIVERY_SERVICES), ["standard", "express", "charter"], "the market must expose exactly the three player-facing delivery services");
-assert.equal(expressLogisticsPlan.serviceLevel, "express");
-assert.ok(expressLogisticsPlan.deliveryQd < logisticsPlan.deliveryQd, "express service must shorten a multi-QD route");
-assert.ok(expressLogisticsPlan.expressSurchargeCopper > 0 && expressLogisticsPlan.totalCopper > logisticsPlan.totalCopper, "express service must expose its separate premium");
+assert.deepEqual(Object.keys(MARKET_DELIVERY_SERVICES), ["standard", "express", "charter"], "shared delivery-service constants remain defined");
 
-const splitLines = splitMarketShipmentLines([{ id: "wood", qty: 840, unitPriceCopper: 10, load: 1 }], 800);
-assert.deepEqual(splitLines.map((batch) => batch.totalLoad), [800, 40], "21% of a 4,000-unit ship must become one full rideshare allotment and one remainder batch");
-assert.equal(splitLines.reduce((sum, batch) => sum + batch.lines.reduce((lineSum, line) => lineSum + line.qty, 0), 0), 840, "batch splitting must conserve every ordered unit");
-const palaceStoneBatches = splitMarketShipmentLines([{ id: "stone", qty: 50_000, unitPriceCopper: 1, load: 1 }], 800);
-assert.equal(palaceStoneBatches.length, 63, "a palace-scale stone order must remain representable as many physical airship rideshare departures");
-assert.equal(palaceStoneBatches.at(-1).totalLoad, 400);
-const batchQuote = {
-  ...logisticsQuote,
-  offers: [{ ...logisticsQuote.offers[0], id: "batch-wood-offer", resourceId: "wood", name: "Wood", stock: 840, unitPriceCopper: 10, load: 1 }],
-  logistics: { ...logisticsQuote.logistics, capacityLoad: 4000 }
-};
-const batchingHolding = { ...developedHolding, storage: { ...developedHolding.storage, moneyCopper: 1_000_000 } };
-const standardBatchPlan = planMarketPurchase({ holding: batchingHolding, quote: batchQuote, quantities: { "batch-wood-offer": 840 }, serviceLevel: "standard" });
-const expressBatchPlan = planMarketPurchase({ holding: batchingHolding, quote: batchQuote, quantities: { "batch-wood-offer": 840 }, serviceLevel: "express" });
-const charterBatchPlan = planMarketPurchase({ holding: batchingHolding, quote: batchQuote, quantities: { "batch-wood-offer": 840 }, serviceLevel: "charter" });
-assert.equal(standardBatchPlan.ok, true);
-assert.equal(standardBatchPlan.bookingCapacityLoad, 800, "rideshare must book 20% of physical vessel capacity per departure");
-assert.equal(standardBatchPlan.batchCount, 2);
-assert.deepEqual(standardBatchPlan.shipmentBatches.map((batch) => batch.totalLoad), [800, 40]);
-assert.equal(Number(standardBatchPlan.deliveryBreakdown.capacityShare.toFixed(4)), 0.22, "the 1% remainder must pay the documented 2% minimum fixed-cost share");
-assert.equal(expressBatchPlan.bookingCapacityLoad, 400, "accelerated freight must use the smaller 10% fast-service allotment");
-assert.equal(expressBatchPlan.batchCount, 3);
-assert.deepEqual(expressBatchPlan.shipmentBatches.map((batch) => batch.totalLoad), [400, 400, 40]);
-assert.equal(charterBatchPlan.bookingCapacityLoad, 4000, "charter must expose the entire physical vessel capacity");
-assert.equal(charterBatchPlan.batchCount, 1);
-assert.equal(charterBatchPlan.shipmentBatches[0].capacityShare, 1, "charter must pay the full fixed voyage regardless of partial loading");
-assert.equal(charterBatchPlan.shipmentBatches[0].billableLoad, 4000, "charter must pay the operating mass of the whole reserved vessel even when actual cargo is smaller");
-assert.equal(standardBatchPlan.shipmentBatches[1].billableLoad, 40, "rideshare audit data must preserve the actual remainder cargo even when the minimum slot share applies");
-assert.ok(expressBatchPlan.firstDeliveryQd < charterBatchPlan.firstDeliveryQd && charterBatchPlan.firstDeliveryQd < standardBatchPlan.firstDeliveryQd, "service ETA ordering must be express, charter, then rideshare");
-assert.ok(standardBatchPlan.deliveryQd > standardBatchPlan.firstDeliveryQd, "rideshare remainder must leave on a later independent departure");
-
-const longAirshipRegions = normalizeEventRegionOptions([
-  { value: "long-home", label: "Long Home", marketTransportModes: ["airship"], marketLinks: [{ regionId: "long-port", distanceKm: 1236, modes: ["airship"] }] },
-  { value: "long-port", label: "Long Port", marketTransportModes: ["airship"], marketLinks: [] }
-], { fallback: false });
-const longAirshipHolding = holding({ region: "Long Home", moneyCopper: 10_000_000, urs: 3 });
-const longAirshipMarket = marketFixture({
-  id: "long-airship-market",
-  label: "Long Airship Market",
-  regionId: "long-port",
-  transportModes: ["airship"],
-  deliveryMode: "scheduled",
-  baseDeliveryQd: 2,
-  airshipHireCopper: 120,
-  airshipCapacityLoad: 4000,
-  offers: [{ id: "long-bulk", resourceId: "wood", name: "Wood", basePriceCopper: 1, baseStock: 10_000, load: 1, volatility: 0 }]
-});
-const longAirshipLogistics = resolveMarketLogistics({ holding: longAirshipHolding, market: longAirshipMarket, regions: longAirshipRegions });
-const longAirshipQuote = prepareMarketQuote({ holding: longAirshipHolding, market: longAirshipMarket, resources, logistics: longAirshipLogistics });
-const longAirshipQuantities = { "long-bulk": 4000 };
-const longRidesharePlan = planMarketPurchase({ holding: longAirshipHolding, quote: longAirshipQuote, quantities: longAirshipQuantities, serviceLevel: "standard" });
-const longCharterPlan = planMarketPurchase({ holding: longAirshipHolding, quote: longAirshipQuote, quantities: longAirshipQuantities, serviceLevel: "charter" });
-assert.equal(longAirshipLogistics.operatingTimeCopper, 927, "1,236 km must fund 46.35 QD of airship crew and upkeep at the calibrated rate");
-assert.equal(longCharterPlan.deliveryBreakdown.fullOneWayOperatingCopper, 3694, "one-way full-vessel budget must reconcile setup, distance, time and mass");
-assert.equal(longCharterPlan.deliveryBreakdown.operatingLegFactor, 2, "dedicated charter must pay delivery plus return/repositioning");
-assert.equal(longCharterPlan.deliveryBreakdown.operationalFreightCopper, 7388, "1,236 km full charter must yield about 73.9 gold to the carrier before terminal services");
-assert.ok(longCharterPlan.deliveryBreakdown.operationalFreightCopper >= 6300 && longCharterPlan.deliveryBreakdown.operationalFreightCopper <= 7500, "full charter carrier revenue must stay in the documented historical airship corridor");
-assert.ok(Math.abs(longRidesharePlan.deliveryBreakdown.operationalFreightCopper * 2 - longCharterPlan.deliveryBreakdown.operationalFreightCopper) <= 2, "a fully sold rideshare direction should fund one leg while charter funds the complete round trip");
-assert.ok(longCharterPlan.routeCopper > longRidesharePlan.routeCopper, "dedicated charter must no longer cost the same as a revenue-producing scheduled route");
-
+// Cargo selection invariants (qty cap, subtotal, load, empty selection).
 const first = quoteA.offers[0];
-const quantities = { [first.id]: 3 };
-const connectedPlan = planMarketPurchase({ holding: connected, quote: quoteA, quantities, targetRoomId: "outdoors" });
-const aerialPlan = planMarketPurchase({ holding: aerialHolding, quote: aerialQuote, quantities, targetRoomId: "outdoors" });
-assert.equal(connectedPlan.lines[0].qty, 3);
-assert.equal(connectedPlan.marketId, "external-market");
-assert.ok(connectedPlan.deliveryCopper > 0, "delivery must never be free for a non-empty order");
-assert.ok(aerialPlan.deliveryCopper > connectedPlan.deliveryCopper, "aerial route must cost more to deliver");
-assert.equal(connectedPlan.totalCopper, connectedPlan.subtotalCopper + connectedPlan.deliveryCopper);
-assert.equal(connectedPlan.ok, true);
-const instantPlan = planMarketPurchase({
-  holding: connected,
-  quote: { ...quoteA, deliveryMode: "instant", deliveryQd: 0 },
-  quantities,
-  targetRoomId: "outdoors"
-});
-assert.equal(instantPlan.insuranceCopper, 0, "instant delivery must not charge insurance without an in-transit risk window");
-assert.equal(instantPlan.insuranceCoverageRate, 0, "instant delivery must not advertise insurance coverage that can never pay out");
-const connectedRisk = marketShipmentRiskProfile({ logistics: connectedPlan.logistics, deliveryQd: connectedPlan.deliveryQd, subtotalCopper: connectedPlan.subtotalCopper, insuranceCopper: connectedPlan.insuranceCopper });
-assert.ok(connectedRisk.lossChance >= 0.001 && connectedRisk.lossChance <= 0.08, "historical shipment loss chance must remain low and bounded");
-assert.ok(connectedRisk.delayChance > connectedRisk.lossChance && connectedRisk.delayChance <= 0.45, "delay must be more common than total cargo loss");
-assert.equal(connectedRisk.insuranceCoverageRate, 0.84, "insured cargo must retain the documented 16% deductible");
-assert.equal(connectedRisk.maximumInsurancePayoutCopper, Math.floor(connectedPlan.subtotalCopper * 0.84), "insurance must cover goods value, not transport or customs");
-
-const poorPlan = planMarketPurchase({ holding: holding({ moneyCopper: 1 }), quote: quoteA, quantities });
-assert.equal(poorPlan.ok, false);
-assert.equal(poorPlan.insufficientFunds, true);
-
-const cappedPlan = planMarketPurchase({ holding: connected, quote: quoteA, quantities: { [first.id]: first.stock + 999 } });
-assert.equal(cappedPlan.lines[0].qty, first.stock, "purchase quantity must be capped by quoted stock");
-
-const emptyPlan = planMarketPurchase({ holding: connected, quote: quoteA, quantities: {} });
-assert.equal(emptyPlan.empty, true);
-assert.equal(emptyPlan.deliveryCopper, 0);
+const selectedCargo = selectMarketPurchaseCargo({ quote: quoteA, quantities: { [first.id]: 3 }, targetRoomId: "outdoors" });
+assert.equal(selectedCargo.lines[0].qty, 3);
+assert.equal(selectedCargo.subtotalCopper, 3 * first.unitPriceCopper);
+const cappedCargo = selectMarketPurchaseCargo({ quote: quoteA, quantities: { [first.id]: first.stock + 999 } });
+assert.equal(cappedCargo.lines[0].qty, first.stock, "purchase quantity must be capped by quoted stock");
+const emptyCargo = selectMarketPurchaseCargo({ quote: quoteA, quantities: {} });
+assert.equal(emptyCargo.lines.length, 0);
+assert.equal(emptyCargo.subtotalCopper, 0);
 
 const logRow = normalizeStorageLogRow({
   id: "market-log",
@@ -507,4 +467,4 @@ const providerQuoteMs = performance.now() - providerQuotesStarted;
 assert.equal(largeQuote.offers.length, 240, "large provider quote must retain every configured offer");
 assert.ok(providerQuoteMs < 250, `240-offer quote should remain interactive, got ${providerQuoteMs.toFixed(2)} ms`);
 
-console.log(`FBL Skyhold market quotes: delivery estimates, conserved price batching, seasonal edges, catalog/legacy normalization and 240 offers ${providerQuoteMs.toFixed(2)} ms.`);
+console.log(`FBL Skyhold market quotes: V2 routing, URS gating, seasonal edges, cargo selection, catalog/legacy normalization and 240 offers ${providerQuoteMs.toFixed(2)} ms.`);

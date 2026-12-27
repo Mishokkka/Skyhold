@@ -240,7 +240,7 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   const bh = blockedData.holdings[0];
   bh.type = "village"; bh.overview.region = "home"; bh.gm.modifiers.marketConnectionsLevel = 10; bh.storage.moneyCopper = 10_000_000;
   const bm = availableAuthorityMarkets(blockedData, { holding: bh, isGM: true, offerLocationIds: ["inland"] }).find((r) => r.id === "inland");
-  const bq = authorityMarketQuote({ data: blockedData, holding: bh, market: bm, isGM: true, discoverTransport: true, skipRouteDiscovery: true });
+  const bq = authorityMarketQuote({ data: blockedData, holding: bh, market: bm, isGM: true, discoverTransport: true });
   const bo = bq.offers.find((r) => r.stock > 0);
   const bopts = prepareTransportOptions({ data: blockedData, holding: bh, isGM: true, request: { direction: "inbound", marketId: bm.id, quantities: { [bo.id]: 1 } } });
   assert.equal(bopts.options.regular.ok, false);
@@ -258,17 +258,11 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   assert.equal(evaluateMarketTransportAvailability({ data: blockedData, holding: bh, market: bm, isGM: true }).ok, true,
     "MarketApp V2 availability unlocks immediately alongside V2 checkout");
 
-  // 6. Fast skipRouteDiscovery quote matches MarketApp stock & prices 1:1 (prevents "больше доступного" on full-stock buy).
+  // 6. Authority market quote matches V2 checkout stock & prices 1:1 (prevents "больше доступного" on full-stock buy).
   const southMarket = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: ["izuaver-south-ports"] })
     .find((row) => row.id === "izuaver-south-ports");
   assert.ok(southMarket, "izuaver-south-ports must exist in bundled Air Islands pack");
   const fullQuote = authorityMarketQuote({ data, holding, market: southMarket, isGM: true, discoverTransport: true });
-  const fastQuote = authorityMarketQuote({ data, holding, market: southMarket, isGM: true, discoverTransport: true, skipRouteDiscovery: true });
-  assert.deepEqual(
-    fastQuote.offers.map((o) => [o.id, o.stock, o.unitPriceCopper]),
-    fullQuote.offers.map((o) => [o.id, o.stock, o.unitPriceCopper]),
-    "transport checkout sees exact same stock and prices as MarketApp"
-  );
   const maxOffer = fullQuote.offers.find((o) => o.stock > 0);
   const fullStockQuote = prepareTransportOptions({
     data, holding, isGM: true,

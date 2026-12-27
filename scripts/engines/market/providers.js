@@ -158,15 +158,6 @@ function carrierSupports(carrier = {}, transportMode = "", routeModes = []) {
   return !transportMode || modes.has(transportMode);
 }
 
-// Capacity modes include service outside graph edges, such as an aerial last mile.
-const requiredCarrierModes = (route) => route.capacityModes?.length ? route.capacityModes : route.routeModes;
-const carrierRouteKey = (route) => `${route.transportMode ?? ""}:${[...new Set(requiredCarrierModes(route) ?? [])].sort().join(",")}`;
-const CARRIER_ROUTE_UNAVAILABLE = "Перевозчик не обслуживает допустимые маршруты.";
-function carrierSupportsLogistics(carrier, route) {
-  return carrierSupports(carrier, route.transportMode, requiredCarrierModes(route))
-    && (!carrier.routeShares || finite(carrier.routeShares[carrierRouteKey(route)], 0) > 0);
-}
-
 export function carrierProvidersForRoute({ organizations = [], countryId = "", transportMode = "", routeModes = [], isGM = false } = {}) {
   const providers = [];
   for (const organization of organizations ?? []) {
@@ -190,68 +181,4 @@ export function carrierProvidersForRoute({ organizations = [], countryId = "", t
   return normalizedShares(providers, "Независимые перевозчики")
     .filter((carrier) => carrierSupports(carrier, transportMode, routeModes))
     .sort((a, b) => a.priceFactor - b.priceFactor || b.sharePct - a.sharePct || a.label.localeCompare(b.label, "ru"));
-}
-
-export function carrierProvidersForLogistics({ logistics = {}, ...options } = {}) {
-  const result = new Map();
-  for (const route of logistics.routeCandidates?.length ? logistics.routeCandidates : [logistics]) {
-    for (const provider of carrierProvidersForRoute({ ...options, transportMode: route.transportMode, routeModes: requiredCarrierModes(route) })) {
-      if (!result.has(provider.id)) result.set(provider.id, { ...provider, routeShares: {} });
-      // Presence and the independent residual are calculated separately for each transport mix.
-      result.get(provider.id).routeShares[carrierRouteKey(route)] = provider.sharePct;
-    }
-  }
-  return [...result.values()].sort((a, b) => a.priceFactor - b.priceFactor || a.label.localeCompare(b.label, "ru"));
-}
-
-function carrierCapacityForLogistics(logistics = {}, carrier = null) {
-  const baseCapacityLoad = Math.max(0, finite(logistics?.baseCapacityLoad ?? logistics?.capacityLoad, 0));
-  const capacityFactor = Math.max(0.1, finite(carrier?.capacityFactor, 1));
-  return {
-    baseCapacityLoad,
-    capacityFactor,
-    capacityLoad: baseCapacityLoad > 0 ? baseCapacityLoad * capacityFactor : 0
-  };
-}
-
-export function applyCarrierToLogistics(logistics = {}, carrier = null) {
-  if (logistics.routeCandidates?.length) {
-    const compatible = logistics.routeCandidates.filter((route) => !carrier || carrierSupportsLogistics(carrier, route));
-    const { routeCandidates: _candidates, ...base } = carrier && !carrierSupportsLogistics(carrier, logistics)
-      ? (compatible[0] ?? logistics) : logistics;
-    const result = applyCarrierToLogistics(base, carrier);
-    result.routeCandidates = compatible.map((route) => applyCarrierToLogistics(route, carrier));
-    if (!compatible.length) { result.ok = false; result.reasons = [...new Set([...(result.reasons ?? []), CARRIER_ROUTE_UNAVAILABLE])]; }
-    return result;
-  }
-  const capacity = carrierCapacityForLogistics(logistics, carrier);
-  if (!carrier) return {
-    ...logistics,
-    carrierId: "",
-    carrierLabel: "",
-    carrierCapacityFactor: capacity.capacityFactor,
-    capacityLoad: capacity.capacityLoad
-  };
-  const priceFactor = Math.max(0.5, finite(carrier.priceFactor, 1));
-  const timeFactor = Math.max(0.5, finite(carrier.timeFactor, 1));
-  const riskFactor = Math.max(0.25, finite(carrier.riskFactor, 1));
-  return {
-    ...logistics,
-    ...(!carrierSupportsLogistics(carrier, logistics) ? { ok: false, reasons: [...(logistics.reasons ?? []), CARRIER_ROUTE_UNAVAILABLE] } : {}),
-    carrierId: String(carrier.id ?? ""),
-    carrierLabel: String(carrier.label ?? "Перевозчик"),
-    carrierSharePct: Math.max(0, finite(carrier.routeShares ? carrier.routeShares[carrierRouteKey(logistics)] : carrier.sharePct, 0)),
-    carrierPriceFactor: priceFactor,
-    carrierTimeFactor: timeFactor,
-    carrierRiskFactor: riskFactor,
-    carrierCapacityFactor: capacity.capacityFactor,
-    capacityLoad: capacity.capacityLoad,
-    distanceFlatCopper: Math.max(0, Math.ceil(finite(logistics.distanceFlatCopper, 0) * priceFactor)),
-    distanceLoadCopper: Math.max(0, finite(logistics.distanceLoadCopper, 0) * priceFactor),
-    operatingTimeCopper: Math.max(0, Math.ceil(finite(logistics.operatingTimeCopper, 0) * priceFactor)),
-    airshipHireCopper: Math.max(0, Math.ceil(finite(logistics.airshipHireCopper, 0) * priceFactor)),
-    travelQd: Math.max(0, Math.ceil(finite(logistics.travelQd, 0) * timeFactor)),
-    riskFactor: Math.max(0.01, finite(logistics.riskFactor, 1) * riskFactor),
-    transportLabel: `${String(logistics.transportLabel ?? "Маршрут")} · ${String(carrier.label ?? "Перевозчик")}`
-  };
 }

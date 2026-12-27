@@ -392,49 +392,50 @@ function checkMarketBoundaries() {
   const tradePack = JSON.parse(readFileSync(path.join(root, "examples/content-packs/air-islands-trade-network-template.json"), "utf8"));
   for (const [name, engine] of [["pricing", pricing], ["logistics", logistics]]) {
     const imports = [...engine.matchAll(/^\s*import\s+[^;]+?from\s+["']([^"']+)["']/gm)].map((match) => match[1]);
-    // These helpers own game-date quotes, bounded money, conserved purchase
-    // receipts, dated cargo and alternative routes; they are active contracts.
+    // Pure market quote pricing and shared graph/access/seasonal logistics helpers
+    // keep narrow declared dependencies without retired V1 transport planners.
     const expectedImports = {
-      pricing: ["../../core/economy-calendar.js", "../../data/market/money-limits.js", "../../data/market/transport-plan.js"],
-      logistics: ["../politics/runtime-effects.js", "./route-candidates.js"]
+      pricing: ["../../core/economy-calendar.js"],
+      logistics: ["../politics/runtime-effects.js"]
     }[name];
     assert.deepEqual(imports, expectedImports, `market ${name} engine may only import its declared domain helpers`);
     assert.doesNotMatch(engine, /\bimport\s*\(/, `market ${name} engine must not hide dynamic runtime dependencies`);
     assertNoEngineGlobals(engine, `market ${name} engine must not access Foundry or UI globals`);
   }
   for (const helper of [
-    "scripts/core/economy-calendar.js", "scripts/core/seeded-unit.js", "scripts/data/market/money-limits.js", "scripts/data/market/transport-plan.js",
-    "scripts/engines/market/route-candidates.js"
+    "scripts/core/economy-calendar.js", "scripts/core/seeded-unit.js", "scripts/data/market/money-limits.js", "scripts/data/market/transport-plan.js"
   ]) {
     const source = readFileSync(path.join(root, helper), "utf8");
     assertNoEngineGlobals(source, `${helper} must remain independent of platform globals`);
     assert.doesNotMatch(source, /^\s*import\s/m, `${helper} must remain a pure dependency-free helper`);
   }
+  for (const retired of [
+    "scripts/engines/market/transport-planner.js",
+    "scripts/engines/market/route-candidates.js"
+  ]) {
+    assert.equal(existsSync(path.join(root, retired)), false, `retired V1 transport file ${retired} must remain absent`);
+  }
   assert.match(pricing, /export function prepareMarketQuote\b/, "market pricing engine must expose deterministic quotes");
-  assert.match(pricing, /export function planMarketPurchase\b/, "market pricing engine must expose purchase preview");
-  assert.match(pricing, /deliveryBreakdown\s*=\s*\{/, "market purchase preview must expose a delivery calculation breakdown");
-  assert.match(pricing, /export function marketShipmentRiskProfile\b/, "market pricing engine must expose the explainable shipment-risk profile");
-  assert.match(pricing, /export function marketHistoricalFreightRate\b/, "market freight must expose its historically calibrated value-based rate");
-  assert.match(pricing, /export function marketHistoricalInsuranceRate\b/, "market insurance must expose its route-sensitive historical calibration");
-  assert.match(pricing, /MARKET_INSURANCE_COVERAGE_RATE\s*=\s*0\.84/, "market insurance must preserve the documented 16% deductible");
+  assert.match(pricing, /export function prepareMarketOutboundQuote\b/, "market pricing engine must expose outbound demand quotes");
+  assert.match(pricing, /export function selectMarketPurchaseCargo\b/, "market pricing engine must expose cargo selection for V2 checkout");
+  assert.doesNotMatch(pricing, /export function planMarketPurchase\b/, "retired V1 purchase delivery planner must stay removed from pricing.js");
   assert.match(pricing, /MARKET_EXPRESS_SURCHARGE_RATE\s*=\s*0\.2/, "express delivery must use the documented clipper-era premium");
-  assert.match(pricing, /export const MARKET_DELIVERY_SERVICES/, "market pricing must own the three delivery-service rules");
-  assert.match(pricing, /standard:[^\n]+capacityFactor:\s*0\.2/, "rideshare delivery must reserve 20% of physical capacity per departure");
-  assert.match(pricing, /express:[^\n]+capacityFactor:\s*0\.1/, "accelerated delivery must reserve a smaller 10% allotment");
-  assert.match(pricing, /charter:[^\n]+capacityFactor:\s*1[^\n]+fullFixedFare:\s*true/, "charter must expose full vessel capacity and full fixed voyage cost");
-  assert.match(pricing, /export function splitMarketShipmentLines\b/, "market pricing must split oversized orders into conserved physical cargo batches");
-  assert.match(pricing, /service\.fullFixedFare\s*&&\s*hasCapacityLimit\s*\?\s*physicalCapacityLoad\s*:\s*batch\.totalLoad/, "charter operating cost must reserve the whole vessel instead of charging only its partial cargo mass");
-  assert.match(logistics, /export function resolveMarketLogistics\b/, "market logistics engine must expose route, access and transport resolution");
+  assert.match(pricing, /export const MARKET_DELIVERY_SERVICES/, "market pricing must retain shared delivery-service constants for outbound batch replay");
+  assert.match(pricing, /standard:[^\n]+capacityFactor:\s*0\.2/, "rideshare delivery must retain 20% allotment factor");
+  assert.match(pricing, /express:[^\n]+capacityFactor:\s*0\.1/, "accelerated delivery must retain 10% allotment factor");
+  assert.match(pricing, /charter:[^\n]+capacityFactor:\s*1[^\n]+fullFixedFare:\s*true/, "charter must retain full vessel capacity factor");
+  assert.doesNotMatch(logistics, /export function resolveMarketLogistics\b/, "retired V1 route resolver must stay removed from logistics.js");
+  assert.match(logistics, /export function buildMarketRouteGraph\b/, "market logistics must expose the shared route graph builder for V2 and politics");
+  assert.match(logistics, /export function edgeAllowedTransportModes\b/, "market logistics must expose shared transport-mode validation");
+  assert.match(logistics, /export function hasReachableExternalMarketRoute\b/, "market logistics must expose lightweight external route reachability");
   assert.match(logistics, /airship:[^\n]+loadDistanceCopper:\s*0\.02/, "airship bulk freight must retain the sea-like corrected distance tariff");
   assert.match(logistics, /export function holdingMarketAccessLevel\b/, "market logistics engine must expose the manually entered URS");
   assert.match(logistics, /gm\?\.modifiers\?\.marketConnectionsLevel/, "market access must read the GM settlement modifier");
   assert.match(logistics, /export function marketRegionAccessCostMap\b/, "market selection must reuse one weighted URS map instead of recalculating every route");
   assert.doesNotMatch(logistics, /Math\.min\(4,[^\n]*hops/, "four or more links must never collapse into universal access");
-  assert.match(logistics, /marketTransportRoutes\(\{[\s\S]{0,200}maxAccess:\s*access\.level/, "market route alternatives must respect the settlement URS budget");
-  assert.match(logistics, /search\.routes\.sort\(\(a, b\) => a\.accessCost - b\.accessCost/, "default market access route must minimize the summed URS difficulty of region links");
   assert.match(logistics, /holding\?\.overview\?\.region/, "market logistics must read the Basis region");
   assert.doesNotMatch(logistics, /overview\?\.(?:altitude|drift)/, "altitude and drift must not substitute for the Basis region");
-  assert.match(logistics, /edgeSeasonalModifier\(/, "market logistics must apply editable seasonal factors at the route-edge owner");
+  assert.match(logistics, /edgeSeasonalModifier\(/, "market logistics must expose editable seasonal factors at the route-edge owner");
   assert.match(app, /authorityMarketQuote/, "market goods retain authoritative prices");
   assert.match(transportExecutor, /bookTransportOrder/, "authority executor must book through the unified transport engine");
   assert.doesNotMatch(marketOperationExecutor, /createMarketShipment|applyPurchase|applyOutbound/, "retired commands may replay receipts but cannot create orders");
