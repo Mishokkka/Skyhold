@@ -1285,6 +1285,11 @@ async _savePersonEditorDraft(event) {
       baseline.person.ageGroup = committed.ageGroup;
       const categoryEl = editor?.querySelector?.(".person-category strong");
       if (categoryEl) categoryEl.textContent = String(committed.ageGroup ?? "");
+      const ageLineEl = editor?.closest?.(".fbls-resident-editor-window")?.querySelector?.("[data-resident-age-line]");
+      if (ageLineEl) {
+        const ageNum = Number(committed.age);
+        ageLineEl.textContent = Number.isFinite(ageNum) ? `${ageNum} · ${committed.ageGroup}` : String(committed.ageGroup ?? "");
+      }
     }
     if (updates.some(({ field }) => field === "race") && !updates.some(({ field }) => field === "subrace")) {
       baseline.person.subrace = committed.subrace;
