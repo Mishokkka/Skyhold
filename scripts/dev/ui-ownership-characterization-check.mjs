@@ -314,6 +314,29 @@ export async function checkUiOwnership() {
         assert.equal(document.activeElement, moved ? other : replacement);
       }
 
+      for (const profile of [null, "cutter"]) {
+        const attrs = { "data-action": "ship-create-profile", "data-ship-profile": profile, "data-ship-name": profile && "Новый каттер" };
+        const original = { tagName: "BUTTON", getAttribute: name => attrs[name] ?? null, isConnected: true };
+        const first = { focus() { document.activeElement = this; } };
+        const cutter = { focus: first.focus };
+        globalThis.document = { activeElement: original, body: {} };
+        const profiles = new App();
+        profiles.element = { contains: node => node === original };
+        profiles.render = () => {
+          original.isConnected = false;
+          document.activeElement = document.body;
+          profiles.element = {
+            querySelector: () => first,
+            querySelectorAll: selector => selector.includes('[data-ship-profile="cutter"]') && selector.includes('[data-ship-name="Новый каттер"]')
+              ? [cutter] : [first, cutter]
+          };
+        };
+        const pending = profiles.requestRender({ focus: false });
+        await frames.pop()();
+        await pending;
+        assert.equal(document.activeElement, profile ? cutter : document.body);
+      }
+
       const focusRoot = makeRoot([tabButton, textInput, selectField]);
       let focusRenders = 0;
       const focusApp = new App();

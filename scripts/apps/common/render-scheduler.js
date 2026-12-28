@@ -13,8 +13,15 @@ function captureFocusState(app = null, options = {}) {
     : null;
 
   const selector = app?.element?.contains?.(activeElement)
-    ? focusReturnSelector(activeElement, ["data-ship-window-tab", "data-tab", "data-field", "name"]) : "";
+    ? focusReturnSelector(activeElement, ["data-ship-window-tab", "data-ship-profile", "data-ship-name", "data-tab", "data-field", "name"]) : "";
   return { activeElement, activeFrame, appFrame, selection, selector };
+}
+
+function uniqueFocusTarget(root, selector) {
+  if (!selector) return null;
+  if (!root?.querySelectorAll) return root?.querySelector?.(selector);
+  const matches = root.querySelectorAll(selector);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function restoreFocusState(state, app) {
@@ -29,7 +36,7 @@ function restoreFocusState(state, app) {
   }
 
   try {
-    const target = activeElement.isConnected ? activeElement : selector && app?.element?.querySelector?.(selector);
+    const target = activeElement.isConnected ? activeElement : uniqueFocusTarget(app?.element, selector);
     if (!target?.focus || target === current) return;
     target.focus({ preventScroll: true });
     if (selection && typeof target.setSelectionRange === "function") {

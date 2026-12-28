@@ -6,6 +6,7 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { createMarketVisibility } from "../../../data/market/visibility.js";
+import { homeRelocationShortageCopper } from "../../../engines/ships/world-voyage.js";
 import { shipFundsShortage } from "../../../engines/ships/funds.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
 import { shipMoneySummary } from "../../../engines/ships/summary.js";
@@ -253,8 +254,7 @@ export const ShipEventDomain = {
         const offer = quoteWorldShipRelocation(data, holding, ship, intent.destinationId, { context });
         const quote = offer.quote;
         if (!retry && ship.location?.kind === "home") {
-          const required = Math.max(0, quote.recommendedBudgetCopper - (ship.onboardCopper ?? 0)) + (quote.preparationCopper ?? 0);
-          const shortage = required - (holding.storage?.moneyCopper ?? 0);
+          const shortage = homeRelocationShortageCopper(holding, ship, quote);
           if (shortage > 0) throw new Error(shipFundsShortage("depart", shortage));
         }
         if (!await foundryDialogV2().confirm({

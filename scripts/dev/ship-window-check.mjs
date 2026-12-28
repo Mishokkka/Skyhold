@@ -552,6 +552,23 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       }
       assert.throws(() => departWorldShip(home.holding, home.ship, { operationId: "short-home", offer, clockQd: 0 }),
         { code: "INSUFFICIENT_FUNDS", shortage: 17, message: "Insufficient funds", userMessage: message });
+      home.holding.gm.calendaria.lastQd = 4;
+      home.ship.portBilling = { scope: "home", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 10, carriedCopper: 0, chargedCopper: 0 };
+      for (const [treasury, expected] of [[home.holding.storage.moneyCopper, 27], [2, 5]]) {
+        home.holding.storage.moneyCopper = treasury;
+        const before = structuredClone(home.data);
+        for (const isGM of [true, false]) {
+          game.user.isGM = isGM;
+          await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+          assert.deepEqual(errors.splice(0), [`В казне поселения не хватает ${formatShipMoney(expected)}.`]);
+          assert.equal(capturedConfirm, null);
+          assert.deepEqual(home.data, before);
+        }
+        const draft = structuredClone(home.holding);
+        const depart = () => departWorldShip(draft, draft.special.ships.list[0], { operationId: "home-debt", offer, clockQd: 4 });
+        if (treasury === 2) assert.equal(depart().shortageCopper, expected);
+        else assert.throws(depart, { code: "INSUFFICIENT_FUNDS", shortage: expected });
+      }
     } finally {
       globalThis.foundry = priorFoundry;
       globalThis.ui = priorUi;

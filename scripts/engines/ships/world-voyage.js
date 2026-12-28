@@ -153,6 +153,17 @@ export function worldShipPortDebtCopper(ship, targetQd) {
     : integer(ship.pendingPortBillCopper ?? 0, "долг стоянки");
 }
 
+export function homeRelocationShortageCopper(holding, ship, quote) {
+  const debt = worldShipPortDebtCopper(ship, holding.gm?.calendaria?.lastQd ?? 0);
+  const wallet = integer(ship.onboardCopper ?? 0, "бортовой кошелёк");
+  const treasury = integer(holding.storage.moneyCopper, "казна поселения");
+  if (debt > wallet + treasury) return debt - wallet - treasury;
+  const walletAfter = Math.max(0, wallet - debt);
+  const treasuryAfter = treasury - Math.max(0, debt - wallet);
+  const topUp = Math.max(0, quote.recommendedBudgetCopper - walletAfter);
+  return Math.max(0, topUp + (quote.preparationCopper ?? 0) - treasuryAfter);
+}
+
 function settleIdleBilling(holding, ship, targetQd) {
   const row = ship.portBilling;
   if (!row) {
