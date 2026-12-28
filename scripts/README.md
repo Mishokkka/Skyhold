@@ -19,8 +19,9 @@
 | Десятник и отчёт | `apps/domains/events/economy-events.js`, `engines/production/{tenday-v74,projection}.js`, `engines/tenday/` |
 | Операции зданий и расписание | `engines/production/`: `cycle.js`, `craft.js`, `agriculture.js`, `livestock.js`, `service.js` |
 | Финансирование, спрос, питание и стройка | `engines/production/{finance,demand}.js`, `engines/economy/{food-consumption,construction}.js` |
-| Рынок и перевозки | `engines/market/`, `data/market/`; `engines/transport/` (включая `router.js`), `workflows/transport/`, `data/transport/`; UI — `apps/{market-app,transport-app}.js` |
-| Корабль и экипаж | `engines/ships/`, `apps/{ship-operation-executor,ships-context,ship-app}.js` |
+| Рынок, страны и перевозки | `engines/market/`, `data/market/`; `engines/transport/` (включая `router.js`), `workflows/transport/`, `data/transport/`; UI — `apps/{market-app,transport-app}.js`, `apps/editors/{country-hub-app,races-editor-app}.js` |
+| Демография и прибывшие | `engines/demographics/resolver.js`, `engines/arrivals/engine.js`, `data/races.js`, `apps/{arrival-operation-executor,arrivals-app}.js` |
+| Корабль и экипаж | `engines/ships/`, `apps/{ship-operation-executor,ships-context,ship-app}.js`, `apps/domains/ship-remittance-preview.js` |
 | Труд, штат, QD и план | `data/{labor-model,labor-budget,work-allocations,workforce-plan}.js`, `engines/workers/`, `apps/domains/workforce-planner.js` |
 | Политика | `engines/politics/`, `data/politics-*.js`, `apps/politics-decision-context.js` |
 | Массовый бой | `apps/mass-combat/{calculator,round-resolution,casualties,damage,supplies}.js`, `apps/mass-combat.js` |

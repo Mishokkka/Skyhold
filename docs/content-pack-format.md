@@ -23,6 +23,8 @@ JSON-файл для контролируемого импорта данных 
     "resources": [],
     "events": { "general": [], "external": [] },
     "regions": [],
+    "banks": [],
+    "races": [],
     "doctrines": [],
     "marketRouteMap": {},
     "retire": [],
@@ -37,7 +39,7 @@ JSON-файл для контролируемого импорта данных 
 - Каждый раздел необязателен и ограничен **500 строками** (устаревший `content.markets` не поддерживается и очищается нормализацией без миграции).
 - Каждая строка имеет стабильный `id` (у региона допустим `value`); `contentSource` / `contentVersion` строки переопределяют корневые.
 - Политика слияния: `add` (новый id), `update` (тот же `source` и более высокая версия), `skip` (равная/новее), `conflict` (другой `source` — требует выбора ГМа). Отсутствующие в пакете строки не удаляются.
-- **Безопасное удаление (`content.retire`):** `{ "kind": "regions", "id": "old-id", "sources": ["author.pack"] }` — при указанных `sources` (или `source`) автоматически удаляет запись только при совпадении `kind`, `id` и `contentSource` (чужие записи дают конфликт). Если `sources`/`source` не указаны (пустой список), планировщик разрешает удаление записи с любым `contentSource` — поэтому в пакетах всегда указывайте `sources` явно. При `install.replaceMarket: true` список `retire` пропускается; поддерживаются все разделы, кроме одиночного `marketRouteMap`.
+- **Безопасное удаление (`content.retire`):** `{ "kind": "regions", "id": "old-id", "sources": ["author.pack"] }` — при указанных `sources` (или `source`) автоматически удаляет запись только при совпадении `kind`, `id` и `contentSource` (чужие записи дают конфликт). Если `sources`/`source` не указаны (пустой список), планировщик разрешает удаление записи с любым `contentSource` — поэтому в пакетах всегда указывайте `sources` явно. При `install.replaceMarket: true` пропускаются только рыночные `retire`-записи, а независимые разделы (например, `banks`) обрабатываются штатно; поддерживаются все разделы, кроме одиночного `marketRouteMap`.
 - **Режимы установки (`install`, корневой объект — необязателен):**
   - `replaceMarket: true` — перед установкой очищает `catalog.marketEconomy`, legacy `catalog.markets`, рыночные локации, карту и связи; **открывает дополнительный диалог подтверждения ГМа** («Чистая установка набора»).
   - `replaceResources: true` — перед установкой очищает весь пользовательский `catalog.resources` (материалы, отсутствующие в пакете, удаляются; перед запуском нужен экспорт мира); **открывает дополнительный диалог подтверждения ГМа**.
@@ -54,10 +56,10 @@ JSON-файл для контролируемого импорта данных 
 - Уникальные `offers` внутри страны или специализации считаются характерными и доступными принудительно.
 
 ### `countries`, `specialties`, `sizeProfiles`, `conditions`
-- **`countries`:** `id`, `label`, `active`, `visibility`, `description`, `conditionId`, `tradeRegime`, `taxRate` (0–1), `priceFactor`, `stockFactor`, `deliveryFactor`, `timeFactor`, `riskFactor`, `tags`, `rules`, `offers`. Коэффициенты применяются поверх `conditionId`.
+- **`countries`:** `id`, `label`, `active`, `visibility`, `description`, `conditionId`, `tradeRegime`, `taxRate` (0–1), `exportTaxRate` (0–1), `priceFactor`, `stockFactor`, `deliveryFactor`, `timeFactor`, `riskFactor`, `tags`, `rules`, `offers`, `demographics` (`cultures`, `races`, `faiths`, `arrivalWeights`). Коэффициенты применяются поверх `conditionId`.
 - **`specialties`:** `id`, `label`, `category`, `description`, `active`, `rules`, `offers`. Правило: `{ id, label, active, mode: "adjust"|"produce"|"consume"|"restrict", targetTags, resourceIds, stockFactor, priceFactor, volatilityFactor, notes }`. Совпадение по любому `resourceId` или тегу (теги предложения, id/категория ресурса, вид, `materialGroups`). Встроенный каталог содержит 115 редактируемых специализаций.
 - **`sizeProfiles`:** `id`, `label`, `description`, `active`, `maxUbiquity`, `stockFactor`, `priceFactor`, `handlingFactor`.
-- **`conditions`:** `id`, `label`, `description`, `active`, `priceFactor`, `stockFactor`, `deliveryFactor`, `timeFactor`, `riskFactor`, `volatilityFactor` (применяется к стране и вторым слоем к локации).
+- **`conditions`:** `id`, `label`, `description`, `active`, `priceFactor`, `stockFactor`, `deliveryFactor`, `timeFactor`, `riskFactor`, `volatilityFactor`, `rules` (применяется к стране и вторым слоем к локации; базовое состояние `stable` нельзя отключить или удалить).
 - Глобальные `marketEconomy.settings` редактируются в GM-редакторе и используются [перевозками](transport-contract.md).
 
 ### `organizations`
@@ -73,12 +75,14 @@ JSON-файл для контролируемого импорта данных 
 - **`content.resources`:** канонические целые `basePriceCopper` и `loadPoints` (4 pts = 1 нагрузка), `categoryTag`, `noAutoConsume`, `shelfLifeQd`, `foodEdible` (только готовые рационы), `foodType`, `id`, `label`, `unit` (немонетарная нормализуется в «ед.»), `icon`, `category`, `aliases`, `marketTags`, `useInProduction`, `useInConstruction`, `notes`. При legacy-импорте первый элемент `materialGroups` становится `categoryTag`, остальные — `marketTags`.
 - **`content.buildings`:** шаблоны каталога `v22` с `id`, `name`, `type`, `status` и `production: { version: 2, operations: [...] }`. Пустой список операций допустим. Шаблоны без `production.version: 2` или с устаревшими полями (например, `productionLines`, `agriculture`, `livestock`, `income`, `serviceProjects`) отклоняются и на Preview, и на Apply. Паки без зданий не требуют `production`.
 - **`content.events.general` / `external`:** `id`, `weight`, `title`, `text`, `visibility`, `effects` (`resource`, `money`, `development`, `modifier`).
+- **`content.banks`:** банковские учреждения мира (`id`, `name`, `active`, `visibility`, `description`, `offers`, `depositOffers`); скрытые банки (`visibility: "gm"`) не показываются игрокам ни в окне банков, ни при банковской пересылке денег с корабля.
+- **`content.races`:** справочник рас (`id`, `label`, `genderMode`, `ageBands`, `subraces`, `faithWeights`, `faithSharePct`), используемый демографией стран, генератором жителей и редактором рас.
 - **`content.doctrines`:** `id`, `name`, `description`, `tags` (импорт в боевой каталог работает; выбор и боевое применение в массовом бою — [проект](mechanics-expansion-roadmap.md)).
 
 ## Встроенные наборы (`examples/content-packs/`)
 
 - `skyhold-companion-example.json` — компактный учебный пример;
 - `air-islands-materials-and-country-markets.json` — канонические ресурсы и характеры рынков кампании;
-- `air-islands-trade-network-template.json` — сеть стран, локаций, карты, специализаций и организаций.
+- `air-islands-trade-network-template.json` — канон Воздушных Островов 882 (v17): 16 стран с демографией, 68 локаций, 115 маршрутов, карта, специализации, 28 организаций, 6 банков и 9 рас.
 
 Связанные правила: [economy-contract.md](economy-contract.md), [external-market-contract.md](external-market-contract.md), [air-islands-trade-lore.md](air-islands-trade-lore.md).

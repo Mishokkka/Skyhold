@@ -4,7 +4,7 @@
 
 ## Граница системы и данные
 
-- Окно рынка выбирает товары и количество, показывает цены, продавцов, конечные stock/demand и доступные FIFO-партии склада. Выбор способа доставки, оплата, рейсы и история заказов выполняются в окне перевозок.
+- Окно рынка выбирает товары и количество, показывает цены, продавцов, конечные stock/demand и доступные FIFO-партии склада. Вся проверка доступности маршрутов, направленные баннеры доставки/продажи, выбор способа перевозки, оплата, рейсы и история заказов выполняются исключительно на контуре Transport V2 (устаревшие модули V1 удалены).
 - `catalog.marketEconomy` — предложения, страны, организации, размеры, состояния и специализации.
 - `catalog.eventRegions` и `catalog.marketRouteMap` — локации, связи и карта.
 - Stock и demand хранятся в общих рынках мира (`meta.sharedMarkets`).
@@ -37,6 +37,6 @@
 | Цены, предложения, stock/demand, FIFO-отгрузка | `engines/market/`, `data/market/` |
 | Маршрутизация, сезонность и исполнение | `engines/transport/`, `workflows/transport/` |
 | Команды и совместимость | `apps/transport-operation-executor.js`, `apps/market-operation-executor.js`, `data/socket.js` |
-| UI рынка, перевозок и карты | `apps/market-app.js`, `apps/transport-app.js`, `apps/editors/route-graph*.js`, `styles/parts/market/` |
+| UI рынка, стран, рас, перевозок и карты | `apps/market-app.js`, `apps/transport-app.js`, `apps/editors/{country-hub-app,races-editor-app,route-graph*}.js`, `styles/parts/market/` |
 
 Проверки: `market:check`, `routes:check`, `transport:check`, `ui:check`, `css:check`. Ручные сценарии: [перевозки](transport-v2-validation.md), [карта и регионы](route-network-smoke.md).
