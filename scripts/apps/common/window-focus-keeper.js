@@ -136,10 +136,10 @@ export function focusApplicationContent(app, {
   return true;
 }
 
-function focusReturnSelector(element = null) {
+export function focusReturnSelector(element = null, extraAttributes = []) {
   if (!element?.getAttribute) return "";
   const escape = (value) => String(value ?? "").replace(/["\\]/g, "\\$&");
-  const attributes = ["data-action", "data-id", "data-building-id", "data-row-id", "data-country-id", "data-race-id", "aria-label"]
+  const attributes = [...extraAttributes, "data-action", "data-id", "data-building-id", "data-row-id", "data-country-id", "data-race-id", "aria-label"]
     .map((name) => [name, element.getAttribute(name)])
     .filter(([, value]) => String(value ?? "").trim());
   if (!attributes.length) return "";

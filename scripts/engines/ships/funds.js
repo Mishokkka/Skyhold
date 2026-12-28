@@ -1,3 +1,5 @@
+import { formatShipMoney } from "../../core/ship-gold.js";
+
 // Immutable accounting used by both voyage adapters. Each adapter supplies the
 // current settlement balance and writes the resulting balances to its draft.
 function money(value, name) {
@@ -5,8 +7,16 @@ function money(value, name) {
   return value;
 }
 
-function requireFunds(balance, amount) {
-  if (balance < amount) throw new RangeError("Insufficient funds");
+function requireFunds(balance, amount, kind) {
+  if (balance < amount) throw Object.assign(new RangeError("Insufficient funds"), {
+    code: "INSUFFICIENT_FUNDS", balance, required: amount, shortage: amount - balance,
+    userMessage: shipFundsShortage(kind, amount - balance)
+  });
+}
+
+export function shipFundsShortage(kind, shortage) {
+  const source = ["depart", "deposit"].includes(kind) ? "В казне поселения" : "В бортовом кошельке";
+  return `${source} не хватает ${formatShipMoney(shortage)}.`;
 }
 
 /** Pure immutable operation with replay/conflict detection within the supplied ledger. */
@@ -36,12 +46,12 @@ export function applyShipFundsOperation(state, operation) {
   if (kind === "deposit" || kind === "withdraw") {
     if (status !== "docked") throw new Error("Home transfers require a docked ship");
     if (kind === "deposit") {
-      requireFunds(settlementCopper, amountCopper);
+      requireFunds(settlementCopper, amountCopper, kind);
       settlementCopper -= amountCopper;
       onboardCopper = money(onboardCopper + amountCopper, "onboardCopper");
       transferToShipCopper = amountCopper;
     } else {
-      requireFunds(onboardCopper, amountCopper);
+      requireFunds(onboardCopper, amountCopper, kind);
       onboardCopper -= amountCopper;
       settlementCopper = money(settlementCopper + amountCopper, "settlementCopper");
       transferToShipCopper = -amountCopper;
@@ -50,7 +60,7 @@ export function applyShipFundsOperation(state, operation) {
     if (status !== "docked") throw new Error("Ship is already away");
     const topUpCopper = Math.max(0, amountCopper - onboardCopper);
     const required = money(topUpCopper + preparationCopper, "departure total");
-    requireFunds(settlementCopper, required);
+    requireFunds(settlementCopper, required, kind);
     settlementCopper -= required;
     onboardCopper = money(onboardCopper + topUpCopper, "onboardCopper");
     externalDeltaCopper = preparationCopper ? -preparationCopper : 0;
@@ -59,7 +69,7 @@ export function applyShipFundsOperation(state, operation) {
   } else {
     if (status !== "away") throw new Error("Ship is not away");
     if (kind === "expense") {
-      requireFunds(onboardCopper, amountCopper);
+      requireFunds(onboardCopper, amountCopper, kind);
       onboardCopper -= amountCopper;
       externalDeltaCopper = amountCopper ? -amountCopper : 0;
     } else if (kind === "income") {

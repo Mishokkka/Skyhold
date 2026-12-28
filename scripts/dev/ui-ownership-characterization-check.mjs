@@ -295,6 +295,25 @@ export async function checkUiOwnership() {
         };
       };
 
+      for (const moved of [false, true]) {
+        const old = { tagName: "BUTTON", isConnected: true, getAttribute: name => name === "data-ship-window-tab" ? "finance" : null };
+        const replacement = { focus(options) { assert.equal(options.preventScroll, true); document.activeElement = this; } };
+        const other = { tagName: "INPUT" };
+        globalThis.document = { activeElement: old, body: {} };
+        const replacing = new App();
+        replacing.element = { contains: node => node === old };
+        replacing.render = async () => {
+          old.isConnected = false;
+          replacing.element = { querySelector: selector => selector === 'button[data-ship-window-tab="finance"]' ? replacement : null };
+          await Promise.resolve();
+          document.activeElement = moved ? other : document.body;
+        };
+        const pending = replacing.requestRender({ focus: false });
+        await frames.pop()();
+        await pending;
+        assert.equal(document.activeElement, moved ? other : replacement);
+      }
+
       const focusRoot = makeRoot([tabButton, textInput, selectField]);
       let focusRenders = 0;
       const focusApp = new App();

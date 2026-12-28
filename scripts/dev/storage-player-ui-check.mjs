@@ -361,6 +361,12 @@ assert.deepEqual(data, afterOtherEdit, "an absolute edit in a stale field must n
   };
   manager._confirmAction = async () => { manager.activeHoldingId = "b"; return true; };
   manager.activeHoldingId = "a";
+  const staleButton = defenseButton(data.holdings[0]);
+  staleButton.closest(".fbls-defense-squad").dataset.squadHash = "outdated";
+  const refreshes = [];
+  await GmEventDomain._onDeleteDefenseSquad.call({ ...manager, requestRender: options => refreshes.push(options) }, eventFor(staleButton));
+  assert.deepEqual(refreshes, [{ focus: false }]);
+  assert.equal(data.holdings[0].gm.defense.squads.length, 1);
   await GmEventDomain._onDeleteDefenseSquad.call(manager, eventFor(defenseButton(data.holdings[0])));
   assert.deepEqual(data.holdings.map(holding => holding.gm.defense.squads.length), [0, 1]);
   const kits = (holding, resourceId) => holding.storage.resources.filter(row => row.resourceId === resourceId)

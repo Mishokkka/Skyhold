@@ -295,14 +295,17 @@ export async function checkSplitStorageCharacterization() {
       Date.now = () => fixedNow;
       for (const [isGM, age, mode, shouldWarn] of [
         [false, 50, "forward", false], [false, 50, "rollback", false],
+        [false, -1, "forward", false], [false, -4999, "rollback", false],
+        [false, -5000, "forward", false], [false, -5001, "forward", true],
+        [false, NaN, "forward", true], [false, 14999, "forward", false], [false, 15000, "forward", true],
         [false, 16000, "forward", true], [false, 50, "legacy-fallback", true],
         [true, 50, "forward", true]
       ]) {
         globalThis.game = { user: { isGM } };
         const warnings = [];
-        console.warn = (message) => warnings.push(message);
+        console.warn = (...args) => warnings.push(args);
         const pending = clone(recoveryNext);
-        pending.meta.storageCommit.startedAt = new Date(fixedNow - age).toISOString();
+        pending.meta.storageCommit.startedAt = Number.isNaN(age) ? "invalid" : new Date(fixedNow - age).toISOString();
         if (mode === "rollback") pending.holdings = recoveryPrevious.holdings;
         if (mode === "legacy-fallback") pending.holdings[0].name = "Corrupt";
         const replica = settingsHarness(pending, { legacy: mode === "legacy-fallback" ? recoveryPrevious : DEFAULT_SKYHOLD_DATA });
@@ -312,7 +315,13 @@ export async function checkSplitStorageCharacterization() {
         assert.equal(view.holdings[0].name, expected.holdings[0].name);
         assert.deepEqual(replica.writes, []);
         assert.equal(warnings.length, Number(shouldWarn), `${mode}, GM=${isGM}, age=${age}`);
-        if (shouldWarn) assert.ok(warnings[0].includes(`recovery=${mode}`));
+        if (shouldWarn) {
+          const [message, inspection, diagnostics] = warnings[0];
+          assert.ok(message.includes(`recovery=${mode}`));
+          const { startedAt, writeId, previousRevision, revision } = pending.meta.storageCommit;
+          assert.equal(inspection.commit.writeId, writeId);
+          assert.deepEqual(diagnostics, { ageMs: age, startedAt, writeId, previousRevision, revision, isGM, recoveryMode: mode });
+        }
       }
     } finally {
       Date.now = previousNow;

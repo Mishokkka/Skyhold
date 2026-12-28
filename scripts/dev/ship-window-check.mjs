@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { prepareShipsContext, prepareShipWindowContext } from "../apps/ships-context.js";
 import { createShipViewState } from "../apps/ships-view-state.js";
 import { shipOperationIntent, ShipEventDomain } from "../apps/domains/events/ship-events.js";
+import { formatShipMoney } from "../core/ship-gold.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
 import { departWorldShip, remitWorldShipFunds } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
@@ -530,6 +531,27 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
         "confirmation dialog for ordinary foreign port dock must warn when remittance dips below return+idle reserve");
       assert.match(capturedConfirm.content, /Комиссия \(5%\)/, "confirmation dialog uses unified 'Комиссия' terminology");
       assert.doesNotMatch(capturedConfirm.content, /Пошлина/i, "confirmation dialog must not call remittance fee 'Пошлина'");
+      const home = worldMarketFixture();
+      home.holding.visibility = "public";
+      home.holding.gm.playersCanManageShips = true;
+      home.ship.onboardCopper = 3;
+      const offer = quoteWorldShipRelocation(home.data, home.holding, home.ship, "a");
+      home.holding.storage.moneyCopper = offer.quote.recommendedBudgetCopper + offer.quote.preparationCopper - 3 - 17;
+      SkyholdData.view = () => home.data;
+      fakeApp._holdingById = () => home.holding;
+      fakeCard.dataset.shipCard = home.ship.id;
+      fakeCard.querySelector = sel => sel === "[data-ship-relocation-port]" ? { value: "a" } : null;
+      fakeButton.dataset.action = "ship-relocate-world";
+      capturedConfirm = null;
+      const message = `В казне поселения не хватает ${formatShipMoney(17)}.`;
+      for (const isGM of [true, false]) {
+        game.user.isGM = isGM;
+        await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+        assert.deepEqual(errors.splice(0), [message]);
+        assert.equal(capturedConfirm, null);
+      }
+      assert.throws(() => departWorldShip(home.holding, home.ship, { operationId: "short-home", offer, clockQd: 0 }),
+        { code: "INSUFFICIENT_FUNDS", shortage: 17, message: "Insufficient funds", userMessage: message });
     } finally {
       globalThis.foundry = priorFoundry;
       globalThis.ui = priorUi;
@@ -758,6 +780,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
   const liveShipApp = new SkyholdShipApp({ holdingId: holding.id, shipId: ship.id });
   let liveShipRenders = 0;
   liveShipApp.element = fakeShipRoot;
+  const scheduledRender = liveShipApp.requestRender.bind(liveShipApp);
   liveShipApp.requestRender = () => { liveShipRenders += 1; };
   const liveKey = `${holding.id}\u0000${ship.id}`;
   SkyholdShipApp.instances.set(liveKey, liveShipApp);
@@ -773,6 +796,20 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       if (entry.type === "focusout" && !entry.aborted) entry.fn({ relatedTarget: tabButton });
     }
     assert.equal(liveShipRenders, 2, "ship window flushes deferred remote rerender once focus leaves input");
+    tabButton.getAttribute = name => name === "data-ship-window-tab" ? "finance" : null;
+    const replacement = { focus() { document.activeElement = this; } };
+    fakeShipRoot.querySelector = selector => selector === 'button[data-ship-window-tab="finance"]' ? replacement : null;
+    for (const moved of [false, true]) {
+      document.activeElement = tabButton;
+      tabButton.isConnected = true;
+      const other = { tagName: "INPUT" };
+      liveShipApp.render = async () => {
+        tabButton.isConnected = false;
+        document.activeElement = moved ? other : null;
+      };
+      await scheduledRender({ focus: false });
+      assert.equal(document.activeElement, moved ? other : replacement);
+    }
   } finally {
     SkyholdShipApp.instances.delete(liveKey);
     globalThis.document = previousDocument;

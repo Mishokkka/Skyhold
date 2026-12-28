@@ -372,11 +372,15 @@ function defenseSquadTarget(button) {
 async function submitDefenseOperation(app, operation) {
   try {
     const result = await requestStorageOperation(operation);
-    if (!result?.ok) return ui.notifications.warn(result?.message ?? DEFENSE_SQUAD_CHANGED);
+    if (!result?.ok) {
+      if (result?.message === DEFENSE_SQUAD_CHANGED) app.requestRender({ focus: false });
+      return ui.notifications.warn(result?.message ?? DEFENSE_SQUAD_CHANGED);
+    }
     if (app.activeHoldingId === operation.holdingId) app.activeTab = "defense";
     app.requestRender();
   } catch (error) {
     console.error("FBL Skyhold | Defense operation failed", error);
+    if (error.message === DEFENSE_SQUAD_CHANGED) app.requestRender({ focus: false });
     ui.notifications.warn(error.message || "Не удалось сохранить действие с обороной.");
   }
 }
@@ -398,7 +402,10 @@ async _onDeleteDefenseSquad(event) {
   if (!context) return;
   const { holding, target } = context;
   const { row: squad } = resolveStorageRow(holding.gm?.defense?.squads, target.squadId);
-  if (!squad || stableDataHash(squad) !== target.expectedSquadHash) return ui.notifications.warn(DEFENSE_SQUAD_CHANGED);
+  if (!squad || stableDataHash(squad) !== target.expectedSquadHash) {
+    this.requestRender({ focus: false });
+    return ui.notifications.warn(DEFENSE_SQUAD_CHANGED);
+  }
   if (!await this._confirmAction("Расформировать отряд", `Расформировать «${escapeHtml(squad.name || "отряд")}»? Назначения будут сняты, комплект вооружения вернётся на склад.`)) return;
   await submitDefenseOperation(this, { ...target, type: "disbandDefenseSquad" });
 },

@@ -1,4 +1,4 @@
-import { bringWindowFrameToFront, windowFrameForElement } from "./window-focus-keeper.js";
+import { bringWindowFrameToFront, focusReturnSelector, windowFrameForElement } from "./window-focus-keeper.js";
 
 function captureFocusState(app = null, options = {}) {
   if (options?.focus !== false) return null;
@@ -12,23 +12,28 @@ function captureFocusState(app = null, options = {}) {
     ? { start: activeElement.selectionStart, end: activeElement.selectionEnd, direction: activeElement.selectionDirection }
     : null;
 
-  return { activeElement, activeFrame, appFrame, selection };
+  const selector = app?.element?.contains?.(activeElement)
+    ? focusReturnSelector(activeElement, ["data-ship-window-tab", "data-tab", "data-field", "name"]) : "";
+  return { activeElement, activeFrame, appFrame, selection, selector };
 }
 
-function restoreFocusState(state = null) {
+function restoreFocusState(state, app) {
   if (!state) return;
   const doc = globalThis.document;
-  const { activeElement, activeFrame, appFrame, selection } = state;
+  const { activeElement, activeFrame, appFrame, selection, selector } = state;
+  const current = doc?.activeElement;
+  if (current && current !== activeElement && current !== doc.body && current !== doc.documentElement) return;
 
   if (activeFrame?.isConnected && activeFrame !== appFrame) {
     bringWindowFrameToFront(activeFrame);
   }
 
-  if (!activeElement?.isConnected || doc?.activeElement === activeElement || typeof activeElement.focus !== "function") return;
   try {
-    activeElement.focus({ preventScroll: true });
-    if (selection && typeof activeElement.setSelectionRange === "function") {
-      activeElement.setSelectionRange(selection.start, selection.end, selection.direction ?? "none");
+    const target = activeElement.isConnected ? activeElement : selector && app?.element?.querySelector?.(selector);
+    if (!target?.focus || target === current) return;
+    target.focus({ preventScroll: true });
+    if (selection && typeof target.setSelectionRange === "function") {
+      target.setSelectionRange(selection.start, selection.end, selection.direction ?? "none");
     }
   } catch (_error) {
     // Some Foundry/DOM controls cannot be programmatically refocused; ignore.
@@ -90,7 +95,7 @@ export function requestApplicationRender(app, options = {}) {
           result = await app.render(renderOptions);
           if (!app._renderSchedulerClosed && (app._renderSchedulerGeneration ?? 0) === generation) {
             restoreScrollState(app, scrollState);
-            restoreFocusState(focusState);
+            restoreFocusState(focusState, app);
           }
         } while (app._renderRequestedDuringQueue);
         resolve(result);

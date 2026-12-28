@@ -659,8 +659,33 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     return String(season.label ?? season.name ?? season.title ?? season.id ?? "").trim();
   }
 
+  _scheduleViewRestore(root, windowFrame, scrollState) {
+    if (!windowFrame && !scrollState) return;
+    const raf = globalThis.requestAnimationFrame;
+    const current = () => this._cancelViewRestore === cancel && this.rendered && this.element === root && root.isConnected;
+    const cancel = () => {
+      this._cancelViewRestore = null;
+      if (raf) globalThis.cancelAnimationFrame?.(handle);
+      else clearTimeout(handle);
+    };
+    const restore = (repeat) => {
+      if (!current()) return;
+      if (windowFrame) this._restoreWindowFrame(windowFrame);
+      if (scrollState && current()) this._restoreScrollState(scrollState);
+      if (!current()) return;
+      if (repeat) handle = raf(() => restore(false));
+      else this._cancelViewRestore = null;
+    };
+    this._cancelViewRestore = cancel;
+    let handle = raf ? raf(() => restore(true)) : setTimeout(() => restore(false), 0);
+  }
+
   async _onRender(context, options) {
+    this._cancelViewRestore?.();
+    const generation = {};
+    this._viewGeneration = generation;
     await super._onRender(context, options);
+    if (generation !== this._viewGeneration) return;
     this._unbindBuildings?.();
     this._unbindBuildings = null;
     try { this._closeResidentContextMenu?.(); } catch (_error) {}
@@ -711,19 +736,9 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     this._syncTitlebarRunbar({ canEdit: Boolean(context?.canEdit), hasHolding: Boolean(context?.hasHolding) });
     this._clearLoadingOverlay();
 
-    if (windowFrame) {
-      const restoreFrame = () => this._restoreWindowFrame(windowFrame);
-      if (globalThis.requestAnimationFrame) requestAnimationFrame(() => { restoreFrame(); requestAnimationFrame(restoreFrame); });
-      else setTimeout(restoreFrame, 0);
-    }
-
     const scrollState = this._pendingScrollState;
     this._pendingScrollState = null;
-    if (scrollState) {
-      const restore = () => this._restoreScrollState(scrollState);
-      if (globalThis.requestAnimationFrame) requestAnimationFrame(() => { restore(); requestAnimationFrame(restore); });
-      else setTimeout(restore, 0);
-    }
+    if (generation === this._viewGeneration) this._scheduleViewRestore(root, windowFrame, scrollState);
     this._flashStorageSearchTarget?.(root);
     finishSkyholdPerformanceTimer("SkyholdApp.renderEndToEnd", this._performanceRenderStartedAt);
     this._performanceRenderStartedAt = null;
@@ -1065,6 +1080,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
   }
 
   async _onClose(options) {
+    this._viewGeneration = null;
+    this._cancelViewRestore?.();
     this._gmDisclosures?.close();
     this._renderToken = null;
     this._clearLoadingOverlay();
