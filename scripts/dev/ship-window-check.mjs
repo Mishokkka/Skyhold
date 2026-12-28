@@ -740,5 +740,42 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
   remitInput.value = "";
   remitViewState.bind(remitRoot);
   assert.equal(remitInput.value, "", "remit amount draft is cleared after successful remittance");
+
+  // Remote GM update while player holds focus on Finance tab button must rerender immediately;
+  // focus inside remit amount input defers and flushes on focusout.
+  const previousDocument = globalThis.document;
+  const tabButton = { tagName: "BUTTON", matches: () => false };
+  const amountField = { tagName: "INPUT", type: "number", matches: (s) => s.includes("input") };
+  const focusListeners = [];
+  const fakeShipRoot = {
+    contains: (node) => node === tabButton || node === amountField,
+    addEventListener: (type, fn, opts) => {
+      const entry = { type, fn, aborted: false };
+      opts?.signal?.addEventListener?.("abort", () => { entry.aborted = true; });
+      focusListeners.push(entry);
+    }
+  };
+  const liveShipApp = new SkyholdShipApp({ holdingId: holding.id, shipId: ship.id });
+  let liveShipRenders = 0;
+  liveShipApp.element = fakeShipRoot;
+  liveShipApp.requestRender = () => { liveShipRenders += 1; };
+  const liveKey = `${holding.id}\u0000${ship.id}`;
+  SkyholdShipApp.instances.set(liveKey, liveShipApp);
+  try {
+    globalThis.document = { activeElement: tabButton };
+    SkyholdShipApp.rerenderOpen({ skipFocused: true });
+    assert.equal(liveShipRenders, 1, "ship window focused on Finance tab button rerenders immediately on remote GM update");
+
+    globalThis.document = { activeElement: amountField };
+    SkyholdShipApp.rerenderOpen({ skipFocused: true });
+    assert.equal(liveShipRenders, 1, "ship window focused inside numeric amount input defers remote rerender");
+    for (const entry of [...focusListeners]) {
+      if (entry.type === "focusout" && !entry.aborted) entry.fn({ relatedTarget: tabButton });
+    }
+    assert.equal(liveShipRenders, 2, "ship window flushes deferred remote rerender once focus leaves input");
+  } finally {
+    SkyholdShipApp.instances.delete(liveKey);
+    globalThis.document = previousDocument;
+  }
 }
 console.log("Ship window: lightweight overview, selected detail, crew membership/drafts, GM reroll intent, stale settings guards, exact shortfalls and lazy load failure feedback passed.");

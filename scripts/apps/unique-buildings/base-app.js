@@ -17,7 +17,7 @@ import { confirmBuildingWorkerAdmission } from "../common/building-worker-admiss
 import { bindDelegatedActions, unbindDelegatedActions } from "../common/delegated-events.js";
 import { bindFloatingTooltips, hideFloatingTooltip } from "../common/floating-tooltip.js";
 import { WindowFrameMixin } from "../common/window-frame.js";
-import { RenderSchedulerMixin } from "../common/render-scheduler.js";
+import { RenderSchedulerMixin, rerenderOpenApplications } from "../common/render-scheduler.js";
 import { ensureSkyholdTemplateGroup } from "../template-preload.js";
 import {
   clearBuildingAudioTrack,
@@ -74,11 +74,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
   static instances = new Set();
 
   static rerenderOpen({ skipFocused = true } = {}) {
-    for (const app of SkyholdUniqueBuildingApp.instances) {
-      const root = app.element;
-      if (skipFocused && root && document.activeElement instanceof Element && root.contains(document.activeElement)) continue;
-      app.requestRender?.();
-    }
+    rerenderOpenApplications(SkyholdUniqueBuildingApp.instances, { skipFocused });
   }
 
   constructor({ holdingId, buildingId, returnTo } = {}, options = {}) {

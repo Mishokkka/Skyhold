@@ -11,7 +11,7 @@ import { makeId } from "../data/utils.js";
 import { formatCopperCurrencyCompact as money } from "../core/currency.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
-import { RenderSchedulerMixin } from "./common/render-scheduler.js";
+import { RenderSchedulerMixin, rerenderOpenApplications } from "./common/render-scheduler.js";
 import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { requestSkyholdAppRender } from "./registry.js";
 import { saveStatusContext, syncSaveStatus } from "./common/save-status.js";
@@ -38,10 +38,7 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     app.render({ force: true, focus: true }); return app;
   }
   static rerenderOpen({ skipFocused = false } = {}) {
-    for (const app of this.instances.values()) {
-      if (skipFocused && app.element?.contains(globalThis.document?.activeElement)) continue;
-      app.requestRender({ focus: false });
-    }
+    rerenderOpenApplications(this.instances.values(), { skipFocused });
   }
   constructor({ holdingId } = {}, options = {}) {
     super({ ...options, id: `fbls-banks-${holdingId}` }); this.holdingId = holdingId;

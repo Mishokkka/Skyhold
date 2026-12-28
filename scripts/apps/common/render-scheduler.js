@@ -113,15 +113,90 @@ export function requestApplicationRender(app, options = {}) {
   return app._queuedRenderPromise;
 }
 
+export function isEditableFocusTarget(element) {
+  if (!element) return false;
+  if (element.isContentEditable === true) return true;
+  const tag = String(element.tagName ?? "").toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") {
+    const type = String(element.type ?? "text").toLowerCase();
+    return !["button", "submit", "reset"].includes(type);
+  }
+  if (typeof element.matches === "function") {
+    return element.matches('input:not([type="button"]):not([type="submit"]):not([type="reset"]), select, textarea');
+  }
+  return false;
+}
+
+export function clearDeferredFocusRender(app) {
+  if (!app) return;
+  app._deferredFocusRender = false;
+  app._deferredFocusAbortController?.abort?.();
+  app._deferredFocusAbortController = null;
+  app._deferredFocusRoot = null;
+}
+
+/**
+ * Rerender an open application on external/remote updates.
+ * Defers only while an editable control inside `app.element` holds focus (or `shouldDefer(app)` is true),
+ * and flushes the skipped render when editable focus leaves the window.
+ */
+export function requestFocusAwareRender(app, {
+  skipFocused = true,
+  shouldDefer = null,
+  render = null
+} = {}) {
+  if (!app || app._renderSchedulerClosed) return null;
+  const root = app.element ?? null;
+  const active = globalThis.document?.activeElement ?? null;
+  const editingInside = Boolean(root?.contains?.(active) && isEditableFocusTarget(active));
+  const defer = Boolean(skipFocused && (editingInside || shouldDefer?.(app)));
+  const invokeRender = () => {
+    clearDeferredFocusRender(app);
+    if (app._renderSchedulerClosed) return null;
+    if (typeof render === "function") return render(app);
+    if (typeof app.requestRender === "function") return app.requestRender({ focus: false });
+    if (typeof app.render === "function") return app.render({ force: true, focus: false });
+    return null;
+  };
+
+  if (!defer) return invokeRender();
+
+  app._deferredFocusRender = true;
+  if (root?.addEventListener && (app._deferredFocusRoot !== root || !app._deferredFocusAbortController)) {
+    app._deferredFocusAbortController?.abort?.();
+    const controller = new AbortController();
+    app._deferredFocusAbortController = controller;
+    app._deferredFocusRoot = root;
+    root.addEventListener("focusout", (event) => {
+      if (!app._deferredFocusRender || app._renderSchedulerClosed) {
+        clearDeferredFocusRender(app);
+        return;
+      }
+      const next = event?.relatedTarget ?? null;
+      if (next && root.contains?.(next) && isEditableFocusTarget(next)) return;
+      if (shouldDefer?.(app)) return;
+      invokeRender();
+    }, { signal: controller.signal });
+  }
+  return null;
+}
+
+export function rerenderOpenApplications(instances, options = {}) {
+  for (const app of instances ?? []) requestFocusAwareRender(app, options);
+}
+
 export function RenderSchedulerMixin(Base) {
   return class RenderScheduledApplication extends Base {
     render(...args) {
       this._renderSchedulerClosed = false;
+      clearDeferredFocusRender(this);
       return super.render(...args);
     }
 
     async _onClose(options) {
       this._renderSchedulerClosed = true;
+      clearDeferredFocusRender(this);
       this._renderSchedulerGeneration = (this._renderSchedulerGeneration ?? 0) + 1;
       this._renderQueueState = null;
       this._queuedRenderPromise = null;
