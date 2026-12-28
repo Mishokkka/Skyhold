@@ -6,6 +6,7 @@
   <div><dt>{{#if moneySummary.remainingOperatingCopper}}Участки и запас{{else}}Запас на рейс{{/if}}</dt><dd>{{#if moneySummary.reserveKnown}}{{{fblsShipMoneyHtml moneySummary.reserveCopper}}}{{else}}Не рассчитан{{/if}}</dd></div>
   <div tabindex="0" data-fbls-tooltip="Свободно = {{#if atHome}}борт + казна{{else}}борт{{/if}} − счета − {{#if moneySummary.remainingOperatingCopper}}участки и запас{{else}}запас{{/if}}."><dt>{{#if atHome}}Свободно с казной ⓘ{{else}}Свободно на борту ⓘ{{/if}}</dt><dd>{{#if moneySummary.reserveKnown}}{{{fblsShipMoneyHtml moneySummary.freeCopper}}}{{else}}Не определено{{/if}}</dd></div>
 </dl>
+{{#if foreignPortRunwayText}}{{#if foreignPortRunwayWarning}}<p class="fbls-ship-notice">{{foreignPortRunwayText}}</p>{{else}}<div class="fbls-ship-meta-strip"><span>{{foreignPortRunwayText}}</span></div>{{/if}}{{/if}}
 {{#if atHome}}<div class="fbls-ship-meta-strip"><span>Казна поселения: {{#if moneySummary.calculationValid}}{{{fblsShipMoneyHtml moneySummary.settlementCopper}}}{{else}}не рассчитана{{/if}}</span></div>{{/if}}
 {{#if canRemitHome}}
 <details class="fbls-ship-box" data-ship-disclosure="remit:{{id}}" open><summary><strong>Переслать деньги в поселение</strong></summary>

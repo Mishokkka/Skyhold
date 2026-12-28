@@ -7,6 +7,7 @@ import { bindTabNavigation } from "./common/tab-navigation.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
 import { HIRING_AGENCY_REPORT_PREFIX, hydrateTendayOperation, SCHOOL_MILESTONE_REPORT_PREFIX } from "../engines/tenday/operation-payload.js";
 import { projectTendayReportV74, tendayProductionReportRows, tendayWorkAttention } from "../engines/production/projection.js";
+import { foodStockPreview, shipPortPreview } from "./domains/tenday-preview.js";
 import { normalizeFoodRationUnits } from "../engines/economy/food-rations.js";
 import { buildArrivalsBoardContext, handleArrivalsBoardAction, syncPendingArrivalRetry } from "./arrivals-board.js";
 
@@ -500,6 +501,14 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       };
     });
     const attention = prepared && isGM ? attentionRows(prepared) : [];
+    const preview = phase === "preview" && currentHolding ? prepared?.preparedHolding : null;
+    const activeUser = game?.user ?? { isGM };
+    const foodStock = preview && typeof owner?._foodConsumptionDependencies === "function"
+      ? foodStockPreview(currentHolding, activeUser, report.food?.needed, owner._foodConsumptionDependencies(), {
+        availableBeforeConsumption: report.food?.availableBeforeConsumption,
+        eaten: report.food?.eaten
+      }) : null;
+    if (preview) attention.push(...shipPortPreview(currentHolding, preview, data, activeUser));
     const workAttention = isGM ? tendayWorkAttention(report, Number(prepared?.clock?.beforePeriod) || 0) : [];
     const status = resultStatus(prepared, phase);
     const sections = economySections(report, owner);
@@ -571,6 +580,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         : (phase === "history" ? String(changeSet?.date?.afterText ?? changeSet?.date?.after ?? "") : ""),
       status,
       attention,
+      foodStock,
       workAttention,
       hasAttention: attention.length > 0 || workAttention.length > 0,
       tabs: TABS.map((tab, index) => ({

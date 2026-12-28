@@ -18,6 +18,54 @@ globalThis.Hooks = {
 };
 const emit = (name) => { for (const hook of hooks.values()) if (hook.name === name) hook.callback(); };
 const { SkyholdTendayApp, tendayStepLabel, controlCheckRows } = await import("../apps/tenday-app.js");
+const { foodStockPreview, shipPortPreview } = await import("../apps/domains/tenday-preview.js");
+const { FinanceEconomyDomain } = await import("../apps/domains/finance/economy-domain.js");
+const { formatShipMoney } = await import("../core/ship-gold.js");
+{
+  const stock = { buildings: { list: [{ id: "hidden", visibility: "gm" }] }, storage: { resources: [
+    { resourceId: "vegetables", qty: 6 }, { resourceId: "animal-feed", qty: 20 }, { resourceId: "food", qty: 3 },
+    { resourceId: "food", qty: 4, noAutoConsume: true }, { resourceId: "milk", qty: 50, roomId: "hidden" }
+  ] } };
+  const deps = FinanceEconomyDomain._foodConsumptionDependencies();
+  assert.deepEqual(foodStockPreview(stock, { isGM: false }, 5, deps),
+    { readyFoodUnits: 3, rawFoodUnits: 6, excludedFoodUnits: 4, requiredFoodUnits: 5, warnRaw: true });
+  assert.equal(foodStockPreview(stock, { isGM: false }, 5, deps, { availableBeforeConsumption: 5, eaten: 5 }).warnRaw, false,
+    "planned food production covering ration suppresses false raw-ingredients warning");
+  assert.equal(foodStockPreview(stock, { isGM: false }, 15, deps, { availableBeforeConsumption: 4, eaten: 15 }).warnRaw, false,
+    "multi-tenday batch covered by cumulative eaten units suppresses false raw-ingredients warning");
+  assert.equal(foodStockPreview(stock, { isGM: false }, 5, deps, { availableBeforeConsumption: 4, eaten: 4 }).warnRaw, true,
+    "shortfall after production still warns about unused raw ingredients");
+  assert.equal(foodStockPreview(stock, { isGM: true }, 3, deps).rawFoodUnits, 56);
+  assert.equal(foodStockPreview(stock, { isGM: true }, 3, deps).warnRaw, false);
+  const homeShip = { id: "home-boat", name: "Home", navigationMode: "world", onboardCopper: 500,
+    location: { kind: "home", id: "h", label: "Home" }, pendingPortBillCopper: 0,
+    portBilling: { sinceQd: 0, dailyCopper: 5, chargedCopper: 50, carriedCopper: 0 },
+    worldLedger: [{ id: "home-boat:idle:home:0:40:0", externalDeltaCopper: -50 }] };
+  assert.deepEqual(shipPortPreview({}, { special: { ships: { list: [homeShip] } }, gm: { calendaria: { lastQd: 40 } } }, {}, { isGM: true }), [],
+    "calm docked ship at home without unpaid debt must not clutter preview attention");
+  const ship = { id: "boat", name: "Boat", navigationMode: "world", onboardCopper: 5,
+    location: { kind: "market", regionId: "private", label: "Secret" }, pendingPortBillCopper: 20,
+    portBilling: { sinceQd: 0, dailyCopper: 2, chargedCopper: 0, carriedCopper: 0 } };
+  const after = { special: { ships: { list: [ship] } }, gm: { calendaria: { lastQd: 40 } } };
+  const markets = { catalog: { eventRegions: [{ value: "private", countryId: "hidden" }],
+    marketEconomy: { countries: [{ id: "hidden", visibility: "gm" }] } } };
+  const [warning] = shipPortPreview({}, after, markets, { isGM: false });
+  assert.equal(warning.severity, "warning");
+  assert.doesNotMatch(warning.title, /Secret/);
+  assert.match(warning.text, /заблокирован/);
+  assert.ok(warning.text.includes(`долг: ${formatShipMoney(20)}`));
+  assert.match(shipPortPreview({}, after, markets, { isGM: true })[0].title, /Secret/);
+  ship.pendingPortBillCopper = 0;
+  ship.portBilling.chargedCopper = 20;
+  ship.worldLedger = [{ id: "boat:idle:market:0:40:0", externalDeltaCopper: -20 }];
+  const [low] = shipPortPreview({}, after, markets, { isGM: false });
+  assert.match(low.text, /следующий десятник/);
+  assert.ok(low.text.includes(`Спишется: ${formatShipMoney(20)}`));
+  ship.activeVoyage = { id: "v-await", awaitingOutcome: true };
+  const [awaitingRow] = shipPortPreview({}, after, markets, { isGM: false });
+  assert.ok(awaitingRow, "foreign-port ship awaiting voyage outcome must still show port-runway forecast");
+  assert.match(awaitingRow.text, /следующий десятник/);
+}
 const { tendayWorkAttention, tendayProductionReportRows } = await import("../engines/production/projection.js");
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 1 }, qd: 40 }), "Десятник №2");
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 3 }, qd: 120 }, 2), "Десятник №5 · шаг 2 из 3");

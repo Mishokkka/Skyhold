@@ -181,7 +181,7 @@ export function WindowFrameMixin(Base) {
     }
 
     _restoreWindowFrame(frame = null) {
-      if (!frame || typeof this.setPosition !== "function") return;
+      if (!frame || typeof this.setPosition !== "function" || !this.rendered || !this.element?.isConnected) return;
       const position = {};
       for (const key of FRAME_KEYS) {
         const numeric = frameValue(frame[key], { requirePositive: key === "width" || key === "height" });

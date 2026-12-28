@@ -74,7 +74,9 @@
                 <button type="button" class="fbls-market-merchant-chip tone-{{tone}} {{#if active}}is-active{{/if}} {{#if hasQuantity}}has-quantity{{/if}}" data-action="market-select-merchant" data-source-offer-id="{{../sourceOfferId}}" data-provider-id="{{providerId}}" title="{{tooltip}}" aria-label="Выбрать продавца {{providerLabel}} для товара {{../name}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}" {{#unless ../../canOrder}}disabled{{/unless}}><span>{{abbreviation}}</span>{{#if hasQuantity}}<b>×{{quantity}}</b>{{/if}}</button>
               {{/each}}
             </div>
-            <span role="cell" class="fbls-market-stock">{{stock}} {{unit}}</span>
+            <span role="cell" class="fbls-market-stock">{{stock}} {{unit}}
+              {{#if groupStock includeZero=true}}<small class="fbls-market-stock-total" tabindex="0" data-fbls-tooltip="Общий запас делится между продавцами по их долям.">Всего на рынке: {{groupStock}}</small>{{/if}}
+            </span>
             <div role="cell" class="fbls-market-price">
               <span class="fbls-market-money" aria-label="{{priceText}}">{{#each priceParts}}<span class="{{tone}}"><b>{{value}}</b><i>{{label}}</i></span>{{/each}}</span>
               <span class="fbls-market-movement {{movementClass}}" data-fbls-tooltip="{{movementTooltip}}" aria-label="{{movementTooltip}}">{{movementText}}</span>

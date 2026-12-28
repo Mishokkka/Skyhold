@@ -6,6 +6,8 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { createMarketVisibility } from "../../../data/market/visibility.js";
+import { homeRelocationShortageCopper } from "../../../engines/ships/world-voyage.js";
+import { shipFundsShortage } from "../../../engines/ships/funds.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
 import { shipMoneySummary } from "../../../engines/ships/summary.js";
 import { shipDepartingAssignments } from "../../../engines/ships/crew-readiness.js";
@@ -251,6 +253,10 @@ export const ShipEventDomain = {
         const context = buildShipWorldContext(data, holding, { offerLocationIds: [ship.location?.id, ship.location?.regionId] });
         const offer = quoteWorldShipRelocation(data, holding, ship, intent.destinationId, { context });
         const quote = offer.quote;
+        if (!retry && ship.location?.kind === "home") {
+          const shortage = homeRelocationShortageCopper(holding, ship, quote);
+          if (shortage > 0) throw new Error(shipFundsShortage("depart", shortage));
+        }
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
           window: { title: `Передислокация: ${ship.name}` }, modal: true,
@@ -384,7 +390,7 @@ export const ShipEventDomain = {
     } catch (error) {
       if (!error.retryable) this._shipRetries.delete(key);
       if (error.code === "conflict") this.requestRender();
-      ui.notifications?.error?.(error.message || "Не удалось выполнить операцию корабля.");
+      ui.notifications?.error?.(error.userMessage || error.message || "Не удалось выполнить операцию корабля.");
     } finally {
       this._busyShips.delete(busyKey);
       button.disabled = false;

@@ -51,6 +51,8 @@ export function groupMarketOffers(offers = [], providerSelections = {}) {
     return {
       sourceOfferId,
       offers: providerOffers,
+      groupStock: providerOffers.length > 1
+        ? providerOffers.reduce((sum, offer) => sum + Math.max(0, Number(offer.stock) || 0), 0) : null,
       selectedOffer
     };
   });

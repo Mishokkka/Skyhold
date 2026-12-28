@@ -251,6 +251,56 @@ export async function checkUiOwnership() {
     app.render();
     const reopened = app.requestRender(); await frame(); await reopened;
     assert.equal(renders, 2, "explicit reopening restores render scheduling");
+    const ClosingApp = RenderSchedulerMixin(class {
+      render() { this.count = (this.count ?? 0) + 1; }
+      async _onClose() {}
+      async _preClose({ cancel }) {
+        if (cancel === "throw") throw new Error("resident-draft-unsaved");
+        return !cancel;
+      }
+      async close(options) { if (await this._preClose(options)) await this._onClose(options); }
+    });
+    for (const cancel of [false, true, "throw"]) {
+      const window = new ClosingApp();
+      const pending = window.requestRender();
+      const staleFrame = frame;
+      const closing = window.close({ cancel });
+      assert.equal(window.requestRender(), null);
+      assert.equal(requestFocusAwareRender(window), null);
+      await staleFrame();
+      await pending;
+      assert.equal(window.count, undefined, "cancelled frame must not render during _preClose");
+      if (cancel === "throw") await assert.rejects(closing, /resident-draft-unsaved/);
+      else await closing;
+      if (cancel) {
+        await frame();
+        assert.equal(window.count, 1, "aborted close replays renders queued before or during close");
+        const resumed = window.requestRender(); await frame(); await resumed;
+        assert.equal(window.count, 2);
+      } else {
+        assert.equal(window.count, undefined, "completed close discards queued renders");
+      }
+    }
+    {
+      const window = new ClosingApp();
+      const closing = window.close({ cancel: true });
+      assert.equal(window.requestRender({ focus: false }), null);
+      await closing;
+      await frame();
+      assert.equal(window.count, 1, "render requested solely while close was vetoed still runs after abort");
+    }
+    {
+      let defer = true;
+      const window = new ClosingApp();
+      const closing = window.close({ cancel: true });
+      assert.equal(requestFocusAwareRender(window, { shouldDefer: () => defer }), null);
+      await closing;
+      assert.equal(window.count, undefined, "focus-aware render replayed after aborted close still respects shouldDefer");
+      defer = false;
+      const next = requestFocusAwareRender(window, { shouldDefer: () => defer });
+      await frame(); await next;
+      assert.equal(window.count, 1);
+    }
     const frames = [];
     globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
     const race = new App();
@@ -294,6 +344,48 @@ export async function checkUiOwnership() {
           }
         };
       };
+
+      for (const moved of [false, true]) {
+        const old = { tagName: "BUTTON", isConnected: true, getAttribute: name => name === "data-ship-window-tab" ? "finance" : null };
+        const replacement = { focus(options) { assert.equal(options.preventScroll, true); document.activeElement = this; } };
+        const other = { tagName: "INPUT" };
+        globalThis.document = { activeElement: old, body: {} };
+        const replacing = new App();
+        replacing.element = { contains: node => node === old };
+        replacing.render = async () => {
+          old.isConnected = false;
+          replacing.element = { querySelector: selector => selector === 'button[data-ship-window-tab="finance"]' ? replacement : null };
+          await Promise.resolve();
+          document.activeElement = moved ? other : document.body;
+        };
+        const pending = replacing.requestRender({ focus: false });
+        await frames.pop()();
+        await pending;
+        assert.equal(document.activeElement, moved ? other : replacement);
+      }
+
+      for (const profile of [null, "cutter"]) {
+        const attrs = { "data-action": "ship-create-profile", "data-ship-profile": profile, "data-ship-name": profile && "Новый каттер" };
+        const original = { tagName: "BUTTON", getAttribute: name => attrs[name] ?? null, isConnected: true };
+        const first = { focus() { document.activeElement = this; } };
+        const cutter = { focus: first.focus };
+        globalThis.document = { activeElement: original, body: {} };
+        const profiles = new App();
+        profiles.element = { contains: node => node === original };
+        profiles.render = () => {
+          original.isConnected = false;
+          document.activeElement = document.body;
+          profiles.element = {
+            querySelector: () => first,
+            querySelectorAll: selector => selector.includes('[data-ship-profile="cutter"]') && selector.includes('[data-ship-name="Новый каттер"]')
+              ? [cutter] : [first, cutter]
+          };
+        };
+        const pending = profiles.requestRender({ focus: false });
+        await frames.pop()();
+        await pending;
+        assert.equal(document.activeElement, profile ? cutter : document.body);
+      }
 
       const focusRoot = makeRoot([tabButton, textInput, selectField]);
       let focusRenders = 0;

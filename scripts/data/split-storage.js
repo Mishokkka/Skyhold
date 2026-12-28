@@ -141,16 +141,19 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   }
 
   function warnCommitProblem(inspection, splitRevision, legacyRevision, recoveryMode = "") {
-    if (globalThis.game?.user?.isGM === false && inspection.reason === "incomplete"
+    const isGM = globalThis.game?.user?.isGM;
+    const { startedAt, writeId, previousRevision, revision } = inspection.commit ?? {};
+    const ageMs = Date.now() - Date.parse(startedAt);
+    if (isGM === false && inspection.reason === "incomplete"
       && ["forward", "rollback", "legacy-rollback"].includes(recoveryMode)) {
-      const ageMs = Date.now() - Date.parse(inspection.commit?.startedAt);
-      if (ageMs >= 0 && ageMs < 15_000) return;
+      if (ageMs >= -5_000 && ageMs < 15_000) return;
     }
     const warningKey = `${inspection.reason}:${inspection.commit?.writeId ?? splitRevision}:${legacyRevision}:${recoveryMode}`;
     if (warningKey === warnedCommitProblem) return;
     warnedCommitProblem = warningKey;
     const recoveryText = recoveryMode ? `; recovery=${recoveryMode}` : "";
-    console.warn(`FBL Skyhold | Split data commit is ${inspection.reason}${recoveryText}.`, inspection);
+    console.warn(`FBL Skyhold | Split data commit is ${inspection.reason}${recoveryText}.`, inspection,
+      { ageMs, startedAt, writeId, previousRevision, revision, isGM, recoveryMode });
   }
 
   /**

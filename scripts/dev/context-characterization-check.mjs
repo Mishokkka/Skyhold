@@ -32,6 +32,9 @@ export async function checkSkyholdContextCharacterization() {
       this.options = options;
     }
 
+    async _onRender() {}
+    async _onClose() {}
+
     async _prepareContext() {
       return { baseContext: true };
     }
@@ -148,6 +151,44 @@ export async function checkSkyholdContextCharacterization() {
   ];
 
   try {
+    const previousRaf = globalThis.requestAnimationFrame;
+    const previousCancel = globalThis.cancelAnimationFrame;
+    try {
+      const frames = new Set();
+      globalThis.requestAnimationFrame = (fn) => { frames.add(fn); return fn; };
+      globalThis.cancelAnimationFrame = (fn) => frames.delete(fn);
+      for (const scenario of ["close-before", "close-between", "rerender", "open"]) {
+        const app = new SkyholdApp();
+        const calls = [];
+        app.rendered = true;
+        app.element = { isConnected: true };
+        app._removeTitlebarRunbar = () => {};
+        app._restoreWindowFrame = () => calls.push("frame");
+        app._restoreScrollState = () => calls.push("scroll");
+        app._scheduleViewRestore(app.element, {}, {});
+        const run = () => {
+          const [callback] = frames;
+          frames.delete(callback);
+          callback();
+        };
+        if (scenario !== "close-before") run();
+        const [queued] = frames;
+        if (scenario === "open") run();
+        else if (scenario === "rerender") {
+          const root = app.element;
+          app.element = null;
+          await app._onRender({}, {});
+          app.element = root;
+        } else await app._onClose({});
+        assert.equal(frames.size, 0, scenario);
+        if (scenario !== "open") queued();
+        assert.deepEqual(calls, scenario === "close-before" ? [] : scenario === "open"
+          ? ["frame", "scroll", "frame", "scroll"] : ["frame", "scroll"], scenario);
+      }
+    } finally {
+      globalThis.requestAnimationFrame = previousRaf;
+      globalThis.cancelAnimationFrame = previousCancel;
+    }
     for (const scenario of scenarios) {
       const app = new SkyholdApp();
       app.activeTab = scenario.tab;

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { prepareShipsContext, prepareShipWindowContext } from "../apps/ships-context.js";
 import { createShipViewState } from "../apps/ships-view-state.js";
 import { shipOperationIntent, ShipEventDomain } from "../apps/domains/events/ship-events.js";
+import { formatShipMoney } from "../core/ship-gold.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
-import { departWorldShip, remitWorldShipFunds } from "../engines/ships/world-voyage.js";
+import { departWorldShip, homeRelocationShortageCopper, remitWorldShipFunds, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
 import { SHIP_REMITTANCE_CHANNELS, maxWorldShipRemittanceCopper, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, worldShipRemittanceFeeCopper } from "../engines/ships/world-market.js";
 import { evaluateShipRemittanceDraft, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
@@ -530,6 +531,76 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
         "confirmation dialog for ordinary foreign port dock must warn when remittance dips below return+idle reserve");
       assert.match(capturedConfirm.content, /Комиссия \(5%\)/, "confirmation dialog uses unified 'Комиссия' terminology");
       assert.doesNotMatch(capturedConfirm.content, /Пошлина/i, "confirmation dialog must not call remittance fee 'Пошлина'");
+      const home = worldMarketFixture();
+      home.holding.visibility = "public";
+      home.holding.gm.playersCanManageShips = true;
+      home.ship.onboardCopper = 3;
+      const offer = quoteWorldShipRelocation(home.data, home.holding, home.ship, "a");
+      home.holding.storage.moneyCopper = offer.quote.recommendedBudgetCopper + offer.quote.preparationCopper - 3 - 17;
+      SkyholdData.view = () => home.data;
+      fakeApp._holdingById = () => home.holding;
+      fakeCard.dataset.shipCard = home.ship.id;
+      fakeCard.querySelector = sel => sel === "[data-ship-relocation-port]" ? { value: "a" } : null;
+      fakeButton.dataset.action = "ship-relocate-world";
+      capturedConfirm = null;
+      const message = `В казне поселения не хватает ${formatShipMoney(17)}.`;
+      for (const isGM of [true, false]) {
+        game.user.isGM = isGM;
+        await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+        assert.deepEqual(errors.splice(0), [message]);
+        assert.equal(capturedConfirm, null);
+      }
+      assert.throws(() => departWorldShip(home.holding, home.ship, { operationId: "short-home", offer, clockQd: 0 }),
+        { code: "INSUFFICIENT_FUNDS", shortage: 17, message: "Insufficient funds", userMessage: message });
+      home.holding.gm.calendaria.lastQd = 4;
+      home.ship.portBilling = { scope: "home", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 10, carriedCopper: 0, chargedCopper: 0 };
+      // When ship timelineQd lags behind settlement lastQd, executor departs at worldShipTimelineQd (0), so no debt accrues yet.
+      home.ship.timelineQd = 0;
+      home.holding.storage.moneyCopper = offer.quote.recommendedBudgetCopper + offer.quote.preparationCopper - 3;
+      assert.equal(homeRelocationShortageCopper(home.holding, home.ship, offer.quote), 0,
+        "pre-departure shortage must use worldShipTimelineQd instead of settlement lastQd");
+      capturedConfirm = null;
+      game.user.isGM = true;
+      await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+      assert.deepEqual(errors, [], "lagging ship clock must not falsely block relocation dialog");
+      assert.ok(capturedConfirm, "relocation confirmation opens when ship timelineQd has no unpaid debt");
+      {
+        const draft = structuredClone(home.holding);
+        const draftShip = draft.special.ships.list[0];
+        const departed = departWorldShip(draft, draftShip, {
+          operationId: "lagging-clock", offer, clockQd: worldShipTimelineQd(draft, draftShip)
+        });
+        assert.equal(departed.ok, true, "executor departure succeeds at worldShipTimelineQd with zero extra copper");
+      }
+      // Once ship timelineQd catches up to 4, 10 copper of port debt accrues and is included in the full departure shortage.
+      home.ship.timelineQd = 4;
+      const offerAt4 = quoteWorldShipRelocation(home.data, home.holding, home.ship, "a");
+      const baseShortTreasury = offerAt4.quote.recommendedBudgetCopper + offerAt4.quote.preparationCopper - 3 - 17;
+      const fullDebtPlusDepartureShortage = (10 - 3 - 2) + offerAt4.quote.recommendedBudgetCopper + (offerAt4.quote.preparationCopper ?? 0);
+      for (const [treasury, expected] of [[baseShortTreasury, 27], [2, fullDebtPlusDepartureShortage]]) {
+        home.holding.storage.moneyCopper = treasury;
+        capturedConfirm = null;
+        const before = structuredClone(home.data);
+        for (const isGM of [true, false]) {
+          game.user.isGM = isGM;
+          await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+          assert.deepEqual(errors.splice(0), [`В казне поселения не хватает ${formatShipMoney(expected)}.`]);
+          assert.equal(capturedConfirm, null);
+          assert.deepEqual(home.data, before);
+        }
+        const draft = structuredClone(home.holding);
+        const depart = () => departWorldShip(draft, draft.special.ships.list[0], { operationId: "home-debt", offer: offerAt4, clockQd: 4 });
+        if (treasury === 2) {
+          assert.equal(depart().shortageCopper, 5, "direct departWorldShip still reports unpaid port debt shortage");
+        } else {
+          assert.throws(depart, { code: "INSUFFICIENT_FUNDS", shortage: expected });
+        }
+        const funded = structuredClone(home.holding);
+        funded.storage.moneyCopper += expected;
+        const fundedResult = departWorldShip(funded, funded.special.ships.list[0], { operationId: "home-debt-funded", offer: offerAt4, clockQd: 4 });
+        assert.equal(fundedResult.ok, true, "adding the reported shortage lets departure succeed in one top-up");
+        assert.equal(funded.storage.moneyCopper, 0);
+      }
     } finally {
       globalThis.foundry = priorFoundry;
       globalThis.ui = priorUi;
@@ -758,6 +829,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
   const liveShipApp = new SkyholdShipApp({ holdingId: holding.id, shipId: ship.id });
   let liveShipRenders = 0;
   liveShipApp.element = fakeShipRoot;
+  const scheduledRender = liveShipApp.requestRender.bind(liveShipApp);
   liveShipApp.requestRender = () => { liveShipRenders += 1; };
   const liveKey = `${holding.id}\u0000${ship.id}`;
   SkyholdShipApp.instances.set(liveKey, liveShipApp);
@@ -773,6 +845,20 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       if (entry.type === "focusout" && !entry.aborted) entry.fn({ relatedTarget: tabButton });
     }
     assert.equal(liveShipRenders, 2, "ship window flushes deferred remote rerender once focus leaves input");
+    tabButton.getAttribute = name => name === "data-ship-window-tab" ? "finance" : null;
+    const replacement = { focus() { document.activeElement = this; } };
+    fakeShipRoot.querySelector = selector => selector === 'button[data-ship-window-tab="finance"]' ? replacement : null;
+    for (const moved of [false, true]) {
+      document.activeElement = tabButton;
+      tabButton.isConnected = true;
+      const other = { tagName: "INPUT" };
+      liveShipApp.render = async () => {
+        tabButton.isConnected = false;
+        document.activeElement = moved ? other : null;
+      };
+      await scheduledRender({ focus: false });
+      assert.equal(document.activeElement, moved ? other : replacement);
+    }
   } finally {
     SkyholdShipApp.instances.delete(liveKey);
     globalThis.document = previousDocument;

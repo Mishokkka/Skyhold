@@ -1,4 +1,4 @@
-import { bringWindowFrameToFront, windowFrameForElement } from "./window-focus-keeper.js";
+import { bringWindowFrameToFront, focusReturnSelector, windowFrameForElement } from "./window-focus-keeper.js";
 
 function captureFocusState(app = null, options = {}) {
   if (options?.focus !== false) return null;
@@ -12,23 +12,35 @@ function captureFocusState(app = null, options = {}) {
     ? { start: activeElement.selectionStart, end: activeElement.selectionEnd, direction: activeElement.selectionDirection }
     : null;
 
-  return { activeElement, activeFrame, appFrame, selection };
+  const selector = app?.element?.contains?.(activeElement)
+    ? focusReturnSelector(activeElement, ["data-ship-window-tab", "data-ship-profile", "data-ship-name", "data-tab", "data-field", "name"]) : "";
+  return { activeElement, activeFrame, appFrame, selection, selector };
 }
 
-function restoreFocusState(state = null) {
+function uniqueFocusTarget(root, selector) {
+  if (!selector) return null;
+  if (!root?.querySelectorAll) return root?.querySelector?.(selector);
+  const matches = root.querySelectorAll(selector);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function restoreFocusState(state, app) {
   if (!state) return;
   const doc = globalThis.document;
-  const { activeElement, activeFrame, appFrame, selection } = state;
+  const { activeElement, activeFrame, appFrame, selection, selector } = state;
+  const current = doc?.activeElement;
+  if (current && current !== activeElement && current !== doc.body && current !== doc.documentElement) return;
 
   if (activeFrame?.isConnected && activeFrame !== appFrame) {
     bringWindowFrameToFront(activeFrame);
   }
 
-  if (!activeElement?.isConnected || doc?.activeElement === activeElement || typeof activeElement.focus !== "function") return;
   try {
-    activeElement.focus({ preventScroll: true });
-    if (selection && typeof activeElement.setSelectionRange === "function") {
-      activeElement.setSelectionRange(selection.start, selection.end, selection.direction ?? "none");
+    const target = activeElement.isConnected ? activeElement : uniqueFocusTarget(app?.element, selector);
+    if (!target?.focus || target === current) return;
+    target.focus({ preventScroll: true });
+    if (selection && typeof target.setSelectionRange === "function") {
+      target.setSelectionRange(selection.start, selection.end, selection.direction ?? "none");
     }
   } catch (_error) {
     // Some Foundry/DOM controls cannot be programmatically refocused; ignore.
@@ -60,6 +72,12 @@ function restoreScrollState(app = null, rows = []) {
 
 export function requestApplicationRender(app, options = {}) {
   if (!app || typeof app.render !== "function" || app._renderSchedulerClosed) return null;
+  if (app._renderSchedulerClosing) {
+    const nextOptions = { force: true, ...(app._renderAfterAbortedClose ?? {}), ...options };
+    nextOptions.focus = Object.hasOwn(options ?? {}, "focus") ? options.focus : false;
+    app._renderAfterAbortedClose = nextOptions;
+    return null;
+  }
   const generation = app._renderSchedulerGeneration ?? 0;
 
   const nextOptions = {
@@ -90,7 +108,7 @@ export function requestApplicationRender(app, options = {}) {
           result = await app.render(renderOptions);
           if (!app._renderSchedulerClosed && (app._renderSchedulerGeneration ?? 0) === generation) {
             restoreScrollState(app, scrollState);
-            restoreFocusState(focusState);
+            restoreFocusState(focusState, app);
           }
         } while (app._renderRequestedDuringQueue);
         resolve(result);
@@ -147,6 +165,10 @@ export function requestFocusAwareRender(app, {
   render = null
 } = {}) {
   if (!app || app._renderSchedulerClosed) return null;
+  if (app._renderSchedulerClosing) {
+    app._focusRenderAfterAbortedClose = { skipFocused, shouldDefer, render };
+    return null;
+  }
   const root = app.element ?? null;
   const active = globalThis.document?.activeElement ?? null;
   const editingInside = Boolean(root?.contains?.(active) && isEditableFocusTarget(active));
@@ -190,18 +212,55 @@ export function RenderSchedulerMixin(Base) {
   return class RenderScheduledApplication extends Base {
     render(...args) {
       this._renderSchedulerClosed = false;
+      this._renderSchedulerClosing = false;
+      this._renderSchedulerCloseDepth = 0;
+      this._renderAfterAbortedClose = null;
+      this._focusRenderAfterAbortedClose = null;
       clearDeferredFocusRender(this);
       return super.render(...args);
     }
 
-    async _onClose(options) {
-      this._renderSchedulerClosed = true;
+    _cancelScheduledRenders() {
       clearDeferredFocusRender(this);
       this._renderSchedulerGeneration = (this._renderSchedulerGeneration ?? 0) + 1;
       this._renderQueueState = null;
       this._queuedRenderPromise = null;
       this._queuedRenderOptions = null;
       this._renderRequestedDuringQueue = false;
+    }
+
+    async close(options = {}) {
+      const queuedOptions = this._queuedRenderOptions
+        ?? (this._renderRequestedDuringQueue ? { force: true, focus: false } : null);
+      this._renderSchedulerCloseDepth = (this._renderSchedulerCloseDepth ?? 0) + 1;
+      this._renderSchedulerClosing = true;
+      if (queuedOptions) {
+        this._renderAfterAbortedClose = { force: true, ...(this._renderAfterAbortedClose ?? {}), ...queuedOptions };
+      }
+      this._cancelScheduledRenders();
+      try {
+        return await super.close(options);
+      } finally {
+        this._renderSchedulerCloseDepth = Math.max(0, (this._renderSchedulerCloseDepth ?? 1) - 1);
+        if (this._renderSchedulerCloseDepth === 0) {
+          const abortedOptions = this._renderAfterAbortedClose;
+          const abortedFocusOptions = this._focusRenderAfterAbortedClose;
+          this._renderAfterAbortedClose = null;
+          this._focusRenderAfterAbortedClose = null;
+          this._renderSchedulerClosing = false;
+          if (!this._renderSchedulerClosed) {
+            if (abortedOptions) this.requestRender(abortedOptions);
+            else if (abortedFocusOptions) requestFocusAwareRender(this, abortedFocusOptions);
+          }
+        }
+      }
+    }
+
+    async _onClose(options) {
+      this._renderSchedulerClosed = true;
+      this._renderAfterAbortedClose = null;
+      this._focusRenderAfterAbortedClose = null;
+      this._cancelScheduledRenders();
       return super._onClose(options);
     }
 

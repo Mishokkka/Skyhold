@@ -14,6 +14,16 @@ function freeze(value) {
 }
 
 const f = worldMarketFixture();
+{
+  const { foreignPortRunway } = await import("../apps/domains/ship-port-runway.js");
+  const ship = { location: { kind: "market", label: "Secret" }, onboardCopper: 25, pendingPortBillCopper: 5,
+    portBilling: { dailyCopper: 4, sinceQd: 0, carriedCopper: 5, chargedCopper: 0 } };
+  const text = foreignPortRunway(ship, shipMoneySummary({}, ship));
+  assert.match(text, /на 5 дн/);
+  assert.doesNotMatch(text, /Secret/);
+  ship.onboardCopper = 4;
+  assert.match(foreignPortRunway(ship, shipMoneySummary({}, ship)), /не хватает/);
+}
 const offers = generateWorldShipOffers(f.data, f.holding, f.ship, { period: 0, random: () => 0.4 });
 const plan = quoteWorldShipBundle(f.data, f.holding, f.ship, offers.slice(0, 2));
 departWorldShipBundle(f.holding, f.ship, { operationId: "finance-bundle", plan, clockQd: 0 });
