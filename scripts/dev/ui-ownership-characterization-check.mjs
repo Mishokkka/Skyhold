@@ -13,7 +13,7 @@ import { createSkyholdSocketApi } from "../data/socket.js";
 import { SETTING_META, SETTING_HOLDINGS, SETTING_CATALOG, SETTING_DATA } from "../data/constants.js";
 import { normalizeRandomEventTables } from "../data/random-events.js";
 import { stableDataHash } from "../data/storage-commit.js";
-import { RenderSchedulerMixin } from "../apps/common/render-scheduler.js";
+import { RenderSchedulerMixin, isEditableFocusTarget, requestFocusAwareRender, rerenderOpenApplications } from "../apps/common/render-scheduler.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
 
 /** Verifies GM write authority, ownership, transport failures and render scheduling while restoring platform fixtures. */
@@ -259,6 +259,99 @@ export async function checkUiOwnership() {
     await frames[0](); await oldQueue;
     await frames[1](); await newQueue;
     assert.equal(renders, 4, "an old cancelled frame must not clear the reopened window's new queue");
+
+    // Focus-aware remote rerender (T6 regression): tab/button focus must not block live updates,
+    // while editable input/select/textarea focus defers and flushes cleanly on focusout or close.
+    const previousDocument = globalThis.document;
+    try {
+      const tabButton = { tagName: "BUTTON", matches: () => false };
+      const textInput = { tagName: "INPUT", type: "number", matches: (s) => s.includes("input") };
+      const submitInput = { tagName: "INPUT", type: "submit", matches: () => false };
+      const selectField = { tagName: "SELECT", matches: (s) => s.includes("select") };
+      const textArea = { tagName: "TEXTAREA", matches: (s) => s.includes("textarea") };
+      const contentEditable = { tagName: "DIV", isContentEditable: true, matches: () => false };
+      assert.equal(isEditableFocusTarget(tabButton), false);
+      assert.equal(isEditableFocusTarget(submitInput), false);
+      assert.equal(isEditableFocusTarget(textInput), true);
+      assert.equal(isEditableFocusTarget(selectField), true);
+      assert.equal(isEditableFocusTarget(textArea), true);
+      assert.equal(isEditableFocusTarget(contentEditable), true);
+
+      const makeRoot = (nodes) => {
+        const listeners = [];
+        return {
+          listeners,
+          contains: (node) => nodes.includes(node),
+          addEventListener: (type, fn, opts) => {
+            const entry = { type, fn, aborted: false };
+            opts?.signal?.addEventListener?.("abort", () => { entry.aborted = true; });
+            listeners.push(entry);
+          },
+          fireFocusOut(relatedTarget) {
+            for (const entry of [...listeners]) {
+              if (entry.type === "focusout" && !entry.aborted) entry.fn({ relatedTarget });
+            }
+          }
+        };
+      };
+
+      const focusRoot = makeRoot([tabButton, textInput, selectField]);
+      let focusRenders = 0;
+      const focusApp = new App();
+      focusApp.element = focusRoot;
+      focusApp.requestRender = () => { focusRenders += 1; };
+
+      // 1. Focus on a tab button inside the window must rerender immediately.
+      globalThis.document = { activeElement: tabButton };
+      rerenderOpenApplications([focusApp], { skipFocused: true });
+      assert.equal(focusRenders, 1, "button/tab focus inside window must not skip remote rerenders");
+
+      // 2. Focus on an editable input defers without duplicating focusout listeners across rapid updates.
+      globalThis.document = { activeElement: textInput };
+      rerenderOpenApplications([focusApp], { skipFocused: true });
+      rerenderOpenApplications([focusApp], { skipFocused: true });
+      assert.equal(focusRenders, 1, "editable input focus defers remote rerenders");
+      assert.equal(focusRoot.listeners.filter((l) => !l.aborted).length, 1, "rapid updates attach a single focusout listener");
+
+      // 3. Moving focus to another editable field inside the window keeps it deferred.
+      focusRoot.fireFocusOut(selectField);
+      assert.equal(focusRenders, 1, "moving focus between editable fields stays deferred");
+
+      // 4. Leaving editable fields (e.g. clicking tab button or outside) flushes exactly once.
+      focusRoot.fireFocusOut(tabButton);
+      assert.equal(focusRenders, 2, "leaving editable fields flushes the deferred rerender");
+      focusRoot.fireFocusOut(null);
+      assert.equal(focusRenders, 2, "aborted/cleared listener does not trigger redundant renders");
+
+      // 5. Closing while deferred aborts listener and prevents zombie render.
+      const closingRoot = makeRoot([textInput]);
+      let closingRenders = 0;
+      const closingApp = new App();
+      closingApp.element = closingRoot;
+      closingApp.requestRender = () => { closingRenders += 1; };
+      globalThis.document = { activeElement: textInput };
+      requestFocusAwareRender(closingApp, { skipFocused: true });
+      await closingApp._onClose({});
+      closingRoot.fireFocusOut(null);
+      assert.equal(closingRenders, 0, "closing window aborts deferred focusout render");
+
+      // 6. shouldDefer guard holds render while busy/dirty even after leaving editable fields.
+      const guardedRoot = makeRoot([textInput, tabButton]);
+      let guardedRenders = 0;
+      let busy = true;
+      const guardedApp = new App();
+      guardedApp.element = guardedRoot;
+      guardedApp.requestRender = () => { guardedRenders += 1; };
+      globalThis.document = { activeElement: textInput };
+      requestFocusAwareRender(guardedApp, { skipFocused: true, shouldDefer: () => busy });
+      guardedRoot.fireFocusOut(tabButton);
+      assert.equal(guardedRenders, 0, "shouldDefer keeps render deferred while busy/unsaved");
+      busy = false;
+      guardedRoot.fireFocusOut(null);
+      assert.equal(guardedRenders, 1, "once guard clears, focusout flushes deferred render");
+    } finally {
+      globalThis.document = previousDocument;
+    }
   } finally {
     globalThis.game = saved.game; globalThis.foundry = saved.foundry; globalThis.ui = saved.ui;
     globalThis.requestAnimationFrame = saved.frame;

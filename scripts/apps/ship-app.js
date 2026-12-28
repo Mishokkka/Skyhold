@@ -3,7 +3,7 @@ import { SkyholdData } from "../data/store.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { fieldValue } from "../core/helpers.js";
 import { bindGlobalInputGuard, bindInputGuards, unbindGlobalInputGuard } from "../utils/input-guards.js";
-import { RenderSchedulerMixin } from "./common/render-scheduler.js";
+import { RenderSchedulerMixin, rerenderOpenApplications } from "./common/render-scheduler.js";
 import { focusApplicationContent } from "./common/window-focus-keeper.js";
 import { dispatchDelegatedAction } from "./common/delegated-events.js";
 import { requestSkyholdAppRender } from "./registry.js";
@@ -72,11 +72,7 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
   }
 
   static rerenderOpen({ skipFocused = true } = {}) {
-    for (const app of this.instances.values()) {
-      const root = app.element;
-      if (skipFocused && root && globalThis.document?.activeElement && root.contains(globalThis.document.activeElement)) continue;
-      app.requestRender({ focus: false });
-    }
+    rerenderOpenApplications(this.instances.values(), { skipFocused });
   }
 
   constructor({ holdingId = "", shipId = "" } = {}, options = {}) {

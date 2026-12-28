@@ -8,7 +8,7 @@ import { escapeHtml, fieldValue } from "../core/helpers.js";
 import { bindGlobalInputGuard, bindInputGuards, replaceTabs, unbindGlobalInputGuard } from "../utils/input-guards.js";
 import { dispatchDelegatedAction } from "./common/delegated-events.js";
 import { bindFloatingTooltips, hideFloatingTooltip } from "./common/floating-tooltip.js";
-import { RenderSchedulerMixin } from "./common/render-scheduler.js";
+import { RenderSchedulerMixin, rerenderOpenApplications } from "./common/render-scheduler.js";
 import { getSkyholdManager, requestSkyholdAppRender } from "./registry.js";
 import { createHoldingChatMessage, foundryChatSpeaker, foundryDialogV2, playFoundryAudio } from "../integrations/foundry-runtime.js";
 
@@ -153,11 +153,7 @@ export class SkyholdMassCombatApp extends RenderSchedulerMixin(HandlebarsApplica
   }
 
   static rerenderOpen({ skipFocused = true } = {}) {
-    for (const app of SkyholdMassCombatApp.instances) {
-      const root = app.element;
-      if (skipFocused && root && document.activeElement instanceof Element && root.contains(document.activeElement)) continue;
-      app.render({ force: true, focus: false });
-    }
+    rerenderOpenApplications(SkyholdMassCombatApp.instances, { skipFocused });
   }
 
   constructor({ holdingId } = {}, options = {}) {
