@@ -349,6 +349,39 @@ export async function checkUiOwnership() {
       busy = false;
       guardedRoot.fireFocusOut(null);
       assert.equal(guardedRenders, 1, "once guard clears, focusout flushes deferred render");
+
+      // 7. Resident editor must preserve _renderAfterDraftSave when a dirty edit preempts the queued RAF render.
+      const { SkyholdResidentEditor } = await import("../apps/editors/resident-editor.js");
+      const resFrames = [];
+      globalThis.requestAnimationFrame = (callback) => { resFrames.push(callback); return resFrames.length; };
+      const resEditor = new SkyholdResidentEditor({ holdingId: holding.id, personId: "p-race" });
+      let superRenderCalls = 0;
+      const superProto = Object.getPrototypeOf(SkyholdResidentEditor.prototype);
+      const hadOwnRender = Object.hasOwn(superProto, "render");
+      const origSuperRender = superProto.render;
+      resEditor.element = { querySelector: () => null, contains: () => false };
+      resEditor._manager = () => ({ _savePersonEditorDraft: async () => true });
+      superProto.render = function () {
+        this._renderSchedulerClosed = false;
+        superRenderCalls += 1;
+        return this;
+      };
+      try {
+        await resEditor._queueDraftSave(async () => true, { render: true });
+        assert.equal(resEditor._renderAfterDraftSave, true, "render flag stays armed until the actual render runs");
+        resEditor._saveStatus.markDirty();
+        while (resFrames.length) await resFrames.shift()();
+        assert.equal(superRenderCalls, 0, "dirty draft preempts background render without clobbering DOM");
+        assert.equal(resEditor._renderAfterDraftSave, true, "preempted render keeps _renderAfterDraftSave armed");
+        await resEditor._queueDraftSave(async () => true, { render: false });
+        while (resFrames.length) await resFrames.shift()();
+        assert.equal(superRenderCalls, 1, "subsequent ordinary save flushes the deferred resident editor render");
+        assert.equal(resEditor._renderAfterDraftSave, false, "actual render clears _renderAfterDraftSave");
+      } finally {
+        if (hadOwnRender) superProto.render = origSuperRender;
+        else delete superProto.render;
+        SkyholdResidentEditor.instances.delete(resEditor);
+      }
     } finally {
       globalThis.document = previousDocument;
     }

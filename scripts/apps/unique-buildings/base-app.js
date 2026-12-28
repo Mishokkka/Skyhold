@@ -74,10 +74,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
   static instances = new Set();
 
   static rerenderOpen({ skipFocused = true } = {}) {
-    rerenderOpenApplications(SkyholdUniqueBuildingApp.instances, {
-      skipFocused,
-      shouldDefer: (app) => Boolean(app._pendingWorkforceBusy)
-    });
+    rerenderOpenApplications(SkyholdUniqueBuildingApp.instances, { skipFocused });
   }
 
   constructor({ holdingId, buildingId, returnTo } = {}, options = {}) {

@@ -9,7 +9,7 @@ import { getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
 import { bindFloatingTooltips, hideFloatingTooltip } from "../common/floating-tooltip.js";
 import { WindowFrameMixin } from "../common/window-frame.js";
 import { focusApplicationContent, restoreApplicationFocus } from "../common/window-focus-keeper.js";
-import { RenderSchedulerMixin, clearDeferredFocusRender, requestFocusAwareRender, rerenderOpenApplications } from "../common/render-scheduler.js";
+import { RenderSchedulerMixin, requestFocusAwareRender, rerenderOpenApplications } from "../common/render-scheduler.js";
 import { delegatedEvent } from "../common/delegated-events.js";
 import { canWriteResidentEditorField, captureResidentEditorDraft } from "../domains/events/resident-events.js";
 
@@ -60,7 +60,10 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
   }
 
   async render(...args) {
-    if (this.element && args[0]?.focus === false && this._saveStatus.context.state !== "saved") return this;
+    if (this.element && args[0]?.focus === false && this._saveStatus.context.state !== "saved") {
+      this._renderAfterDraftSave = true;
+      return this;
+    }
     this._renderAfterDraftSave = false;
     return super.render(...args);
   }
@@ -261,15 +264,8 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
       if (this._pendingDraftSave !== pending) return;
       this._pendingDraftSave = null;
       if (this._saveStatus.context.state !== "saved") return;
-      const mustRender = this._renderAfterDraftSave;
-      const deferred = this._deferredFocusRender;
-      this._renderAfterDraftSave = false;
-      if (mustRender) {
-        clearDeferredFocusRender(this);
-        this.requestRender({ focus: false });
-      } else if (deferred) {
-        requestFocusAwareRender(this, { skipFocused: true });
-      }
+      if (this._renderAfterDraftSave) this.requestRender({ focus: false });
+      else if (this._deferredFocusRender) requestFocusAwareRender(this, { skipFocused: true });
     });
     this._pendingDraftSave = pending;
     return pending;

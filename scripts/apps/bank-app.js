@@ -38,10 +38,7 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     app.render({ force: true, focus: true }); return app;
   }
   static rerenderOpen({ skipFocused = false } = {}) {
-    rerenderOpenApplications(this.instances.values(), {
-      skipFocused,
-      shouldDefer: (app) => Boolean(app._busy)
-    });
+    rerenderOpenApplications(this.instances.values(), { skipFocused });
   }
   constructor({ holdingId } = {}, options = {}) {
     super({ ...options, id: `fbls-banks-${holdingId}` }); this.holdingId = holdingId;
