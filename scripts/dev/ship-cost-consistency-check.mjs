@@ -7,7 +7,6 @@ import { advanceWorldShips, departWorldShip, resolveWorldShip } from "../engines
 import { shipCrewReadiness } from "../engines/ships/crew-readiness.js";
 import { calculatePlannedWorkerWage } from "../engines/economy/finance-obligations.js";
 import { appendEconomyLedger, economyLedgerStorageRows } from "../engines/economy/ledger.js";
-import { marketHistoricalInsuranceRate } from "../engines/market/pricing.js";
 import { buildShipWorldContext } from "../engines/ships/world-market.js";
 import { createShipOperationExecutor } from "../apps/ship-operation-executor.js";
 
@@ -28,7 +27,7 @@ import { createShipOperationExecutor } from "../apps/ship-operation-executor.js"
   const context = buildShipWorldContext(data, holding);
   const port = context.ports.find((row) => row.id === "a");
   assert.equal(handlingAfter, Math.ceil(port.locationProfile.deliveryFlatCopper + 100 * port.locationProfile.deliveryLoadCopper));
-  assert.ok(marketHistoricalInsuranceRate({ location: port.locationProfile }) >= 0.1);
+  assert.equal(port.locationProfile.deliverySubtotalRate, 0.1);
   const snapshot = JSON.stringify(accepted.quote);
   departWorldShip(holding, ship, { operationId: "accepted-price", offer: accepted, clockQd: 0 });
   assert.equal(JSON.stringify(ship.activeVoyage.quote.costs), JSON.stringify(accepted.quote.costs), "already accepted prices are frozen");

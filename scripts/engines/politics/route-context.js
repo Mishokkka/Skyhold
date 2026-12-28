@@ -1,6 +1,6 @@
 import { normalizeMarketEconomy } from "../../data/market/economy.js";
 import { marketLocationFactors } from "../market/composition.js";
-import { holdingMarketAccessLevel, marketRegionAccessCostMap, resolveMarketLogistics } from "../market/logistics.js";
+import { hasReachableExternalMarketRoute, holdingMarketAccessLevel } from "../market/logistics.js";
 
 const resolving = new WeakSet();
 
@@ -11,14 +11,17 @@ export function politicsRouteAvailable(holding, data = {}, { marketAccess = 0 } 
   if (!regions.length) return false;
   resolving.add(holding);
   try {
-    const costs = marketRegionAccessCostMap({ holding, regions });
     const access = holdingMarketAccessLevel(holding, { politicsMarketAccess: marketAccess }).level;
     const economy = normalizeMarketEconomy(data.catalog?.marketEconomy, { locations: regions });
-    return regions.some((region) => {
-      const cost = costs.get(String(region.value));
-      if (!Number.isFinite(cost) || cost <= 0 || cost > access) return false;
-      return resolveMarketLogistics({ holding, regions, accessLevel: access, market: { regionId: region.value, transportModes: region.marketTransportModes },
-        dependencies: { regionFactors: (source) => marketLocationFactors(source, economy, regions, { normalizedEconomy: true }) } }).ok;
+    return hasReachableExternalMarketRoute({
+      holding,
+      regions,
+      accessLevel: access,
+      countries: economy.countries,
+      organizations: economy.organizations,
+      isGM: holding.visibility === "gm",
+      requireHomeMarketEnabled: true,
+      regionFactors: (source) => marketLocationFactors(source, economy, regions, { normalizedEconomy: true })
     });
   } finally { resolving.delete(holding); }
 }

@@ -38,11 +38,11 @@ function accessFixture() {
 for (const user of [gm, player]) for (const direction of ["inbound", "outbound"]) {
   game.user = user;
   const f = accessFixture();
-  const legacy = prepareMarketAuthorityContext({ ...f, marketId: "a", isGM: user.isGM });
-  assert.equal(legacy.quote.logistics.routeAccessCost, 3);
+  const authority = prepareMarketAuthorityContext({ ...f, marketId: "a", isGM: user.isGM });
+  assert.equal(authority.quote.logistics.routeAccessCost, 2);
   const app = new SkyholdMarketApp({ holdingId: f.holding.id });
   SkyholdData.view = () => f.data;
-  app.marketId = legacy.market.id;
+  app.marketId = authority.market.id;
   const { quote } = app._marketSnapshot();
   const offer = quote.offers.find(row => row.resourceId === "test-freight");
   assert.ok(offer, "the ordinary market window shows cargo available on the own vessel's legal route");

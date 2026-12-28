@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { performance } from "node:perf_hooks";
 import { transportFixture, transportRequest, transportHarness } from "./fixtures/transport-v2.mjs";
-import { prepareTransportContext, prepareTransportOptions } from "../apps/domains/transport-context.js";
+import { hasReachableExternalMarketRoute } from "../engines/market/logistics.js";
+import { evaluateMarketTransportAvailability, prepareTransportContext, prepareTransportOptions } from "../apps/domains/transport-context.js";
 import { availableAuthorityMarkets, authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
@@ -18,6 +19,47 @@ import { storeProductionOutput } from "../engines/production/storage.js";
 import { cargoLoad, transportLoad } from "../engines/transport/quantities.js";
 import { planTransportChain } from "../engines/transport/planner.js";
 import { advanceTransportShipments, cancelTransportShipment } from "../workflows/transport/orders.js";
+
+{
+  for (const isGM of [true, false]) {
+    const fixture = transportFixture();
+    const { catalog } = fixture.data;
+    fixture.holding.special.ships.list = [];
+    catalog.transportV2.overrides = {};
+    catalog.marketEconomy.countries = ["north", "south"].map((id) => ({ id, label: id, active: true, visibility: "public" }));
+    const link = (regionId) => ({ regionId, distanceKm: 30, ursCost: 1, modes: ["caravan"] });
+    const regions = [
+      { value: "home", countryId: "north", marketLandmassId: "west", marketLinks: [link("via")] },
+      { value: "via", countryId: "north", marketLandmassId: "west", marketEnabled: false, marketLinks: [link("a")] },
+      { value: "a", countryId: "south", marketLandmassId: "west", marketLinks: [] }
+    ];
+    catalog.eventRegions = regions;
+    for (const region of regions) region.marketTransportModes = ["caravan"];
+    const request = transportRequest(fixture, "a", {}, isGM);
+    const banner = () => evaluateMarketTransportAvailability({ ...fixture, isGM,
+      market: prepareMarketAuthorityContext({ ...fixture, marketId: request.marketId, isGM }).market });
+    assert.match(banner().reason, /Продажа со склада доступна/);
+    regions[1].marketLandmassId = "";
+    regions[2].marketLandmassId = "east";
+    regions[2].countryId = "north";
+    for (const region of regions) region.marketTransportModes.push("airship");
+    for (const open of [false, true]) {
+      regions[1].marketEnabled = open;
+      regions[1].countryId = open ? "transit" : "north";
+      for (const air of [false, true]) {
+        regions[0].marketLinks[0].modes = air ? ["airship"] : ["caravan"];
+        regions[1].marketLinks[0].modes = air && !open ? ["airship"] : ["caravan"];
+        assert.equal(hasReachableExternalMarketRoute({ holding: fixture.holding, regions, isGM, accessLevel: 6,
+          countries: [{ id: "transit", active: false }], regionFactors: (region) => ({ enabled: region.marketEnabled !== false }) }), air);
+        assert.equal(banner().ok, air);
+        if (!air) assert.match(banner().reason, /воздушном корабле/);
+        const checkout = prepareTransportOptions({ ...fixture, request, isGM });
+        assert.equal(checkout.options.regular.ok, air);
+        assert.equal(checkout.options.charter.ok, air);
+      }
+    }
+  }
+}
 
 for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 4, 1]]) {
   const fixture = transportFixture();
@@ -240,11 +282,14 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   const bh = blockedData.holdings[0];
   bh.type = "village"; bh.overview.region = "home"; bh.gm.modifiers.marketConnectionsLevel = 10; bh.storage.moneyCopper = 10_000_000;
   const bm = availableAuthorityMarkets(blockedData, { holding: bh, isGM: true, offerLocationIds: ["inland"] }).find((r) => r.id === "inland");
-  const bq = authorityMarketQuote({ data: blockedData, holding: bh, market: bm, isGM: true, discoverTransport: true, skipRouteDiscovery: true });
+  const bq = authorityMarketQuote({ data: blockedData, holding: bh, market: bm, isGM: true, discoverTransport: true });
   const bo = bq.offers.find((r) => r.stock > 0);
   const bopts = prepareTransportOptions({ data: blockedData, holding: bh, isGM: true, request: { direction: "inbound", marketId: bm.id, quantities: { [bo.id]: 1 } } });
   assert.equal(bopts.options.regular.ok, false);
   assert.match(bopts.options.regular.error, /Южные воздушные порты.*нет общего вида транспорта/);
+  const availBlocked = evaluateMarketTransportAvailability({ data: blockedData, holding: bh, market: bm, isGM: true });
+  assert.equal(availBlocked.ok, false);
+  assert.match(availBlocked.reason, /Южные воздушные порты.*нет общего вида транспорта/);
 
   // Enabling caravan on the port immediately unlocks the route even if legacy marketAirshipOnly was true.
   const portNode = blockedData.catalog.eventRegions.find((r) => r.value === "port");
@@ -252,18 +297,14 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
   portNode.marketTransportModes = ["airship", "caravan"];
   const unlocked = prepareTransportOptions({ data: blockedData, holding: bh, isGM: true, request: { direction: "inbound", marketId: bm.id, quantities: { [bo.id]: 1 } } });
   assert.equal(unlocked.options.regular.ok, true, "legacy marketAirshipOnly no longer overrides explicit transport modes");
+  assert.equal(evaluateMarketTransportAvailability({ data: blockedData, holding: bh, market: bm, isGM: true }).ok, true,
+    "MarketApp V2 availability unlocks immediately alongside V2 checkout");
 
-  // 6. Fast skipRouteDiscovery quote matches MarketApp stock & prices 1:1 (prevents "больше доступного" on full-stock buy).
+  // 6. Authority market quote matches V2 checkout stock & prices 1:1 (prevents "больше доступного" on full-stock buy).
   const southMarket = availableAuthorityMarkets(data, { holding, isGM: true, offerLocationIds: ["izuaver-south-ports"] })
     .find((row) => row.id === "izuaver-south-ports");
   assert.ok(southMarket, "izuaver-south-ports must exist in bundled Air Islands pack");
   const fullQuote = authorityMarketQuote({ data, holding, market: southMarket, isGM: true, discoverTransport: true });
-  const fastQuote = authorityMarketQuote({ data, holding, market: southMarket, isGM: true, discoverTransport: true, skipRouteDiscovery: true });
-  assert.deepEqual(
-    fastQuote.offers.map((o) => [o.id, o.stock, o.unitPriceCopper]),
-    fullQuote.offers.map((o) => [o.id, o.stock, o.unitPriceCopper]),
-    "transport checkout sees exact same stock and prices as MarketApp"
-  );
   const maxOffer = fullQuote.offers.find((o) => o.stock > 0);
   const fullStockQuote = prepareTransportOptions({
     data, holding, isGM: true,
@@ -466,6 +507,91 @@ for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 
     assert.equal(homeOpts.options.regular.ok, true, "regular hired delivery works for dedicated ship-home (marketEnabled: false)");
     assert.equal(homeOpts.options.charter.ok, true, "charter hired delivery works for dedicated ship-home (marketEnabled: false)");
     assert.equal(homeOpts.options.owned.ok, true, "own ship works for dedicated ship-home");
+    const homeMarketA = availableAuthorityMarkets(fHome.data, { holding: fHome.holding, isGM: true, offerLocationIds: ["a"] })
+      .find((row) => row.id === "a");
+    assert.equal(evaluateMarketTransportAvailability({ data: fHome.data, holding: fHome.holding, market: homeMarketA, isGM: true }).ok, true,
+      "MarketApp V2 availability accepts dedicated ship-home (marketEnabled: false) without false warning");
+
+    // When all hired services are disabled, MarketApp banner reports unavailable unless a ready own ship can fly.
+    const fBanner = transportFixture();
+    const marketBanner = availableAuthorityMarkets(fBanner.data, { holding: fBanner.holding, isGM: true, offerLocationIds: ["a"] })
+      .find((row) => row.id === "a");
+    const regularId = prepareTransportContext({
+      ...fBanner, request: transportRequest(fBanner, "a", { mode: "regular" }, true), isGM: true
+    }).plan.stages[0].service.id;
+    const charterId = prepareTransportContext({
+      ...fBanner, request: transportRequest(fBanner, "a", { mode: "charter" }, true), isGM: true
+    }).plan.stages[0].service.id;
+    fBanner.data.catalog.transportV2.overrides = { [regularId]: { enabled: false } };
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: false
+    }).ok, true, "disabling only regular leaves hired charter available");
+    fBanner.data.catalog.transportV2.overrides = { [regularId]: { enabled: false }, [charterId]: { enabled: false } };
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: false
+    }).ok, false, "player without ship permission sees unavailable banner when all hired services are disabled");
+    const playerBanner = { ...fBanner, market: marketBanner, isGM: false, canManageShips: false };
+    assert.equal(evaluateMarketTransportAvailability({ ...playerBanner, direction: "outbound" }).ok, true);
+    assert.match(evaluateMarketTransportAvailability(playerBanner).reason, /Доставка покупок.*недоступна.*Продажа со склада доступна/);
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: false, canManageShips: true
+    }).ok, true, "player with ship permission and ready own ship gets ok availability when all hired services are disabled");
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: true, canManageShips: true
+    }).ok, true, "GM with ready own ship gets ok availability when all hired services are disabled");
+
+    const late = transportFixture();
+    const lateRequest = transportRequest(late, "a", { mode: "regular" }, true);
+    late.data.meta.transportV2.clockQd = 900;
+    const lateBanner = evaluateMarketTransportAvailability({ ...late, market: marketBanner, isGM: true });
+    assert.equal(lateBanner.ok, false);
+    assert.match(lateBanner.reason, /отстаёт от общей даты перевозок/);
+    assert.throws(() => prepareTransportContext({ ...late, request: lateRequest, isGM: true }), { message: lateBanner.reason });
+
+    // Non-zero transport clockOffsetQd: own ship synced to local settlement clock must still pass banner check like checkout.
+    fBanner.holding.special.transportV2 = { version: 2, orders: [], clockOffsetQd: 80 };
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fBanner.data, holding: fBanner.holding, market: marketBanner, isGM: true, canManageShips: true
+    }).ok, true, "banner own-ship check must compare ship time against local settlement clockQd, not shifted global clock");
+    assert.equal(prepareTransportOptions({
+      ...fBanner, request: transportRequest(fBanner, "a", { mode: "owned", ownShipId: fBanner.holding.special.ships.list[0].id }, true), isGM: true
+    }).options.owned.ok, true, "checkout agrees with banner under non-zero clockOffsetQd");
+
+    // 4-leg route with 3 parallel links on final leg and 2 disabled via overrides: banner must match checkout's 32-attempt search budget.
+    const fMultiLeg = transportFixture();
+    fMultiLeg.holding.gm.modifiers.marketConnectionsLevel = 10;
+    fMultiLeg.data.catalog.eventRegions = [
+      { value: "home", label: "Дом", countryId: "public", marketTransportModes: ["caravan"],
+        marketLinks: [
+          { regionId: "n1", routeId: "p1", distanceKm: 20, ursCost: 1, modes: ["caravan"] },
+          { regionId: "n1", routeId: "p2", distanceKm: 25, ursCost: 1, modes: ["caravan"] },
+          { regionId: "n1", routeId: "p3", distanceKm: 30, ursCost: 1, modes: ["caravan"] }
+        ] },
+      { value: "n1", label: "Узел 1", countryId: "public", marketTransportModes: ["caravan"],
+        marketLinks: [{ regionId: "n2", routeId: "e2", distanceKm: 20, ursCost: 1, modes: ["caravan"] }] },
+      { value: "n2", label: "Узел 2", countryId: "public", marketTransportModes: ["caravan"],
+        marketLinks: [{ regionId: "n3", routeId: "e3", distanceKm: 20, ursCost: 1, modes: ["caravan"] }] },
+      { value: "n3", label: "Узел 3", countryId: "public", marketTransportModes: ["caravan"],
+        marketLinks: [{ regionId: "a", routeId: "e4", distanceKm: 20, ursCost: 1, modes: ["caravan"] }] },
+      { value: "a", label: "Рынок А", countryId: "public", marketTransportModes: ["caravan"], marketLinks: [] }
+    ];
+    const multiMarket = availableAuthorityMarkets(fMultiLeg.data, { holding: fMultiLeg.holding, isGM: true, offerLocationIds: ["a"] })
+      .find((row) => row.id === "a");
+    const multiReq = transportRequest(fMultiLeg, "a", { direction: "inbound" }, true);
+    const disableChain = () => {
+      const reg = prepareTransportContext({ ...fMultiLeg, request: { ...multiReq, mode: "regular" }, isGM: true }).plan.stages[0].service.id;
+      const ch = prepareTransportContext({ ...fMultiLeg, request: { ...multiReq, mode: "charter" }, isGM: true }).plan.stages[0].service.id;
+      fMultiLeg.data.catalog.transportV2.overrides[reg] = { enabled: false };
+      fMultiLeg.data.catalog.transportV2.overrides[ch] = { enabled: false };
+    };
+    fMultiLeg.data.catalog.transportV2.overrides = {};
+    disableChain(); // disables p1 regular & charter
+    disableChain(); // disables p2 regular & charter
+    const multiCheckout = prepareTransportOptions({ ...fMultiLeg, request: multiReq, isGM: true });
+    assert.equal(multiCheckout.options.regular.ok, true, "checkout reaches 3rd open parallel link on 4-leg route");
+    assert.equal(evaluateMarketTransportAvailability({
+      data: fMultiLeg.data, holding: fMultiLeg.holding, market: multiMarket, isGM: false, canManageShips: false
+    }).ok, true, "banner matches checkout's 32-attempt search budget across 4 legs with disabled parallel overrides");
   }
 }
 

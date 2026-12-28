@@ -19,17 +19,18 @@ import { normalizeEventRegionOptions } from "../data/random-events.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { composeMarketLocation, effectiveMarketLocations, marketLocationFactors } from "../engines/market/composition.js";
-import { combineRouteEndpointFactor, marketDirectionalFactors, requiresAirshipBetweenRegions, resolveMarketLogistics } from "../engines/market/logistics.js";
-import { planMarketTransport } from "../engines/market/transport-planner.js";
+import { combineRouteEndpointFactor, hasReachableExternalMarketRoute, marketDirectionalFactors, requiresAirshipBetweenRegions } from "../engines/market/logistics.js";
 import { findCandidateHiredRoutes } from "../engines/transport/router.js";
 import { authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
+import { prepareTransportOptions } from "../apps/domains/transport-context.js";
 import { overlayMarketQuoteDemand, recoverMarketDemand } from "../engines/market/demand.js";
+import { overlayMarketQuoteStock, reserveMarketStock } from "../engines/market/stock.js";
 import { cancelTransportShipment } from "../workflows/transport/orders.js";
 import { transportFixture, transportHarness, transportRequest } from "./fixtures/transport-v2.mjs";
-import { allocateQuoteToMerchantProviders, applyCarrierToLogistics, carrierProvidersForRoute, merchantProvidersForCountry } from "../engines/market/providers.js";
+import { allocateQuoteToMerchantProviders, carrierProvidersForRoute, merchantProvidersForCountry } from "../engines/market/providers.js";
 import { allResourceDefs, normalizeResourceCatalogRow } from "../core/resources.js";
 import { groupMarketOffers, marketOfferGroupTotals, merchantAbbreviation, merchantTone } from "../apps/market/offer-groups.js";
-import { planMarketPurchase, prepareMarketOutboundQuote, prepareMarketQuote, resolveMarketOfferEconomics } from "../engines/market/pricing.js";
+import { prepareMarketOutboundQuote, prepareMarketQuote, resolveMarketOfferEconomics, selectMarketPurchaseCargo } from "../engines/market/pricing.js";
 
 assert.equal(normalizeResourceCatalogRow({ id: "bulk-test", label: "Партия", unit: "20 кг" }).unit, "ед.", "resource catalogs must migrate physical units to abstract units");
 
@@ -284,6 +285,106 @@ for (const sourceOffer of quotedOffers) {
 }
 assert.equal(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" && row.providerId === "iron-guild"), false, "company assortment tags must constrain only that provider's stock");
 assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" && row.providerId === "independent-merchants"), "ineligible company share must fall back to independent merchants instead of deleting stock");
+
+// GM-only merchant organizations must stay hidden from players without inflating public/independent merchant stock.
+{
+  const withSecretOrg = [
+    ...economy.organizations,
+    {
+      id: "secret-syndicate",
+      label: "Тайный синдикат",
+      active: true,
+      visibility: "gm",
+      merchant: { enabled: true, countryShares: [{ countryId: "northland", sharePct: 15 }], includeTags: [], excludeTags: [], priceFactor: 0.9, priceVolatility: 0, stockStability: 1 },
+      carrier: { enabled: false, countryShares: [], modes: [], priceFactor: 1, timeFactor: 1, riskFactor: 1, capacityFactor: 1 }
+    }
+  ];
+  const checkParity = (offers, organizations) => {
+    const args = { offers, organizations, countryId: "northland", quoteKey: "period-1" };
+    const gmAlloc = allocateQuoteToMerchantProviders({ ...args, isGM: true });
+    const playerAlloc = allocateQuoteToMerchantProviders({ ...args, isGM: false });
+    const publicRows = gmAlloc.offers.filter((row) => row.providerId !== "secret-syndicate");
+    const terms = ({ id, stock, unitPriceCopper }) => ({ id, stock, unitPriceCopper });
+    assert.equal(playerAlloc.offers.length, publicRows.length);
+    assert.deepEqual(playerAlloc.offers.map(terms), publicRows.map(terms));
+    assert.deepEqual(playerAlloc.priceOffers, gmAlloc.priceOffers, "same-market resale caps use all prices for both roles");
+    return { gmAlloc, playerAlloc };
+  };
+  const { gmAlloc, playerAlloc } = checkParity(quotedOffers, withSecretOrg);
+  assert.ok(playerAlloc.offers.length > 0);
+  assert.ok(gmAlloc.offers.some((row) => row.providerId === "secret-syndicate"), "GM must see hidden GM-only merchant offers");
+  assert.equal(playerAlloc.offers.some((row) => row.providerId === "secret-syndicate"), false, "player must not see hidden GM-only merchant offers");
+  assert.equal(playerAlloc.providers.some((row) => row.id === "secret-syndicate"), false, "player must not see hidden GM-only merchant providers");
+  for (const offer of playerAlloc.offers) {
+    const gmRow = gmAlloc.offers.find((row) => row.id === offer.id);
+    assert.ok(gmRow, `public offer ${offer.id} must exist in GM view`);
+    assert.equal(offer.stock, gmRow.stock, `hiding a GM-only org must not change public/independent stock for ${offer.id}`);
+    assert.equal(offer.unitPriceCopper, gmRow.unitPriceCopper, `hiding a GM-only org must not change public/independent price for ${offer.id}`);
+  }
+
+  const secret = structuredClone(withSecretOrg.at(-1));
+  secret.merchant.countryShares[0].sharePct = 100;
+  const hidden = checkParity(quotedOffers, [secret]);
+  assert.equal(hidden.gmAlloc.offers.length, quotedOffers.length);
+  assert.equal(hidden.playerAlloc.offers.length, 0);
+  secret.merchant.excludeTags = ["food"];
+  const excluded = checkParity(quotedOffers, [secret]);
+  assert.deepEqual(excluded.playerAlloc.offers.map(({ providerId, stock }) => [providerId, stock]),
+    [["independent-merchants", 100]], "tag-excluded hidden share goes to independent merchants");
+
+  const collision = allocateQuoteToMerchantProviders({
+    offers: quotedOffers, organizations: [{ ...secret, id: "independent-merchants" }], countryId: "northland", isGM: false
+  });
+  assert.deepEqual(collision.offers.map(({ sourceOfferId, providerIndependent, stock }) => [sourceOfferId, providerIndependent, stock]),
+    [["base-grain", true, 100]], "an ID collision must show independent grain but not the hidden company's iron");
+
+  const holding = { special: { market: {} } };
+  const discount = structuredClone(withSecretOrg);
+  discount.at(-1).merchant.priceFactor = 0.5;
+  const read = () => checkParity(overlayMarketQuoteStock({ holding, quote: inboundDirectionalQuote }).offers, discount);
+  const before = read();
+  assert.ok(before.playerAlloc.offers.length > 0);
+  assert.equal(reserveMarketStock({ holding, marketId: inboundDirectionalQuote.marketId, operationId: "reserve-all",
+    lines: before.gmAlloc.offers.map((offer) => ({ ...offer, qty: offer.stock })) }).ok, true);
+  const after = read();
+  assert.deepEqual(read(), after, "re-reading after reservation must not change provider allocation");
+  assert.equal(after.gmAlloc.offers.length, 0);
+  assert.equal(after.playerAlloc.offers.length, 0);
+  assert.ok(after.playerAlloc.priceOffers.length > 0);
+  assert.ok(after.playerAlloc.priceOffers.every((offer) => offer.stock === 0));
+  const cap = Math.min(...before.gmAlloc.priceOffers.map((offer) => offer.unitPriceCopper));
+  assert.ok(cap < Math.min(...before.playerAlloc.offers.map((offer) => offer.unitPriceCopper)),
+    "the hidden merchant must set a stricter cap than the visible offers");
+  for (const allocation of [before.gmAlloc, before.playerAlloc, after.gmAlloc, after.playerAlloc]) {
+    const resale = prepareMarketOutboundQuote({ holding, resources, inboundOffers: allocation.priceOffers,
+      market: { ...portMarket, outboundOffers: portMarket.outboundOffers.filter((row) => row.id === "base-grain") },
+      logistics: { outboundPriceFactor: 1.4, demandFactor: 1, sameRegion: true } });
+    assert.equal(resale.offers[0].unitPriceCopper, cap, "the same regional cap survives stock depletion for both roles");
+  }
+}
+for (const isGM of [true, false]) {
+  const fixture = transportFixture();
+  fixture.data.catalog.marketEconomy.organizations = [{
+    id: "independent-merchants", label: "Guild", active: true, visibility: "gm",
+    merchant: { enabled: true, countryShares: [{ countryId: "public", sharePct: 40 }] }
+  }];
+  const request = transportRequest(fixture, "a", {}, isGM);
+  const { quote } = prepareMarketAuthorityContext({ ...fixture, marketId: request.marketId, isGM });
+  const offers = quote.offers.filter((row) => row.resourceId === "test-freight");
+  assert.equal(offers.length, isGM ? 2 : 1);
+  assert.equal(new Set(offers.map((row) => row.id)).size, offers.length);
+  for (const offer of offers) {
+    const selections = { [offer.sourceOfferId]: offer.providerId };
+    assert.equal(groupMarketOffers(offers, selections)[0].selectedOffer.id, offer.id);
+    const quantities = { [offer.id]: 1 };
+    const cargo = selectMarketPurchaseCargo({ quote, quantities });
+    const checkout = prepareTransportOptions({ ...fixture, isGM, request: { ...request, quantities } });
+    assert.equal(checkout.options.regular.ok, true);
+    for (const lines of [cargo.lines, checkout.env.lines]) {
+      assert.deepEqual(lines.map((line) => [line.providerId, line.qty]), [[offer.providerId, 1]]);
+    }
+  }
+}
 const groupedOffers = groupMarketOffers(allocationA.offers);
 assert.equal(groupedOffers.length, quotedOffers.length, "merchant allocations must render as one product row per source offer");
 const grainGroup = groupedOffers.find((row) => row.sourceOfferId === "base-grain");
@@ -307,23 +408,15 @@ assert.equal(
   grainGroup.offers.slice(0, 2).reduce((sum, offer, index) => sum + (offer.unitPriceCopper * (index + 2)), 0),
   "grouped product total must use each selected merchant's own price"
 );
-const simultaneousPlan = planMarketPurchase({
-  holding: { storage: { moneyCopper: 1_000_000 } },
-  quote: { offers: grainGroup.offers, logistics: { ok: true }, location: {} },
+const simultaneousSelection = selectMarketPurchaseCargo({
+  quote: { offers: grainGroup.offers },
   quantities: simultaneousQuantities
 });
-assert.equal(simultaneousPlan.lines.length, 2, "purchase planning must retain two concrete providers for the same source product");
-assert.equal(simultaneousPlan.merchantProviderIds.length, 2, "the committed order must record every selected merchant provider");
+assert.equal(simultaneousSelection.lines.length, 2, "cargo selection must retain two concrete providers for the same source product");
+assert.equal(new Set(simultaneousSelection.lines.map((line) => line.providerId)).size, 2, "selected cargo must record every chosen merchant provider");
 
 const carriers = carrierProvidersForRoute({ organizations: economy.organizations, countryId: "northland", transportMode: "airship", routeModes: ["airship"], isGM: true });
 assert.deepEqual(carriers.map((row) => [row.id, Math.round(row.sharePct)]), [["independent-carriers", 45], ["swift-air", 55]], "mode-specific transport share and independent residual must be calculated separately from merchants");
-const adjustedLogistics = applyCarrierToLogistics({ baseCapacityLoad: 200, distanceFlatCopper: 100, distanceLoadCopper: 2, travelQd: 10, riskFactor: 1.5, transportLabel: "Воздушный корабль" }, carriers.find((row) => row.id === "swift-air"));
-assert.equal(adjustedLogistics.distanceFlatCopper, 120);
-assert.equal(adjustedLogistics.distanceLoadCopper, 2.4);
-assert.equal(adjustedLogistics.travelQd, 7);
-assert.equal(Number(adjustedLogistics.riskFactor.toFixed(2)), 1.2);
-assert.equal(adjustedLogistics.capacityLoad, 150, "carrier capacity factor must multiply the route bottleneck capacity");
-assert.equal(adjustedLogistics.carrierLabel, "Быстрые воздушные линии");
 
 const normalizedLegacy = normalizeSkyholdData({
   meta: { ...DEFAULT_SKYHOLD_DATA.meta },
@@ -516,19 +609,32 @@ assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "
   assert.equal(airRegions[3].marketAirshipOnly, true, "legacy airship-only node retains derived marketAirshipOnly=true");
   assert.equal(requiresAirshipBetweenRegions(airRegions[0], airRegions[1]), false, "same-landmass route must not require airship due to legacy marketAirshipOnly");
   assert.equal(requiresAirshipBetweenRegions(airRegions[0], airRegions[2]), true, "cross-landmass route must require airship");
-  const sameLandmassLogistics = resolveMarketLogistics({
+  const sameLandmassRoutes = findCandidateHiredRoutes({
     holding: { type: "settlement", overview: { region: "same-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
     market: { regionId: "same-b", transportModes: ["caravan"] },
-    regions: airRegions
+    regions: airRegions,
+    organizations: [],
+    countries: [],
+    accessLimit: 5,
+    isGM: true
   });
-  assert.equal(sameLandmassLogistics.ok, true, "V1 logistics must align with V2 and honor explicit marketTransportModes over legacy marketAirshipOnly");
-  const legacySkyLogistics = resolveMarketLogistics({
+  assert.ok(sameLandmassRoutes.routes.length > 0, "V2 router must honor explicit marketTransportModes over legacy marketAirshipOnly");
+  assert.equal(sameLandmassRoutes.routes[0].transportPlan.legs[0].mode, "caravan");
+  assert.equal(hasReachableExternalMarketRoute({
+    holding: { type: "settlement", overview: { region: "same-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    regions: airRegions,
+    isGM: true
+  }), true, "lightweight reachability must align with V2 and honor explicit transport modes");
+  const legacySkyRoutes = findCandidateHiredRoutes({
     holding: { type: "settlement", overview: { region: "legacy-sky" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
     market: { regionId: "same-b", transportModes: ["caravan"] },
-    regions: airRegions
+    regions: airRegions,
+    organizations: [],
+    countries: [],
+    accessLimit: 5,
+    isGM: true
   });
-  assert.equal(legacySkyLogistics.ok, false, "legacy marketAirshipOnly node without explicit modes must stay airship-only in V1/V2");
-  assert.equal(sameLandmassLogistics.transportMode, "caravan");
+  assert.equal(legacySkyRoutes.routes.length, 0, "legacy marketAirshipOnly node without explicit modes must stay airship-only in V2");
 }
 
 // Step 1B contracts: 17 canonical conditions, demandFactor, non-materializing rules, single volatility, endpoint max(o,d), deletion guard, live orders across condition switch.
@@ -584,7 +690,7 @@ assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "
   assert.equal(Number(blockDir.demandFactor.toFixed(4)), Number((1.25 * 1.4).toFixed(4)), "demandFactor must multiply import by condition demandFactor");
   assert.ok(sealedDir.demandFactor < 0.1, "sealed-borders demandFactor must suppress buy-side demand");
 
-  // Fast skipRouteDiscovery quote matches resolveMarketLogistics directional factors identically.
+  // Unified authorityMarketQuote directional factors match marketDirectionalFactors directly.
   const parityRegions = normalizeEventRegionOptions([
     loc("home-r", "c-stable", "", { marketLinks: [{ regionId: "block-r", distanceKm: 80, ursCost: 1, modes: ["caravan"] }] }),
     loc("block-r", "c-blockade", "", { marketImportFactor: 1.25, marketLinks: [] })
@@ -592,17 +698,12 @@ assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "
   const parityHolding = { id: "h1", type: "settlement", overview: { region: "home-r" }, gm: { modifiers: { marketConnectionsLevel: 5 } }, storage: { moneyCopper: 100000, resources: [] } };
   const parityData = { catalog: { eventRegions: parityRegions, marketEconomy: probeEco, resources: defaultResources }, holdings: [parityHolding] };
   const parityMarket = composeMarketLocation({ location: parityRegions[1], economy: probeEco, resources: defaultResources, normalizedEconomy: true });
-  const v1Log = resolveMarketLogistics({
-    holding: parityHolding,
-    market: parityMarket,
-    regions: parityRegions,
-    dependencies: { regionFactors: (region) => marketLocationFactors(region, probeEco, parityRegions, { normalizedEconomy: true }) }
-  });
-  const fastQuote = authorityMarketQuote({ holding: parityHolding, data: parityData, market: parityMarket, isGM: true, skipRouteDiscovery: true });
-  assert.equal(Number(fastQuote.logistics.outboundPriceFactor.toFixed(4)), Number(v1Log.outboundPriceFactor.toFixed(4)), "authority fast quote and V1 logistics must share identical outboundPriceFactor");
-  assert.equal(Number(fastQuote.logistics.demandFactor.toFixed(4)), Number(v1Log.demandFactor.toFixed(4)), "authority fast quote and V1 logistics must share identical demandFactor");
+  const expectedDir = marketDirectionalFactors(marketLocationFactors(parityRegions[1], probeEco, parityRegions, { normalizedEconomy: true }));
+  const fastQuote = authorityMarketQuote({ holding: parityHolding, data: parityData, market: parityMarket, isGM: true });
+  assert.equal(Number(fastQuote.logistics.outboundPriceFactor.toFixed(4)), Number(expectedDir.buyPriceFactor.toFixed(4)), "authority quote must expose canonical directional outboundPriceFactor");
+  assert.equal(Number(fastQuote.logistics.demandFactor.toFixed(4)), Number(expectedDir.demandFactor.toFixed(4)), "authority quote must expose canonical directional demandFactor");
 
-  // Unified route endpoint combining: max(origin, destination) for risk and time across V1, transport-planner and V2 router.
+  // Unified route endpoint combining: max(origin, destination) for risk and time in V2 router.
   assert.equal(combineRouteEndpointFactor(2.2, 2.2), 2.2, "endpoint risk/time must use max(o, d) instead of squaring");
   assert.equal(combineRouteEndpointFactor(1, 2.5), 2.5, "destination crisis must affect route time and risk symmetrically");
   const endpointRegions = normalizeEventRegionOptions([
@@ -612,29 +713,6 @@ assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "
   ], { fallback: false });
   const regionFactorsFn = (region) => marketLocationFactors(region, probeEco, endpointRegions, { normalizedEconomy: true });
   const ruinToRuinMarket = composeMarketLocation({ location: endpointRegions[1], economy: probeEco, resources: defaultResources, normalizedEconomy: true });
-  const v1Ruin = resolveMarketLogistics({
-    holding: { type: "settlement", overview: { region: "ruin-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
-    market: ruinToRuinMarket,
-    regions: endpointRegions,
-    dependencies: { regionFactors: regionFactorsFn }
-  });
-  assert.equal(Number(v1Ruin.riskFactor.toFixed(2)), 2.2, "V1 risk between two ruined nodes must be 2.2 (max), not 4.84 (squared)");
-  const v1CalmToRuin = resolveMarketLogistics({
-    holding: { type: "settlement", overview: { region: "calm-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
-    market: ruinToRuinMarket,
-    regions: endpointRegions,
-    dependencies: { regionFactors: regionFactorsFn }
-  });
-  assert.equal(v1CalmToRuin.travelQd, v1Ruin.travelQd, "V1 travel time entering a ruined region must reflect max(origin, destination) time");
-  const plannerRuin = planMarketTransport({
-    holding: { type: "settlement", overview: { region: "ruin-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
-    market: ruinToRuinMarket,
-    regions: endpointRegions,
-    organizations: [],
-    countries: probeEco.countries,
-    isGM: true,
-    dependencies: { regionFactors: regionFactorsFn }
-  });
   const v2Ruin = findCandidateHiredRoutes({
     holding: { type: "settlement", overview: { region: "ruin-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
     market: ruinToRuinMarket,
@@ -645,11 +723,20 @@ assert.equal(normalizedLegacy.catalog.races.length, CANONICAL_RACE_IDS.length, "
     isGM: true,
     regionFactors: regionFactorsFn
   });
-  const plannerLeg = plannerRuin.logistics.transportPlan.legs[0];
+  const v2CalmToRuin = findCandidateHiredRoutes({
+    holding: { type: "settlement", overview: { region: "calm-a" }, gm: { modifiers: { marketConnectionsLevel: 5 } } },
+    market: ruinToRuinMarket,
+    regions: endpointRegions,
+    organizations: [],
+    countries: probeEco.countries,
+    accessLimit: 5,
+    isGM: true,
+    regionFactors: regionFactorsFn
+  });
   const v2Leg = v2Ruin.routes[0].transportPlan.legs[0];
-  assert.equal(Number(plannerLeg.riskFactor.toFixed(4)), Number((2.2 * 1.08).toFixed(4)), "transport-planner leg risk must use max(o, d) * carrierRisk (2.2 * 1.08), not squared 2.2^2");
-  assert.equal(Number(v2Leg.riskFactor.toFixed(4)), Number(plannerLeg.riskFactor.toFixed(4)), "V2 router leg risk must match transport-planner using max(o, d)");
-  assert.equal(Number(v2Leg.movementQd.toFixed(2)), Number(plannerLeg.movementQd.toFixed(2)), "V2 router and transport-planner must agree on leg movementQd");
+  const v2CalmLeg = v2CalmToRuin.routes[0].transportPlan.legs[0];
+  assert.equal(Number(v2Leg.riskFactor.toFixed(4)), Number((2.2 * 1.08).toFixed(4)), "V2 router leg risk must use max(o, d) * carrierRisk (2.2 * 1.08), not squared 2.2^2");
+  assert.equal(Number(v2CalmLeg.movementQd.toFixed(2)), Number(v2Leg.movementQd.toFixed(2)), "V2 travel time entering a ruined region must reflect max(origin, destination) time");
 
   // Condition deletion guard via catalog-dependencies.js.
   assert.throws(() => assertMarketConditionUnused(parityData, "stable"), /нельзя удалить/, "stable condition must never be deletable");

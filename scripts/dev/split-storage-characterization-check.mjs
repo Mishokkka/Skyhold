@@ -287,6 +287,38 @@ export async function checkSplitStorageCharacterization() {
     recoveryNext.meta.revision = 21;
     recoveryNext.holdings[0].name = "After interrupted write";
     recoveryNext.meta = interruptedMeta(recoveryPrevious, recoveryNext, { writeId: "forward-recovery" });
+    const previousGame = globalThis.game;
+    const previousNow = Date.now;
+    const mutedWarn = console.warn;
+    const fixedNow = Date.parse("2026-07-10T12:00:00.000Z");
+    try {
+      Date.now = () => fixedNow;
+      for (const [isGM, age, mode, shouldWarn] of [
+        [false, 50, "forward", false], [false, 50, "rollback", false],
+        [false, 16000, "forward", true], [false, 50, "legacy-fallback", true],
+        [true, 50, "forward", true]
+      ]) {
+        globalThis.game = { user: { isGM } };
+        const warnings = [];
+        console.warn = (message) => warnings.push(message);
+        const pending = clone(recoveryNext);
+        pending.meta.storageCommit.startedAt = new Date(fixedNow - age).toISOString();
+        if (mode === "rollback") pending.holdings = recoveryPrevious.holdings;
+        if (mode === "legacy-fallback") pending.holdings[0].name = "Corrupt";
+        const replica = settingsHarness(pending, { legacy: mode === "legacy-fallback" ? recoveryPrevious : DEFAULT_SKYHOLD_DATA });
+        const view = createSkyholdSplitStorage({ settings: replica.settings }).getDataView();
+        const expected = mode === "forward" ? recoveryNext : recoveryPrevious;
+        assert.equal(view.meta.revision, expected.meta.revision);
+        assert.equal(view.holdings[0].name, expected.holdings[0].name);
+        assert.deepEqual(replica.writes, []);
+        assert.equal(warnings.length, Number(shouldWarn), `${mode}, GM=${isGM}, age=${age}`);
+        if (shouldWarn) assert.ok(warnings[0].includes(`recovery=${mode}`));
+      }
+    } finally {
+      Date.now = previousNow;
+      globalThis.game = previousGame;
+      console.warn = mutedWarn;
+    }
     const forwardHarness = settingsHarness({
       meta: recoveryNext.meta,
       holdings: recoveryNext.holdings,
@@ -497,6 +529,54 @@ export async function checkSplitStorageCharacterization() {
     assert.equal(marketRecovered.holdings[0].storage.moneyCopper, 100, "failed purchases must preserve the previous treasury");
     assert.deepEqual(marketRecovered.meta.sharedMarkets, marketPrevious.meta.sharedMarkets,
       "rollback must restore shared stock metadata together with the holding, not retain an uncommitted reservation");
+
+    // Same-client reads during an active persistData() commit must return the coherent pre-commit cache
+    // without logging false incomplete-commit warnings, while real write failures still recover and warn.
+    {
+      const warnings = [];
+      console.warn = (...args) => warnings.push(args.map(String).join(" "));
+      try {
+        const liveBase = committedRoot({ revision: 50, holdingName: "Coherent before commit" });
+        const liveHarness = settingsHarness(liveBase);
+        let liveStorage = null;
+        const midCommitObserved = [];
+        const wrappedSettings = {
+          get: (moduleId, key) => liveHarness.settings.get(moduleId, key),
+          async set(moduleId, key, value) {
+            const saved = await liveHarness.settings.set(moduleId, key, value);
+            if (liveStorage && (key === SETTING_META || key === SETTING_HOLDINGS) && value?.storageCommit?.writeComplete !== true) {
+              const view = liveStorage.getDataView();
+              const copy = liveStorage.getData();
+              midCommitObserved.push({ key, viewRev: view.meta.revision, viewName: view.holdings[0].name, copyRev: copy.meta.revision });
+            }
+            return saved;
+          }
+        };
+        liveStorage = createSkyholdSplitStorage({ settings: wrappedSettings });
+        const draft = liveStorage.getData();
+        draft.meta.revision += 1;
+        draft.holdings[0].name = "Committed cleanly";
+        await liveStorage.persistData(draft, { normalized: true, scope: "holdings" });
+        assert.equal(midCommitObserved.length, 2, "mid-commit hook must have observed both start-meta and holdings stages");
+        assert.ok(midCommitObserved.every((row) => row.viewRev === 50 && row.copyRev === 50 && row.viewName === "Coherent before commit"),
+          "mid-commit same-client reads must observe the coherent pre-commit snapshot");
+        assert.deepEqual(warnings, [], "same-client mid-commit reads must not emit false incomplete-commit warnings");
+        assert.equal(liveStorage.getDataView().meta.revision, 51, "after commit finishes, reads must expose the committed revision");
+        assert.equal(liveStorage.getDataView().holdings[0].name, "Committed cleanly");
+
+        const failBase = committedRoot({ revision: 60, holdingName: "Before failed commit" });
+        const failHarness = settingsHarness(failBase, { failWriteKey: SETTING_HOLDINGS });
+        const failStorage = createSkyholdSplitStorage({ settings: failHarness.settings });
+        const failDraft = failStorage.getData();
+        failDraft.meta.revision += 1;
+        failDraft.holdings[0].name = "Uncommitted failure";
+        await assert.rejects(() => failStorage.persistData(failDraft, { normalized: true, scope: "holdings" }), /blocked setting write/);
+        assert.ok(warnings.some((line) => line.includes("Split data commit is incomplete")),
+          "an actual failed commit must still clear the in-flight guard and report recovery");
+      } finally {
+        console.warn = () => {};
+      }
+    }
   } finally {
     console.warn = previousWarn;
   }

@@ -23,6 +23,7 @@ import { groupMarketOffers, marketOfferGroupTotals, merchantAbbreviation, mercha
 import { prepareMarketOutboundContext } from "./market/outbound-context.js";
 
 import { availableAuthorityMarkets, authorityMarketQuote } from "./market/authority-context.js";
+import { evaluateMarketTransportAvailability } from "./domains/transport-context.js";
 import { editHoldingTreasury } from "./domains/finance/treasury-edit.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -97,6 +98,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     this.marketId = "";
     this.merchantSelections = {};
     this.outboundQuantities = {};
+    this._quantityEditSeq = 0;
     this._outboundDisclosures = new DisclosureState();
     this.ownShipId = "";
   }
@@ -119,24 +121,43 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       const economy = normalizeMarketEconomy(data?.catalog?.marketEconomy, { locations });
       const resources = allResourceDefs({ catalogRows: data?.catalog?.resources });
       const markets = availableAuthorityMarkets(data, { holding, isGM, economy, resources, offerLocationIds: [] });
-      this._marketCache = { data, userId, isGM, holding, economy, resources, markets, quotes: new Map() };
+      this._marketCache = { data, userId, isGM, holding, economy, resources, markets, quotes: new Map(), availability: new Map() };
     }
-    const { holding, economy, resources, markets, quotes } = this._marketCache;
-    const market = markets.find((row) => row.id === this.marketId) ?? markets[0] ?? null;
-    if (!market) return { data, holding, markets, market, quote: null, outbound: null };
-    this.marketId = market.id;
+    const { holding, economy, resources, markets, quotes, availability } = this._marketCache;
+    const previousMarketId = this.marketId;
+    const market = markets.find((row) => row.id === previousMarketId) ?? markets[0] ?? null;
+    if (previousMarketId && market?.id !== previousMarketId) {
+      this.quantities = {};
+      this.outboundQuantities = {};
+      this.merchantSelections = {};
+      this._quantityEditSeq += 1;
+    }
+    this.marketId = market?.id ?? "";
+    if (!market) return { data, holding, markets, market, quote: null, outbound: null, transportAvailability: null };
+    const canManageShips = Boolean(holding && holdingPermissionContext(holding).canManageShips);
+    const availabilityKey = `${market.id}:${canManageShips ? 1 : 0}`;
     if (!quotes.has(market.id)) {
       const catalog = availableAuthorityMarkets(data, { holding, isGM, economy, resources, offerLocationIds: [market.id] });
       const selected = catalog.find((row) => row.id === market.id);
-      quotes.set(market.id, authorityMarketQuote({ data, holding, market: selected, isGM, economy, resources, discoverTransport: true }));
+      quotes.set(market.id, authorityMarketQuote({
+        data, holding, market: selected, isGM, economy, resources, discoverTransport: true
+      }));
+      availability.set(availabilityKey, evaluateMarketTransportAvailability({
+        data, holding, market: selected, economy, isGM, canManageShips
+      }));
+    } else if (!availability.has(availabilityKey)) {
+      availability.set(availabilityKey, evaluateMarketTransportAvailability({
+        data, holding, market, economy, isGM, canManageShips
+      }));
     }
     const quote = quotes.get(market.id);
+    const transportAvailability = availability.get(availabilityKey);
     // This list shows stock, demand and gross proceeds. Transport V2 builds
     // and validates the actual shipment when the user opens checkout.
     const outbound = prepareMarketOutboundContext({
       holding, quote, resourceDefinitions: resources, quantities: this.outboundQuantities, isGM
     });
-    return { data, holding, markets, market, quote, outbound };
+    return { data, holding, markets, market, quote, outbound, transportAvailability };
   }
 
   async _enrichMarketQuoteItems(quote) {
@@ -170,7 +191,20 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    let { holding, markets, market, quote, outbound } = this._marketSnapshot();
+    let snapshot = this._marketSnapshot();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const marketId = this.marketId;
+      const editSeq = this._quantityEditSeq;
+      const enriched = await this._enrichMarketQuoteItems(snapshot.quote);
+      if (marketId !== this.marketId || snapshot.data !== SkyholdData.view()) {
+        snapshot = this._marketSnapshot();
+        continue;
+      }
+      if (editSeq !== this._quantityEditSeq) snapshot.outbound = this._marketSnapshot().outbound;
+      snapshot.quote = enriched;
+      break;
+    }
+    const { holding, markets, market, quote, outbound, transportAvailability } = snapshot;
     const permissions = holdingPermissionContext(holding);
     const workflow = getSkyholdWorkflowService();
     const hiddenRooms = hiddenStorageRoomIds(holding, permissions.isGM);
@@ -180,7 +214,6 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       const preferred = String(holding?.special?.market?.preferredRoomId ?? "outdoors") || "outdoors";
       this.targetRoomId = availableRoomIds.has(preferred) ? preferred : (availableRoomIds.has("outdoors") ? "outdoors" : String(rooms[0]?.id ?? "outdoors"));
     }
-    quote = await this._enrichMarketQuoteItems(quote);
     // Submit exactly the quantities displayed after stock/demand changes.
     this.quantities = Object.fromEntries((quote?.offers ?? []).map((offer) => [offer.id,
       Math.max(0, Math.min(Math.floor(Number(this.quantities[offer.id]) || 0), Number(offer.stock) || 0))]).filter(([, qty]) => qty > 0));
@@ -211,14 +244,13 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }));
     this.outboundQuantities = Object.fromEntries(outboundOffers.filter((offer) => offer.qty > 0).map((offer) => [offer.resourceId, offer.qty]));
 
-    const routeLogistics = quote?.logistics;
-
     const merchantTones = new Map((quote?.merchantProviders ?? []).map((provider, index) => [String(provider.id ?? ""), index % 6]));
     return {
       ...context,
       holding,
       hasHolding: Boolean(holding),
       hasMarket: Boolean(market),
+      marketId: market?.id ?? this.marketId,
       marketLabel: market?.label ?? "—",
       marketDescription: market?.description ?? "",
       marketCountryLabel: market?.countryLabel ?? "—",
@@ -230,8 +262,8 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       canEditTreasury: Boolean(holding && permissions.isGM),
       isGM: Boolean(permissions.isGM),
       readOnlyReason: permissions.isGM ? "" : "Сделки на внешнем рынке подтверждает GM.",
-      logisticsOk: routeLogistics?.ok !== false,
-      logisticsReason: (routeLogistics?.reasons ?? []).join(" "),
+      logisticsOk: transportAvailability?.ok !== false,
+      logisticsReason: String(transportAvailability?.reason ?? ""),
       treasuryText: formatCopperCurrencyCompact(holding?.storage?.moneyCopper ?? 0),
       treasuryParts: copperCurrencyParts(holding?.storage?.moneyCopper ?? 0),
       offers: offerGroups.map((group) => {
@@ -338,7 +370,13 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
   }
 
+  _isStaleMarketEvent(event) {
+    const marketId = event.target?.closest?.("[data-market-id]")?.dataset?.marketId;
+    return marketId != null && marketId !== this.marketId;
+  }
+
   _onContextMenu(event, root) {
+    if (this._isStaleMarketEvent(event)) return;
     const element = event.target?.closest?.('[data-action="market-quantity-step"], [data-action="market-outbound-quantity-step"]');
     if (!element || !root.contains(element) || element.disabled) return;
     event.preventDefault();
@@ -356,6 +394,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
   }
 
   _onClick(event, root) {
+    if (this._isStaleMarketEvent(event)) return;
     const element = event.target?.closest?.("[data-action]");
     if (!element || !root.contains(element)) return;
     const action = String(element.dataset.action ?? "");
@@ -373,6 +412,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     } else if (action === "market-clear") {
       event.preventDefault();
       this.quantities = {};
+      this._quantityEditSeq += 1;
       this.requestRender({ focus: false });
     } else if (action === "market-transport-orders") {
       event.preventDefault();
@@ -392,6 +432,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     } else if (action === "market-outbound-clear") {
       event.preventDefault();
       this.outboundQuantities = {};
+      this._quantityEditSeq += 1;
       this.requestRender({ focus: false });
     } else if (action === "market-outbound-book") {
       event.preventDefault();
@@ -399,15 +440,19 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
   }
 
+  _saveQuantity(draft, id, value, max) {
+    if (!id) return;
+    draft[id] = Math.max(0, Math.floor(Math.min(Number(max) || 0, Number(value) || 0)));
+    this._quantityEditSeq += 1;
+  }
+
   _setMarketQuantity(offerId, value, stock) {
-    if (!offerId) return;
-    this.quantities[offerId] = Math.max(0, Math.min(Math.max(0, Number(stock) || 0), Math.floor(Number(value) || 0)));
+    this._saveQuantity(this.quantities, offerId, value, stock);
     this._requestOfferRender();
   }
 
   _setOutboundQuantity(resourceId, value, available) {
-    if (!resourceId) return;
-    this.outboundQuantities[resourceId] = Math.max(0, Math.min(Math.max(0, Number(available) || 0), Math.floor(Number(value) || 0)));
+    this._saveQuantity(this.outboundQuantities, resourceId, value, available);
     this.requestRender({ focus: false });
   }
 
@@ -421,10 +466,12 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       this.marketId = String(provider.value ?? "");
       this.quantities = {};
       this.outboundQuantities = {};
+      this._quantityEditSeq += 1;
       this.merchantSelections = {};
       this.requestRender({ focus: false });
       return;
     }
+    if (this._isStaleMarketEvent(event)) return;
     const outboundQuantity = event.target?.closest?.("[data-market-outbound-quantity]");
     if (outboundQuantity && root.contains(outboundQuantity)) {
       if (this._invalidQuantity(outboundQuantity, root)) return;
@@ -476,7 +523,10 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     if (!button) return;
     const selector = isOutbound ? "[data-market-outbound-quantity]" : "[data-market-quantity]";
     const hasInvalid = [...(root.querySelectorAll?.(selector) ?? [])].some((field) => this._isFieldQuantityInvalid(field));
-    const baseCanConfirm = button.dataset?.marketCanConfirm === "true";
+    const draft = isOutbound ? this.outboundQuantities : this.quantities;
+    const baseCanConfirm = button.dataset?.marketCanOrder == null
+      ? button.dataset?.marketCanConfirm === "true"
+      : button.dataset.marketCanOrder === "true" && Object.values(draft).some((qty) => qty > 0);
     button.disabled = hasInvalid || !baseCanConfirm;
   }
 
@@ -492,7 +542,17 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
   }
 
   _onInput(event, root) {
-    if (event.target?.matches?.("[data-market-quantity], [data-market-outbound-quantity]")) this._invalidQuantity(event.target, root);
+    if (this._isStaleMarketEvent(event)) return;
+    const field = event.target;
+    if (field?.matches?.("[data-market-quantity], [data-market-outbound-quantity]")) {
+      const outbound = field.matches("[data-market-outbound-quantity]");
+      if (!field.disabled && !this._invalidQuantity(field, null)) {
+        const draft = outbound ? this.outboundQuantities : this.quantities;
+        this._saveQuantity(draft, outbound ? field.dataset.resourceId : field.dataset.offerId, field.value, field.max);
+      }
+      this._syncSubmitDisabled(root, outbound ? "outbound" : "inbound");
+      return;
+    }
     const search = event.target?.closest?.("[data-market-search]");
     if (!search || !root.contains(search)) return;
     this.search = String(search.value ?? "");
@@ -551,7 +611,13 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
     this._buyOperationPending = true;
     try {
+      const requestedMarketId = this.marketId;
       const snapshot = this._marketSnapshot();
+      if (requestedMarketId && snapshot.market?.id !== requestedMarketId) {
+        ui.notifications?.warn?.("Выбранный рынок больше недоступен. Обновите выбор товаров.");
+        this.requestRender({ focus: false });
+        return;
+      }
       if (!holdingPermissionContext(snapshot.holding).canUseStorage) return;
       const effectiveRoomId = direction === "inbound" && this._selectedInboundLivestockState(snapshot.quote?.offers).onlyLivestock
         ? "outdoors"

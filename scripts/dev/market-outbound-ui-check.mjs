@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
+import { SkyholdData } from "../data/store.js";
+import { transportFixture, transportRequest } from "./fixtures/transport-v2.mjs";
 import { prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
 import { DisclosureState } from "../apps/common/disclosure-state.js";
 import { focusMarketOutboundOrder } from "../apps/market/outbound-focus.js";
@@ -12,6 +14,8 @@ globalThis.foundry = { applications: { api: { ApplicationV2: class {
 }, HandlebarsApplicationMixin: (Base) => Base } } };
 globalThis.game = { user: { id: "gm", isGM: true }, settings: { get: () => undefined }, modules: new Map() };
 const { SkyholdMarketApp } = await import("../apps/market-app.js");
+let data = { catalog: {} };
+SkyholdData.view = () => data;
 const quote = { marketId: "port", marketLabel: "Порт", outboundOffers: [
   { id: "wood", resourceId: "wood", name: "Древесина", demand: 12, unitPriceCopper: 10 }
 ] };
@@ -28,7 +32,7 @@ async function contextFor({ rows = [], orders = [], transportOrders = [], gm = t
   const app = new SkyholdMarketApp({ holdingId: holding.id });
   app.outboundQuantities = { ...quantities };
   app.requestRender = () => {};
-  app._marketSnapshot = () => ({ data: { catalog: {} }, holding, markets: [], market: demand ? { label: "Порт" } : null, quote: null, outbound });
+  app._marketSnapshot = () => ({ data, holding, markets: [], market: demand ? { label: "Порт" } : null, quote: null, outbound });
   const before = JSON.stringify(holding);
   const context = await app._prepareContext({});
   assert.equal(JSON.stringify(holding), before, "Opening or folding a market cannot change world data");
@@ -148,6 +152,30 @@ class MarketRoot extends globalThis.EventTarget {
 
 const warnings = [];
 globalThis.ui = { notifications: { warn: (message) => warnings.push(message) } };
+for (const isGM of [true, false]) {
+  const fixture = transportFixture();
+  game.user = { id: isGM ? "gm" : "player", isGM };
+  data = fixture.data;
+  const app = new SkyholdMarketApp({ holdingId: fixture.holding.id });
+  app.marketId = transportRequest(fixture, "a", {}, isGM).marketId;
+  assert.equal(app._marketSnapshot().market.regionId, "a");
+  app.quantities = { stale: 1 };
+  app.outboundQuantities = { stale: 2 };
+  app.merchantSelections = { stale: "guild" };
+  const seq = app._quantityEditSeq;
+  data = structuredClone(data);
+  data.catalog.eventRegions.find((region) => region.value === "a").marketEnabled = false;
+  app._showTransport = () => assert.fail("checkout must not switch markets");
+  let render;
+  app.requestRender = (options) => { render = options; };
+  await app._onBuy();
+  assert.match(warnings.pop(), /Выбранный рынок больше недоступен/);
+  assert.deepEqual(render, { focus: false });
+  assert.deepEqual([app.quantities, app.outboundQuantities, app.merchantSelections], [{}, {}, {}]);
+  assert.equal(app._quantityEditSeq, seq + 1);
+  assert.equal(app._marketSnapshot().market.regionId, "home");
+}
+data = { catalog: {} };
 for (const gm of [true, false]) {
   for (const status of ["booked", "delivered"]) {
     const { context, app } = await contextFor({ gm, orders: [{ id: "existing-sale", status }] });
@@ -193,6 +221,10 @@ const template = readFileSync(new URL("../../templates/market-app.hbs", import.m
 assert.match(template, /\{\{#if outboundShowSection\}\}\s*<section[^>]+data-market-outbound-section/);
 assert.match(template, /\{\{#if outboundHasForSaleStock\}\}\s*<details[^>]+data-market-outbound-compose/);
 assert.match(template, /data-action="market-outbound-book"/);
+assert.ok(template.includes('name="market-quantity-{{id}}"'));
+assert.ok(template.includes('name="market-outbound-quantity-{{resourceId}}"'));
+assert.equal(template.match(/data-market-can-order=/g)?.length, 2);
+assert.ok(template.includes('data-market-id="{{marketId}}"'));
 assert.doesNotMatch(template, /data-market-outbound-ship/, "ship selection belongs to transport checkout");
 assert.ok(template.indexOf('data-action="market-transport-orders"') < template.indexOf("{{#if outboundShowSection}}"), "transport tracking is always reachable without for-sale stock");
 assert.doesNotMatch(template.match(/<details[^>]+data-market-outbound-compose[^>]*>/)?.[0] ?? "", /\sopen(?:\s|>)/);
@@ -214,7 +246,7 @@ assert.doesNotMatch(template.match(/<details[^>]+data-market-outbound-compose[^>
   const app = new SkyholdMarketApp({ holdingId: holding.id });
   app.targetRoomId = "barn";
   app.quantities = { "offer-sheep": 2 };
-  app._marketSnapshot = () => ({ data: { catalog: {} }, holding, markets: [{ id: "port", label: "Порт" }], market: { id: "port", label: "Порт" }, quote: inboundQuote, outbound: null });
+  app._marketSnapshot = () => ({ data, holding, markets: [{ id: "port", label: "Порт" }], market: { id: "port", label: "Порт" }, quote: inboundQuote, outbound: null });
   let sent = null;
   app._showTransport = async (opts) => { sent = opts; return opts; };
   const pureCtx = await app._prepareContext({});
@@ -290,10 +322,110 @@ assert.doesNotMatch(template.match(/<details[^>]+data-market-outbound-compose[^>
         buildings: { list: buildings },
         storage: { resources: rows }
       });
-      app._marketSnapshot = () => ({ data: { catalog: {} }, holding, markets: [{ id: "port", label: "Порт" }], market: { id: "port", label: "Порт" }, quote: null, outbound: context.outbound });
+      app._marketSnapshot = () => ({ data, holding, markets: [{ id: "port", label: "Порт" }], market: { id: "port", label: "Порт" }, quote: null, outbound: context.outbound });
       const ctx = await app._prepareContext({});
       assert.equal(ctx.outboundNeedsForSaleHint, gm, `${label}: hint must be ${gm} for isGM=${gm}`);
     }
+  }
+}
+
+// Async render guard: an outbound quantity edit arriving during item enrichment must not be wiped back to 0.
+{
+  const holding = mergeHoldingDefaults({
+    id: "village", name: "Поселение", visibility: "public",
+    gm: { playersCanUseStorage: true },
+    storage: { moneyCopper: 1000, resources: [{ id: "wood-row", resourceId: "wood", qty: 20, forSale: true }] }
+  });
+  const app = new SkyholdMarketApp({ holdingId: holding.id });
+  app.requestRender = () => {};
+  app._marketSnapshot = () => ({
+    data,
+    holding,
+    markets: [{ id: "port", label: "Порт" }],
+    market: { id: "port", label: "Порт" },
+    quote,
+    outbound: prepareMarketOutboundContext({ holding, quote, quantities: app.outboundQuantities, isGM: false })
+  });
+  app._enrichMarketQuoteItems = async (value) => {
+    app._setOutboundQuantity("wood", 10, 12);
+    return value;
+  };
+  const ctx = await app._prepareContext({});
+  assert.equal(app.outboundQuantities.wood, 10, "outbound quantity edited during async enrichment must survive _prepareContext");
+  assert.equal(ctx.outboundOffers[0].qty, 10, "rendered outbound offer must reflect the latest edited quantity");
+  assert.equal(ctx.outboundCanBook, true, "outbound checkout button must be enabled for the edited quantity");
+}
+
+for (const isGM of [false, true]) {
+  game.user = { id: isGM ? "gm" : "player", isGM, active: true };
+  const holding = mergeHoldingDefaults({ id: "village", visibility: "public", gm: { playersCanUseStorage: true },
+    storage: { resources: [{ id: "wood-row", resourceId: "wood", qty: 20, forSale: true }] } });
+  const app = new SkyholdMarketApp({ holdingId: holding.id });
+  app.marketId = "port";
+  app.requestRender = () => assert.fail("input alone must not request a full render");
+  app._marketSnapshot = () => {
+    const market = { id: app.marketId, label: app.marketId };
+    const offers = [{ id: market.id, resourceId: "wood", stock: 12, unitPriceCopper: 5, name: market.label }];
+    return { data, holding, markets: [market], market, quote: { ...quote, offers },
+      transportAvailability: { ok: false, reason: data.reason },
+      outbound: prepareMarketOutboundContext({ holding, quote, quantities: app.outboundQuantities, isGM }) };
+  };
+  const shell = { dataset: { marketId: "port" } };
+  for (const outbound of [false, true]) {
+    const selector = outbound ? "[data-market-outbound-quantity]" : "[data-market-quantity]";
+    const action = outbound ? "market-outbound-book" : "market-buy";
+    const button = { disabled: true, dataset: { marketCanOrder: "true", marketCanConfirm: "false" } };
+    const field = { max: "12", dataset: { offerId: "port", resourceId: "wood" },
+      matches: (sel) => sel.includes(selector), closest: (sel) => sel === "[data-market-id]" ? shell : null };
+    const root = { querySelector: (sel) => sel === `[data-action='${action}']` ? button : null,
+      querySelectorAll: (sel) => sel === selector ? [field] : [] };
+    const input = (value) => { field.value = value; app._onInput({ target: field }, root); };
+    const qty = () => outbound ? app.outboundQuantities.wood : app.quantities.port;
+    input("10");
+    assert.equal(button.disabled, false);
+    const ctx = await app._prepareContext({});
+    assert.equal((outbound ? ctx.outboundOffers : ctx.offers)[0].qty, 10);
+    assert.equal(outbound ? ctx.outboundCanBook : ctx.canConfirm, true);
+    input("1.5");
+    assert.equal(button.disabled, true);
+    assert.equal(qty(), 10);
+    for (const empty of ["", "0", "-1"]) {
+      input("99");
+      assert.equal(qty(), 12);
+      assert.equal(button.disabled, false);
+      input(empty);
+      assert.equal(qty(), 0);
+      assert.equal(button.disabled, true);
+    }
+    button.dataset.marketCanOrder = "false";
+    input("1");
+    assert.equal(button.disabled, true, "input cannot bypass storage permissions");
+  }
+  app._enrichMarketQuoteItems = async (value) => {
+    if (app.marketId === "port") app.marketId = "town";
+    else if (!data.reason) data = { catalog: {}, reason: "updated" };
+    return value;
+  };
+  data = { catalog: {} };
+  const fresh = await app._prepareContext({});
+  assert.equal(fresh.marketId, "town");
+  assert.equal(fresh.marketLabel, "town");
+  assert.equal(fresh.offers[0].id, "town");
+  assert.equal(fresh.logisticsReason, "updated");
+  const stale = { dataset: { resourceId: "wood", action: "market-outbound-clear" }, value: "8", max: "12",
+    matches: () => true, closest: (sel) => sel === "[data-market-id]" ? shell : sel === "[data-market-provider]" ? null : stale };
+  for (const handler of ["_onInput", "_onChange", "_onClick", "_onContextMenu"]) {
+    app[handler]({ target: stale, preventDefault() {} }, { contains: () => true });
+    assert.equal(app.outboundQuantities.wood, 1, `${handler} must ignore stale market controls`);
+  }
+
+  app.marketId = shell.dataset.marketId;
+  app.requestRender = () => {};
+  const provider = { closest: (sel) => sel === "[data-market-provider]" ? provider : sel === "[data-market-id]" ? shell : null };
+  for (const marketId of ["town", "village"]) {
+    provider.value = marketId;
+    app._onChange({ target: provider }, { contains: (element) => element === provider });
+    assert.equal(app.marketId, marketId, "rapid market changes must apply before the previous shell re-renders");
   }
 }
 

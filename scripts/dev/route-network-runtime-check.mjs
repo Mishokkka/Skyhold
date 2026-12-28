@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { mixedMarketRouteFixture } from "./fixtures/mixed-market-route.mjs";
 import { exportRouteNetwork, parseRouteNetwork, mergeRouteNetwork } from "../apps/editors/route-network-transfer.js";
-import { authorityMarketLogistics, authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
+import { prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { transportServicesFromRoutes } from "../engines/transport/services.js";
+import { getCalendariaSeasonSnapshot } from "../integrations/calendaria-bridge.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { checkCalendariaCharacterization } from "./calendaria-characterization-check.mjs";
@@ -56,35 +59,48 @@ assert.deepEqual(network, original);
 await checkCalendariaCharacterization();
 const mixed = mixedMarketRouteFixture();
 for (const isGM of [false, true]) for (const direction of ["inbound", "outbound"]) {
-  const input = { holding: mixed.holding, market: mixed.market, data: { catalog: { eventRegions: mixed.regions } }, isGM, direction };
-  const authority = authorityMarketLogistics(input).logistics;
-  assert.equal(authority.ok, true, "GM/player authority must accept a transfer from caravan to airship");
-  assert.deepEqual(authority.routeModes, ["airship", "airship", "airship", "caravan"]);
-  if (direction === "inbound") {
-    const displayed = authorityMarketQuote({ ...input, discoverTransport: true }).logistics;
-    assert.deepEqual(displayed, authority, "the window and authority must agree on mixed delivery");
-  }
+  const routes = findCandidateHiredRoutes({
+    holding: mixed.holding,
+    market: mixed.market,
+    regions: mixed.regions,
+    organizations: [],
+    countries: [],
+    direction,
+    accessLimit: 4,
+    isGM
+  }).routes;
+  assert.ok(routes.length > 0, `V2 GM/player authority must accept a transfer from caravan to airship (${direction})`);
+  const modes = routes[0].transportPlan.legs.map((leg) => leg.mode);
+  assert.deepEqual(
+    modes,
+    direction === "inbound" ? ["caravan", "airship", "airship", "airship"] : ["airship", "airship", "airship", "caravan"]
+  );
 }
 const holding = { overview: { region: "a" }, gm: { calendaria: { lastDateText: "18 Хладорост, 881" } } };
 const market = { regionId: "b", transportModes: ["caravan"] };
+const seasonOf = (row) => String(getCalendariaSeasonSnapshot(row.gm.calendaria.lastDateTime, row.gm.calendaria.lastDateText)?.season?.key ?? "");
 for (const isGM of [false, true]) {
-  const winterResult = authorityMarketLogistics({ holding, market, data: { catalog }, isGM }).logistics;
   const summerHolding = structuredClone(holding);
   summerHolding.gm.calendaria.lastDateText = "18 Зноеход, 881";
-  const summerResult = authorityMarketLogistics({ holding: summerHolding, market, data: { catalog }, isGM }).logistics;
-  const displayed = authorityMarketQuote({ holding, market, data: { catalog }, isGM, discoverTransport: true }).logistics;
-  const summerDisplayed = authorityMarketQuote({ holding: summerHolding, market, data: { catalog }, isGM, discoverTransport: true }).logistics;
-  assert.deepEqual(displayed, winterResult, "the GM/player window must use the complete authority calendar and route contract");
-  assert.deepEqual(summerDisplayed, summerResult, "UI and authority must agree after changing the season");
-  assert.equal(winterResult.seasonId, "winter");
-  assert.equal(summerResult.seasonId, "summer");
-  assert.ok(winterResult.travelQd > summerResult.travelQd, "calendar winter must increase travel time for GM and player quotes");
-  assert.ok(winterResult.distanceFlatCopper > summerResult.distanceFlatCopper);
-  assert.ok(winterResult.riskFactor > summerResult.riskFactor);
+  const winterSeason = seasonOf(holding);
+  const summerSeason = seasonOf(summerHolding);
+  assert.equal(winterSeason, "winter");
+  assert.equal(summerSeason, "summer");
+  const serviceFor = (targetHolding, regions, seasonId) => {
+    const routes = findCandidateHiredRoutes({
+      holding: targetHolding, market, regions, organizations: [], countries: [], seasonId, accessLimit: 3, isGM
+    }).routes;
+    return transportServicesFromRoutes(routes, {}, regions, { homeRegionId: "a" }).find((row) => row.kind === "regular");
+  };
+  const winterSvc = serviceFor(holding, catalog.eventRegions, winterSeason);
+  const summerSvc = serviceFor(summerHolding, catalog.eventRegions, summerSeason);
+  assert.ok(winterSvc.travelQd > summerSvc.travelQd, "calendar winter must increase travel time for GM and player quotes");
+  assert.ok(winterSvc.loadMilliCopper > summerSvc.loadMilliCopper, "calendar winter must increase hired freight rate");
+  assert.ok(winterSvc.riskBps > summerSvc.riskBps, "calendar winter must increase shipment risk");
   const disabled = structuredClone(catalog);
   disabled.eventRegions[0].marketLinks[0].seasonalModifiers.winter.enabled = false;
-  const disabledResult = authorityMarketLogistics({ holding, market, data: { catalog: disabled }, isGM }).logistics;
-  assert.equal(disabledResult.travelQd, summerResult.travelQd, "prefilled disabled coefficients must have no effect");
+  const disabledSvc = serviceFor(holding, disabled.eventRegions, winterSeason);
+  assert.equal(disabledSvc.travelQd, summerSvc.travelQd, "prefilled disabled coefficients must have no effect");
 }
 
 const app = new SkyholdRouteGraphEditor();
@@ -184,13 +200,16 @@ try {
     SkyholdData.view = () => data;
     const initial = prepareMarketAuthorityContext({ data, holding, marketId: "a", isGM });
     const offer = initial.quote.offers.find((row) => row.resourceId === "test-freight"), quantities = { [offer.id]: 2 };
-    const view = prepareMarketAuthorityContext({ data, holding, marketId: "a", isGM, quantities });
-    assert.equal(view.quote.logistics.transportMode, "rail"); assert.equal(view.plan.logistics.transportMode, "rail",
-      "the priced plan now includes the wagon crew and draft teams, so this train is cheaper");
     const app = new SkyholdMarketApp({ holdingId: holding.id }); app.quantities = quantities; app.marketId = "a";
-    assert.deepEqual(app._marketSnapshot().quote.logistics, view.quote.logistics,
-      "the actual market window uses the same selected route as the authority quote");
+    const snapshot = app._marketSnapshot();
+    assert.equal(snapshot.transportAvailability.ok, true, "the actual market window resolves route availability via V2");
+    assert.deepEqual(
+      snapshot.quote.offers.map((row) => [row.id, row.stock, row.unitPriceCopper]),
+      initial.quote.offers.map((row) => [row.id, row.stock, row.unitPriceCopper]),
+      "the actual market window retains identical authoritative stock and prices without V1 route discovery"
+    );
     const context = await app._prepareContext({});
+    assert.equal(context.logisticsOk, true);
     assert.equal(context.canConfirm, true);
     let opened;
     app._showTransport = async options => { opened = options; };

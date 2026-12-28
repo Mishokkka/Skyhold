@@ -1,6 +1,4 @@
 import { economyDayIndex } from "../../core/economy-calendar.js";
-import { marketMoneyInRange, MAX_MARKET_OPERATION_COPPER } from "../../data/market/money-limits.js";
-import { allocateMarketTransportCharges } from "../../data/market/transport-plan.js";
 
 const KIND_LABELS = {
   material: "Материалы",
@@ -8,7 +6,6 @@ const KIND_LABELS = {
   consumable: "Расходники"
 };
 
-export const MARKET_INSURANCE_COVERAGE_RATE = 0.84;
 export const MARKET_EXPRESS_SURCHARGE_RATE = 0.2;
 export const MARKET_EXPRESS_ETA_FACTOR = 0.7;
 export const MARKET_STANDARD_ETA_FACTOR = 1.25;
@@ -20,14 +17,6 @@ export const MARKET_DELIVERY_SERVICES = Object.freeze({
   charter: Object.freeze({ id: "charter", label: "Выделенный рейс", capacityFactor: 1, etaFactor: MARKET_CHARTER_ETA_FACTOR, intervalFactor: 0.1, fullFixedFare: true, operatingLegFactor: 2, surchargeRate: 0 })
 });
 
-// Calibrated against late-18th/19th-century sea trade: ordinary freight plus
-// peacetime insurance commonly consumed about one fifth of a long-haul cargo's
-// value, while premium fast passages were usually 10-25% above normal freight.
-export const MARKET_FREIGHT_BASE_RATE = 0.05;
-export const MARKET_FREIGHT_MIN_RATE = 0.04;
-export const MARKET_FREIGHT_MAX_RATE = 0.22;
-export const MARKET_INSURANCE_MAX_RATE = 0.4;
-
 const FREIGHT_TRANSPORT_FACTORS = Object.freeze({
   rail: 0.8,
   caravan: 1,
@@ -35,13 +24,6 @@ const FREIGHT_TRANSPORT_FACTORS = Object.freeze({
   multimodal: 1.1
 });
 export const marketTransportFreightFactor = (mode) => FREIGHT_TRANSPORT_FACTORS[String(mode ?? "")] ?? 1;
-
-const RISK_TRANSPORT_FACTORS = Object.freeze({
-  rail: 0.5,
-  caravan: 0.85,
-  airship: 1.15,
-  multimodal: 1.1
-});
 
 function finiteNumber(value, fallback = 0) {
   const parsed = Number(value);
@@ -84,87 +66,6 @@ export function resolveMarketOfferEconomics(offer = {}, resource = {}) {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
-}
-
-export function marketHistoricalFreightRate(logistics = {}) {
-  const distanceKm = Math.max(0, finiteNumber(logistics.distanceKm, 0));
-  const accessCost = Math.max(0, finiteNumber(logistics.routeAccessLevel ?? logistics.routeAccessCost, logistics.hops));
-  const distancePremium = Math.min(0.04, distanceKm * 0.00004);
-  const accessPremium = Math.min(0.04, accessCost * 0.01);
-  const transportFactor = FREIGHT_TRANSPORT_FACTORS[String(logistics.transportMode ?? "")] ?? 1;
-  const regionalFactor = clamp(finiteNumber(logistics.deliveryFactor, 1), 0.5, 2);
-  const carrierFactor = clamp(finiteNumber(logistics.carrierPriceFactor, 1), 0.5, 2);
-  const factor = logistics.transportPlan?.version === 1 ? finiteNumber(logistics.transportPlan.freightFactor, 1)
-    : transportFactor * regionalFactor * carrierFactor;
-  return clamp((MARKET_FREIGHT_BASE_RATE + distancePremium + accessPremium) * factor, MARKET_FREIGHT_MIN_RATE, MARKET_FREIGHT_MAX_RATE);
-}
-
-export function marketHistoricalInsuranceRate({ location = {}, logistics = {} } = {}) {
-  const distanceKm = Math.max(0, finiteNumber(logistics.distanceKm, 0));
-  const accessCost = Math.max(0, finiteNumber(logistics.routeAccessLevel ?? logistics.routeAccessCost, logistics.hops));
-  const historicalBaseRate = 0.01 + Math.min(0.0225, accessCost * 0.0075) + Math.min(0.01, distanceKm * 0.00001);
-  const configuredBaseRate = Math.max(0, finiteNumber(location.deliverySubtotalRate, 0));
-  const riskFactor = Math.max(0.25, finiteNumber(logistics.riskFactor, 1));
-  return clamp(Math.max(configuredBaseRate, historicalBaseRate) * riskFactor, 0.005, MARKET_INSURANCE_MAX_RATE);
-}
-
-function marketDeliveryService(serviceLevel = "standard", scheduled = true) {
-  if (!scheduled) return MARKET_DELIVERY_SERVICES.standard;
-  return MARKET_DELIVERY_SERVICES[String(serviceLevel ?? "")] ?? MARKET_DELIVERY_SERVICES.standard;
-}
-
-function appendBatchLine(batch, line, qty) {
-  const unitPriceCopper = Math.max(1, Math.floor(finiteNumber(line.unitPriceCopper, 1)));
-  const load = Math.max(0, finiteNumber(line.load, 1));
-  const copy = { ...line, qty, lineCopper: qty * unitPriceCopper };
-  batch.lines.push(copy);
-  batch.subtotalCopper += copy.lineCopper;
-  batch.totalLoad += qty * load;
-}
-
-export function splitMarketShipmentLines(lines = [], capacityLoad = 0) {
-  const rows = (Array.isArray(lines) ? lines : []).filter((line) => Math.max(0, Math.floor(finiteNumber(line?.qty, 0))) > 0);
-  if (!rows.length) return [];
-  const capacity = Math.max(0, finiteNumber(capacityLoad, 0));
-  if (!(capacity > 0)) {
-    const batch = { lines: [], subtotalCopper: 0, totalLoad: 0 };
-    for (const line of rows) appendBatchLine(batch, line, Math.max(0, Math.floor(finiteNumber(line.qty, 0))));
-    return [batch];
-  }
-
-  const batches = [];
-  let batch = { lines: [], subtotalCopper: 0, totalLoad: 0 };
-  const flush = () => {
-    if (!batch.lines.length) return;
-    batches.push(batch);
-    batch = { lines: [], subtotalCopper: 0, totalLoad: 0 };
-  };
-  for (const line of rows) {
-    let remaining = Math.max(0, Math.floor(finiteNumber(line.qty, 0)));
-    const unitLoad = Math.max(0, finiteNumber(line.load, 1));
-    if (!(unitLoad > 0)) {
-      appendBatchLine(batch, line, remaining);
-      continue;
-    }
-    while (remaining > 0) {
-      const available = Math.max(0, capacity - batch.totalLoad);
-      const fits = Math.floor((available + 0.0000001) / unitLoad);
-      if (fits <= 0) {
-        if (!batch.lines.length) {
-          appendBatchLine(batch, line, 1);
-          remaining -= 1;
-        }
-        flush();
-        continue;
-      }
-      const qty = Math.min(remaining, fits);
-      appendBatchLine(batch, line, qty);
-      remaining -= qty;
-      if (batch.totalLoad >= capacity - 0.0000001) flush();
-    }
-  }
-  flush();
-  return batches;
 }
 
 export function marketSeed(value = "") {
@@ -332,29 +233,6 @@ export function prepareMarketOutboundQuote({ holding = {}, market = {}, resource
   };
 }
 
-export function marketShipmentRiskProfile({ logistics = {}, deliveryQd = 0, subtotalCopper = 0, insuranceCopper = 0 } = {}) {
-  const distanceKm = Math.max(0, finiteNumber(logistics.distanceKm, 0));
-  const distanceUnits = Math.max(0.5, distanceKm / 40);
-  const exposure = Math.sqrt(distanceUnits);
-  const riskFactor = clamp(finiteNumber(logistics.riskFactor, 1), 0.25, 4);
-  const transportMode = String(logistics.transportMode ?? "");
-  const transportFactor = RISK_TRANSPORT_FACTORS[transportMode] ?? 0.85;
-  const lossChance = clamp(0.003 * exposure * riskFactor * transportFactor, 0.001, 0.08);
-  const delayChance = clamp(0.04 + 0.025 * exposure * riskFactor * transportFactor, 0.04, 0.45);
-  const maxDelayQd = Math.max(1, Math.min(20, Math.ceil(Math.max(1, finiteNumber(deliveryQd, 1)) * 0.25 * riskFactor)));
-  const insuranceCoverageRate = insuranceCopper > 0 ? MARKET_INSURANCE_COVERAGE_RATE : 0;
-  const insuredValueCopper = Math.max(0, Math.floor(finiteNumber(subtotalCopper, 0)));
-  return {
-    riskFactor,
-    lossChance,
-    delayChance,
-    maxDelayQd,
-    insuranceCoverageRate,
-    insuredValueCopper,
-    maximumInsurancePayoutCopper: Math.floor(insuredValueCopper * insuranceCoverageRate)
-  };
-}
-
 /**
  * Select available goods and their value without choosing transport or mutating stock.
  */
@@ -371,257 +249,4 @@ export function selectMarketPurchaseCargo({ quote = {}, quantities = {}, targetR
     lines.push({ ...offer, qty, lineCopper, targetRoomId: String(targetRoomId || "outdoors") });
   }
   return { lines, subtotalCopper, totalLoad };
-}
-
-/**
- * Build a purchase quote without reserving stock, spending money, or mutating inputs.
- * Chooses the cheapest eligible route. Known capacity errors and, for ordinary purchases,
- * over-limit goods totals retain cargo/error flags without allocating shipment batches.
- * @returns {object} Cargo, delivery charges/schedule, balances, and validation flags.
- */
-export function planMarketPurchase({ holding = {}, quote = {}, quantities = {}, targetRoomId = "outdoors", serviceLevel = "standard", transportOnly = false } = {}) {
-  if (quote.logistics?.ok !== false && quote.logistics?.routeCandidates?.length) {
-    const selected = (quote.offers ?? []).filter((offer) => Number(quantities?.[offer.id]) > 0);
-    const difficulty = Math.max(0, ...selected.map((offer) => finiteNumber(offer.accessDifficulty, 0)));
-    const reference = quote.logistics.routeCandidates.find((route) => quote.logistics.transportPlan
-      ? route.transportPlan?.key === quote.logistics.transportPlan.key
-      : route.routePath.join("|") === quote.logistics.routePath.join("|") && route.routeModes.join("|") === quote.logistics.routeModes.join("|"));
-    const capacityOverride = reference && quote.logistics.capacityLoad !== reference.capacityLoad ? quote.logistics.capacityLoad : null;
-    const plans = quote.logistics.routeCandidates.filter((route) => route.ok !== false
-      && route.routeAccessCost + difficulty <= route.accessLevel).map((candidate) => {
-      const route = capacityOverride === null ? candidate : { ...candidate, capacityLoad: Math.min(candidate.capacityLoad, capacityOverride) };
-      return planMarketPurchase({
-        holding, quantities, targetRoomId, serviceLevel, transportOnly, quote: { ...quote, logistics: route,
-          deliveryQd: quote.deliveryMode === "scheduled" ? Math.max(1, Math.ceil(finiteNumber(quote.deliveryBaseQd, 0) + route.travelQd)) : 0 }
-      });
-    }).filter((plan) => !plan.capacityExceeded && !plan.amountExceeded);
-    plans.sort((a, b) => a.totalCopper - b.totalCopper || a.deliveryQd - b.deliveryQd
-      || a.logistics.routePath.join("|").localeCompare(b.logistics.routePath.join("|")));
-    if (plans.length) return plans[0];
-    const { routeCandidates: _routes, ...fallback } = quote.logistics;
-    return planMarketPurchase({ holding, quantities, targetRoomId, serviceLevel, transportOnly, quote: { ...quote, logistics: fallback } });
-  }
-  const { lines, subtotalCopper, totalLoad } = selectMarketPurchaseCargo({ quote, quantities, targetRoomId });
-  const location = quote.location ?? {};
-  const logistics = quote.logistics ?? {};
-  const physicalCapacityLoad = Math.max(0, finiteNumber(logistics?.capacityLoad, 0));
-  const hasCapacityLimit = physicalCapacityLoad > 0;
-  const scheduled = quote.deliveryMode === "scheduled";
-  const service = marketDeliveryService(serviceLevel, scheduled);
-  const bookingCapacityLoad = hasCapacityLimit ? physicalCapacityLoad * (scheduled ? service.capacityFactor : 1) : 0;
-  const capacityExceeded = lines.length > 0 && bookingCapacityLoad > 0 && (scheduled
-    ? lines.some((line) => Math.max(0, finiteNumber(line.load, 1)) > bookingCapacityLoad + 0.0001)
-    : totalLoad > bookingCapacityLoad + 0.0001);
-  // Keep invalid quotes explanatory without materializing a batch per unit of
-  // cargo that cannot fit or whose goods alone exceed the payment limit.
-  const batches = capacityExceeded || (!transportOnly && !marketMoneyInRange(subtotalCopper))
-    ? [] : splitMarketShipmentLines(lines, scheduled ? bookingCapacityLoad : 0);
-  const routeFlatCopper = Math.max(0, Math.ceil(finiteNumber(logistics.distanceFlatCopper, 0)));
-  const loadRateCopper = Math.max(0, finiteNumber(logistics.distanceLoadCopper, 0));
-  const freightRate = marketHistoricalFreightRate(logistics);
-  // Instant/GM-local delivery has no in-transit loss resolution, therefore it
-  // must not charge a policy that can never pay out.
-  const insuranceRate = scheduled ? marketHistoricalInsuranceRate({ location, logistics }) : 0;
-  const standardDeliveryQd = scheduled ? Math.max(1, Math.floor(finiteNumber(quote.deliveryQd, 1))) : 0;
-  const firstDeliveryQd = scheduled ? Math.max(1, Math.ceil(standardDeliveryQd * service.etaFactor)) : 0;
-  const dispatchIntervalQd = scheduled ? Math.max(1, Math.ceil(standardDeliveryQd * service.intervalFactor)) : 0;
-  const deliveryFactor = Math.max(0.1, finiteNumber(logistics.deliveryFactor, 1));
-  const handlingFlatCopper = Math.max(0, finiteNumber(location.deliveryFlatCopper, 0));
-  const handlingLoadRateCopper = Math.max(0, finiteNumber(location.deliveryLoadCopper, 0));
-  const taxRate = Math.max(0, finiteNumber(logistics.taxRate, 0));
-  const hasDirectionalTaxes = Object.hasOwn(logistics, "importTaxRate");
-  const importTaxRate = hasDirectionalTaxes ? Math.max(0, finiteNumber(logistics.importTaxRate, 0)) : taxRate;
-  const exportTaxRate = Math.max(0, finiteNumber(logistics.exportTaxRate, 0));
-  const physicalLegs = logistics.transportPlan?.version === 1 ? logistics.transportPlan.legs : null;
-  const fullVesselLoadCopper = physicalLegs ? physicalLegs.reduce((sum, leg) => sum + leg.capacityLoad * leg.loadCopperPerUnit, 0)
-    : hasCapacityLimit ? Math.max(0, Math.ceil(physicalCapacityLoad * loadRateCopper)) : 0;
-  const fullOneWayOperatingCopper = physicalLegs ? physicalLegs.reduce((sum, leg) => sum + leg.dispatchCopper
-    + leg.distanceCopper + leg.operatingCopper + leg.hireCopper, 0) + fullVesselLoadCopper : routeFlatCopper + fullVesselLoadCopper;
-
-  for (const [index, batch] of batches.entries()) {
-    batch.index = index;
-    batch.number = index + 1;
-    batch.capacityShare = service.fullFixedFare
-      ? 1
-      : (hasCapacityLimit ? clamp(batch.totalLoad / physicalCapacityLoad, 0.02, 1) : 1);
-    batch.billableLoad = service.fullFixedFare && hasCapacityLimit ? physicalCapacityLoad : batch.totalLoad;
-    batch.loadCopper = Math.max(0, Math.ceil(batch.billableLoad * loadRateCopper));
-    batch.valueFreightCopper = Math.max(1, Math.ceil(batch.subtotalCopper * freightRate));
-    batch.operatingLegFactor = service.operatingLegFactor;
-    batch.fullOneWayOperatingCopper = hasCapacityLimit
-      ? fullOneWayOperatingCopper
-      : routeFlatCopper + batch.loadCopper;
-    // Rideshare pays its occupied share of a revenue-producing one-way service.
-    // A charter reserves the whole vehicle and must also fund its return/repositioning.
-    const transportLegs = logistics.transportPlan?.version === 1 ? logistics.transportPlan.legs : null;
-    const legOperating = transportLegs?.map((leg) => {
-      const capacity = Math.max(0.1, finiteNumber(leg.capacityLoad, 1));
-      const fare = Number(leg.dispatchCopper || 0) + Number(leg.distanceCopper || 0) + Number(leg.operatingCopper || 0)
-        + Number(leg.hireCopper || 0) + capacity * Number(leg.loadCopperPerUnit || 0);
-      return fare * (service.fullFixedFare ? 1 : clamp(batch.totalLoad / capacity, 0.02, 1)) * batch.operatingLegFactor;
-    });
-    if (transportLegs) batch.fullOneWayOperatingCopper = transportLegs.reduce((sum, leg) => sum + Number(leg.dispatchCopper || 0)
-      + Number(leg.distanceCopper || 0) + Number(leg.operatingCopper || 0) + Number(leg.hireCopper || 0)
-      + Number(leg.capacityLoad || 0) * Number(leg.loadCopperPerUnit || 0), 0);
-    batch.operationalFreightCopper = Math.max(0, Math.ceil(legOperating
-      ? legOperating.reduce((sum, amount) => sum + amount, 0)
-      : batch.fullOneWayOperatingCopper * batch.capacityShare * batch.operatingLegFactor));
-    batch.routeCopper = Math.max(batch.valueFreightCopper, batch.operationalFreightCopper);
-    if (legOperating) batch.transportLegCosts = allocateMarketTransportCharges(batch.routeCopper, legOperating);
-    batch.handlingCopper = Math.max(0, Math.ceil((handlingFlatCopper + batch.totalLoad * handlingLoadRateCopper) * deliveryFactor));
-    batch.insuranceCopper = Math.max(0, Math.ceil(batch.subtotalCopper * insuranceRate));
-    batch.importTaxCopper = Math.max(0, Math.ceil(batch.subtotalCopper * importTaxRate));
-    batch.exportTaxCopper = Math.max(0, Math.ceil(batch.subtotalCopper * exportTaxRate));
-    batch.taxCopper = batch.importTaxCopper + batch.exportTaxCopper;
-    batch.expressSurchargeCopper = service.surchargeRate > 0
-      ? Math.max(1, Math.ceil((batch.routeCopper + batch.handlingCopper) * service.surchargeRate))
-      : 0;
-    batch.deliveryCopper = batch.routeCopper + batch.handlingCopper + batch.insuranceCopper + batch.taxCopper + batch.expressSurchargeCopper;
-    batch.totalCopper = batch.subtotalCopper + batch.deliveryCopper;
-    batch.deliveryQd = scheduled ? firstDeliveryQd + index * dispatchIntervalQd : 0;
-    batch.departureQd = scheduled ? index * dispatchIntervalQd : 0;
-    batch.transportQd = firstDeliveryQd;
-    batch.riskProfile = marketShipmentRiskProfile({ logistics, deliveryQd: firstDeliveryQd, subtotalCopper: batch.subtotalCopper, insuranceCopper: batch.insuranceCopper });
-  }
-
-  const sumBatch = (field) => batches.reduce((sum, batch) => sum + Math.max(0, finiteNumber(batch[field], 0)), 0);
-  const capacityShare = sumBatch("capacityShare");
-  const loadCopper = sumBatch("loadCopper");
-  const billableLoad = sumBatch("billableLoad");
-  const valueFreightCopper = sumBatch("valueFreightCopper");
-  const operationalFreightCopper = sumBatch("operationalFreightCopper");
-  const routeCopper = sumBatch("routeCopper");
-  const handlingCopper = sumBatch("handlingCopper");
-  const insuranceCopper = sumBatch("insuranceCopper");
-  const taxCopper = sumBatch("taxCopper");
-  const importTaxCopper = sumBatch("importTaxCopper");
-  const exportTaxCopper = sumBatch("exportTaxCopper");
-  const expressSurchargeCopper = sumBatch("expressSurchargeCopper");
-  const deliveryCopper = sumBatch("deliveryCopper");
-  const deliveryQd = batches.length ? Math.max(...batches.map((batch) => batch.deliveryQd)) : 0;
-  const totalCopper = subtotalCopper + deliveryCopper;
-  const treasuryCopper = Math.max(0, Math.floor(finiteNumber(holding?.storage?.moneyCopper, 0)));
-  const riskLossChance = batches.length ? 1 - batches.reduce((chance, batch) => chance * (1 - batch.riskProfile.lossChance), 1) : 0;
-  const riskDelayChance = batches.length ? 1 - batches.reduce((chance, batch) => chance * (1 - batch.riskProfile.delayChance), 1) : 0;
-  const riskMaxDelayQd = batches.length ? Math.max(...batches.map((batch) => batch.riskProfile.maxDelayQd)) : 0;
-  const maximumInsurancePayoutCopper = batches.reduce((sum, batch) => sum + batch.riskProfile.maximumInsurancePayoutCopper, 0);
-  // The outbound adapter quotes freight without purchasing the cargo. Its own
-  // planner validates revenue and insured value; do not impose a fictitious
-  // inbound goods+delivery payment on that transport estimate.
-  const amountExceeded = !(transportOnly ? [deliveryCopper] : [subtotalCopper, deliveryCopper, totalCopper, maximumInsurancePayoutCopper])
-    .every(marketMoneyInRange);
-  const merchantProviderIds = [...new Set(lines.map((line) => String(line.providerId ?? "")).filter(Boolean))];
-  const finalBatchLoad = batches.at(-1)?.totalLoad ?? 0;
-  const capacityRemainingLoad = bookingCapacityLoad > 0 ? Math.max(0, bookingCapacityLoad - finalBatchLoad) : 0;
-  const capacityUtilization = bookingCapacityLoad > 0 ? finalBatchLoad / bookingCapacityLoad : 0;
-  const deliveryBreakdown = {
-    distanceKm: Math.max(0, finiteNumber(logistics.distanceKm, 0)),
-    hops: Math.max(0, Math.floor(finiteNumber(logistics.hops, 0))),
-    accessCost: Math.max(0, Math.floor(finiteNumber(logistics.routeAccessLevel ?? logistics.routeAccessCost, finiteNumber(logistics.hops, 0)))),
-    dispatchCopper: Math.max(0, Math.ceil(finiteNumber(logistics.dispatchCopper, 0))),
-    routeDistanceCopper: Math.max(0, Math.ceil(finiteNumber(logistics.routeDistanceCopper, 0))),
-    configuredDistanceFlatCopper: Math.max(0, Math.ceil(finiteNumber(logistics.configuredDistanceFlatCopper, 0))),
-    routeFlatBeforeFactorCopper: Math.max(0, Math.ceil(finiteNumber(logistics.routeFlatBeforeFactorCopper, 0))),
-    airshipHireCopper: Math.max(0, Math.ceil(finiteNumber(logistics.airshipHireCopper, 0))),
-    operatingTimeCopper: Math.max(0, Math.ceil(finiteNumber(logistics.operatingTimeCopper, 0))),
-    distanceFactor: Math.max(0.01, finiteNumber(logistics.deliveryFactor, 1)),
-    carrierPriceFactor: Math.max(0.5, finiteNumber(logistics.carrierPriceFactor, 1)),
-    routeFlatCopper,
-    batchCount: batches.length,
-    serviceLevel: service.id,
-    serviceLabel: service.label,
-    physicalCapacityLoad,
-    bookingCapacityLoad,
-    capacityShare,
-    freightRate,
-    valueFreightCopper,
-    operationalFreightCopper,
-    operatingLegFactor: service.operatingLegFactor,
-    fullVesselLoadCopper,
-    fullOneWayOperatingCopper,
-    routeCopper,
-    loadRateCopper,
-    billableLoad,
-    loadCopper,
-    handlingFlatCopper,
-    handlingLoadRateCopper,
-    handlingCopper,
-    insuranceRate,
-    insuranceCopper,
-    taxRate,
-    importTaxRate,
-    exportTaxRate,
-    importTaxCopper,
-    exportTaxCopper,
-    taxCopper,
-    expressSurchargeCopper,
-    deliveryCopper,
-    subtotalCopper
-  };
-  const billedLogistics = logistics.transportPlan?.version === 1 ? { ...logistics, transportPlan: {
-    ...logistics.transportPlan,
-    legs: logistics.transportPlan.legs.map((leg, index) => ({ ...leg,
-      chargedCopper: batches.reduce((total, batch) => total + (batch.transportLegCosts?.[index] ?? 0), 0) })),
-    billing: { batchCount: batches.length, freightCopper: routeCopper, insuranceCopper, taxCopper, handlingCopper,
-      expressSurchargeCopper, deliveryCopper, serviceLevel: service.id }
-  } } : logistics;
-  return {
-    ok: lines.length > 0 && totalCopper > 0 && treasuryCopper >= totalCopper && logistics?.ok !== false && !capacityExceeded && !amountExceeded,
-    amountExceeded,
-    amountLimitCopper: MAX_MARKET_OPERATION_COPPER,
-    empty: lines.length === 0,
-    insufficientFunds: lines.length > 0 && treasuryCopper < totalCopper,
-    inaccessible: logistics?.ok === false,
-    hasCapacityLimit,
-    capacityExceeded,
-    quoteKey: String(quote.quoteKey ?? ""),
-    marketId: String(quote.marketId ?? "external-market"),
-    marketLabel: String(quote.marketLabel ?? "Внешний рынок"),
-    locationId: String(location.id ?? "standard"),
-    locationLabel: String(location.label ?? "Обычный маршрут"),
-    locationText: String(quote.locationText ?? ""),
-    targetRoomId: String(targetRoomId || "outdoors"),
-    deliveryMode: scheduled ? "scheduled" : "instant",
-    serviceLevel: service.id,
-    serviceLabel: service.label,
-    standardDeliveryQd,
-    firstDeliveryQd,
-    deliveryQd,
-    dispatchIntervalQd,
-    logistics: billedLogistics,
-    carrierId: String(logistics?.carrierId ?? ""),
-    carrierLabel: String(logistics?.carrierLabel ?? ""),
-    merchantProviderIds,
-    deliveryBreakdown,
-    routeCopper,
-    taxCopper,
-    importTaxCopper,
-    exportTaxCopper,
-    handlingCopper,
-    expressSurchargeCopper,
-    insuranceCopper,
-    insuranceRate,
-    riskFactor: clamp(finiteNumber(logistics.riskFactor, 1), 0.25, 4),
-    riskLossChance,
-    riskDelayChance,
-    riskMaxDelayQd,
-    insuranceCoverageRate: insuranceCopper > 0 ? MARKET_INSURANCE_COVERAGE_RATE : 0,
-    insuredValueCopper: subtotalCopper,
-    maximumInsurancePayoutCopper,
-    lines,
-    shipmentBatches: batches,
-    batchCount: batches.length,
-    subtotalCopper,
-    deliveryCopper,
-    totalLoad,
-    capacityLoad: physicalCapacityLoad,
-    physicalCapacityLoad,
-    bookingCapacityLoad,
-    finalBatchLoad,
-    capacityRemainingLoad,
-    capacityUtilization,
-    totalCopper,
-    treasuryCopper,
-    balanceAfterCopper: treasuryCopper - totalCopper
-  };
 }

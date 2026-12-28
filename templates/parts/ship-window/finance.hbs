@@ -9,17 +9,34 @@
 {{#if atHome}}<div class="fbls-ship-meta-strip"><span>Казна поселения: {{#if moneySummary.calculationValid}}{{{fblsShipMoneyHtml moneySummary.settlementCopper}}}{{else}}не рассчитана{{/if}}</span></div>{{/if}}
 {{#if canRemitHome}}
 <details class="fbls-ship-box" data-ship-disclosure="remit:{{id}}" open><summary><strong>Переслать деньги в поселение</strong></summary>
-  <div class="fbls-ship-form-grid fbls-ship-money-form" data-ship-draft-scope="remit:{{id}}">
-    <label class="fbls-field"><span>Способ</span><select data-ship-remit-channel data-ship-draft="remit-channel" aria-label="Способ пересылки денег">{{#each remittanceChannels}}<option value="{{id}}" {{#unless available}}disabled{{/unless}}>{{label}} · {{feePercent}}% · {{delayDays}} дн.{{#unless available}} (нет банка){{/unless}}</option>{{/each}}</select></label>
-    <label class="fbls-field"><span>Сумма в поселение, З</span><input type="number" min="0.01" step="0.01" value="" placeholder="0.00" data-ship-remit-amount data-ship-draft="remit-amount" aria-label="Сумма пересылки в золотых" title="Сумма, которая поступит в казну поселения (1 З = 10 С = 100 М). Пошлина списывается сверх этой суммы с борта." /></label>
-    <button type="button" class="fbls-button compact" data-action="ship-remit-home" data-fbls-tooltip="Отправить часть бортовых денег в казну поселения посыльным или банковским переводом. Деньги поступят после срока доставки; пошлина списывается сразу с борта."><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Переслать</button>
+  <div class="fbls-ship-remit-wrap"
+       data-ship-draft-scope="remit:{{id}}"
+       data-ship-remit-form
+       data-ship-remit-valid="{{#if remittanceForm.calculationValid}}1{{else}}0{{/if}}"
+       data-ship-remit-wallet="{{remittanceForm.walletCopper}}"
+       data-ship-remit-debt="{{remittanceForm.portDebtCopper}}"
+       data-ship-remit-reserve="{{remittanceForm.reserveCopper}}"
+       data-ship-remit-reserve-known="{{#if remittanceForm.reserveKnown}}1{{else}}0{{/if}}">
+    <div class="fbls-ship-form-grid fbls-ship-money-form">
+      <label class="fbls-field"><span>Способ</span><select data-ship-remit-channel data-ship-draft="remit-channel" aria-label="Способ пересылки денег">{{#each remittanceChannels}}<option value="{{id}}" data-min-amount="{{minAmountCopper}}" data-disabled-reason="{{disabledReason}}" {{#unless available}}disabled{{/unless}}>{{label}} · {{feePercent}}% (мин. {{minFeeText}}) · от {{minAmountText}} · {{delayDays}} дн.{{#unless available}} (нет банка){{/unless}}</option>{{/each}}</select></label>
+      <label class="fbls-field"><span>Сумма в поселение, З</span><input type="number" min="{{remittanceForm.initialPreview.minAmountGold}}" step="0.01" value="" placeholder="{{remittanceForm.initialPreview.minAmountGold}}" data-ship-remit-amount data-ship-draft="remit-amount" aria-label="Сумма пересылки в золотых" title="Сумма, которая поступит в казну поселения (1 З = 10 С = 100 М). Комиссия списывается сверх этой суммы с борта." /></label>
+      <button type="button" class="fbls-button compact" data-action="ship-remit-home" {{#unless remittanceForm.initialPreview.valid}}disabled{{/unless}} data-fbls-tooltip="Отправить часть бортовых денег в казну поселения посыльным или банковским переводом. Деньги поступят после срока доставки; комиссия списывается сразу с борта."><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Переслать</button>
+    </div>
+    <div class="fbls-cluster fbls-ship-remit-presets">
+      {{#if remittanceForm.reserveKnown}}<button type="button" class="fbls-button compact fbls-ship-remit-preset" data-action="ship-remit-preset" data-ship-remit-preset="above-reserve" {{#unless remittanceForm.initialPreview.canFillAboveReserve}}disabled{{/unless}} title="Подставить максимальную сумму пересылки так, чтобы на борту остался рекомендуемый запас и средства на стоянку.">Сверх запаса</button>{{/if}}
+      <button type="button" class="fbls-button compact fbls-ship-remit-preset" data-action="ship-remit-preset" data-ship-remit-preset="max" {{#unless remittanceForm.initialPreview.canFillMax}}disabled{{/unless}} title="Подставить максимальную сумму пересылки с учётом комиссии и начисленной стоянки.">Макс.</button>
+    </div>
+    <p class="fbls-ship-remit-preview is-{{remittanceForm.initialPreview.tone}}" data-ship-remit-preview role="status" aria-live="polite">{{remittanceForm.initialPreview.message}}</p>
+    <p class="fbls-muted-text">Комиссия списывается сверх суммы перевода с бортового кошелька; деньги зачислятся в казну поселения по прибытии.</p>
   </div>
-  <p class="fbls-muted-text">Пошлина списывается сверх суммы перевода с бортового кошелька; деньги зачислятся в казну поселения по прибытии.</p>
-</details>{{/if}}
+</details>
+{{else if remittanceUnavailableReason}}
+<p class="fbls-muted-text fbls-ship-remit-unavailable" data-ship-remit-unavailable>{{remittanceUnavailableReason}}</p>
+{{/if}}
 {{#if pendingRemittances.length}}
 <section class="fbls-ship-box" aria-label="Деньги в пути в поселение">
   <div class="fbls-card-header"><strong>Деньги в пути в поселение</strong><span class="fbls-chip is-compact">{{pendingRemittances.length}}</span></div>
-  {{#each pendingRemittances}}<div class="fbls-ship-ledger-row"><span class="fbls-ship-ledger-description"><strong>{{channelLabel}}</strong> · {{fromLabel}}<br /><small>Пошлина {{{fblsShipMoneyHtml feeCopper}}} · прибудет через {{remainingDays}} дн.</small></span><strong>{{{fblsShipMoneyHtml amountCopper}}}</strong></div>{{/each}}
+  {{#each pendingRemittances}}<div class="fbls-ship-ledger-row"><span class="fbls-ship-ledger-description"><strong>{{channelLabel}}</strong> · {{fromLabel}}<br /><small>Комиссия {{{fblsShipMoneyHtml feeCopper}}} · прибудет через {{remainingDays}} дн.</small></span><strong>{{{fblsShipMoneyHtml amountCopper}}}</strong></div>{{/each}}
 </section>{{/if}}
 {{#if canAdjust}}
 <details class="fbls-ship-box" data-ship-disclosure="funds:{{id}}" open><summary><strong>{{#if atHome}}Перевод между казной и кораблём{{else}}ГМ · бортовой расход или поступление{{/if}}</strong></summary>

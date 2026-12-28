@@ -9,6 +9,10 @@ import { applyPoliticsBalanceEdit } from "../engines/politics/balance-edit.js";
 import { appendPoliticsHistory, politicsAllowedSlots, politicsEffects, politicsRepresentativeStatus } from "../engines/politics/rules.js";
 import { preparePoliticsPeriod, finishPoliticsPeriod, politicsPeriodTracked } from "../engines/politics/period.js";
 import { politicsRouteAvailable } from "../engines/politics/route-context.js";
+import { hasReachableExternalMarketRoute } from "../engines/market/logistics.js";
+import { findCandidateHiredRoutes } from "../engines/transport/router.js";
+import { normalizeMarketEconomy } from "../data/market/economy.js";
+import { marketLocationFactors } from "../engines/market/composition.js";
 import { politicsDecisionContext } from "../apps/politics-decision-context.js";
 import { executePoliticsOperation } from "../apps/politics-operation-executor.js";
 import { createPoliticsSocketApi } from "../data/politics-socket.js";
@@ -185,6 +189,86 @@ function checkEconomyContext() {
   data.catalog.eventRegions[1].marketTransportModes = ["caravan"];
   data.catalog.eventRegions[1].marketEnabled = false;
   assert.equal(politicsRouteAvailable(holding, data), false);
+  data.catalog.eventRegions[1].marketEnabled = true;
+  data.catalog.eventRegions[0].marketEnabled = false;
+  assert.equal(politicsRouteAvailable(holding, data), false, "closed trade in the home location must still block political external routes");
+  data.catalog.eventRegions[0].marketEnabled = true;
+  // Cross-landmass link without airship must not unlock political routes (matches V2 router).
+  const crossData = {
+    catalog: {
+      eventRegions: [
+        { value: "a", marketLandmassId: "west", marketTransportModes: ["caravan", "airship"], marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+        { value: "b", marketLandmassId: "east", marketTransportModes: ["caravan", "airship"] }
+      ]
+    }
+  };
+  assert.equal(politicsRouteAvailable(holding, crossData), false, "cross-landmass link without airship cannot unlock external political route");
+  crossData.catalog.eventRegions[0].marketLinks[0].modes = ["airship"];
+  assert.equal(politicsRouteAvailable(holding, crossData), true, "cross-landmass airship link unlocks external political route");
+  const transitRegions = [
+    { value: "a", countryId: "north", marketLandmassId: "north", marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+    { value: "b", countryId: "north", marketLandmassId: "", marketEnabled: false, marketLinks: [{ regionId: "c", ursCost: 1, modes: ["caravan"] }] },
+    { value: "c", countryId: "south", marketLandmassId: "south" }
+  ];
+  const transitData = { catalog: { eventRegions: transitRegions } };
+  assert.equal(politicsRouteAvailable(holding, transitData), false, "unknown transit landmass cannot bridge continents by caravan");
+  // An airship side-loop from the target market to a closed neighbor and back must not satisfy cross-landmass airship rules.
+  const loopRegions = [
+    { value: "a", countryId: "north", marketLandmassId: "north", marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+    { value: "b", countryId: "north", marketLandmassId: "", marketEnabled: false, marketLinks: [{ regionId: "c", ursCost: 1, modes: ["caravan"] }] },
+    { value: "c", countryId: "south", marketLandmassId: "south", marketTransportModes: ["caravan", "airship"], marketLinks: [{ regionId: "d", ursCost: 1, modes: ["airship"] }] },
+    { value: "d", countryId: "south", marketLandmassId: "south", marketEnabled: false, marketTransportModes: ["airship"], marketLinks: [{ regionId: "c", ursCost: 1, modes: ["airship"] }] }
+  ];
+  const loopHolding = { ...holding, gm: { modifiers: { marketConnectionsLevel: 6 } } };
+  assert.equal(politicsRouteAvailable(loopHolding, { catalog: { eventRegions: loopRegions } }), false, "an airship loop back to an already-visited market must not unlock Politics route");
+  assert.equal(findCandidateHiredRoutes({ holding: loopHolding, regions: loopRegions, market: { regionId: "c" }, direction: "outbound", accessLimit: 6 }).routes.length, 0, "V2 router must also reject an airship side-loop back to the target market");
+  const transfer = {
+    holding, accessLevel: 2, countries: [{ id: "transit", active: false }],
+    regions: [transitRegions[0], { ...transitRegions[1], countryId: "transit", marketEnabled: true }, transitRegions[2]]
+  };
+  assert.equal(hasReachableExternalMarketRoute(transfer), false, "a transfer stop alone cannot unlock an external market");
+  transitRegions[0].marketLinks[0].modes = ["airship"];
+  assert.equal(hasReachableExternalMarketRoute(transfer), true, "an airship leg before a caravan must count toward endpoint reachability");
+  transitRegions[1].marketLinks[0].modes = ["airship"];
+  assert.equal(politicsRouteAvailable(holding, transitData), true, "a through airship may cross continents via a closed market");
+  // Public holding cannot unlock political external routes solely via a GM-hidden country.
+  const secretData = {
+    catalog: {
+      eventRegions: [
+        { value: "a", countryId: "pub", marketTransportModes: ["caravan"], marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+        { value: "b", countryId: "sec", marketTransportModes: ["caravan"] }
+      ],
+      marketEconomy: {
+        countries: [
+          { id: "pub", active: true, visibility: "public" },
+          { id: "sec", active: true, visibility: "gm" }
+        ]
+      }
+    }
+  };
+  assert.equal(politicsRouteAvailable(holding, secretData), false, "public holding must not count GM-hidden country as an external route");
+  assert.equal(politicsRouteAvailable({ ...holding, visibility: "gm" }, secretData), true, "GM-only holding may use GM-hidden country route");
+  for (const [sameCountry, sharedCarrier, expected] of [[false, false, false], [true, false, true], [false, true, true]]) {
+    const regions = ["a", "b", "c"].map((value, index) => ({
+      value, countryId: sameCountry ? "a" : value, marketEnabled: value !== "b", marketTransportModes: ["caravan"],
+      marketLinks: index < 2 ? [{ regionId: ["b", "c"][index], ursCost: 1, modes: ["caravan"] }] : []
+    }));
+    const marketEconomy = {
+      countries: (sameCountry ? ["a"] : ["a", "b", "c"]).map((id) => ({ id, label: id, active: true })),
+      organizations: sharedCarrier ? [{ id: "through", label: "Транзит", active: true, carrier: {
+        enabled: true, modes: ["caravan"], countryShares: ["a", "b"].map((countryId) => ({ countryId, sharePct: 20 }))
+      } }] : []
+    };
+    const economy = normalizeMarketEconomy(marketEconomy, { locations: regions });
+    const { routes } = findCandidateHiredRoutes({
+      holding, regions, market: { regionId: "c" }, direction: "outbound", accessLimit: 2,
+      countries: economy.countries, organizations: economy.organizations,
+      regionFactors: (region) => marketLocationFactors(region, economy, regions, { normalizedEconomy: true })
+    });
+    const label = `closed transit: sameCountry=${sameCountry}, sharedCarrier=${sharedCarrier}`;
+    assert.equal(routes.length > 0, expected, `V2 ${label}`);
+    assert.equal(politicsRouteAvailable(holding, { catalog: { eventRegions: regions, marketEconomy } }), expected, label);
+  }
   const guild = fixture({ overview: { region: "a" }, politics: { stage: "selfRule", system: "guild-council" },
     buildings: { list: [{ id: "market", templateId: "market", constructionStatus: "built" }] } });
   guild.gm.modifiers.marketConnectionsLevel = 0;

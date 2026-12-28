@@ -58,13 +58,14 @@ function normalizedShares(providers = [], independentLabel = "Независим
 export function merchantProvidersForCountry({ organizations = [], countryId = "", isGM = false } = {}) {
   const providers = [];
   for (const organization of organizations ?? []) {
-    if (organization?.active === false || !organization?.merchant?.enabled || (!isGM && organization.visibility === "gm")) continue;
+    if (organization?.active === false || !organization?.merchant?.enabled) continue;
     const presence = shareRow(organization, "merchant", countryId);
     if (!presence || !(finite(presence.sharePct, 0) > 0)) continue;
     providers.push({
       id: String(organization.id ?? ""),
       label: String(organization.label ?? organization.id ?? "Торговая организация"),
       icon: String(organization.icon ?? "fa-solid fa-building-columns"),
+      visibility: organization.visibility === "gm" ? "gm" : "public",
       independent: false,
       sharePct: finite(presence.sharePct, 0),
       includeTags: organization.merchant.includeTags ?? [],
@@ -74,7 +75,8 @@ export function merchantProvidersForCountry({ organizations = [], countryId = ""
       stockStability: Math.max(0.25, finite(organization.merchant.stockStability, 1))
     });
   }
-  return normalizedShares(providers, "Независимые торговцы");
+  const allocated = normalizedShares(providers, "Независимые торговцы");
+  return isGM ? allocated : allocated.filter((row) => row.visibility !== "gm");
 }
 
 function providerEligible(provider = {}, offer = {}) {
@@ -111,11 +113,16 @@ function allocationRows(stock = 0, providers = [], seed = "") {
 }
 
 export function allocateQuoteToMerchantProviders({ offers = [], organizations = [], countryId = "", quoteKey = "", isGM = false } = {}) {
-  const providers = merchantProvidersForCountry({ organizations, countryId, isGM });
-  const result = [];
+  const allProviders = merchantProvidersForCountry({ organizations, countryId, isGM: true });
+  let organizationKey = INDEPENDENT_MERCHANT_ID;
+  while (allProviders.some((row) => !row.independent && row.id === organizationKey)) {
+    organizationKey = `org:${organizationKey}`;
+  }
+  const priceOffers = [];
+  const visibleOffers = [];
   for (const offer of offers ?? []) {
-    const eligibleCompanies = providers.filter((provider) => providerEligible(provider, offer));
-    const excludedShare = providers.filter((provider) => !providerEligible(provider, offer)).reduce((sum, row) => sum + row.sharePct, 0);
+    const eligibleCompanies = allProviders.filter((provider) => providerEligible(provider, offer));
+    const excludedShare = allProviders.filter((provider) => !providerEligible(provider, offer)).reduce((sum, row) => sum + row.sharePct, 0);
     let eligible = eligibleCompanies.map((row) => ({ ...row }));
     if (excludedShare > 0) {
       const independent = eligible.find((row) => row.independent);
@@ -131,11 +138,12 @@ export function allocateQuoteToMerchantProviders({ offers = [], organizations = 
       const providerFactor = Math.max(0.25, finite(provider.priceFactor, 1) * variation);
       const unitPriceCopper = Math.max(1, Math.round(finite(offer.unitPriceCopper, 1) * providerFactor));
       const movementPercent = Math.round(((1 + finite(offer.movementPercent, 0) / 100) * providerFactor - 1) * 100);
-      result.push({
+      const providerId = !provider.independent && provider.id === INDEPENDENT_MERCHANT_ID ? organizationKey : provider.id;
+      const allocatedOffer = {
         ...offer,
-        id: `${offer.id}::merchant:${provider.id}`,
+        id: `${offer.id}::merchant:${providerId}`,
         sourceOfferId: String(offer.sourceOfferId ?? offer.id ?? ""),
-        providerId: provider.id,
+        providerId,
         providerLabel: provider.label,
         providerIcon: provider.icon ?? (provider.independent ? "fa-solid fa-user-group" : "fa-solid fa-building-columns"),
         providerIndependent: Boolean(provider.independent),
@@ -145,10 +153,13 @@ export function allocateQuoteToMerchantProviders({ offers = [], organizations = 
         unitPriceCopper,
         movementPercent,
         movementClass: movementPercent > 1 ? "up" : (movementPercent < -1 ? "down" : "stable")
-      });
+      };
+      priceOffers.push(allocatedOffer);
+      if (allocation.qty > 0 && (isGM || provider.visibility !== "gm")) visibleOffers.push(allocatedOffer);
     }
   }
-  return { offers: result.filter((offer) => offer.stock > 0), priceOffers: result, providers };
+  const providers = isGM ? allProviders : allProviders.filter((row) => row.visibility !== "gm");
+  return { offers: visibleOffers, priceOffers, providers };
 }
 
 function carrierSupports(carrier = {}, transportMode = "", routeModes = []) {
@@ -156,15 +167,6 @@ function carrierSupports(carrier = {}, transportMode = "", routeModes = []) {
   const modes = new Set(carrier.modes ?? []);
   if (transportMode === "multimodal") return [...new Set(routeModes)].every((mode) => modes.has(mode));
   return !transportMode || modes.has(transportMode);
-}
-
-// Capacity modes include service outside graph edges, such as an aerial last mile.
-const requiredCarrierModes = (route) => route.capacityModes?.length ? route.capacityModes : route.routeModes;
-const carrierRouteKey = (route) => `${route.transportMode ?? ""}:${[...new Set(requiredCarrierModes(route) ?? [])].sort().join(",")}`;
-const CARRIER_ROUTE_UNAVAILABLE = "Перевозчик не обслуживает допустимые маршруты.";
-function carrierSupportsLogistics(carrier, route) {
-  return carrierSupports(carrier, route.transportMode, requiredCarrierModes(route))
-    && (!carrier.routeShares || finite(carrier.routeShares[carrierRouteKey(route)], 0) > 0);
 }
 
 export function carrierProvidersForRoute({ organizations = [], countryId = "", transportMode = "", routeModes = [], isGM = false } = {}) {
@@ -190,68 +192,4 @@ export function carrierProvidersForRoute({ organizations = [], countryId = "", t
   return normalizedShares(providers, "Независимые перевозчики")
     .filter((carrier) => carrierSupports(carrier, transportMode, routeModes))
     .sort((a, b) => a.priceFactor - b.priceFactor || b.sharePct - a.sharePct || a.label.localeCompare(b.label, "ru"));
-}
-
-export function carrierProvidersForLogistics({ logistics = {}, ...options } = {}) {
-  const result = new Map();
-  for (const route of logistics.routeCandidates?.length ? logistics.routeCandidates : [logistics]) {
-    for (const provider of carrierProvidersForRoute({ ...options, transportMode: route.transportMode, routeModes: requiredCarrierModes(route) })) {
-      if (!result.has(provider.id)) result.set(provider.id, { ...provider, routeShares: {} });
-      // Presence and the independent residual are calculated separately for each transport mix.
-      result.get(provider.id).routeShares[carrierRouteKey(route)] = provider.sharePct;
-    }
-  }
-  return [...result.values()].sort((a, b) => a.priceFactor - b.priceFactor || a.label.localeCompare(b.label, "ru"));
-}
-
-function carrierCapacityForLogistics(logistics = {}, carrier = null) {
-  const baseCapacityLoad = Math.max(0, finite(logistics?.baseCapacityLoad ?? logistics?.capacityLoad, 0));
-  const capacityFactor = Math.max(0.1, finite(carrier?.capacityFactor, 1));
-  return {
-    baseCapacityLoad,
-    capacityFactor,
-    capacityLoad: baseCapacityLoad > 0 ? baseCapacityLoad * capacityFactor : 0
-  };
-}
-
-export function applyCarrierToLogistics(logistics = {}, carrier = null) {
-  if (logistics.routeCandidates?.length) {
-    const compatible = logistics.routeCandidates.filter((route) => !carrier || carrierSupportsLogistics(carrier, route));
-    const { routeCandidates: _candidates, ...base } = carrier && !carrierSupportsLogistics(carrier, logistics)
-      ? (compatible[0] ?? logistics) : logistics;
-    const result = applyCarrierToLogistics(base, carrier);
-    result.routeCandidates = compatible.map((route) => applyCarrierToLogistics(route, carrier));
-    if (!compatible.length) { result.ok = false; result.reasons = [...new Set([...(result.reasons ?? []), CARRIER_ROUTE_UNAVAILABLE])]; }
-    return result;
-  }
-  const capacity = carrierCapacityForLogistics(logistics, carrier);
-  if (!carrier) return {
-    ...logistics,
-    carrierId: "",
-    carrierLabel: "",
-    carrierCapacityFactor: capacity.capacityFactor,
-    capacityLoad: capacity.capacityLoad
-  };
-  const priceFactor = Math.max(0.5, finite(carrier.priceFactor, 1));
-  const timeFactor = Math.max(0.5, finite(carrier.timeFactor, 1));
-  const riskFactor = Math.max(0.25, finite(carrier.riskFactor, 1));
-  return {
-    ...logistics,
-    ...(!carrierSupportsLogistics(carrier, logistics) ? { ok: false, reasons: [...(logistics.reasons ?? []), CARRIER_ROUTE_UNAVAILABLE] } : {}),
-    carrierId: String(carrier.id ?? ""),
-    carrierLabel: String(carrier.label ?? "Перевозчик"),
-    carrierSharePct: Math.max(0, finite(carrier.routeShares ? carrier.routeShares[carrierRouteKey(logistics)] : carrier.sharePct, 0)),
-    carrierPriceFactor: priceFactor,
-    carrierTimeFactor: timeFactor,
-    carrierRiskFactor: riskFactor,
-    carrierCapacityFactor: capacity.capacityFactor,
-    capacityLoad: capacity.capacityLoad,
-    distanceFlatCopper: Math.max(0, Math.ceil(finite(logistics.distanceFlatCopper, 0) * priceFactor)),
-    distanceLoadCopper: Math.max(0, finite(logistics.distanceLoadCopper, 0) * priceFactor),
-    operatingTimeCopper: Math.max(0, Math.ceil(finite(logistics.operatingTimeCopper, 0) * priceFactor)),
-    airshipHireCopper: Math.max(0, Math.ceil(finite(logistics.airshipHireCopper, 0) * priceFactor)),
-    travelQd: Math.max(0, Math.ceil(finite(logistics.travelQd, 0) * timeFactor)),
-    riskFactor: Math.max(0.01, finite(logistics.riskFactor, 1) * riskFactor),
-    transportLabel: `${String(logistics.transportLabel ?? "Маршрут")} · ${String(carrier.label ?? "Перевозчик")}`
-  };
 }

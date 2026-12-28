@@ -6,7 +6,8 @@ import { planTransportChain } from "../../engines/transport/planner.js";
 import { diagnoseHiredRouteFailure, findCandidateHiredRoutes, findOptimalOwnShipServices, resolveSettlementAccessLevel, routeLegBlockKey, scaleHiredServiceForCargo } from "../../engines/transport/router.js";
 import { cargoLoad, cargoValue, shipTransportFunding, transportLoad, transportMoney } from "../../engines/transport/quantities.js";
 import { stableDataHash } from "../../data/storage-commit.js";
-import { findHoldingRegion } from "../../engines/market/logistics.js";
+import { findHoldingRegion, holdingMarketAccessLevel } from "../../engines/market/logistics.js";
+import { normalizeMarketEconomy } from "../../data/market/economy.js";
 import { effectiveMarketLocations, marketLocationFactors } from "../../engines/market/composition.js";
 import { cargoShelfLife } from "../../engines/market/cargo-aging.js";
 import { buildShipWorldContext } from "../../engines/ships/world-market.js";
@@ -19,6 +20,115 @@ import { buildingOperationalState } from "../../core/building-state.js";
 import { isLiveLivestockResource } from "../../core/resources.js";
 import { normalizeStorageRoomId } from "../../engines/storage/capacity.js";
 import { storageEffectiveShelfLifeQd, storageProfileEffectFactor } from "../../engines/storage/specialization.js";
+
+function transportClockWarning(data, startQd) {
+  return startQd < Number(data?.meta?.transportV2?.clockQd ?? 0)
+    ? "Дата поселения отстаёт от общей даты перевозок. Проведите недостающие периоды перед новым заказом."
+    : "";
+}
+
+export function evaluateMarketTransportAvailability({
+  data, holding, market, economy: preparedEconomy = null, isGM = false, canManageShips = false, direction = "inbound"
+} = {}) {
+  if (!holding || !market) return { ok: true, reason: "" };
+  const clockQd = transportHoldingQd(data, holding);
+  const clockWarning = transportClockWarning(data, clockQd);
+  if (clockWarning) return { ok: false, reason: clockWarning };
+  const regions = data?.catalog?.eventRegions ?? [];
+  const economy = preparedEconomy ?? normalizeMarketEconomy(data?.catalog?.marketEconomy, { locations: regions });
+  const home = findHoldingRegion(holding, regions);
+  if (!home?.value) return { ok: false, reason: "Регион поселения не найден в каталоге логистики." };
+  const origin = regions.find((row) => String(row?.value ?? "") === String(market.regionId ?? "")) ?? null;
+  const regionFactors = (region) => marketLocationFactors(region, economy, regions, { normalizedEconomy: true });
+  if (origin && regionFactors(origin).enabled === false) {
+    return { ok: false, reason: "Торговля в регионе поставщика отключена." };
+  }
+  const sameRegion = Boolean(origin && String(origin.value) === String(home.value));
+  const homeCountry = (economy.countries ?? []).find((row) => String(row?.id ?? "") === String(home.countryId ?? home.value));
+  if ((sameRegion && regionFactors(home).enabled === false) || (!sameRegion && homeCountry?.active === false)) {
+    return { ok: false, reason: "Регион поселения закрыт для торговли." };
+  }
+
+  const configuration = validateTransportConfiguration(data?.catalog?.transportV2);
+  const seasonId = getCalendariaSeasonSnapshot(holding?.gm?.calendaria?.lastDateTime, holding?.gm?.calendaria?.lastDateText)?.season?.key ?? "";
+  const access = holdingMarketAccessLevel(holding);
+  const homeEndpoint = ["sky-island", "ship"].includes(holding.type) || sameRegion ? `${home.value}:holding` : home.value;
+  const calendar = transportSeasonalCalendar(holding, clockQd);
+  const hasOverrides = Object.keys(configuration.overrides ?? {}).length > 0;
+  const from = direction === "inbound" ? market.regionId : homeEndpoint;
+  const to = direction === "inbound" ? homeEndpoint : market.regionId;
+  const serviceEndpoints = { markets: [], resources: [], holdingId: holding.id, homeRegionId: home.value, homeEndpoint, calendar };
+  const isConnectedChain = (chain) => Boolean(
+    chain.length
+    && chain[0].from === from
+    && chain.at(-1).to === to
+    && chain.every((service, index) => index === 0 || chain[index - 1].to === service.from)
+  );
+  const hiredKinds = hasOverrides ? ["regular", "charter"] : ["regular"];
+  for (const kind of hiredKinds) {
+    const { routes } = findCandidateHiredRoutes({
+      holding, market, regions,
+      organizations: economy.organizations ?? [],
+      countries: economy.countries ?? [],
+      seasonId, direction, accessLimit: access.level, cargoLoad: 4000,
+      kind, metric: kind === "charter" ? "time" : "cost", regionFactors, isGM,
+      charterVehicles: configuration.charterVehicles
+    }, {
+      maxRoutes: 1,
+      maxAttempts: hasOverrides ? 32 : 1,
+      evaluate: hasOverrides ? (route) => {
+        const legs = route.transportPlan?.legs ?? [];
+        const allowed = transportServicesFromRoutes([route], configuration, regions, serviceEndpoints)
+          .filter((service) => service.kind === kind && isTransportServiceAllowed(service, { isGM }));
+        return isConnectedChain(allowed)
+          ? { ok: true, value: route }
+          : { ok: false, blockedLegKeys: legs.map(routeLegBlockKey) };
+      } : null
+    });
+    if (routes.length) return { ok: true, reason: "" };
+  }
+
+  if (isGM || canManageShips) {
+    const readyShips = (holding?.special?.ships?.list ?? []).filter((ship) =>
+      ship?.navigationMode === "world" && ship.condition === "ready"
+      && !ship.activeVoyage && !ship.orderBundle && !ship.transportOrderId);
+    if (readyShips.length) {
+      const world = buildShipWorldContext(data, holding, {
+        isGM,
+        offerLocationIds: [
+          market.id, market.regionId,
+          ...readyShips.flatMap((ship) => [ship.location?.id, ship.location?.regionId])
+        ].filter(Boolean)
+      });
+      const localClockQd = clockQd - transportClockOffsetQd(data, holding);
+      for (const ship of readyShips) {
+        const own = findOptimalOwnShipServices({
+          data, holding, ship, world, market, regions,
+          organizations: economy.organizations ?? [],
+          countries: economy.countries ?? [],
+          seasonId, direction, accessLimit: access.level, difficulty: 0,
+          cargoLoad: 4000, startQd: clockQd, runs: data?.meta?.transportV2?.runs ?? [],
+          configuration, clockQd: localClockQd, regionFactors, isGM, homeEndpoint,
+          homeRegionId: home.value, returnHome: true, calendar, serviceEndpoints
+        });
+        if (own?.ok) return { ok: true, reason: "" };
+      }
+    }
+  }
+
+  if (direction === "inbound" && evaluateMarketTransportAvailability({
+    data, holding, market, economy, isGM, canManageShips, direction: "outbound"
+  }).ok) {
+    return { ok: false, reason: "Доставка покупок в поселение недоступна. Продажа со склада доступна." };
+  }
+  const reason = diagnoseHiredRouteFailure({
+    holding, market, regions,
+    organizations: economy.organizations ?? [],
+    countries: economy.countries ?? [],
+    direction, accessLimit: access.level, regionFactors, isGM
+  });
+  return { ok: false, reason };
+}
 
 export function transportSourceToken(data, holding) {
   return stableDataHash({
@@ -157,9 +267,8 @@ function prepareEnvironment({ data, holding, request = {}, isGM = false }) {
   const state = data.meta?.transportV2;
   const clockOffsetQd = transportClockOffsetQd(data, holding);
   const startQd = transportHoldingQd(data, holding);
-  if (startQd < Number(state?.clockQd ?? 0)) {
-    throw new Error("Дата поселения отстаёт от общей даты перевозок. Проведите недостающие периоды перед новым заказом.");
-  }
+  const clockWarning = transportClockWarning(data, startQd);
+  if (clockWarning) throw new Error(clockWarning);
   const difficulty = Math.max(0, ...lines.map((line) => Number(
     line.accessDifficulty ?? context.outbound?.offers?.find((offer) => offer.resourceId === line.resourceId)?.accessDifficulty ?? 0
   )));
