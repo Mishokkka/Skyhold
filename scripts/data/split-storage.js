@@ -141,6 +141,11 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   }
 
   function warnCommitProblem(inspection, splitRevision, legacyRevision, recoveryMode = "") {
+    if (globalThis.game?.user?.isGM === false && inspection.reason === "incomplete"
+      && ["forward", "rollback", "legacy-rollback"].includes(recoveryMode)) {
+      const ageMs = Date.now() - Date.parse(inspection.commit?.startedAt);
+      if (ageMs >= 0 && ageMs < 15_000) return;
+    }
     const warningKey = `${inspection.reason}:${inspection.commit?.writeId ?? splitRevision}:${legacyRevision}:${recoveryMode}`;
     if (warningKey === warnedCommitProblem) return;
     warnedCommitProblem = warningKey;

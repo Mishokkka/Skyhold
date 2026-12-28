@@ -288,11 +288,13 @@ function findOptimalHiredRoute({
     pareto.set(key, kept);
   };
 
-  heap.push({ node: startId, access: 0, stages: 0, primary: 0, secondary: 0, hops: 0, mode: "", carrierKey: "", prev: null, leg: null, extraLeg: null });
+  const endNeedsAirship = requiresAirshipBetweenRegions(byId.get(startId), byId.get(endId));
+  const dominanceKey = (state) => `${state.node}|${state.mode}|${state.carrierKey}${endNeedsAirship ? `|${state.hasAirship}` : ""}`;
+  heap.push({ node: startId, hasAirship: false, access: 0, stages: 0, primary: 0, secondary: 0, hops: 0, mode: "", carrierKey: "", prev: null, leg: null, extraLeg: null });
 
   while (heap.size) {
     const current = heap.pop();
-    const stateKey = `${current.node}|${current.mode}|${current.carrierKey}`;
+    const stateKey = dominanceKey(current);
     const currentRows = pareto.get(stateKey);
     if (currentRows && currentRows.some((row) => row.access <= current.access && row.stages <= current.stages
       && (row.primary < current.primary - 1e-9 || (Math.abs(row.primary - current.primary) <= 1e-9 && row.secondary < current.secondary - 1e-9)))) continue;
@@ -333,6 +335,8 @@ function findOptimalHiredRoute({
       });
 
       for (const mode of modes) {
+        const nextHasAirship = current.hasAirship || mode === "airship";
+        if (toIsEnd && endNeedsAirship && !nextHasAirship) continue;
         if (current.mode && current.mode !== mode) {
           if (fromRegion?.marketTransportModes && (!fromRegion.marketTransportModes.includes(current.mode) || !fromRegion.marketTransportModes.includes(mode))) continue;
         }
@@ -361,7 +365,7 @@ function findOptimalHiredRoute({
           const secondary = current.secondary + edgeSecondary;
           const candidate = {
             node: edge.to, access: nextAccess, stages: nextStages, primary, secondary, hops: current.hops + 1,
-            mode, carrierKey: cKey, prev: current, leg,
+            mode, hasAirship: nextHasAirship, carrierKey: cKey, prev: current, leg,
             extraLeg: needsFloatingHop ? { ...floatingLastMile.leg } : null
           };
           const prevBest = byCarrier.get(cKey);
@@ -369,7 +373,7 @@ function findOptimalHiredRoute({
         }
 
         for (const candidate of byCarrier.values()) {
-          const nextKey = `${candidate.node}|${candidate.mode}|${candidate.carrierKey}`;
+          const nextKey = dominanceKey(candidate);
           if (isDominated(nextKey, candidate.access, candidate.stages, candidate.primary, candidate.secondary)) continue;
           recordState(nextKey, candidate.access, candidate.stages, candidate.primary, candidate.secondary);
           heap.push(candidate);
@@ -473,9 +477,11 @@ export function diagnoseHiredRouteFailure({
   const pathEdges = [];
   for (let node = endId; parent.get(node); node = parent.get(node).from) pathEdges.push(parent.get(node));
   pathEdges.reverse();
+  let hasAirshipOption = false;
   for (const { from, edge } of pathEdges) {
     const a = byId.get(from), b = byId.get(edge.to);
     const allowed = edgeModes(edge, a, b, { fromStop: true, toStop: true });
+    if (allowed.includes("airship")) hasAirshipOption = true;
     if (!allowed.length) {
       if (regionHidden(from) || regionHidden(edge.to)) {
         return `${prefix} (проверьте режимы узлов, УРС и доступность перевозчиков).`;
@@ -485,6 +491,9 @@ export function diagnoseHiredRouteFailure({
       }
       return `${prefix}: на связи «${a?.label || from} → ${b?.label || edge.to}» нет общего вида транспорта между узлами (проверьте режимы узлов и связи).`;
     }
+  }
+  if (!hasAirshipOption && requiresAirshipBetweenRegions(byId.get(startId), byId.get(endId))) {
+    return `${prefix}: между разными островами/материками нужен хотя бы один участок на воздушном корабле.`;
   }
   return `${prefix} (проверьте режимы узлов, УРС и доступность перевозчиков).`;
 }

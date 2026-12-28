@@ -114,6 +114,10 @@ function allocationRows(stock = 0, providers = [], seed = "") {
 
 export function allocateQuoteToMerchantProviders({ offers = [], organizations = [], countryId = "", quoteKey = "", isGM = false } = {}) {
   const allProviders = merchantProvidersForCountry({ organizations, countryId, isGM: true });
+  let organizationKey = INDEPENDENT_MERCHANT_ID;
+  while (allProviders.some((row) => !row.independent && row.id === organizationKey)) {
+    organizationKey = `org:${organizationKey}`;
+  }
   const priceOffers = [];
   const visibleOffers = [];
   for (const offer of offers ?? []) {
@@ -134,11 +138,12 @@ export function allocateQuoteToMerchantProviders({ offers = [], organizations = 
       const providerFactor = Math.max(0.25, finite(provider.priceFactor, 1) * variation);
       const unitPriceCopper = Math.max(1, Math.round(finite(offer.unitPriceCopper, 1) * providerFactor));
       const movementPercent = Math.round(((1 + finite(offer.movementPercent, 0) / 100) * providerFactor - 1) * 100);
+      const providerId = !provider.independent && provider.id === INDEPENDENT_MERCHANT_ID ? organizationKey : provider.id;
       const allocatedOffer = {
         ...offer,
-        id: `${offer.id}::merchant:${provider.id}`,
+        id: `${offer.id}::merchant:${providerId}`,
         sourceOfferId: String(offer.sourceOfferId ?? offer.id ?? ""),
-        providerId: provider.id,
+        providerId,
         providerLabel: provider.label,
         providerIcon: provider.icon ?? (provider.independent ? "fa-solid fa-user-group" : "fa-solid fa-building-columns"),
         providerIndependent: Boolean(provider.independent),

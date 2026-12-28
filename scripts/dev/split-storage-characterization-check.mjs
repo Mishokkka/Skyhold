@@ -287,6 +287,34 @@ export async function checkSplitStorageCharacterization() {
     recoveryNext.meta.revision = 21;
     recoveryNext.holdings[0].name = "After interrupted write";
     recoveryNext.meta = interruptedMeta(recoveryPrevious, recoveryNext, { writeId: "forward-recovery" });
+    const previousGame = globalThis.game;
+    const mutedWarn = console.warn;
+    try {
+      for (const [isGM, age, mode, shouldWarn] of [
+        [false, 50, "forward", false], [false, 50, "rollback", false],
+        [false, 16000, "forward", true], [false, 50, "legacy-fallback", true],
+        [true, 50, "forward", true]
+      ]) {
+        globalThis.game = { user: { isGM } };
+        const warnings = [];
+        console.warn = (message) => warnings.push(message);
+        const pending = clone(recoveryNext);
+        pending.meta.storageCommit.startedAt = new Date(Date.now() - age).toISOString();
+        if (mode === "rollback") pending.holdings = recoveryPrevious.holdings;
+        if (mode === "legacy-fallback") pending.holdings[0].name = "Corrupt";
+        const replica = settingsHarness(pending, { legacy: mode === "legacy-fallback" ? recoveryPrevious : DEFAULT_SKYHOLD_DATA });
+        const view = createSkyholdSplitStorage({ settings: replica.settings }).getDataView();
+        const expected = mode === "forward" ? recoveryNext : recoveryPrevious;
+        assert.equal(view.meta.revision, expected.meta.revision);
+        assert.equal(view.holdings[0].name, expected.holdings[0].name);
+        assert.deepEqual(replica.writes, []);
+        assert.equal(warnings.length, Number(shouldWarn), `${mode}, GM=${isGM}, age=${age}`);
+        if (shouldWarn) assert.ok(warnings[0].includes(`recovery=${mode}`));
+      }
+    } finally {
+      globalThis.game = previousGame;
+      console.warn = mutedWarn;
+    }
     const forwardHarness = settingsHarness({
       meta: recoveryNext.meta,
       holdings: recoveryNext.holdings,

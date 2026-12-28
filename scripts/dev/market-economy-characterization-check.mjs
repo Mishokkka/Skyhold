@@ -22,6 +22,7 @@ import { composeMarketLocation, effectiveMarketLocations, marketLocationFactors 
 import { combineRouteEndpointFactor, hasReachableExternalMarketRoute, marketDirectionalFactors, requiresAirshipBetweenRegions } from "../engines/market/logistics.js";
 import { findCandidateHiredRoutes } from "../engines/transport/router.js";
 import { authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
+import { prepareTransportOptions } from "../apps/domains/transport-context.js";
 import { overlayMarketQuoteDemand, recoverMarketDemand } from "../engines/market/demand.js";
 import { overlayMarketQuoteStock, reserveMarketStock } from "../engines/market/stock.js";
 import { cancelTransportShipment } from "../workflows/transport/orders.js";
@@ -359,6 +360,29 @@ assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" &&
       market: { ...portMarket, outboundOffers: portMarket.outboundOffers.filter((row) => row.id === "base-grain") },
       logistics: { outboundPriceFactor: 1.4, demandFactor: 1, sameRegion: true } });
     assert.equal(resale.offers[0].unitPriceCopper, cap, "the same regional cap survives stock depletion for both roles");
+  }
+}
+for (const isGM of [true, false]) {
+  const fixture = transportFixture();
+  fixture.data.catalog.marketEconomy.organizations = [{
+    id: "independent-merchants", label: "Guild", active: true, visibility: "gm",
+    merchant: { enabled: true, countryShares: [{ countryId: "public", sharePct: 40 }] }
+  }];
+  const request = transportRequest(fixture, "a", {}, isGM);
+  const { quote } = prepareMarketAuthorityContext({ ...fixture, marketId: request.marketId, isGM });
+  const offers = quote.offers.filter((row) => row.resourceId === "test-freight");
+  assert.equal(offers.length, isGM ? 2 : 1);
+  assert.equal(new Set(offers.map((row) => row.id)).size, offers.length);
+  for (const offer of offers) {
+    const selections = { [offer.sourceOfferId]: offer.providerId };
+    assert.equal(groupMarketOffers(offers, selections)[0].selectedOffer.id, offer.id);
+    const quantities = { [offer.id]: 1 };
+    const cargo = selectMarketPurchaseCargo({ quote, quantities });
+    const checkout = prepareTransportOptions({ ...fixture, isGM, request: { ...request, quantities } });
+    assert.equal(checkout.options.regular.ok, true);
+    for (const lines of [cargo.lines, checkout.env.lines]) {
+      assert.deepEqual(lines.map((line) => [line.providerId, line.qty]), [[offer.providerId, 1]]);
+    }
   }
 }
 const groupedOffers = groupMarketOffers(allocationA.offers);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { performance } from "node:perf_hooks";
 import { transportFixture, transportRequest, transportHarness } from "./fixtures/transport-v2.mjs";
+import { hasReachableExternalMarketRoute } from "../engines/market/logistics.js";
 import { evaluateMarketTransportAvailability, prepareTransportContext, prepareTransportOptions } from "../apps/domains/transport-context.js";
 import { availableAuthorityMarkets, authorityMarketQuote, prepareMarketAuthorityContext } from "../apps/market/authority-context.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
@@ -18,6 +19,47 @@ import { storeProductionOutput } from "../engines/production/storage.js";
 import { cargoLoad, transportLoad } from "../engines/transport/quantities.js";
 import { planTransportChain } from "../engines/transport/planner.js";
 import { advanceTransportShipments, cancelTransportShipment } from "../workflows/transport/orders.js";
+
+{
+  for (const isGM of [true, false]) {
+    const fixture = transportFixture();
+    const { catalog } = fixture.data;
+    fixture.holding.special.ships.list = [];
+    catalog.transportV2.overrides = {};
+    catalog.marketEconomy.countries = ["north", "south"].map((id) => ({ id, label: id, active: true, visibility: "public" }));
+    const link = (regionId) => ({ regionId, distanceKm: 30, ursCost: 1, modes: ["caravan"] });
+    const regions = [
+      { value: "home", countryId: "north", marketLandmassId: "west", marketLinks: [link("via")] },
+      { value: "via", countryId: "north", marketLandmassId: "west", marketEnabled: false, marketLinks: [link("a")] },
+      { value: "a", countryId: "south", marketLandmassId: "west", marketLinks: [] }
+    ];
+    catalog.eventRegions = regions;
+    for (const region of regions) region.marketTransportModes = ["caravan"];
+    const request = transportRequest(fixture, "a", {}, isGM);
+    const banner = () => evaluateMarketTransportAvailability({ ...fixture, isGM,
+      market: prepareMarketAuthorityContext({ ...fixture, marketId: request.marketId, isGM }).market });
+    assert.match(banner().reason, /Продажа со склада доступна/);
+    regions[1].marketLandmassId = "";
+    regions[2].marketLandmassId = "east";
+    regions[2].countryId = "north";
+    for (const region of regions) region.marketTransportModes.push("airship");
+    for (const open of [false, true]) {
+      regions[1].marketEnabled = open;
+      regions[1].countryId = open ? "transit" : "north";
+      for (const air of [false, true]) {
+        regions[0].marketLinks[0].modes = air ? ["airship"] : ["caravan"];
+        regions[1].marketLinks[0].modes = air && !open ? ["airship"] : ["caravan"];
+        assert.equal(hasReachableExternalMarketRoute({ holding: fixture.holding, regions, isGM, accessLevel: 6,
+          countries: [{ id: "transit", active: false }], regionFactors: (region) => ({ enabled: region.marketEnabled !== false }) }), air);
+        assert.equal(banner().ok, air);
+        if (!air) assert.match(banner().reason, /воздушном корабле/);
+        const checkout = prepareTransportOptions({ ...fixture, request, isGM });
+        assert.equal(checkout.options.regular.ok, air);
+        assert.equal(checkout.options.charter.ok, air);
+      }
+    }
+  }
+}
 
 for (const [resourceId, qty, load] of [["live-cattle", 1, 10], ["live-poultry", 4, 1]]) {
   const fixture = transportFixture();

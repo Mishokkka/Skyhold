@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
+import { transportFixture, transportRequest } from "./fixtures/transport-v2.mjs";
 import { prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
 import { DisclosureState } from "../apps/common/disclosure-state.js";
 import { focusMarketOutboundOrder } from "../apps/market/outbound-focus.js";
@@ -151,6 +152,30 @@ class MarketRoot extends globalThis.EventTarget {
 
 const warnings = [];
 globalThis.ui = { notifications: { warn: (message) => warnings.push(message) } };
+for (const isGM of [true, false]) {
+  const fixture = transportFixture();
+  game.user = { id: isGM ? "gm" : "player", isGM };
+  data = fixture.data;
+  const app = new SkyholdMarketApp({ holdingId: fixture.holding.id });
+  app.marketId = transportRequest(fixture, "a", {}, isGM).marketId;
+  assert.equal(app._marketSnapshot().market.regionId, "a");
+  app.quantities = { stale: 1 };
+  app.outboundQuantities = { stale: 2 };
+  app.merchantSelections = { stale: "guild" };
+  const seq = app._quantityEditSeq;
+  data = structuredClone(data);
+  data.catalog.eventRegions.find((region) => region.value === "a").marketEnabled = false;
+  app._showTransport = () => assert.fail("checkout must not switch markets");
+  let render;
+  app.requestRender = (options) => { render = options; };
+  await app._onBuy();
+  assert.match(warnings.pop(), /Выбранный рынок больше недоступен/);
+  assert.deepEqual(render, { focus: false });
+  assert.deepEqual([app.quantities, app.outboundQuantities, app.merchantSelections], [{}, {}, {}]);
+  assert.equal(app._quantityEditSeq, seq + 1);
+  assert.equal(app._marketSnapshot().market.regionId, "home");
+}
+data = { catalog: {} };
 for (const gm of [true, false]) {
   for (const status of ["booked", "delivered"]) {
     const { context, app } = await contextFor({ gm, orders: [{ id: "existing-sale", status }] });

@@ -124,9 +124,16 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       this._marketCache = { data, userId, isGM, holding, economy, resources, markets, quotes: new Map(), availability: new Map() };
     }
     const { holding, economy, resources, markets, quotes, availability } = this._marketCache;
-    const market = markets.find((row) => row.id === this.marketId) ?? markets[0] ?? null;
+    const previousMarketId = this.marketId;
+    const market = markets.find((row) => row.id === previousMarketId) ?? markets[0] ?? null;
+    if (previousMarketId && market?.id !== previousMarketId) {
+      this.quantities = {};
+      this.outboundQuantities = {};
+      this.merchantSelections = {};
+      this._quantityEditSeq += 1;
+    }
+    this.marketId = market?.id ?? "";
     if (!market) return { data, holding, markets, market, quote: null, outbound: null, transportAvailability: null };
-    this.marketId = market.id;
     const canManageShips = Boolean(holding && holdingPermissionContext(holding).canManageShips);
     const availabilityKey = `${market.id}:${canManageShips ? 1 : 0}`;
     if (!quotes.has(market.id)) {
@@ -604,7 +611,13 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
     }
     this._buyOperationPending = true;
     try {
+      const requestedMarketId = this.marketId;
       const snapshot = this._marketSnapshot();
+      if (requestedMarketId && snapshot.market?.id !== requestedMarketId) {
+        ui.notifications?.warn?.("Выбранный рынок больше недоступен. Обновите выбор товаров.");
+        this.requestRender({ focus: false });
+        return;
+      }
       if (!holdingPermissionContext(snapshot.holding).canUseStorage) return;
       const effectiveRoomId = direction === "inbound" && this._selectedInboundLivestockState(snapshot.quote?.offers).onlyLivestock
         ? "outdoors"

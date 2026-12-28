@@ -116,7 +116,7 @@ export function evaluateMarketTransportAvailability({
     }
   }
 
-  if (direction === "inbound" && hasOverrides && evaluateMarketTransportAvailability({
+  if (direction === "inbound" && evaluateMarketTransportAvailability({
     data, holding, market, economy, isGM, canManageShips, direction: "outbound"
   }).ok) {
     return { ok: false, reason: "Доставка покупок в поселение недоступна. Продажа со склада доступна." };
