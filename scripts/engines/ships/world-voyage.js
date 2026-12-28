@@ -942,12 +942,16 @@ export function remitWorldShipFunds(holding, ship, {
   }
   const opId = operationId(suppliedOperationId);
   const clock = integer(clockQd, "время пересылки", 0, Number.MAX_SAFE_INTEGER);
+  const channel = String(quote?.channel ?? "");
+  if (!["courier", "bank"].includes(channel)) throw new Error("Неизвестный способ пересылки денег.");
+  const minAmountCopper = channel === "bank" ? 10_000 : 100;
   const amount = integer(quote?.amountCopper, "сумма пересылки", 1);
+  if (amount < minAmountCopper) {
+    throw new Error(`Минимальная сумма для способа «${channel === "bank" ? "Банковский перевод" : "Посыльный"}» — ${minAmountCopper / 100} З.`);
+  }
   const fee = integer(quote?.feeCopper ?? 0, "комиссия пересылки", 0);
   const totalDebit = integer(amount + fee, "списание за пересылку", 1);
   const delayQd = integer(quote?.delayQd, "задержка пересылки", 4, 100_000);
-  const channel = String(quote?.channel ?? "");
-  if (!["courier", "bank"].includes(channel)) throw new Error("Неизвестный способ пересылки денег.");
   const channelLabel = String(quote?.channelLabel ?? (channel === "bank" ? "Банковский перевод" : "Посыльный"));
   const from = endpoint(quote?.from ?? ship.location, "порт отправления");
   const distanceKm = finiteNumber(quote?.distanceKm ?? 0, "расстояние пересылки", 0, 1_000_000);

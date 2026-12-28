@@ -88,6 +88,7 @@ export function createShipViewState({ limit = DEFAULT_LIMIT } = {}) {
         scope = `bundle:${operation.shipId ?? ""}`;
       }
       if (operation.type === "adjust") scope = `funds:${operation.shipId || ""}`;
+      if (operation.type === "remit-home") scope = `remit:${operation.shipId ?? ""}`;
       if (operation.type === "crew") scope = `crew:${operation.shipId ?? ""}`;
       if (!scope) return;
       const prefix = `${holding}\u0000${scope}\u0000`;

@@ -1,4 +1,5 @@
 import { allResourceDefs } from "../../core/resources.js";
+import { formatShipMoney } from "../../core/ship-gold.js";
 import { normalizeMarketEconomy } from "../../data/market/economy.js";
 import { normalizeEventRegionOptions } from "../../data/random-events.js";
 import { stableDataHash } from "../../data/storage-commit.js";
@@ -553,9 +554,30 @@ export function quoteWorldShipReturn(data, holding, ship, { context = null } = {
 }
 
 export const SHIP_REMITTANCE_CHANNELS = Object.freeze({
-  courier: Object.freeze({ id: "courier", label: "Посыльный", feeBps: 500, feePercent: 5, minFeeCopper: 10, speedKmPerDay: 180 }),
-  bank: Object.freeze({ id: "bank", label: "Банковский перевод", feeBps: 300, feePercent: 3, minFeeCopper: 10, speedKmPerDay: 360 })
+  courier: Object.freeze({ id: "courier", label: "Посыльный", feeBps: 500, feePercent: 5, minFeeCopper: 10, minAmountCopper: 100, speedKmPerDay: 180 }),
+  bank: Object.freeze({ id: "bank", label: "Банковский перевод", feeBps: 300, feePercent: 3, minFeeCopper: 10, minAmountCopper: 10_000, speedKmPerDay: 360 })
 });
+
+export function worldShipRemittanceFeeCopper(amountCopper, specOrChannel = "courier") {
+  const spec = typeof specOrChannel === "string" ? SHIP_REMITTANCE_CHANNELS[String(specOrChannel ?? "")] : specOrChannel;
+  if (!spec) throw new Error("Неизвестный способ пересылки денег.");
+  const amount = Math.floor(Number(amountCopper));
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) return 0;
+  return Math.max(spec.minFeeCopper, money(amount * spec.feeBps / 10000));
+}
+
+/** Maximum integer amountCopper affordable within budgetCopper (amount + fee <= budgetCopper). */
+export function maxWorldShipRemittanceCopper(budgetCopper, specOrChannel = "courier") {
+  const spec = typeof specOrChannel === "string" ? SHIP_REMITTANCE_CHANNELS[String(specOrChannel ?? "")] : specOrChannel;
+  if (!spec) return 0;
+  const budget = Math.floor(Number(budgetCopper));
+  if (!Number.isSafeInteger(budget) || budget <= spec.minFeeCopper) return 0;
+  const feeFor = (amount) => Math.max(spec.minFeeCopper, Math.ceil(amount * spec.feeBps / 10000));
+  let amount = Math.min(budget - spec.minFeeCopper, Math.floor((budget * 10000) / (10000 + spec.feeBps)), 1_000_000_000);
+  while (amount > 0 && amount + feeFor(amount) > budget) amount -= 1;
+  while (amount < 1_000_000_000 && (amount + 1) + feeFor(amount + 1) <= budget) amount += 1;
+  return Math.max(0, amount);
+}
 
 function hasAvailableRemittanceBank(data, { isGM = true } = {}) {
   return (Array.isArray(data?.catalog?.banks) ? data.catalog.banks : [])
@@ -613,19 +635,24 @@ export function quoteWorldShipRemittance(data, holding, ship, { channel = "couri
   }
   const amount = Math.floor(Number(amountCopper));
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000_000) throw new Error("Укажите положительную сумму пересылки.");
+  if (amount < spec.minAmountCopper) {
+    throw new Error(`Минимальная сумма для способа «${spec.label}» — ${formatShipMoney(spec.minAmountCopper)}.`);
+  }
   const world = context ?? buildShipWorldContext(data, holding, { offerLocationIds: commandOfferLocations(ship) });
   if (!world.home) throw new Error("Не определена домашняя точка поселения.");
   const from = currentPort(world, ship, { allowClosed: true });
   const distanceKm = remittanceDistanceKm(world, from);
   if (distanceKm === null) throw new Error("Нет маршрута пересылки денег из этого порта в поселение.");
   const delayQd = Math.max(4, Math.ceil(Math.max(1, distanceKm) / spec.speedKmPerDay) * 4);
-  const feeCopper = Math.max(spec.minFeeCopper, money(amount * spec.feeBps / 10000));
+  const feeCopper = worldShipRemittanceFeeCopper(amount, spec);
   const totalDebitCopper = money(amount + feeCopper);
   return {
     channel: spec.id,
     channelLabel: spec.label,
     feeBps: spec.feeBps,
     feePercent: spec.feePercent,
+    minFeeCopper: spec.minFeeCopper,
+    minAmountCopper: spec.minAmountCopper,
     from: point(from),
     to: point(world.home),
     distanceKm,

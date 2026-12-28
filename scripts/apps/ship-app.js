@@ -18,6 +18,7 @@ import { ShipOrderPlanner } from "./ship-order-planner.js";
 import { shipHomeLocationContext } from "./domains/ship-home-location.js";
 import { placeShipHome } from "./domains/events/ship-home-events.js";
 import { navigateFromShip } from "./domains/ship-navigation.js";
+import { evaluateShipRemittanceDraft } from "./domains/ship-remittance-preview.js";
 import { tabKeyTarget } from "./common/tab-navigation.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -163,6 +164,11 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
         dispatchDelegatedAction(this, event, button, (delegated) => navigateFromShip(this, delegated));
         return;
       }
+      if (button && root.contains(button) && button.dataset.action === "ship-remit-preset") {
+        event.preventDefault();
+        this._applyRemittancePreset(button, root);
+        return;
+      }
       if (!button || !root.contains(button) || !SHIP_OPERATIONS.has(String(button.dataset.action ?? ""))) return;
       dispatchDelegatedAction(this, event, button, "_onShipOperation");
     }, listener);
@@ -170,8 +176,13 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
       const field = event.target;
       if (field?.matches?.("[data-field]")) dispatchDelegatedAction(this, event, field, "_onShipFieldChange");
       if (field?.matches?.("[data-ship-crew]")) this._syncCrewPicker(root);
+      if (field?.matches?.("[data-ship-remit-channel], [data-ship-remit-amount]")) this._syncRemittanceForm(root);
     }, listener);
     root.addEventListener("input", (event) => {
+      if (event.target?.matches?.("[data-ship-remit-amount]")) {
+        this._syncRemittanceForm(root);
+        return;
+      }
       const listSearch = event.target?.closest?.("[data-ship-order-search], [data-ship-roster-search]");
       if (listSearch) {
         const kind = listSearch.hasAttribute("data-ship-order-search") ? "order" : "roster";
@@ -188,6 +199,7 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
     if (search) search.value = this.crewSearch;
     this._filterCrewPicker(root);
     this._syncCrewPicker(root);
+    this._syncRemittanceForm(root);
     for (const kind of ["order", "roster"]) {
       const field = root.querySelector(`[data-ship-${kind}-search]`);
       if (field) field.value = this[`${kind}Search`];
@@ -251,6 +263,66 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
       if (!choice) continue;
       choice.textContent = field.checked ? choice.dataset.removeLabel : choice.dataset.addLabel;
     }
+  }
+
+  _syncRemittanceForm(root = this.element) {
+    const form = root?.querySelector?.("[data-ship-remit-form]");
+    if (!form) return null;
+    const channelSelect = form.querySelector("[data-ship-remit-channel]");
+    const amountInput = form.querySelector("[data-ship-remit-amount]");
+    const submitButton = form.querySelector('[data-action="ship-remit-home"]');
+    const previewNode = form.querySelector("[data-ship-remit-preview]");
+    const options = [...(channelSelect?.options ?? [])];
+    let selectedOption = options.find((opt) => String(opt.value) === String(channelSelect?.value ?? "")) ?? options[0] ?? null;
+    if (selectedOption?.disabled) {
+      const fallback = options.find((opt) => !opt.disabled);
+      if (fallback && channelSelect) {
+        channelSelect.value = fallback.value;
+        selectedOption = fallback;
+      }
+    }
+    const state = evaluateShipRemittanceDraft({
+      channel: String(channelSelect?.value ?? "courier"),
+      available: selectedOption ? !selectedOption.disabled : true,
+      disabledReason: String(selectedOption?.dataset?.disabledReason ?? ""),
+      rawAmount: String(amountInput?.value ?? ""),
+      walletCopper: Number(form.dataset.shipRemitWallet ?? 0),
+      portDebtCopper: Number(form.dataset.shipRemitDebt ?? 0),
+      reserveCopper: Number(form.dataset.shipRemitReserve ?? 0),
+      reserveKnown: form.dataset.shipRemitReserveKnown === "1",
+      calculationValid: form.dataset.shipRemitValid !== "0"
+    });
+    if (amountInput) {
+      amountInput.min = state.minAmountGold;
+      amountInput.placeholder = state.minAmountGold;
+    }
+    if (submitButton) submitButton.disabled = !state.valid;
+    for (const presetBtn of form.querySelectorAll?.("[data-ship-remit-preset]") ?? []) {
+      const kind = presetBtn.dataset.shipRemitPreset;
+      const canFill = kind === "above-reserve" ? state.canFillAboveReserve : state.canFillMax;
+      presetBtn.disabled = !canFill;
+    }
+    if (previewNode) {
+      previewNode.textContent = state.message;
+      previewNode.classList?.remove?.("is-muted", "is-ok", "is-warning", "is-error");
+      previewNode.classList?.add?.(`is-${state.tone}`);
+    }
+    return state;
+  }
+
+  _applyRemittancePreset(button, root = this.element) {
+    const state = this._syncRemittanceForm(root);
+    if (!state) return;
+    const targetCopper = button?.dataset?.shipRemitPreset === "above-reserve"
+      ? state.aboveReserveAmountCopper
+      : state.maxAmountCopper;
+    if (!Number.isSafeInteger(targetCopper) || targetCopper < state.minAmountCopper) return;
+    const amountInput = root?.querySelector?.("[data-ship-remit-amount]");
+    if (!amountInput) return;
+    amountInput.value = shipGoldInput(targetCopper);
+    if (typeof Event === "function") amountInput.dispatchEvent?.(new Event("input", { bubbles: true }));
+    this._syncRemittanceForm(root);
+    amountInput.focus?.({ preventScroll: true });
   }
 
   async _onShipFieldChange(event) {

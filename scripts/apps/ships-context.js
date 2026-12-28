@@ -15,6 +15,7 @@ import { gmShipClockBlockReason } from "../engines/ships/gm-override.js";
 import { prepareShipManagementState, shipTransportState } from "./domains/ship-management-state.js";
 import { prepareShipVoyagePresentation } from "./domains/ship-voyage-presentation.js";
 import { prepareShipFinancePresentation } from "./domains/ship-finance-presentation.js";
+import { buildShipRemittanceFormState, shipRemittanceUnavailableReason } from "./domains/ship-remittance-preview.js";
 import { shipPresentationTimelineQd } from "./domains/ship-command-availability.js";
 import { shipRemovalBlocker } from "../engines/ships/removal.js";
 import { formatShipMoney, formatShipMoneyHtml, shipGoldInput } from "../core/ship-gold.js";
@@ -507,9 +508,16 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     })() : null;
     const activeCargoTitle = ship.activeVoyage?.quote?.contract
       ? resolveCargoLabel(ship.activeVoyage.quote.contract, resourceLabels) : "";
-    const remittanceChannels = isWorld && data && !transport.busy && !management.commands.clockBlocked
+    const rawRemittanceChannels = isWorld && data && !transport.busy && !management.commands.clockBlocked
       ? worldShipRemittanceChannels(data, holding, ship, { context: worldContext, isGM: permissions.isGM }) : [];
-    const canRemitHome = Boolean(permissions.canManageShips && remittanceChannels.some((row) => row.available));
+    const canRemitHome = Boolean(permissions.canManageShips && rawRemittanceChannels.some((row) => row.available));
+    const remittanceForm = canRemitHome
+      ? buildShipRemittanceFormState({ channels: rawRemittanceChannels, moneySummary, onboardCopper: ship.onboardCopper ?? 0 })
+      : null;
+    const remittanceChannels = remittanceForm?.channels ?? rawRemittanceChannels;
+    const remittanceUnavailableReason = shipRemittanceUnavailableReason({
+      isWorld, atHome, canRemitHome, permissions, transport, management, ship
+    });
     const pendingRemittances = (ship.remittances ?? [])
       .filter((row) => row?.status === "in-transit")
       .map((row) => ({
@@ -586,6 +594,8 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
         : permissions.isGM && ship.status === "away",
       canRemitHome,
       remittanceChannels,
+      remittanceForm,
+      remittanceUnavailableReason,
       pendingRemittances,
       canDepart: Boolean(permissions.canManageShips && isLegacy && ship.status === "docked" && ship.condition === "ready" && quote && !ship.activeVoyage),
       canDepartOffer: Boolean(permissions.canManageShips && !transport.busy && !inTransit && !bundle && !ownSale && ship.condition === "ready" && (!isWorld || readiness.ready)),

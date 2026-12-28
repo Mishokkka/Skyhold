@@ -3,9 +3,10 @@ import { prepareShipsContext, prepareShipWindowContext } from "../apps/ships-con
 import { createShipViewState } from "../apps/ships-view-state.js";
 import { shipOperationIntent, ShipEventDomain } from "../apps/domains/events/ship-events.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
-import { departWorldShip } from "../engines/ships/world-voyage.js";
+import { departWorldShip, remitWorldShipFunds } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
-import { quoteWorldShipRelocation, quoteWorldShipReturn } from "../engines/ships/world-market.js";
+import { SHIP_REMITTANCE_CHANNELS, maxWorldShipRemittanceCopper, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, worldShipRemittanceFeeCopper } from "../engines/ships/world-market.js";
+import { evaluateShipRemittanceDraft, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
 import { shipMoneySummary } from "../engines/ships/summary.js";
 import { createShipOperationExecutor } from "../apps/ship-operation-executor.js";
 import { advanceTransportShipments } from "../workflows/transport/orders.js";
@@ -304,7 +305,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     f.ship.status = "away";
     f.ship.location = { kind: "market", id: "a", regionId: "a", label: "Порт А" };
     f.ship.timelineQd = 0;
-    f.ship.onboardCopper = 10000;
+    f.ship.onboardCopper = 20000;
     f.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
     const users = { gm: { id: "gm", isGM: true }, player: { id: "player", isGM: false } };
     let stored = structuredClone(f.data);
@@ -329,6 +330,19 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       expectedRevision: stored.meta.revision, channel: "bank", amountCopper: 2000, locationKind: "market", locationId: "a"
     }, { userId: "player", remote: true }), /нет открытых банков/);
 
+    // Courier below minimum (1 З = 100 М) is rejected
+    await assert.rejects(execute({
+      type: "remit-home", operationId: "remit-courier-too-small", holdingId: f.holding.id, shipId: f.ship.id,
+      expectedRevision: stored.meta.revision, channel: "courier", amountCopper: 99, locationKind: "market", locationId: "a"
+    }, { userId: "player", remote: true }), /Минимальная сумма.*Посыльный.*1 З/);
+
+    // Courier exact minimum (1 З = 100 М) quotes with minimum fee 10 М
+    const minCourierQuote = quoteWorldShipRemittance(stored, stored.holdings[0], stored.holdings[0].special.ships.list[0], {
+      channel: "courier", amountCopper: 100, isGM: false
+    });
+    assert.equal(minCourierQuote.feeCopper, 10, "courier at 1 З applies minimum fee 10 М");
+    assert.equal(minCourierQuote.totalDebitCopper, 110);
+
     // Courier channel works for authorized player (5% fee = 100 on 2000, debit 2100)
     const courierOp = {
       type: "remit-home", operationId: "remit-courier-1", holdingId: f.holding.id, shipId: f.ship.id,
@@ -338,14 +352,14 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     assert.equal(courierRes.ok, true);
     assert.equal(courierRes.feeCopper, 100, "courier fee is 5% of remitted amount");
     assert.equal(courierRes.totalDebitCopper, 2100);
-    assert.equal(courierRes.onboardCopper, 7900);
+    assert.equal(courierRes.onboardCopper, 17900);
     assert.ok(courierRes.delayQd >= 4, "remittance has positive distance delay");
     assert.equal(stored.holdings[0].storage.moneyCopper, 1000, "treasury is not credited before delivery date");
 
     // Exact replay with same operationId does not double-debit
     const replayRes = await execute(courierOp, { userId: "player", remote: true });
     assert.equal(replayRes.replay, true);
-    assert.equal(stored.holdings[0].special.ships.list[0].onboardCopper, 7900);
+    assert.equal(stored.holdings[0].special.ships.list[0].onboardCopper, 17900);
     assert.equal(stored.holdings[0].special.ships.list[0].remittances.length, 1);
 
     // Removal blocked while remittance is in transit
@@ -360,20 +374,29 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     }, { userId: "player", remote: true }), /Нет права/);
     stored.holdings[0].gm.playersCanManageShips = true;
 
-    // Hidden GM bank stays invisible to players, visible to GM; public bank unlocks 3% bank remittance for player
+    // Hidden GM bank stays invisible to players, visible to GM; public bank unlocks 3% bank remittance (min 100 З = 10000 М) for player
     stored.catalog.banks = [{ id: "gm-bank", name: "Тайный банк", active: true, visibility: "gm" }];
     await assert.rejects(execute({
       type: "remit-home", operationId: "remit-gm-bank-player", holdingId: f.holding.id, shipId: f.ship.id,
-      expectedRevision: stored.meta.revision, channel: "bank", amountCopper: 1000, locationKind: "market", locationId: "a"
+      expectedRevision: stored.meta.revision, channel: "bank", amountCopper: 10000, locationKind: "market", locationId: "a"
     }, { userId: "player", remote: true }), /нет открытых банков/);
     stored.catalog.banks.push({ id: "pub-bank", name: "Купеческий банк", active: true, visibility: "public" });
+    await assert.rejects(execute({
+      type: "remit-home", operationId: "remit-bank-too-small", holdingId: f.holding.id, shipId: f.ship.id,
+      expectedRevision: stored.meta.revision, channel: "bank", amountCopper: 9999, locationKind: "market", locationId: "a"
+    }, { userId: "player", remote: true }), /Минимальная сумма.*Банковский перевод.*100 З/);
+    assert.throws(() => remitWorldShipFunds(structuredClone(stored.holdings[0]), structuredClone(stored.holdings[0].special.ships.list[0]), {
+      operationId: "remit-direct-bank-too-small",
+      quote: { channel: "bank", channelLabel: "Банковский перевод", amountCopper: 5000, feeCopper: 150, delayQd: 4, from: { kind: "market", id: "a", regionId: "a", label: "Порт А" }, distanceKm: 100 },
+      clockQd: 0
+    }), /Минимальная сумма.*100 З/);
     const bankRes = await execute({
       type: "remit-home", operationId: "remit-bank-1", holdingId: f.holding.id, shipId: f.ship.id,
-      expectedRevision: stored.meta.revision, channel: "bank", amountCopper: 1000, locationKind: "market", locationId: "a"
+      expectedRevision: stored.meta.revision, channel: "bank", amountCopper: 10000, locationKind: "market", locationId: "a"
     }, { userId: "player", remote: true });
-    assert.equal(bankRes.feeCopper, 30, "bank fee is 3% of remitted amount");
-    assert.equal(bankRes.totalDebitCopper, 1030);
-    assert.equal(bankRes.onboardCopper, 6870);
+    assert.equal(bankRes.feeCopper, 300, "bank fee is 3% of remitted amount");
+    assert.equal(bankRes.totalDebitCopper, 10300);
+    assert.equal(bankRes.onboardCopper, 7600);
     assert.ok(bankRes.delayQd <= courierRes.delayQd, "bank remittance is at least as fast as courier");
 
     // Pending remittance view masks hidden GM port names for players (visibility lives on country)
@@ -402,7 +425,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     const report = { work: [], skipped: [], ledger: [], treasury: { spent: 0 } };
     const delivered = advanceWorldShipEconomy(stored.holdings[0], targetQd, report, (r, entry) => r.ledger.push(entry));
     assert.equal(delivered.remittances.length, 2);
-    assert.equal(stored.holdings[0].storage.moneyCopper, 1000 + 2000 + 1000, "exact remitted funds credited to settlement treasury");
+    assert.equal(stored.holdings[0].storage.moneyCopper, 1000 + 2000 + 10000, "exact remitted funds credited to settlement treasury");
     const transferEntries = report.ledger.filter((e) => e.meta?.internalTransfer && e.qty > 0);
     assert.ok(transferEntries.length >= 2);
     assert.doesNotMatch(report.work.join("\n"), /Тайная бухта/, "hidden port name must not leak into tenday report.work");
@@ -410,7 +433,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     // Repeated advance does not credit again
     const repeat = advanceWorldShipEconomy(stored.holdings[0], targetQd + 4, report, (r, entry) => r.ledger.push(entry));
     assert.equal(repeat.remittances.length, 0);
-    assert.equal(stored.holdings[0].storage.moneyCopper, 4000);
+    assert.equal(stored.holdings[0].storage.moneyCopper, 13000);
 
     // PR #68 Astra audit finding #2: lagging ship timelineQd=0 while settlement lastQd=40 sends remittance at lastQd=40 (never retroactively),
     // and catchUpShip delivery appends an internal transfer entry to holding.storage.log without leaking port name.
@@ -423,7 +446,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     }, { userId: "player", remote: true });
     assert.equal(laggedRes.arrivalQd, 40 + laggedRes.delayQd, "new remittance starts from current settlement date, not lagging ship timeline");
     assert.equal(laggedRes.deliveredRemittances, undefined, "new remittance is not retroactively delivered on send");
-    assert.equal(stored.holdings[0].storage.moneyCopper, 4000, "treasury unchanged until remittance arrivalQd");
+    assert.equal(stored.holdings[0].storage.moneyCopper, 13000, "treasury unchanged until remittance arrivalQd");
     const inTransitRow = stored.holdings[0].special.ships.list[0].remittances.find((row) => row.id === "remit-lagged-clock");
     assert.equal(inTransitRow?.status, "in-transit");
     assert.equal(inTransitRow?.sentAtQd, 40);
@@ -437,7 +460,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       expectedRevision: stored.meta.revision, locationKind: "market", locationId: "a"
     }, { userId: "gm", remote: false });
     assert.equal(returnRes.ok, true);
-    assert.ok(stored.holdings[0].storage.moneyCopper >= 5000, "catchUpShip delivers due remittance to treasury");
+    assert.ok(stored.holdings[0].storage.moneyCopper >= 14000, "catchUpShip delivers due remittance to treasury");
     const deliveredLogEntries = (stored.holdings[0].storage.log ?? []).slice(logCountBefore)
       .filter((row) => row.operationId === "remit-lagged-clock:deliver");
     assert.equal(deliveredLogEntries.length, 1, "catchUpShip writes exactly one storage log entry for delivered remittance");
@@ -505,6 +528,8 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       assert.ok(capturedConfirm, "ship-remit-home must open confirmation dialog for authorized player");
       assert.match(capturedConfirm.content, /меньше рекомендуемого запаса/,
         "confirmation dialog for ordinary foreign port dock must warn when remittance dips below return+idle reserve");
+      assert.match(capturedConfirm.content, /Комиссия \(5%\)/, "confirmation dialog uses unified 'Комиссия' terminology");
+      assert.doesNotMatch(capturedConfirm.content, /Пошлина/i, "confirmation dialog must not call remittance fee 'Пошлина'");
     } finally {
       globalThis.foundry = priorFoundry;
       globalThis.ui = priorUi;
@@ -587,5 +612,133 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     SkyholdData.view = priorView;
     game.user.isGM = priorGM;
   }
+}
+
+// Ship remittance UX polish: channel minimums (1 З courier / 100 З bank), exact max-amount math, live preview, unavailable reasons & draft cleanup.
+{
+  assert.equal(SHIP_REMITTANCE_CHANNELS.courier.minAmountCopper, 100);
+  assert.equal(SHIP_REMITTANCE_CHANNELS.bank.minAmountCopper, 10_000);
+  assert.equal(maxWorldShipRemittanceCopper(109, "courier"), 99);
+  assert.equal(maxWorldShipRemittanceCopper(110, "courier"), 100);
+  assert.equal(maxWorldShipRemittanceCopper(2100, "courier"), 2000);
+  assert.equal(maxWorldShipRemittanceCopper(10299, "bank"), 9999);
+  assert.equal(maxWorldShipRemittanceCopper(10300, "bank"), 10000);
+  for (const channel of ["courier", "bank"]) {
+    for (const budget of [11, 109, 110, 111, 209, 210, 211, 2099, 2100, 2101, 10299, 10300, 10301, 50000]) {
+      const maxAmt = maxWorldShipRemittanceCopper(budget, channel);
+      if (maxAmt > 0) {
+        assert.ok(maxAmt + worldShipRemittanceFeeCopper(maxAmt, channel) <= budget,
+          `max remittance ${maxAmt} + fee must fit in budget ${budget} (${channel})`);
+      }
+      assert.ok((maxAmt + 1) + worldShipRemittanceFeeCopper(maxAmt + 1, channel) > budget,
+        `max remittance ${maxAmt} must be tight for budget ${budget} (${channel})`);
+    }
+  }
+
+  const emptyState = evaluateShipRemittanceDraft({ channel: "courier", rawAmount: "", walletCopper: 5000, portDebtCopper: 100, reserveCopper: 1000, reserveKnown: true });
+  assert.equal(emptyState.valid, false);
+  assert.equal(emptyState.tone, "muted");
+  assert.equal(emptyState.canFillMax, true);
+  assert.equal(emptyState.canFillAboveReserve, true);
+  assert.match(emptyState.message, /Мин\. 1 З.*5% \(мин\. 1 С\)/);
+
+  const belowCourier = evaluateShipRemittanceDraft({ channel: "courier", rawAmount: "0.99", walletCopper: 5000 });
+  assert.equal(belowCourier.valid, false);
+  assert.equal(belowCourier.tone, "error");
+  assert.match(belowCourier.message, /Минимальная сумма.*1 З/);
+
+  const belowBank = evaluateShipRemittanceDraft({ channel: "bank", rawAmount: "99.99", walletCopper: 20000 });
+  assert.equal(belowBank.valid, false);
+  assert.equal(belowBank.tone, "error");
+  assert.match(belowBank.message, /Минимальная сумма.*100 З/);
+
+  const lowWalletBank = evaluateShipRemittanceDraft({ channel: "bank", rawAmount: "100", walletCopper: 10299 });
+  assert.equal(lowWalletBank.valid, false);
+  assert.equal(lowWalletBank.tone, "warning");
+  assert.equal(lowWalletBank.canFillMax, false);
+
+  const okCourier = evaluateShipRemittanceDraft({ channel: "courier", rawAmount: "20", walletCopper: 5000, portDebtCopper: 100, reserveCopper: 1000, reserveKnown: true });
+  assert.equal(okCourier.valid, true);
+  assert.equal(okCourier.tone, "ok");
+  assert.equal(okCourier.feeCopper, 100);
+  assert.equal(okCourier.totalDebitCopper, 2100);
+  assert.equal(okCourier.afterOnboardCopper, 2800);
+  assert.equal(okCourier.belowReserve, false);
+  assert.match(okCourier.message, /В казну: 20 З · комиссия 1 З · с борта 21 З/);
+
+  const warnReserve = evaluateShipRemittanceDraft({ channel: "courier", rawAmount: "40", walletCopper: 5000, portDebtCopper: 100, reserveCopper: 1000, reserveKnown: true });
+  assert.equal(warnReserve.valid, true);
+  assert.equal(warnReserve.tone, "warning");
+  assert.equal(warnReserve.belowReserve, true);
+  assert.match(warnReserve.message, /ниже запаса/);
+
+  const overBudget = evaluateShipRemittanceDraft({ channel: "courier", rawAmount: "49", walletCopper: 5000, portDebtCopper: 100 });
+  assert.equal(overBudget.valid, false);
+  assert.equal(overBudget.tone, "error");
+  assert.match(overBudget.message, /Недостаточно средств на борту/);
+
+  // Unavailable reasons in prepareShipWindowContext for player without permission, ship in transit, and ship at home
+  const priorGM = game.user.isGM;
+  const priorUsers = game.users;
+  const priorSocket = game.socket;
+  try {
+    game.users = [{ id: "gm", isGM: true, active: true }, { id: "player", isGM: false, active: true }];
+    game.socket = { emit() {} };
+    const fUi = worldMarketFixture();
+    fUi.holding.visibility = "public";
+    fUi.holding.gm.playersCanManageShips = false;
+    fUi.ship.status = "away";
+    fUi.ship.location = { kind: "market", id: "a", regionId: "a", label: "Порт А" };
+    fUi.ship.onboardCopper = 15000;
+    game.user.isGM = false;
+    const noPermRow = prepareShipWindowContext(fUi.holding, { data: fUi.data, shipId: fUi.ship.id }).rows[0];
+    assert.equal(noPermRow.canRemitHome, false);
+    assert.match(noPermRow.remittanceUnavailableReason, /не разрешил управление кораблями|правом на корабли/);
+
+    fUi.holding.gm.playersCanManageShips = true;
+    fUi.data.catalog.banks = [{ id: "pub-bank", name: "Купеческий банк", active: true, visibility: "public" }];
+    const allowedRow = prepareShipWindowContext(fUi.holding, { data: fUi.data, shipId: fUi.ship.id }).rows[0];
+    assert.equal(allowedRow.canRemitHome, true);
+    assert.equal(allowedRow.remittanceUnavailableReason, "");
+    assert.equal(allowedRow.remittanceChannels.find((c) => c.id === "courier").minAmountText, "1 З");
+    assert.equal(allowedRow.remittanceChannels.find((c) => c.id === "bank").minAmountText, "100 З");
+    assert.equal(allowedRow.remittanceChannels.find((c) => c.id === "courier").minFeeText, "1 С");
+
+    fUi.ship.activeVoyage = { id: "v-transit", awaitingOutcome: false, remainingQd: 4 };
+    const transitRow = prepareShipWindowContext(fUi.holding, { data: fUi.data, shipId: fUi.ship.id }).rows[0];
+    assert.equal(transitRow.canRemitHome, false);
+    assert.match(transitRow.remittanceUnavailableReason, /стоянки в чужом порту/);
+
+    assert.equal(shipRemittanceUnavailableReason({ isWorld: true, atHome: true, canRemitHome: false }), "",
+      "ship at home uses direct home transfer instead of unavailable remittance notice");
+  } finally {
+    game.user.isGM = priorGM;
+    game.users = priorUsers;
+    game.socket = priorSocket;
+  }
+
+  // Ship view state clears remit draft after successful remit-home operation
+  const remitViewState = createShipViewState();
+  const remitListeners = {};
+  const remitInput = {
+    type: "number", value: "", dataset: { shipDraft: "remit-amount" },
+    closest: (sel) => sel === "[data-ship-draft]" ? remitInput
+      : sel === "[data-ship-draft-scope]" ? { dataset: { shipDraftScope: `remit:${ship.id}` } }
+        : { dataset: { shipHoldingRoot: holding.id } }
+  };
+  const remitRoot = {
+    querySelectorAll: (sel) => sel === "[data-ship-draft]" ? [remitInput] : [],
+    addEventListener: (type, fn) => { remitListeners[type] = fn; }
+  };
+  remitViewState.bind(remitRoot);
+  remitInput.value = "25.00";
+  remitListeners.input({ target: remitInput });
+  remitInput.value = "";
+  remitViewState.bind(remitRoot);
+  assert.equal(remitInput.value, "25.00", "remit amount draft survives rerender before submit");
+  remitViewState.clearOperation({ type: "remit-home", holdingId: holding.id, shipId: ship.id });
+  remitInput.value = "";
+  remitViewState.bind(remitRoot);
+  assert.equal(remitInput.value, "", "remit amount draft is cleared after successful remittance");
 }
 console.log("Ship window: lightweight overview, selected detail, crew membership/drafts, GM reroll intent, stale settings guards, exact shortfalls and lazy load failure feedback passed.");

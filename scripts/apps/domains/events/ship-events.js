@@ -272,7 +272,7 @@ export const ShipEventDomain = {
         const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: holding.gm?.calendaria?.lastQd ?? 0 });
         const neededCopper = money.portDebtCopper + quote.totalDebitCopper;
         if ((ship.onboardCopper ?? 0) < neededCopper) {
-          throw new Error(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, пошлина и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
+          throw new Error(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, комиссия и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
         }
         const visibility = createMarketVisibility(data, { isGM });
         const fromLabel = visibility.pointLabel(quote.from, "Чужой порт");
@@ -283,7 +283,7 @@ export const ShipEventDomain = {
           classes: ["fbl-skyhold"],
           window: { title: `Пересылка денег: ${ship.name}` }, modal: true,
           yes: { label: "Переслать" }, no: { label: "Отмена" },
-          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Пошлина (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. Всего спишется с борта: ${formatShipMoneyHtml(quote.totalDebitCopper)}.</p><p>На борту останется примерно ${formatShipMoneyHtml(afterOnboard)}.</p>${reserveWarn}`
+          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Комиссия (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. Всего спишется с борта: ${formatShipMoneyHtml(quote.totalDebitCopper)}.</p><p>На борту останется примерно ${formatShipMoneyHtml(afterOnboard)}.</p>${reserveWarn}`
         })) { this._shipRetries.delete(key); return; }
       }
       if (type === "depart-bundle" && !planned) {
@@ -388,6 +388,7 @@ export const ShipEventDomain = {
     } finally {
       this._busyShips.delete(busyKey);
       button.disabled = false;
+      if (type === "remit-home") this._syncRemittanceForm?.();
     }
   }
 };
