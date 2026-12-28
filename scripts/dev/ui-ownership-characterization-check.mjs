@@ -251,6 +251,30 @@ export async function checkUiOwnership() {
     app.render();
     const reopened = app.requestRender(); await frame(); await reopened;
     assert.equal(renders, 2, "explicit reopening restores render scheduling");
+    const ClosingApp = RenderSchedulerMixin(class {
+      render() { this.count = (this.count ?? 0) + 1; }
+      async _onClose() {}
+      async _preClose({ cancel }) {
+        if (cancel === "throw") throw new Error("resident-draft-unsaved");
+        return !cancel;
+      }
+      async close(options) { if (await this._preClose(options)) await this._onClose(options); }
+    });
+    for (const cancel of [false, true, "throw"]) {
+      const window = new ClosingApp();
+      const pending = window.requestRender();
+      const closing = window.close({ cancel });
+      assert.equal(window.requestRender(), null);
+      assert.equal(requestFocusAwareRender(window), null);
+      if (cancel === "throw") await assert.rejects(closing, /resident-draft-unsaved/);
+      else await closing;
+      await frame(); await pending;
+      assert.equal(window.count, undefined);
+      if (cancel) {
+        const resumed = window.requestRender(); await frame(); await resumed;
+        assert.equal(window.count, 1);
+      }
+    }
     const frames = [];
     globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
     const race = new App();

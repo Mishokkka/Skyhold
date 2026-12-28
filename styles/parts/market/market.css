@@ -470,6 +470,12 @@
   white-space: nowrap;
 }
 
+.fbls-market-stock-total {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .fbls-market-line-total {
   justify-self: end;
   text-align: right;

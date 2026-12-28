@@ -311,6 +311,11 @@ assert.ok(allocationA.offers.some((row) => row.sourceOfferId === "base-grain" &&
     return { gmAlloc, playerAlloc };
   };
   const { gmAlloc, playerAlloc } = checkParity(quotedOffers, withSecretOrg);
+  const visibleGroup = groupMarketOffers(playerAlloc.offers).find(group => group.offers.length > 1);
+  const fullGroup = groupMarketOffers(gmAlloc.offers).find(group => group.sourceOfferId === visibleGroup.sourceOfferId);
+  assert.equal(visibleGroup.groupStock, visibleGroup.offers.reduce((sum, offer) => sum + offer.stock, 0));
+  assert.ok(fullGroup.groupStock > visibleGroup.groupStock);
+  assert.equal(groupMarketOffers([visibleGroup.selectedOffer])[0].groupStock, null);
   assert.ok(playerAlloc.offers.length > 0);
   assert.ok(gmAlloc.offers.some((row) => row.providerId === "secret-syndicate"), "GM must see hidden GM-only merchant offers");
   assert.equal(playerAlloc.offers.some((row) => row.providerId === "secret-syndicate"), false, "player must not see hidden GM-only merchant offers");

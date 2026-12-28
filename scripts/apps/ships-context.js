@@ -10,6 +10,7 @@ import { isMagnifiqueShip } from "../engines/ships/crew-roster.js";
 import { hasResidentSettlementWork, isResidentAway, isResidentRestingOnShip, residentShipAssignment } from "../data/resident-presence.js";
 import { shipCrewReadiness, shipWatchRiskReductionPercent } from "../engines/ships/crew-readiness.js";
 import { captainRiskTerms } from "../engines/ships/contract-economics.js";
+import { foreignPortRunway } from "./domains/ship-port-runway.js";
 import { shipMoneySummary, shipOutingSummary } from "../engines/ships/summary.js";
 import { gmShipClockBlockReason } from "../engines/ships/gm-override.js";
 import { prepareShipManagementState, shipTransportState } from "./domains/ship-management-state.js";
@@ -534,6 +535,10 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
       homeUpkeepCopperPerDay,
       homeUpkeepEnabled: ship.homeUpkeepEnabled !== false,
       homeIdleRunwayText,
+      foreignPortRunwayText: atForeignPort ? foreignPortRunway(ship, moneySummary) : "",
+      foreignPortRunwayWarning: Boolean(atForeignPort && moneySummary?.calculationValid
+        && Number(ship.portBilling?.dailyCopper ?? 0) > 0
+        && (moneySummary.walletCopper - moneySummary.portDebtCopper) < Number(ship.portBilling.dailyCopper) * 10),
       homeIdleRunwayTooltip,
       atHome, atForeignPort, locationLabel: ship.location?.kind === "transit" && visibility.routeHidden(ship.activeVoyage?.quote) ? "В пути"
         : visibility.pointLabel(ship.location, (atHome ? worldContext.home?.label : "В пути") || "—"),

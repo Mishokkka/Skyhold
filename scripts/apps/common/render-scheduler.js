@@ -71,7 +71,7 @@ function restoreScrollState(app = null, rows = []) {
 }
 
 export function requestApplicationRender(app, options = {}) {
-  if (!app || typeof app.render !== "function" || app._renderSchedulerClosed) return null;
+  if (!app || typeof app.render !== "function" || app._renderSchedulerClosed || app._renderSchedulerClosing) return null;
   const generation = app._renderSchedulerGeneration ?? 0;
 
   const nextOptions = {
@@ -158,7 +158,7 @@ export function requestFocusAwareRender(app, {
   shouldDefer = null,
   render = null
 } = {}) {
-  if (!app || app._renderSchedulerClosed) return null;
+  if (!app || app._renderSchedulerClosed || app._renderSchedulerClosing) return null;
   const root = app.element ?? null;
   const active = globalThis.document?.activeElement ?? null;
   const editingInside = Boolean(root?.contains?.(active) && isEditableFocusTarget(active));
@@ -202,18 +202,33 @@ export function RenderSchedulerMixin(Base) {
   return class RenderScheduledApplication extends Base {
     render(...args) {
       this._renderSchedulerClosed = false;
+      this._renderSchedulerClosing = false;
       clearDeferredFocusRender(this);
       return super.render(...args);
     }
 
-    async _onClose(options) {
-      this._renderSchedulerClosed = true;
+    _cancelScheduledRenders() {
       clearDeferredFocusRender(this);
       this._renderSchedulerGeneration = (this._renderSchedulerGeneration ?? 0) + 1;
       this._renderQueueState = null;
       this._queuedRenderPromise = null;
       this._queuedRenderOptions = null;
       this._renderRequestedDuringQueue = false;
+    }
+
+    async close(options = {}) {
+      this._renderSchedulerClosing = true;
+      this._cancelScheduledRenders();
+      try {
+        return await super.close(options);
+      } finally {
+        if (!this._renderSchedulerClosed) this._renderSchedulerClosing = false;
+      }
+    }
+
+    async _onClose(options) {
+      this._renderSchedulerClosed = true;
+      this._cancelScheduledRenders();
       return super._onClose(options);
     }
 

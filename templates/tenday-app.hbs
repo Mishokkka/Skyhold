@@ -102,6 +102,12 @@
               </label>
               <span>Если запасов не хватает, расчёт автоматически берёт ближайший доступный уровень; голод начинается только ниже 5 ед.</span>
             </div>
+            {{#if foodStock}}
+              <div class="fbls-tenday-contract-note fbls-cluster">
+                <span>Готовая еда: {{foodStock.readyFoodUnits}} ед. · Сырьё (нужна переработка): {{foodStock.rawFoodUnits}} ед.{{#if foodStock.excludedFoodUnits}} · Без авторасхода: {{foodStock.excludedFoodUnits}} ед.{{/if}}{{#if foodStock.requiredFoodUnits includeZero=true}} · Требуется: {{foodStock.requiredFoodUnits}} ед.{{/if}}</span>
+                {{#if foodStock.warnRaw}}<strong>Готовой еды не хватает. Сырьё ({{foodStock.rawFoodUnits}} ед.) без переработки не расходуется на рацион.</strong>{{/if}}
+              </div>
+            {{/if}}
             <div class="fbls-tenday-metrics">
               <article class="fbls-tenday-metric">
                 <i class="fa-solid fa-clock-rotate-left"></i><span>Время</span><strong>{{metrics.clock}}</strong><small>десятник №{{clock.afterPeriod}}</small>

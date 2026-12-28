@@ -268,6 +268,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
           lineText: formatCopperCurrencyCompact(totals.totalCopper),
           lineParts: copperCurrencyParts(totals.totalCopper),
           sourceOfferId: group.sourceOfferId,
+          groupStock: group.groupStock,
           providerChips: group.offers.map((offer) => {
             const quantity = Math.max(0, Math.min(Math.max(0, Number(offer.stock) || 0), Math.floor(Number(this.quantities[offer.id]) || 0)));
             const providerLabel = String(offer.providerLabel ?? "Продавец");
