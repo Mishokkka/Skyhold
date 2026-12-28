@@ -212,6 +212,16 @@ function checkEconomyContext() {
   ];
   const transitData = { catalog: { eventRegions: transitRegions } };
   assert.equal(politicsRouteAvailable(holding, transitData), false, "unknown transit landmass cannot bridge continents by caravan");
+  // An airship side-loop from the target market to a closed neighbor and back must not satisfy cross-landmass airship rules.
+  const loopRegions = [
+    { value: "a", countryId: "north", marketLandmassId: "north", marketLinks: [{ regionId: "b", ursCost: 1, modes: ["caravan"] }] },
+    { value: "b", countryId: "north", marketLandmassId: "", marketEnabled: false, marketLinks: [{ regionId: "c", ursCost: 1, modes: ["caravan"] }] },
+    { value: "c", countryId: "south", marketLandmassId: "south", marketTransportModes: ["caravan", "airship"], marketLinks: [{ regionId: "d", ursCost: 1, modes: ["airship"] }] },
+    { value: "d", countryId: "south", marketLandmassId: "south", marketEnabled: false, marketTransportModes: ["airship"], marketLinks: [{ regionId: "c", ursCost: 1, modes: ["airship"] }] }
+  ];
+  const loopHolding = { ...holding, gm: { modifiers: { marketConnectionsLevel: 6 } } };
+  assert.equal(politicsRouteAvailable(loopHolding, { catalog: { eventRegions: loopRegions } }), false, "an airship loop back to an already-visited market must not unlock Politics route");
+  assert.equal(findCandidateHiredRoutes({ holding: loopHolding, regions: loopRegions, market: { regionId: "c" }, direction: "outbound", accessLimit: 6 }).routes.length, 0, "V2 router must also reject an airship side-loop back to the target market");
   const transfer = {
     holding, accessLevel: 2, countries: [{ id: "transit", active: false }],
     regions: [transitRegions[0], { ...transitRegions[1], countryId: "transit", marketEnabled: true }, transitRegions[2]]

@@ -288,6 +288,10 @@ function findOptimalHiredRoute({
     pareto.set(key, kept);
   };
 
+  const hasVisited = (state, id) => {
+    for (let cursor = state; cursor; cursor = cursor.prev) if (cursor.node === id) return true;
+    return false;
+  };
   const endNeedsAirship = requiresAirshipBetweenRegions(byId.get(startId), byId.get(endId));
   const dominanceKey = (state) => `${state.node}|${state.mode}|${state.carrierKey}${endNeedsAirship ? `|${state.hasAirship}` : ""}`;
   heap.push({ node: startId, hasAirship: false, access: 0, stages: 0, primary: 0, secondary: 0, hops: 0, mode: "", carrierKey: "", prev: null, leg: null, extraLeg: null });
@@ -314,9 +318,8 @@ function findOptimalHiredRoute({
     for (const edge of graph.get(current.node) ?? []) {
       const nextAccess = current.access + edge.ursCost;
       if (nextAccess > maxAccess) continue;
-      // Never loop back to origin; strictly positive edge URS/cost/time + Pareto dominance on
-      // (node, mode, carrierKey) guarantees cycle-free states without pruning valid multimodal detours.
-      if (edge.to === startId) continue;
+      // Keep every route simple (cycle-free) so an airship side-loop cannot satisfy cross-landmass checks.
+      if (hasVisited(current, edge.to)) continue;
       const toRegion = byId.get(edge.to);
       if (!toRegion || regionHidden(edge.to)) continue;
       const toIsEnd = edge.to === endId;

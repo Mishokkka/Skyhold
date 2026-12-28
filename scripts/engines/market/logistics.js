@@ -159,8 +159,12 @@ export function hasReachableExternalMarketRoute({
   const floating = ["sky-island", "ship"].includes(String(holding?.type ?? ""));
   const localAirshipAvailable = Boolean(home.marketTransportModes?.includes("airship"));
   const carrierKeys = new Map();
+  const hasVisited = (state, id) => {
+    for (let cursor = state; cursor; cursor = cursor.prev) if (cursor.node === id) return true;
+    return false;
+  };
   const stateKey = ({ node, mode, carrierKey, hasAirship }) => `${node}|${mode}|${carrierKey}|${hasAirship ? 1 : 0}`;
-  const start = { node: homeId, mode: "", carrierKey: "", hasAirship: false, access: 0, hops: 0 };
+  const start = { node: homeId, mode: "", carrierKey: "", hasAirship: false, access: 0, hops: 0, prev: null };
   const bestAccess = new Map([[stateKey(start), 0]]);
   const queue = [start];
 
@@ -177,7 +181,7 @@ export function hasReachableExternalMarketRoute({
     for (const edge of graph.get(current.node) ?? []) {
       const nextAccess = current.access + edge.ursCost;
       if (nextAccess > maxAccess) continue;
-      if (edge.to === homeId || regionHidden(edge.to)) continue;
+      if (hasVisited(current, edge.to) || regionHidden(edge.to)) continue;
       const toRegion = byId.get(edge.to);
       if (!toRegion) continue;
       const modes = edgeAllowedTransportModes(edge, fromRegion, toRegion, { fromStop: true, toStop: true });
@@ -196,7 +200,7 @@ export function hasReachableExternalMarketRoute({
           if (closedTransit && (current.mode !== mode || current.carrierKey !== carrierKey)) continue;
           if (factors(edge.to).enabled !== false && !countryDisabled(edge.to)
             && (!requiresAirshipBetweenRegions(home, toRegion) || nextHasAirship)) return true;
-          const next = { node: edge.to, mode, carrierKey, hasAirship: nextHasAirship, access: nextAccess, hops: current.hops + 1 };
+          const next = { node: edge.to, mode, carrierKey, hasAirship: nextHasAirship, access: nextAccess, hops: current.hops + 1, prev: current };
           const nextKey = stateKey(next);
           if (nextAccess >= (bestAccess.get(nextKey) ?? Infinity)) continue;
           bestAccess.set(nextKey, nextAccess);
