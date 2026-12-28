@@ -4,7 +4,7 @@ import { createShipViewState } from "../apps/ships-view-state.js";
 import { shipOperationIntent, ShipEventDomain } from "../apps/domains/events/ship-events.js";
 import { formatShipMoney } from "../core/ship-gold.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
-import { departWorldShip, remitWorldShipFunds } from "../engines/ships/world-voyage.js";
+import { departWorldShip, homeRelocationShortageCopper, remitWorldShipFunds, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
 import { SHIP_REMITTANCE_CHANNELS, maxWorldShipRemittanceCopper, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, worldShipRemittanceFeeCopper } from "../engines/ships/world-market.js";
 import { evaluateShipRemittanceDraft, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
@@ -554,8 +554,32 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
         { code: "INSUFFICIENT_FUNDS", shortage: 17, message: "Insufficient funds", userMessage: message });
       home.holding.gm.calendaria.lastQd = 4;
       home.ship.portBilling = { scope: "home", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 10, carriedCopper: 0, chargedCopper: 0 };
-      for (const [treasury, expected] of [[home.holding.storage.moneyCopper, 27], [2, 5]]) {
+      // When ship timelineQd lags behind settlement lastQd, executor departs at worldShipTimelineQd (0), so no debt accrues yet.
+      home.ship.timelineQd = 0;
+      home.holding.storage.moneyCopper = offer.quote.recommendedBudgetCopper + offer.quote.preparationCopper - 3;
+      assert.equal(homeRelocationShortageCopper(home.holding, home.ship, offer.quote), 0,
+        "pre-departure shortage must use worldShipTimelineQd instead of settlement lastQd");
+      capturedConfirm = null;
+      game.user.isGM = true;
+      await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+      assert.deepEqual(errors, [], "lagging ship clock must not falsely block relocation dialog");
+      assert.ok(capturedConfirm, "relocation confirmation opens when ship timelineQd has no unpaid debt");
+      {
+        const draft = structuredClone(home.holding);
+        const draftShip = draft.special.ships.list[0];
+        const departed = departWorldShip(draft, draftShip, {
+          operationId: "lagging-clock", offer, clockQd: worldShipTimelineQd(draft, draftShip)
+        });
+        assert.equal(departed.ok, true, "executor departure succeeds at worldShipTimelineQd with zero extra copper");
+      }
+      // Once ship timelineQd catches up to 4, 10 copper of port debt accrues and is included in the full departure shortage.
+      home.ship.timelineQd = 4;
+      const offerAt4 = quoteWorldShipRelocation(home.data, home.holding, home.ship, "a");
+      const baseShortTreasury = offerAt4.quote.recommendedBudgetCopper + offerAt4.quote.preparationCopper - 3 - 17;
+      const fullDebtPlusDepartureShortage = (10 - 3 - 2) + offerAt4.quote.recommendedBudgetCopper + (offerAt4.quote.preparationCopper ?? 0);
+      for (const [treasury, expected] of [[baseShortTreasury, 27], [2, fullDebtPlusDepartureShortage]]) {
         home.holding.storage.moneyCopper = treasury;
+        capturedConfirm = null;
         const before = structuredClone(home.data);
         for (const isGM of [true, false]) {
           game.user.isGM = isGM;
@@ -565,9 +589,17 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
           assert.deepEqual(home.data, before);
         }
         const draft = structuredClone(home.holding);
-        const depart = () => departWorldShip(draft, draft.special.ships.list[0], { operationId: "home-debt", offer, clockQd: 4 });
-        if (treasury === 2) assert.equal(depart().shortageCopper, expected);
-        else assert.throws(depart, { code: "INSUFFICIENT_FUNDS", shortage: expected });
+        const depart = () => departWorldShip(draft, draft.special.ships.list[0], { operationId: "home-debt", offer: offerAt4, clockQd: 4 });
+        if (treasury === 2) {
+          assert.equal(depart().shortageCopper, 5, "direct departWorldShip still reports unpaid port debt shortage");
+        } else {
+          assert.throws(depart, { code: "INSUFFICIENT_FUNDS", shortage: expected });
+        }
+        const funded = structuredClone(home.holding);
+        funded.storage.moneyCopper += expected;
+        const fundedResult = departWorldShip(funded, funded.special.ships.list[0], { operationId: "home-debt-funded", offer: offerAt4, clockQd: 4 });
+        assert.equal(fundedResult.ok, true, "adding the reported shortage lets departure succeed in one top-up");
+        assert.equal(funded.storage.moneyCopper, 0);
       }
     } finally {
       globalThis.foundry = priorFoundry;

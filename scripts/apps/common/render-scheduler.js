@@ -71,7 +71,13 @@ function restoreScrollState(app = null, rows = []) {
 }
 
 export function requestApplicationRender(app, options = {}) {
-  if (!app || typeof app.render !== "function" || app._renderSchedulerClosed || app._renderSchedulerClosing) return null;
+  if (!app || typeof app.render !== "function" || app._renderSchedulerClosed) return null;
+  if (app._renderSchedulerClosing) {
+    const nextOptions = { force: true, ...(app._renderAfterAbortedClose ?? {}), ...options };
+    nextOptions.focus = Object.hasOwn(options ?? {}, "focus") ? options.focus : false;
+    app._renderAfterAbortedClose = nextOptions;
+    return null;
+  }
   const generation = app._renderSchedulerGeneration ?? 0;
 
   const nextOptions = {
@@ -158,7 +164,11 @@ export function requestFocusAwareRender(app, {
   shouldDefer = null,
   render = null
 } = {}) {
-  if (!app || app._renderSchedulerClosed || app._renderSchedulerClosing) return null;
+  if (!app || app._renderSchedulerClosed) return null;
+  if (app._renderSchedulerClosing) {
+    app._focusRenderAfterAbortedClose = { skipFocused, shouldDefer, render };
+    return null;
+  }
   const root = app.element ?? null;
   const active = globalThis.document?.activeElement ?? null;
   const editingInside = Boolean(root?.contains?.(active) && isEditableFocusTarget(active));
@@ -203,6 +213,9 @@ export function RenderSchedulerMixin(Base) {
     render(...args) {
       this._renderSchedulerClosed = false;
       this._renderSchedulerClosing = false;
+      this._renderSchedulerCloseDepth = 0;
+      this._renderAfterAbortedClose = null;
+      this._focusRenderAfterAbortedClose = null;
       clearDeferredFocusRender(this);
       return super.render(...args);
     }
@@ -217,17 +230,36 @@ export function RenderSchedulerMixin(Base) {
     }
 
     async close(options = {}) {
+      const queuedOptions = this._queuedRenderOptions
+        ?? (this._renderRequestedDuringQueue ? { force: true, focus: false } : null);
+      this._renderSchedulerCloseDepth = (this._renderSchedulerCloseDepth ?? 0) + 1;
       this._renderSchedulerClosing = true;
+      if (queuedOptions) {
+        this._renderAfterAbortedClose = { force: true, ...(this._renderAfterAbortedClose ?? {}), ...queuedOptions };
+      }
       this._cancelScheduledRenders();
       try {
         return await super.close(options);
       } finally {
-        if (!this._renderSchedulerClosed) this._renderSchedulerClosing = false;
+        this._renderSchedulerCloseDepth = Math.max(0, (this._renderSchedulerCloseDepth ?? 1) - 1);
+        if (this._renderSchedulerCloseDepth === 0) {
+          const abortedOptions = this._renderAfterAbortedClose;
+          const abortedFocusOptions = this._focusRenderAfterAbortedClose;
+          this._renderAfterAbortedClose = null;
+          this._focusRenderAfterAbortedClose = null;
+          this._renderSchedulerClosing = false;
+          if (!this._renderSchedulerClosed) {
+            if (abortedOptions) this.requestRender(abortedOptions);
+            else if (abortedFocusOptions) requestFocusAwareRender(this, abortedFocusOptions);
+          }
+        }
       }
     }
 
     async _onClose(options) {
       this._renderSchedulerClosed = true;
+      this._renderAfterAbortedClose = null;
+      this._focusRenderAfterAbortedClose = null;
       this._cancelScheduledRenders();
       return super._onClose(options);
     }

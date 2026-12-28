@@ -5,6 +5,7 @@ import { holdingPermissionContext } from "../../../data/holding-permissions.js";
 import { stableDataHash } from "../../../data/storage-commit.js";
 import { DEFENSE_SQUAD_CHANGED } from "../defense-operation-domain.js";
 import { resolveStorageRow } from "../../../engines/storage/row-identity.js";
+import { requestFocusAwareRender } from "../../common/render-scheduler.js";
 import { clone, makeId } from "../../../data/utils.js";
 import { escapeHtml, rollD6Pool } from "../../../core/helpers.js";
 import { normalizeEventRegionOptions, normalizeRandomEventTables, rollRandomEventTable } from "../../../data/random-events.js";
@@ -373,14 +374,14 @@ async function submitDefenseOperation(app, operation) {
   try {
     const result = await requestStorageOperation(operation);
     if (!result?.ok) {
-      if (result?.message === DEFENSE_SQUAD_CHANGED) app.requestRender({ focus: false });
+      if (result?.message === DEFENSE_SQUAD_CHANGED) requestFocusAwareRender(app, { skipFocused: true });
       return ui.notifications.warn(result?.message ?? DEFENSE_SQUAD_CHANGED);
     }
     if (app.activeHoldingId === operation.holdingId) app.activeTab = "defense";
     app.requestRender();
   } catch (error) {
     console.error("FBL Skyhold | Defense operation failed", error);
-    if (error.message === DEFENSE_SQUAD_CHANGED) app.requestRender({ focus: false });
+    if (error.message === DEFENSE_SQUAD_CHANGED) requestFocusAwareRender(app, { skipFocused: true });
     ui.notifications.warn(error.message || "Не удалось сохранить действие с обороной.");
   }
 }
@@ -403,7 +404,7 @@ async _onDeleteDefenseSquad(event) {
   const { holding, target } = context;
   const { row: squad } = resolveStorageRow(holding.gm?.defense?.squads, target.squadId);
   if (!squad || stableDataHash(squad) !== target.expectedSquadHash) {
-    this.requestRender({ focus: false });
+    requestFocusAwareRender(this, { skipFocused: true });
     return ui.notifications.warn(DEFENSE_SQUAD_CHANGED);
   }
   if (!await this._confirmAction("Расформировать отряд", `Расформировать «${escapeHtml(squad.name || "отряд")}»? Назначения будут сняты, комплект вооружения вернётся на склад.`)) return;

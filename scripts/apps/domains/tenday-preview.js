@@ -4,7 +4,7 @@ import { formatShipMoney } from "../../core/ship-gold.js";
 import { isFoodResource } from "../../engines/economy/food-consumption.js";
 import { shipMoneySummary } from "../../engines/ships/summary.js";
 
-export function foodStockPreview(holding, user, needed, deps) {
+export function foodStockPreview(holding, user, needed, deps, { availableBeforeConsumption = null, eaten = null } = {}) {
   const isGM = Boolean(user?.isGM);
   const hidden = hiddenStorageRoomIds(holding, isGM);
   let readyFoodUnits = 0, rawFoodUnits = 0, excludedFoodUnits = 0;
@@ -29,12 +29,16 @@ export function foodStockPreview(holding, user, needed, deps) {
       rawFoodUnits += qty;
     }
   }
+  const supplied = [availableBeforeConsumption, eaten]
+    .filter((value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)))
+    .map(Number);
+  const effectiveAvailable = supplied.length ? Math.max(...supplied) : readyFoodUnits;
   return {
     readyFoodUnits,
     rawFoodUnits,
     excludedFoodUnits,
     requiredFoodUnits: needed,
-    warnRaw: Number.isFinite(Number(needed)) && readyFoodUnits < needed && rawFoodUnits > 0
+    warnRaw: Number.isFinite(Number(needed)) && effectiveAvailable < Number(needed) && rawFoodUnits > 0
   };
 }
 
@@ -45,7 +49,7 @@ export function shipPortPreview(source, preview, data, user) {
   const rows = [];
   for (const ship of preview?.special?.ships?.list ?? []) {
     if (ship.navigationMode !== "world" || (!isGM && ship.visibility === "gm")) continue;
-    const foreign = ship.location?.kind === "market" && !ship.activeVoyage;
+    const foreign = ship.location?.kind === "market" && (!ship.activeVoyage || ship.activeVoyage.awaitingOutcome === true);
     const daily = foreign ? Number(ship.portBilling?.dailyCopper ?? 0) : 0;
     if (!daily && !ship.pendingPortBillCopper && !ship.portBilling) continue;
     const { portDebtCopper: debt, walletCopper: wallet, calculationValid } = shipMoneySummary(preview, ship,

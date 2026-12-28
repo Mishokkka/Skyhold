@@ -263,17 +263,43 @@ export async function checkUiOwnership() {
     for (const cancel of [false, true, "throw"]) {
       const window = new ClosingApp();
       const pending = window.requestRender();
+      const staleFrame = frame;
       const closing = window.close({ cancel });
       assert.equal(window.requestRender(), null);
       assert.equal(requestFocusAwareRender(window), null);
+      await staleFrame();
+      await pending;
+      assert.equal(window.count, undefined, "cancelled frame must not render during _preClose");
       if (cancel === "throw") await assert.rejects(closing, /resident-draft-unsaved/);
       else await closing;
-      await frame(); await pending;
-      assert.equal(window.count, undefined);
       if (cancel) {
+        await frame();
+        assert.equal(window.count, 1, "aborted close replays renders queued before or during close");
         const resumed = window.requestRender(); await frame(); await resumed;
-        assert.equal(window.count, 1);
+        assert.equal(window.count, 2);
+      } else {
+        assert.equal(window.count, undefined, "completed close discards queued renders");
       }
+    }
+    {
+      const window = new ClosingApp();
+      const closing = window.close({ cancel: true });
+      assert.equal(window.requestRender({ focus: false }), null);
+      await closing;
+      await frame();
+      assert.equal(window.count, 1, "render requested solely while close was vetoed still runs after abort");
+    }
+    {
+      let defer = true;
+      const window = new ClosingApp();
+      const closing = window.close({ cancel: true });
+      assert.equal(requestFocusAwareRender(window, { shouldDefer: () => defer }), null);
+      await closing;
+      assert.equal(window.count, undefined, "focus-aware render replayed after aborted close still respects shouldDefer");
+      defer = false;
+      const next = requestFocusAwareRender(window, { shouldDefer: () => defer });
+      await frame(); await next;
+      assert.equal(window.count, 1);
     }
     const frames = [];
     globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };

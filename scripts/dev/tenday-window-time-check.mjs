@@ -29,6 +29,12 @@ const { formatShipMoney } = await import("../core/ship-gold.js");
   const deps = FinanceEconomyDomain._foodConsumptionDependencies();
   assert.deepEqual(foodStockPreview(stock, { isGM: false }, 5, deps),
     { readyFoodUnits: 3, rawFoodUnits: 6, excludedFoodUnits: 4, requiredFoodUnits: 5, warnRaw: true });
+  assert.equal(foodStockPreview(stock, { isGM: false }, 5, deps, { availableBeforeConsumption: 5, eaten: 5 }).warnRaw, false,
+    "planned food production covering ration suppresses false raw-ingredients warning");
+  assert.equal(foodStockPreview(stock, { isGM: false }, 15, deps, { availableBeforeConsumption: 4, eaten: 15 }).warnRaw, false,
+    "multi-tenday batch covered by cumulative eaten units suppresses false raw-ingredients warning");
+  assert.equal(foodStockPreview(stock, { isGM: false }, 5, deps, { availableBeforeConsumption: 4, eaten: 4 }).warnRaw, true,
+    "shortfall after production still warns about unused raw ingredients");
   assert.equal(foodStockPreview(stock, { isGM: true }, 3, deps).rawFoodUnits, 56);
   assert.equal(foodStockPreview(stock, { isGM: true }, 3, deps).warnRaw, false);
   const homeShip = { id: "home-boat", name: "Home", navigationMode: "world", onboardCopper: 500,
@@ -55,6 +61,10 @@ const { formatShipMoney } = await import("../core/ship-gold.js");
   const [low] = shipPortPreview({}, after, markets, { isGM: false });
   assert.match(low.text, /следующий десятник/);
   assert.ok(low.text.includes(`Спишется: ${formatShipMoney(20)}`));
+  ship.activeVoyage = { id: "v-await", awaitingOutcome: true };
+  const [awaitingRow] = shipPortPreview({}, after, markets, { isGM: false });
+  assert.ok(awaitingRow, "foreign-port ship awaiting voyage outcome must still show port-runway forecast");
+  assert.match(awaitingRow.text, /следующий десятник/);
 }
 const { tendayWorkAttention, tendayProductionReportRows } = await import("../engines/production/projection.js");
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 1 }, qd: 40 }), "Десятник №2");

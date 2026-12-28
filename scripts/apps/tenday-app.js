@@ -504,7 +504,10 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const preview = phase === "preview" && currentHolding ? prepared?.preparedHolding : null;
     const activeUser = game?.user ?? { isGM };
     const foodStock = preview && typeof owner?._foodConsumptionDependencies === "function"
-      ? foodStockPreview(currentHolding, activeUser, report.food?.needed, owner._foodConsumptionDependencies()) : null;
+      ? foodStockPreview(currentHolding, activeUser, report.food?.needed, owner._foodConsumptionDependencies(), {
+        availableBeforeConsumption: report.food?.availableBeforeConsumption,
+        eaten: report.food?.eaten
+      }) : null;
     if (preview) attention.push(...shipPortPreview(currentHolding, preview, data, activeUser));
     const workAttention = isGM ? tendayWorkAttention(report, Number(prepared?.clock?.beforePeriod) || 0) : [];
     const status = resultStatus(prepared, phase);
