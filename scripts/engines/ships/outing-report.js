@@ -205,6 +205,14 @@ export function recordShipOutingFunds(ship, receipt = {}, { clockQd, reason = ""
   });
 }
 
+function completionQd(report, candidateQd) {
+  return Math.max(
+    integer(candidateQd, "время завершения"),
+    Number.isSafeInteger(report?.startedAtQd) ? report.startedAtQd : 0,
+    Number.isSafeInteger(report?.knownSinceQd) ? report.knownSinceQd : 0
+  );
+}
+
 /** Complete one leg; arrival home atomically moves currentOuting to lastOuting. */
 export function completeShipOutingLeg(ship, summary = {}) {
   const voyageId = id(summary?.id, "ID завершённого участка");
@@ -225,7 +233,7 @@ export function completeShipOutingLeg(ship, summary = {}) {
     next.lastCompletedLegId = voyageId;
     if (home && returned > next.returnedCopper) next.returnedCopper = returned;
     appendDetail(next, { kind: home ? "outing-complete" : "leg-complete", clockQd: arrivedAtQd, amountCopper: 0, reason: `${from} → ${to}` });
-    if (home) next.completedAtQd = arrivedAtQd;
+    if (home) next.completedAtQd = completionQd(next, arrivedAtQd);
   });
   if (!home) return report;
   ship.lastOuting = report;
@@ -242,7 +250,7 @@ export function settleShipOutingByGm(ship, { clockQd = 0, reason = "Ручное
       next.lastCompletedLegId = next.lastLegId;
     }
     appendDetail(next, { kind: "gm-override", clockQd: clock, amountCopper: 0, reason });
-    if (finish) next.completedAtQd = clock;
+    if (finish) next.completedAtQd = completionQd(next, clock);
   });
   if (!finish) return report;
   ship.lastOuting = report;

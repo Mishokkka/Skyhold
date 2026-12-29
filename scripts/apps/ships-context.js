@@ -12,6 +12,7 @@ import { shipCrewReadiness, shipWatchRiskReductionPercent } from "../engines/shi
 import { captainRiskTerms } from "../engines/ships/contract-economics.js";
 import { foreignPortRunway } from "./domains/ship-port-runway.js";
 import { shipMoneySummary, shipOutingSummary } from "../engines/ships/summary.js";
+import { worldShipPortDebtCopper } from "../engines/ships/world-voyage.js";
 import { gmShipClockBlockReason } from "../engines/ships/gm-override.js";
 import { prepareShipManagementState, shipTransportState } from "./domains/ship-management-state.js";
 import { prepareShipVoyagePresentation } from "./domains/ship-voyage-presentation.js";
@@ -519,8 +520,18 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const rawRemittanceChannels = isWorld && data && !transport.busy && !management.commands.clockBlocked
       ? worldShipRemittanceChannels(data, holding, ship, { context: worldContext, isGM: permissions.isGM }) : [];
     const canRemitHome = Boolean(permissions.canManageShips && rawRemittanceChannels.some((row) => row.available));
+    let remittancePortDebtCopper = moneySummary?.portDebtCopper ?? 0;
+    if (canRemitHome && moneySummary?.calculationValid) {
+      try { remittancePortDebtCopper = worldShipPortDebtCopper(ship, shipQd); }
+      catch (_error) { /* Keep moneySummary fallback when persisted port billing is malformed. */ }
+    }
     const remittanceForm = canRemitHome
-      ? buildShipRemittanceFormState({ channels: rawRemittanceChannels, moneySummary, onboardCopper: ship.onboardCopper ?? 0 })
+      ? buildShipRemittanceFormState({
+        channels: rawRemittanceChannels,
+        moneySummary,
+        portDebtCopper: remittancePortDebtCopper,
+        onboardCopper: ship.onboardCopper ?? 0
+      })
       : null;
     const remittanceChannels = remittanceForm?.channels ?? rawRemittanceChannels;
     const remittanceUnavailableReason = shipRemittanceUnavailableReason({

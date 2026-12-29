@@ -255,6 +255,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     this._operationToken = null;
     this._transportBusy = false;
     this._transportFields = {};
+    this._pendingFocusSelector = "";
     this._tendayClosed = false;
     this._dataHookId = globalThis.Hooks?.on?.("fblSkyholdDataChanged", () => this._onDataChanged());
     this._calendarHookId = globalThis.Hooks?.on?.("fblSkyholdCalendariaChanged", () => {
@@ -336,8 +337,17 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       && !this.prepared.calendariaGate?.snapshot?.available && [40, 80].includes(this.qd);
   }
 
+  _rememberControlFocus(selector) {
+    const doc = globalThis.document;
+    const active = doc?.activeElement;
+    if (active && active.isConnected && active !== doc?.body && active !== doc?.documentElement
+      && this.element && !this.element.contains?.(active)) return;
+    this._pendingFocusSelector = selector;
+  }
+
   _changePeriod(qd) {
     if (!this._canChoosePeriod() || ![40, 80].includes(qd) || qd === this.qd) return;
+    this._rememberControlFocus("[data-tenday-period]:not([disabled])");
     this.qd = qd;
     this.prepared = null;
     return this.prepare();
@@ -705,10 +715,25 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       if (!select || !root.contains(select) || this.phase !== "preview") return;
       const next = normalizeFoodRationUnits(select.value, this.rationUnitsPerResident ?? 10);
       if (next === this.rationUnitsPerResident) return;
+      this._rememberControlFocus("[data-tenday-ration]:not([disabled])");
       this.rationUnitsPerResident = next;
       this.prepared = null;
       this.prepare();
     }, { signal: controller.signal });
+    if (this._pendingFocusSelector && this.phase !== "loading") {
+      const selector = this._pendingFocusSelector;
+      this._pendingFocusSelector = "";
+      const doc = globalThis.document;
+      const active = doc?.activeElement;
+      const focusUnclaimed = !active || !active.isConnected || active === doc?.body
+        || active === doc?.documentElement || root.contains?.(active);
+      if (focusUnclaimed) {
+        const target = root.querySelector?.(selector);
+        if (target && target !== active && typeof target.focus === "function") {
+          target.focus({ preventScroll: true });
+        }
+      }
+    }
     focusApplicationContent(this, {
       root,
       options,
@@ -720,6 +745,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     event.preventDefault();
     const tab = String(element?.dataset?.tab ?? "summary");
     if (!TABS.some((row) => row.id === tab) || tab === this.activeTab) return;
+    this._pendingFocusSelector = "";
     this.activeTab = tab;
     this.requestRender({ focus: false });
   }
@@ -836,6 +862,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       return;
     }
     this.phase = "applying";
+    this._pendingFocusSelector = "";
     this.requestRender({ focus: false });
     try {
       const workflow = await this._getWorkflow();
@@ -897,6 +924,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     event.preventDefault();
     event.stopPropagation();
     if (this.constructor.transportSessions.has(this.holdingId)) return;
+    this._pendingFocusSelector = "";
     this.prepared = null;
     this.result = null;
     this.activeTab = "summary";
@@ -907,6 +935,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     this._tendayClosed = true;
     this._renderSchedulerClosed = true;
     this._operationToken = null;
+    this._pendingFocusSelector = "";
     return super.close(options);
   }
 

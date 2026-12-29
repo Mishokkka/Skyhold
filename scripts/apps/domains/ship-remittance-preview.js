@@ -35,10 +35,10 @@ export function shipRemittanceUnavailableReason({
 }
 
 /** Enrich remittance channels and form budget metadata for the ship finance template. */
-export function buildShipRemittanceFormState({ channels = [], moneySummary = null, onboardCopper = 0 } = {}) {
+export function buildShipRemittanceFormState({ channels = [], moneySummary = null, portDebtCopper: explicitPortDebtCopper = null, onboardCopper = 0 } = {}) {
   const calculationValid = moneySummary?.calculationValid !== false;
   const walletCopper = calculationValid ? Math.max(0, Math.floor(Number(moneySummary?.walletCopper ?? onboardCopper ?? 0))) : 0;
-  const portDebtCopper = calculationValid ? Math.max(0, Math.floor(Number(moneySummary?.portDebtCopper ?? 0))) : 0;
+  const portDebtCopper = calculationValid ? Math.max(0, Math.floor(Number(explicitPortDebtCopper ?? moneySummary?.portDebtCopper ?? 0))) : 0;
   const reserveKnown = Boolean(calculationValid && moneySummary?.reserveKnown);
   const reserveCopper = reserveKnown ? Math.max(0, Math.floor(Number(moneySummary?.reserveCopper ?? 0))) : 0;
   const maxBudgetCopper = Math.max(0, walletCopper - portDebtCopper);

@@ -7,7 +7,7 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { createMarketVisibility } from "../../../data/market/visibility.js";
-import { homeRelocationShortageCopper } from "../../../engines/ships/world-voyage.js";
+import { homeRelocationShortageCopper, worldShipPortDebtCopper, worldShipTimelineQd } from "../../../engines/ships/world-voyage.js";
 import { shipFundsShortage } from "../../../engines/ships/funds.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
 import { shipMoneySummary } from "../../../engines/ships/summary.js";
@@ -276,8 +276,9 @@ export const ShipEventDomain = {
           try { returnOffer = quoteWorldShipReturn(data, holding, ship, { context }); }
           catch (_error) { returnOffer = null; }
         }
-        const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: holding.gm?.calendaria?.lastQd ?? 0 });
-        const neededCopper = money.portDebtCopper + quote.totalDebitCopper;
+        const shipClockQd = worldShipTimelineQd(holding, ship);
+        const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: shipClockQd });
+        const neededCopper = worldShipPortDebtCopper(ship, shipClockQd) + quote.totalDebitCopper;
         if ((ship.onboardCopper ?? 0) < neededCopper) {
           throw new Error(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, комиссия и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
         }
