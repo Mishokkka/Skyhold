@@ -239,4 +239,120 @@ SkyholdBankApp.instances.clear(); SkyholdBankApp.sessions.clear();
   inFlightApp._busy = false;
   await inFlightApp.close();
 }
+// Audit Step 3 (B1): GM-only bank visibility must mask contract rows, payment, archive and even already-open confirmations for players.
+{
+  const priorUser = game.user;
+  const priorUsers = game.users;
+  const priorData = data;
+  try {
+    const secretBank = { ...structuredClone(BANK_PRESETS[0]), id: "shadow-bank", name: "Тайная Ложа", visibility: "gm",
+      offers: [{ ...structuredClone(BANK_PRESETS[0].offers[0]), id: "shadow-loan", name: "Тайный вексель" }],
+      depositOffers: [{ ...structuredClone(BANK_PRESETS[0].depositOffers[1]), id: "shadow-dep", name: "Тайный вклад" }] };
+    const publicBank = { ...structuredClone(BANK_PRESETS[1]), id: "open-bank", name: "Открытый банк", visibility: "public", active: false };
+    data = {
+      meta: { revision: 10 },
+      catalog: { banks: [secretBank, publicBank] },
+      holdings: [{
+        id: "village", name: "Поселение", visibility: "public", gm: { playersCanUseStorage: true }, storage: { moneyCopper: 10000 },
+        special: {
+          banking: {
+            relationships: {},
+            loans: [
+              { id: "loan-secret-active", bankId: "shadow-bank", bankName: "Тайная Ложа", offerId: "shadow-loan", offerName: "Тайный вексель", status: "active", originalPrincipalCopper: 1000, principalCopper: 1000, annualRateBps: 1000, termDays: 60, interestCopper: 0, interestRemainder: 0, elapsedQd: 0, paidCopper: 0 },
+              { id: "loan-secret-paid", bankId: "shadow-bank", bankName: "Тайная Ложа", offerId: "shadow-loan", offerName: "Тайный вексель", status: "paid", originalPrincipalCopper: 500, principalCopper: 0, annualRateBps: 1000, termDays: 60, interestCopper: 0, interestRemainder: 0, elapsedQd: 40, paidCopper: 500 },
+              { id: "loan-public-active", bankId: "open-bank", bankName: "Открытый банк", offerId: "estate", offerName: "Хозяйственный заём", status: "active", originalPrincipalCopper: 800, principalCopper: 800, annualRateBps: 700, termDays: 240, interestCopper: 0, interestRemainder: 0, elapsedQd: 0, paidCopper: 0 }
+            ],
+            deposits: [
+              { id: "dep-secret-active", bankId: "shadow-bank", bankName: "Тайная Ложа", offerId: "shadow-dep", offerName: "Тайный вклад", kind: "term", status: "active", originalPrincipalCopper: 1000, principalCopper: 1000, annualRateBps: 300, termDays: 60, interestCopper: 0, interestRemainder: 0, elapsedQd: 0, withdrawnCopper: 0 },
+              { id: "dep-secret-closed", bankId: "shadow-bank", bankName: "Тайная Ложа", offerId: "shadow-dep", offerName: "Тайный вклад", kind: "term", status: "closed", originalPrincipalCopper: 1000, principalCopper: 0, annualRateBps: 300, termDays: 60, interestCopper: 0, interestRemainder: 0, elapsedQd: 240, withdrawnCopper: 1007 }
+            ]
+          }
+        }
+      }]
+    };
+    const snapshotBefore = JSON.stringify(data.holdings[0].special.banking);
+    const player = { id: "player", isGM: false, active: true };
+    game.user = player;
+    game.users = [gm, player];
+
+    const playerApp = new SkyholdBankApp({ holdingId: "village" });
+    playerApp.requestRender = () => {};
+    Object.assign(playerApp._bankViewState, { tab: "contracts", contractKind: "loans", history: false, contractId: "loan-secret-active" });
+    const activeLoansCtx = await playerApp._prepareContext({});
+    assert.equal(activeLoansCtx.contracts.rows[0].bankName, "Скрытый банк");
+    assert.equal(activeLoansCtx.contracts.rows[0].offerName, "Скрытый заём");
+    assert.equal(activeLoansCtx.contracts.rows[1].bankName, "Открытый банк", "inactive public bank remains visible to player");
+    assert.equal(activeLoansCtx.contracts.payment.bankName, "Скрытый банк");
+    assert.equal(activeLoansCtx.contracts.payment.offerName, "Скрытый заём");
+    assert.equal(activeLoansCtx.contracts.payment.canReview, true);
+    playerApp._review();
+    const reviewCtx = await playerApp._prepareContext({});
+    assert.equal(reviewCtx.confirmation.bankName, "Скрытый банк");
+    assert.equal(reviewCtx.confirmation.name, "Скрытый заём");
+    assert.ok(!JSON.stringify(reviewCtx).includes("Тайная Ложа"));
+    assert.ok(!JSON.stringify(reviewCtx).includes("Тайный вексель"));
+    await action(playerApp, "bank-cancel");
+
+    // Archived loan & deposit for player must never disclose secret bank/offer names.
+    Object.assign(playerApp._bankViewState, { contractKind: "loans", history: true, contractId: "loan-secret-paid" });
+    const archivedLoanCtx = await playerApp._prepareContext({});
+    assert.equal(archivedLoanCtx.contracts.archived.bankName, "Скрытый банк");
+    assert.equal(archivedLoanCtx.contracts.archived.offerName, "Скрытый заём");
+    assert.ok(!JSON.stringify(archivedLoanCtx).includes("Тайная Ложа"));
+
+    Object.assign(playerApp._bankViewState, { contractKind: "deposits", history: true, contractId: "dep-secret-closed" });
+    const archivedDepCtx = await playerApp._prepareContext({});
+    assert.equal(archivedDepCtx.contracts.archived.bankName, "Скрытый банк");
+    assert.equal(archivedDepCtx.contracts.archived.offerName, "Скрытый вклад");
+    assert.ok(!JSON.stringify(archivedDepCtx).includes("Тайная Ложа"));
+    assert.ok(!JSON.stringify(archivedDepCtx).includes("Тайный вклад"));
+
+    // Live visibility flip while confirmation is already open must immediately mask stale confirmation labels.
+    publicBank.active = true;
+    Object.assign(playerApp._bankViewState, { tab: "borrow", amount: 1000, days: 60 });
+    await playerApp._prepareContext({});
+    playerApp._review();
+    assert.equal((await playerApp._prepareContext({})).confirmation.bankName, "Открытый банк");
+    publicBank.visibility = "gm";
+    data.meta.revision++;
+    const flippedBorrowCtx = await playerApp._prepareContext({});
+    assert.equal(flippedBorrowCtx.confirmationStale, true);
+    assert.equal(flippedBorrowCtx.canConfirm, false);
+    assert.equal(flippedBorrowCtx.confirmation.bankName, "Скрытый банк");
+    assert.equal(flippedBorrowCtx.confirmation.name, "Скрытый заём");
+    assert.equal(flippedBorrowCtx.confirmation.message, "", "hidden new-offer terms must not linger on a stale confirmation");
+    assert.ok(!JSON.stringify(flippedBorrowCtx).includes("Открытый банк"));
+    await action(playerApp, "bank-cancel");
+
+    // Same live flip while player holds open repayment confirmation on an existing loan.
+    publicBank.visibility = "public";
+    Object.assign(playerApp._bankViewState, { tab: "contracts", contractKind: "loans", history: false, contractId: "loan-public-active" });
+    await playerApp._prepareContext({});
+    playerApp._review();
+    assert.equal((await playerApp._prepareContext({})).confirmation.bankName, "Открытый банк");
+    publicBank.visibility = "gm";
+    data.meta.revision++;
+    const flippedRepayCtx = await playerApp._prepareContext({});
+    assert.equal(flippedRepayCtx.confirmationStale, true);
+    assert.equal(flippedRepayCtx.confirmation.bankName, "Скрытый банк");
+    assert.equal(flippedRepayCtx.confirmation.name, "Скрытый заём");
+    assert.ok(!JSON.stringify(flippedRepayCtx).includes("Открытый банк"));
+
+    // GM still sees real saved names for all secret & archived contracts.
+    game.user = gm;
+    const gmApp = new SkyholdBankApp({ holdingId: "village" });
+    gmApp.requestRender = () => {};
+    Object.assign(gmApp._bankViewState, { tab: "contracts", contractKind: "loans", history: false, contractId: "loan-secret-active" });
+    const gmActiveCtx = await gmApp._prepareContext({});
+    assert.equal(gmActiveCtx.contracts.rows[0].bankName, "Тайная Ложа");
+    assert.equal(gmActiveCtx.contracts.payment.offerName, "Тайный вексель");
+    assert.equal(JSON.stringify(data.holdings[0].special.banking), snapshotBefore, "masking never mutates saved world data");
+    await playerApp.close();
+    await gmApp.close();
+  } finally {
+    game.user = priorUser;
+    game.users = priorUsers;
+    data = priorData;
+  }
+}
 console.log("Bank window checks passed: review/staleness, editor validation/conflicts/drafts, GM/player/offline, first-contract payment, busy feedback and close/reopen retry.");

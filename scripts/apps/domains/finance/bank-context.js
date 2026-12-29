@@ -1,4 +1,4 @@
-import { bankState, bankLoanBalance, bankRelationship, quoteBankLoan, loanPrincipalForNet, loanInterestForDays, quoteBankRepayment } from "../../../engines/economy/banking.js";
+import { bankState, bankLoanBalance, bankRelationship, isBankVisibleToRole, resolveBankContractLabels, quoteBankLoan, loanPrincipalForNet, loanInterestForDays, quoteBankRepayment } from "../../../engines/economy/banking.js";
 import { quoteBankDeposit, quoteBankWithdrawal, depositInterestAtTerm } from "../../../engines/economy/bank-deposits.js";
 import { formatCopperCurrencyCompact as money } from "../../../core/currency.js";
 
@@ -14,7 +14,7 @@ export function prepareBankComparison({ data, holding, model, state, canTransact
   const valid = Number.isSafeInteger(amount) && amount > 0 && amount <= 100000000 && Number.isSafeInteger(days) && days >= 1 && days <= 2400;
   let rows = [];
   if (valid) for (const bank of model.banks) {
-    if (!bank.active || (!isGM && bank.visibility === "gm") || (state.query && !`${bank.name} ${bank.description}`.toLocaleLowerCase().includes(state.query.toLocaleLowerCase()))) continue;
+    if (!bank.active || !isBankVisibleToRole(bank, { isGM }) || (state.query && !`${bank.name} ${bank.description}`.toLocaleLowerCase().includes(state.query.toLocaleLowerCase()))) continue;
     for (const offer of (deposit ? bank.depositOffers : bank.offers)) {
       if (!offer.active) continue;
       const principal = deposit ? amount : loanPrincipalForNet(amount, offer.feeBps);
@@ -47,15 +47,21 @@ export function prepareBankComparison({ data, holding, model, state, canTransact
   return { ...page, rows: page.rows.map((row) => ({ ...row, selected: row.key === selected?.key })), selected,
     invalidInput: valid ? "" : "Укажите целую сумму от 1 до 100 000 000 ММ и срок от 1 до 2400 дней.", deposit };
 }
-export function prepareBankContracts({ holding, state, canTransact, blocked }) {
+export function prepareBankContracts({ holding, data = null, model = null, state, canTransact, blocked, isGM = false }) {
   const deposits = state.contractKind === "deposits", history = Boolean(state.history);
   const list = (deposits ? bankState(holding).deposits : bankState(holding).loans) ?? [];
-  const rows = list.filter((row) => history === (row.status === (deposits ? "closed" : "paid"))).map((row) => ({
-    ...row, deposits, rateText: pct(row.annualRateBps), storage: row.kind === "storage", termText: row.kind === "storage" ? "Свободный срок" : `${row.termDays} дн.`,
-    amountText: money(deposits ? (history ? row.withdrawnCopper : row.principalCopper) : history ? row.paidCopper : bankLoanBalance(row)),
-    amountLabel: history ? deposits ? "Возвращено в казну" : "Выплачено" : deposits ? "Основная сумма" : "Остаток долга",
-    statusText: history ? "Закрыт" : row.kind === "storage" ? "В любой момент" : row.status === "overdue" ? "Просрочен" : row.status === "matured" ? "Срок завершён" : `Осталось ${Math.max(0, (row.termDays * 4 - row.elapsedQd) / 4)} дн.`
-  }));
+  const rows = list.filter((row) => history === (row.status === (deposits ? "closed" : "paid"))).map((row) => {
+    const labels = resolveBankContractLabels(row, { data, model, isGM, deposits });
+    return {
+      ...row,
+      bankName: labels.bankName,
+      offerName: labels.offerName,
+      deposits, rateText: pct(row.annualRateBps), storage: row.kind === "storage", termText: row.kind === "storage" ? "Свободный срок" : `${row.termDays} дн.`,
+      amountText: money(deposits ? (history ? row.withdrawnCopper : row.principalCopper) : history ? row.paidCopper : bankLoanBalance(row)),
+      amountLabel: history ? deposits ? "Возвращено в казну" : "Выплачено" : deposits ? "Основная сумма" : "Остаток долга",
+      statusText: history ? "Закрыт" : row.kind === "storage" ? "В любой момент" : row.status === "overdue" ? "Просрочен" : row.status === "matured" ? "Срок завершён" : `Осталось ${Math.max(0, (row.termDays * 4 - row.elapsedQd) / 4)} дн.`
+    };
+  });
   const selected = rows.find((row) => row.id === state.contractId) ?? rows[0];
   const page = bankPage(rows, state.contractPage);
   let payment;

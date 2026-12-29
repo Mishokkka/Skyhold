@@ -3,7 +3,7 @@ import { requestMarketOperation, SkyholdData } from "../data/store.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { BANK_PRESETS, bankCatalog, normalizeBank, validateBankCatalog } from "../data/banks.js";
-import { bankState, bankTermsToken, prepareBankingModel, bankLoanBalance } from "../engines/economy/banking.js";
+import { bankState, bankTermsToken, prepareBankingModel, bankLoanBalance, resolveBankContractLabels } from "../engines/economy/banking.js";
 import { depositInterestAtTerm } from "../engines/economy/bank-deposits.js";
 import { prepareBankComparison, prepareBankContracts, bankEditorContext } from "./domains/finance/bank-context.js";
 import { stableDataHash } from "../data/storage-commit.js";
@@ -68,7 +68,7 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     const projected = deposits.reduce((n, row) => n + (row.kind === "term" ? depositInterestAtTerm(row.principalCopper, row.annualRateBps, row.termDays) : 0), 0);
     const borrow = this._bankViewState.tab === "borrow", deposit = this._bankViewState.tab === "deposit", contractsTab = this._bankViewState.tab === "contracts", admin = this._bankViewState.tab === "admin" && permissions.isGM;
     const comparison = borrow || deposit ? prepareBankComparison({ ...this._view, state: this._bankViewState, canTransact, blocked }) : null;
-    const contracts = contractsTab ? prepareBankContracts({ holding, state: this._bankViewState, canTransact, blocked }) : null;
+    const contracts = contractsTab ? prepareBankContracts({ holding, data, model, state: this._bankViewState, canTransact, blocked, isGM: permissions.isGM }) : null;
     const editor = admin ? bankEditorContext(this._draftBanks ?? model.banks, this._bankViewState) : null;
     if (comparison) this._bankViewState.page = comparison.page;
     if (contracts) this._bankViewState.contractPage = contracts.page;
@@ -81,11 +81,26 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     const confirmingInFlight = Boolean(this._confirmation && (this._busy || this.constructor.inFlight.has(this._confirmation.operation.operationId)));
     const confirmationStale = Boolean(this._confirmation && !confirmingInFlight
       && (this._confirmation.operation.sourceToken !== sourceToken || this._confirmation.operation.expectedRevision !== data.meta?.revision));
+    const confirmation = this._confirmation ? (() => {
+      const labels = resolveBankContractLabels({
+        bankId: this._confirmation.bankId,
+        bankName: this._confirmation.bankName,
+        offerId: this._confirmation.offerId,
+        offerName: this._confirmation.name
+      }, { data, model, isGM: permissions.isGM, deposits: Boolean(this._confirmation.deposits) });
+      const hideNewTerms = labels.hidden && ["bank-borrow", "bank-deposit"].includes(this._confirmation.operation?.type);
+      return {
+        ...this._confirmation,
+        bankName: labels.bankName,
+        name: labels.offerName,
+        ...(hideNewTerms ? { message: "" } : {})
+      };
+    })() : null;
     return { ...base, hasHolding: true, holdingName: holding.name, isGM: permissions.isGM, canTransact, blocked, busy: this._busy,
       readonlyMessage: !permissions.mayUseStorage ? "ГМ не разрешил распоряжаться казной этого поселения." : !canTransact ? permissions.authorityStatus.detail : "",
       state: this._bankViewState, sortRate: this._bankViewState.sort === "rate", borrow, deposit, contractsTab, admin, comparison, contracts, editor, dirty: Boolean(this._draftBanks), editorError: this._editorError,
       saveStatus: this._catalogStatus(), bankCount: model.banks.length, treasuryText: money(holding.storage?.moneyCopper), placedText: money(placed), projectedText: money(projected),
-      pending: Boolean(this._pendingOperation), confirmation: this._confirmation, confirmationStale, canConfirm: canTransact && !blocked && !confirmationStale,
+      pending: Boolean(this._pendingOperation), confirmation, confirmationStale, canConfirm: canTransact && !blocked && !confirmationStale,
       presets: BANK_PRESETS, history: this._bankViewState.history, loanContracts: this._bankViewState.contractKind === "loans", depositContracts: this._bankViewState.contractKind === "deposits" };
   }
   async _onRender(context, options) {
@@ -180,10 +195,11 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     if (!view?.canTransact) throw new Error("Операции с казной сейчас недоступны.");
     const product = ["borrow", "deposit"].includes(this._bankViewState.tab);
     const details = product ? prepareBankComparison({ ...view, state: this._bankViewState, canTransact: true, blocked: false }).selected
-      : prepareBankContracts({ holding: view.holding, state: this._bankViewState, canTransact: true, blocked: false }).payment;
+      : prepareBankContracts({ holding: view.holding, data: view.data, model: view.model, state: this._bankViewState, canTransact: true, blocked: false, isGM: view.isGM }).payment;
     if (!details?.canReview) throw new Error(details?.message || "Проверьте предложение и сумму операции.");
     const label = product ? this._bankViewState.tab === "borrow" ? "Получить заём" : "Разместить деньги" : details.deposits ? "Снять деньги со вклада" : "Внести платёж";
-    this._confirmation = { label, bankName: details.bankName, name: details.name ?? details.offerName,
+    this._confirmation = { label, bankId: details.bankId ?? "", offerId: details.offerId ?? "", deposits: Boolean(details.deposit ?? details.deposits),
+      bankName: details.bankName, name: details.name ?? details.offerName,
       message: details.early ? "Досрочное закрытие: начисленные проценты не выплачиваются." : details.terms,
       amountText: money(details.operation.amountCopper), totalText: details.totalText, treasuryAfterText: details.treasuryAfterText,
       receivedText: details.receivedText, interestText: details.interestText, feeText: details.feeText,
@@ -243,7 +259,7 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       if (action === "bank-history") { this._bankViewState.history = !this._bankViewState.history; this._bankViewState.contractId = ""; this._bankViewState.contractPage = 0; this._confirmation = null; }
       if (action === "bank-contract") { this._bankViewState.contractId = target.dataset.id; this._bankViewState.payment = null; this._confirmation = null; }
       if (action === "bank-payment-max") {
-        const payment = prepareBankContracts({ holding: this._view.holding, state: this._bankViewState }).payment;
+        const payment = prepareBankContracts({ holding: this._view.holding, data: this._view.data, model: this._view.model, state: this._bankViewState, isGM: this._view.isGM }).payment;
         this._bankViewState.contractId = payment.id; this._bankViewState.payment = payment.deposits ? payment.principalCopper : target.dataset.cash ? Math.min(bankLoanBalance(payment), this._view.holding.storage?.moneyCopper ?? 0) : bankLoanBalance(payment); this._confirmation = null;
       }
       if (action === "bank-review") { if (this._pendingOperation) throw new Error("Сначала повторите неподтверждённую операцию с тем же идентификатором."); this._review(); }

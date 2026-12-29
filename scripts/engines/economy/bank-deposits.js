@@ -1,4 +1,4 @@
-import { bankState, bankRelationship, prepareBankingModel } from "./banking.js";
+import { bankState, bankRelationship, isBankVisibleToRole, prepareBankingModel } from "./banking.js";
 
 const whole = (n) => Math.max(0, Math.floor(Number(n) || 0));
 const DENOMINATOR = 9600000n;
@@ -6,7 +6,7 @@ export const depositInterestAtTerm = (principal, rate, days) => Number(BigInt(pr
 export function quoteBankDeposit({ data, holding, bankId, offerId, amountCopper, isGM = true, model = prepareBankingModel(data, holding, { isGM }) } = {}) {
   const bank = model.byId.get(bankId), offer = bank?.depositOffers.find((row) => row.id === offerId && row.active);
   const amount = Number(amountCopper);
-  if (!bank?.active || (!isGM && bank.visibility === "gm") || !offer) return { ok: false, message: "Выберите доступное предложение вклада." };
+  if (!bank?.active || !isBankVisibleToRole(bank, { isGM }) || !offer) return { ok: false, message: "Выберите доступное предложение вклада." };
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 100000000) return { ok: false, message: "Укажите целую сумму вклада от 1 до 100 000 000 ММ." };
   if (amount > whole(holding.storage?.moneyCopper)) return { ok: false, message: "В казне недостаточно денег для размещения." };
   if (model.depositCount >= 100) return { ok: false, message: "Достигнут предел 100 открытых вкладов." };

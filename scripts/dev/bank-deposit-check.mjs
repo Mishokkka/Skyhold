@@ -5,7 +5,7 @@ import { bankTermsToken, quoteBankLoan, issueBankLoan, prepareBankingModel, loan
 import { quoteBankDeposit, openBankDeposit, advanceBankDeposits, quoteBankWithdrawal, withdrawBankDeposit } from "../engines/economy/bank-deposits.js";
 import { createBankOperationExecutor } from "../apps/bank-operation-executor.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
-import { prepareBankComparison, bankEditorContext } from "../apps/domains/finance/bank-context.js";
+import { prepareBankComparison, prepareBankContracts, bankEditorContext } from "../apps/domains/finance/bank-context.js";
 import { createEconomyHarness, makeHolding } from "./economy-characterization-check.mjs";
 import { formatCopperCurrencyCompact as money } from "../core/currency.js";
 import { checkBankWorkflowIntegration } from "./bank-workflow-integration-check.mjs";
@@ -198,9 +198,50 @@ export async function checkBankDeposits() {
     await assert.rejects(executor(req("bank-deposit", "player-gm-dep", {}, false), { userId: "player", remote: true }), { code: "invalid" });
     assert.equal((await executor(req("bank-borrow", "gm-secret-loan", {}, true), { userId: "gm" })).principalCopper, 1000);
     assert.equal((await executor(req("bank-deposit", "gm-secret-dep", {}, true), { userId: "gm" })).placedCopper, 1000);
-    // Existing contracts at a GM-only bank must still be serviceable by an authorized player.
+    // Existing contracts at a GM-only bank must still be serviceable by an authorized player,
+    // while hiding the bank and product names in both active and archived contract projections.
+    const activeLoanPlayer = prepareBankContracts({ holding: data.holdings[0], data, model: playerModel, state: { contractKind: "loans", history: false }, canTransact: true, blocked: false, isGM: false });
+    assert.equal(activeLoanPlayer.rows[0].bankName, "Скрытый банк");
+    assert.equal(activeLoanPlayer.rows[0].offerName, "Скрытый заём");
+    assert.equal(activeLoanPlayer.payment.bankName, "Скрытый банк");
+    assert.equal(activeLoanPlayer.payment.offerName, "Скрытый заём");
+    assert.equal(activeLoanPlayer.payment.canReview, true, "masked hidden-bank loan remains repayable by authorized player");
+    const activeLoanGm = prepareBankContracts({ holding: data.holdings[0], data, model: gmModel, state: { contractKind: "loans", history: false }, canTransact: true, blocked: false, isGM: true });
+    assert.equal(activeLoanGm.rows[0].bankName, BANK_PRESETS[0].name);
+    assert.equal(activeLoanGm.payment.offerName, BANK_PRESETS[0].offers[0].name);
+    const activeDepositPlayer = prepareBankContracts({ holding: data.holdings[0], data, model: playerModel, state: { contractKind: "deposits", history: false }, canTransact: true, blocked: false, isGM: false });
+    assert.equal(activeDepositPlayer.rows[0].bankName, "Скрытый банк");
+    assert.equal(activeDepositPlayer.rows[0].offerName, "Скрытый вклад");
+    assert.equal(activeDepositPlayer.payment.canReview, true, "masked hidden-bank deposit remains withdrawable by authorized player");
     assert.equal((await executor(req("bank-repay", "player-repay-gm", { loanId: "gm-secret-loan", amountCopper: 1000 }, false), { userId: "player", remote: true })).paidCopper, 1000);
     assert.equal((await executor(req("bank-withdraw", "player-withdraw-gm", { depositId: "gm-secret-dep", amountCopper: 1000 }, false), { userId: "player", remote: true })).receivedCopper, 1000);
+    // Archived loans/deposits from a GM-only bank must stay masked for players and unmasked for GM.
+    const archivedLoanPlayer = prepareBankContracts({ holding: data.holdings[0], data, model: playerModel, state: { contractKind: "loans", history: true }, canTransact: false, blocked: false, isGM: false });
+    assert.equal(archivedLoanPlayer.rows[0].bankName, "Скрытый банк");
+    assert.equal(archivedLoanPlayer.archived.bankName, "Скрытый банк");
+    assert.equal(archivedLoanPlayer.archived.offerName, "Скрытый заём");
+    assert.ok(!JSON.stringify(archivedLoanPlayer).includes(BANK_PRESETS[0].name));
+    assert.ok(!JSON.stringify(archivedLoanPlayer).includes(BANK_PRESETS[0].offers[0].name));
+    const archivedDepositPlayer = prepareBankContracts({ holding: data.holdings[0], data, model: playerModel, state: { contractKind: "deposits", history: true }, canTransact: false, blocked: false, isGM: false });
+    assert.equal(archivedDepositPlayer.rows[0].bankName, "Скрытый банк");
+    assert.equal(archivedDepositPlayer.archived.offerName, "Скрытый вклад");
+    assert.ok(!JSON.stringify(archivedDepositPlayer).includes(BANK_PRESETS[0].name));
+    assert.equal(prepareBankContracts({ holding: data.holdings[0], data, model: gmModel, state: { contractKind: "loans", history: true }, canTransact: false, blocked: false, isGM: true }).archived.bankName, BANK_PRESETS[0].name);
+    // Fail-closed default: calling prepareBankContracts without isGM/data/model never discloses saved names.
+    const defaultHidden = prepareBankContracts({
+      holding: { special: { banking: { loans: [{ id: "a", bankId: "secret-bank", bankName: "SECRET", offerName: "PRIVATE", status: "paid", paidCopper: 100, originalPrincipalCopper: 100, annualRateBps: 500, termDays: 60 }] } } },
+      state: { contractKind: "loans", history: true }, canTransact: false
+    });
+    assert.equal(defaultHidden.rows[0].bankName, "Скрытый банк");
+    assert.equal(defaultHidden.archived.offerName, "Скрытый заём");
+    assert.ok(!JSON.stringify(defaultHidden).includes("SECRET"));
+    assert.ok(!JSON.stringify(defaultHidden).includes("PRIVATE"));
+    // Deleting a bank from the catalog must not leak its saved name to players, while GM retains history.
+    data.catalog.banks = [];
+    const deletedPlayerModel = prepareBankingModel(data, data.holdings[0], { isGM: false });
+    const deletedArchivedPlayer = prepareBankContracts({ holding: data.holdings[0], data, model: deletedPlayerModel, state: { contractKind: "loans", history: true }, canTransact: false, blocked: false, isGM: false });
+    assert.equal(deletedArchivedPlayer.archived.bankName, "Скрытый банк");
+    assert.equal(prepareBankContracts({ holding: data.holdings[0], data, state: { contractKind: "loans", history: true }, canTransact: false, blocked: false, isGM: true }).archived.bankName, BANK_PRESETS[0].name);
   }
   await checkBankWorkflowIntegration();
   console.log("Bank deposit checks passed: storage, maturity, early closure, frozen terms, limits, rounding, authority/replay, failed writes, economy and large catalogs.");
