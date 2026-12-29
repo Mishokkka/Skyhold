@@ -1,8 +1,10 @@
+import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const MAX_CSS_FILE_LINES = 700;
 const ALLOWED_DUPLICATE_SELECTORS = new Set([
   ".fbl-skyhold-crew-editor",
   ".fbl-skyhold-resident-editor",
@@ -72,6 +74,54 @@ function extractRules(text) {
   return rules;
 }
 
+function extractSimpleCssRules(text) {
+  const rules = [];
+  const clean = stripComments(text);
+  const blocks = [];
+  let start = 0;
+  let quote = "";
+  let parentheses = 0;
+  for (let index = 0; index < clean.length; index += 1) {
+    const char = clean[index];
+    if (char === "\\") { index += 1; continue; }
+    if (quote) { if (char === quote) quote = ""; continue; }
+    if (char === "\"" || char === "'") { quote = char; continue; }
+    if (char === "(") { parentheses += 1; continue; }
+    if (char === ")") { parentheses -= 1; continue; }
+    if (parentheses) continue;
+    if (char === "{") {
+      if (blocks.length) blocks.at(-1).children = true;
+      blocks.push({ header: clean.slice(start, index).trim().replace(/\s+/g, " "), bodyStart: index + 1 });
+      start = index + 1;
+    } else if (char === "}") {
+      const block = blocks.pop();
+      if (block && !block.children) {
+        const declarations = clean.slice(block.bodyStart, index).trim().replace(/\s+/g, " ");
+        // Equal declarations under different media/container/layer conditions
+        // can be necessary overrides, especially after an intervening rule.
+        const context = blocks.map(({ header }) => header).join(" > ");
+        if (block.header && declarations) rules.push(`${context ? `${context} :: ` : ""}${block.header} { ${declarations} }`);
+      }
+      start = index + 1;
+    } else if (char === ";" && (!blocks.length || /^@(media|supports|container|layer)\b/.test(blocks.at(-1).header))) {
+      start = index + 1;
+    }
+  }
+  return rules;
+}
+
+function checkCssRuleExtraction() {
+  const responsive = extractSimpleCssRules("@media (max-width: 1080px) { .icon { display: none; } } @media (max-width: 860px) { .icon { display: grid; } } @media (max-width: 600px) { .icon { display: none; } }");
+  assert.equal(responsive.length, 3);
+  assert.equal(new Set(responsive).size, 3, "different responsive breakpoints must not be mistaken for duplicate rules");
+  for (const source of [".icon { display: none; } .icon { display: none; }", "@media (max-width: 600px) { .icon { display: none; } } @media (max-width: 600px) { .icon { display: none; } }"]) {
+    const rules = extractSimpleCssRules(source);
+    assert.equal(rules.length, 2);
+    assert.equal(new Set(rules).size, 1, "real duplicates must still be detected within the same conditional context");
+  }
+  assert.equal(extractSimpleCssRules("@import url(\"theme.css\"); .icon::after { content: \"}\"; }")[0], ".icon::after { content: \"}\"; }", "imports and quoted braces must not corrupt selector extraction");
+}
+
 function extractClassNames(text) {
   const classNames = new Set();
   for (const match of text.matchAll(/\.([_a-zA-Z]+[_a-zA-Z0-9-]*)/g)) classNames.add(match[1]);
@@ -79,26 +129,42 @@ function extractClassNames(text) {
 }
 
 function main() {
+  checkCssRuleExtraction();
   const allCssFiles = walk(path.join(root, "styles"), (file) => file.endsWith(".css"));
   const active = activeCssFiles();
   const includeAll = process.argv.includes("--all");
   const strict = process.argv.includes("--strict");
-  const cssFiles = includeAll ? allCssFiles : allCssFiles.filter((file) => active.has(file));
+  const cascadeCssFiles = includeAll ? allCssFiles : allCssFiles.filter((file) => active.has(file));
   const inactiveCssFiles = allCssFiles.filter((file) => !active.has(file));
   const nonCssFiles = walk(root, (file) => /\.(js|mjs|hbs|json|md)$/.test(file));
 
   let totalImportant = 0;
   const importantByFile = [];
+  const fileStats = [];
+  const sameFileDuplicates = [];
   const selectorLocations = new Map();
   const exactRules = new Map();
   const cssClasses = new Set();
 
-  for (const file of cssFiles) {
+  // Always enforce hygiene (!important, line budget, same-file exact duplicates)
+  // across every CSS file in styles/, independent of active-cascade analysis.
+  for (const file of allCssFiles) {
     const text = readFileSync(file, "utf8");
+    const lines = text.split(/\r?\n/).length;
     const important = (text.match(/!important/g) ?? []).length;
     totalImportant += important;
+    fileStats.push({ file, lines, important });
     if (important) importantByFile.push({ file, important });
 
+    const seenInFile = new Set();
+    for (const rule of extractSimpleCssRules(text)) {
+      if (seenInFile.has(rule)) sameFileDuplicates.push({ file: rel(file), rule });
+      seenInFile.add(rule);
+    }
+  }
+
+  for (const file of cascadeCssFiles) {
+    const text = readFileSync(file, "utf8");
     for (const className of extractClassNames(text)) cssClasses.add(className);
 
     for (const rule of extractRules(text)) {
@@ -110,6 +176,9 @@ function main() {
       exactRules.get(exactKey).push(rel(file));
     }
   }
+
+  fileStats.sort((a, b) => b.lines - a.lines || a.file.localeCompare(b.file));
+  const oversizedFiles = fileStats.filter((entry) => entry.lines > MAX_CSS_FILE_LINES);
 
   const projectText = nonCssFiles.map((file) => readFileSync(file, "utf8")).join("\n");
   const maybeUnused = [...cssClasses]
@@ -135,13 +204,30 @@ function main() {
 
   console.log("FBL Skyhold CSS audit");
   console.log("=====================");
-  console.log(`Scope: ${includeAll ? "all CSS files" : "manifest plus lazy runtime cascades"}`);
-  console.log(`CSS files: ${cssFiles.length}${includeAll ? "" : ` active, ${inactiveCssFiles.length} inactive/archive`}`);
+  console.log(`Scope: ${includeAll ? "all CSS files" : "all CSS files for hygiene; manifest plus lazy runtime cascades for cross-file/unused analysis"}`);
+  console.log(`CSS files: ${cascadeCssFiles.length}${includeAll ? "" : ` active, ${inactiveCssFiles.length} inactive/archive`} (${allCssFiles.length} total)`);
   console.log(`!important total: ${totalImportant}`);
+  console.log(`CSS files over ${MAX_CSS_FILE_LINES} lines: ${oversizedFiles.length}`);
+  console.log(`Exact duplicate rules within a file: ${sameFileDuplicates.length}`);
   console.log(`Duplicate selectors across files: ${actionableDuplicateSelectors.length} actionable, ${allowedDuplicateSelectors.length} allowed`);
   console.log(`Exact duplicate rules across files: ${exactDuplicates.length}`);
   console.log(`Maybe unused Skyhold classes: ${maybeUnused.length}`);
+  console.log(`Largest CSS files: ${fileStats.slice(0, 5).map((entry) => `${rel(entry.file)} (${entry.lines} lines)`).join(", ")}`);
   console.log("");
+
+  if (oversizedFiles.length) {
+    console.log(`Oversized CSS files (> ${MAX_CSS_FILE_LINES} lines):`);
+    for (const entry of oversizedFiles) console.log(`  ${entry.lines.toString().padStart(4)}  ${rel(entry.file)}`);
+    console.log("");
+  }
+
+  if (sameFileDuplicates.length) {
+    console.log("Exact duplicate rules within a file:");
+    for (const entry of sameFileDuplicates.slice(0, 12)) {
+      console.log(`  ${entry.file}  ${entry.rule.slice(0, 140)}${entry.rule.length > 140 ? "..." : ""}`);
+    }
+    console.log("");
+  }
 
   if (importantByFile.length) {
     console.log("Top !important files:");
@@ -191,7 +277,7 @@ function main() {
     console.log("Use --all to include archived CSS in duplicate and !important counts.");
   }
 
-  if (strict && (totalImportant || actionableDuplicateSelectors.length || exactDuplicates.length || maybeUnused.length)) {
+  if (strict && (totalImportant || oversizedFiles.length || sameFileDuplicates.length || actionableDuplicateSelectors.length || exactDuplicates.length || maybeUnused.length)) {
     console.error("\nCSS audit failed in strict mode.");
     process.exitCode = 1;
   }

@@ -18,6 +18,12 @@ const PENDING_CONSTRUCTION_OPERATIONS = new Map();
 const GM_WRITE_TIMEOUT_MS = 8_000;
 const COMPLETED_PLAYER_OPERATION_LIMIT = 256;
 
+const EXPECTED_DOMAIN_REJECTION_CODES = new Set([
+  COMMAND_ERROR.FORBIDDEN,
+  COMMAND_ERROR.CONFLICT,
+  COMMAND_ERROR.INVALID
+]);
+
 function resultForError(error, { operationId = "", revision = null } = {}) {
   return commandFailure({
     operationId,
@@ -26,6 +32,11 @@ function resultForError(error, { operationId = "", revision = null } = {}) {
     retryable: Boolean(error?.retryable),
     revision
   });
+}
+
+function logUnexpectedSocketFailure(label, error, command) {
+  if (!error?.unexpected && EXPECTED_DOMAIN_REJECTION_CODES.has(command?.code)) return;
+  console.error(label, error);
 }
 
 /**
@@ -479,8 +490,8 @@ export function createSkyholdSocketApi({
         result = await executeStorageOperation(payload.operation, { userId: senderId, remote: true });
         command = commandSuccess({ operationId: payload.requestId });
       } catch (error) {
-        console.error("FBL Skyhold | Failed to apply storage operation", error);
         command = resultForError(error, { operationId: payload.requestId });
+        logUnexpectedSocketFailure("FBL Skyhold | Failed to apply storage operation", error, command);
       }
       try {
         game.socket?.emit?.(`module.${MODULE_ID}`, {
@@ -531,11 +542,11 @@ export function createSkyholdSocketApi({
           result
         });
       } catch (error) {
-        console.error("FBL Skyhold | Failed to apply player market operation", error);
         const command = resultForError(error, {
           operationId,
           revision: error?.revision ?? safeCurrentRevision()
         });
+        logUnexpectedSocketFailure("FBL Skyhold | Failed to apply player market operation", error, command);
         game.socket?.emit?.(`module.${MODULE_ID}`, {
           type: "playerMarketOperationResponse",
           requestId: payload.requestId,
@@ -588,11 +599,11 @@ export function createSkyholdSocketApi({
           result
         });
       } catch (error) {
-        console.error("FBL Skyhold | Failed to apply player construction operation", error);
         const command = resultForError(error, {
           operationId,
           revision: error?.revision ?? safeCurrentRevision()
         });
+        logUnexpectedSocketFailure("FBL Skyhold | Failed to apply player construction operation", error, command);
         game.socket?.emit?.(`module.${MODULE_ID}`, {
           type: "playerConstructionOperationResponse",
           requestId: payload.requestId,
@@ -691,11 +702,11 @@ export function createSkyholdSocketApi({
           meta: saved.meta
         });
       } catch (error) {
-        console.error("FBL Skyhold | Failed to apply player patch request", error);
         const command = resultForError(error, {
           operationId,
           revision: error?.revision ?? safeCurrentRevision()
         });
+        logUnexpectedSocketFailure("FBL Skyhold | Failed to apply player patch request", error, command);
         game.socket?.emit?.(`module.${MODULE_ID}`, {
           type: "playerDataPatchResponse",
           requestId: payload.requestId,

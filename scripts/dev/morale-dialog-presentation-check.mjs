@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { renderMoraleDialog } from "../apps/domains/morale-dialog-presentation.js";
+import { moraleDialogOptions, renderMoraleDialog } from "../apps/domains/morale-dialog-presentation.js";
 
 const baseContext = {
   holdingName: "Лапута <небо>",
@@ -82,21 +81,18 @@ export function checkMoraleDialogPresentation() {
   ] });
   assert.match(leisureHtml, /мощность 15 × 75% = 11\.25 мест/, "GM can distinguish repeat attenuation from population coverage");
 
-  // Exercise the actual launch options: rendering HTML alone cannot detect a
-  // DialogV2 configuration that Foundry rejects before opening the window.
-  const navigationSource = readFileSync(new URL("../apps/domains/events/navigation-events.js", import.meta.url), "utf8");
-  const launchOptions = navigationSource.match(/await foundryDialogV2\(\)\.wait\((\{[\s\S]*?\n  \})\);/);
-  assert.ok(launchOptions, "morale dialog launch options must be covered");
-  const makeOptions = new Function("holding", "content", `return (${launchOptions[1]});`);
+  // Exercise the actual launch options exported for NavigationEventDomain:
+  // rendering HTML alone cannot detect a DialogV2 configuration that Foundry rejects.
   for (const content of [playerHtml, gmHtml]) {
-    const options = makeOptions({ name: "Лапута" }, content);
+    const options = moraleDialogOptions({ name: "Лапута" }, content);
+    assert.equal(options.window?.title, "Довольство — Лапута");
     assert.ok(Array.isArray(options.buttons) && options.buttons.length > 0, "Foundry DialogV2 requires at least one button even with a hidden footer");
     assert.ok(options.buttons.every((button) => button.action && button.label), "DialogV2 actions must have identifiers and labels");
     assert.equal(options.rejectClose, false, "closing with the window cross must resolve without rejection");
     assert.ok(options.classes.includes("fbl-skyhold-morale-dialog"), "the dialog must retain its footer-hiding shell style");
     assert.equal(options.content, content, "launch must preserve the permission-filtered content");
   }
-
+  assert.equal(moraleDialogOptions({}, "").window?.title, "Довольство — Поселение", "missing holding name must fall back cleanly");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

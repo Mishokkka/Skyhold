@@ -1141,6 +1141,42 @@ export async function checkArrivalsCharacterization() {
           tendayApp._toggleFullscreen();
           assert.deepEqual(tendayApp.position, normal);
         }
+        // U1 regression: fullscreen on narrow viewports (768x540) must fit strictly inside the viewport.
+        {
+          const prevW = globalThis.window.innerWidth;
+          const prevH = globalThis.window.innerHeight;
+          try {
+            globalThis.window.innerWidth = 768;
+            globalThis.window.innerHeight = 540;
+            const normal = { width: 700, height: 500, left: 24, top: 20 };
+            tendayApp.position = { ...normal };
+            tendayApp._toggleFullscreen();
+            assert.equal(tendayApp.fullscreen, true);
+            assert.ok(tendayApp.position.left >= 0 && tendayApp.position.top >= 0);
+            assert.ok(tendayApp.position.left + tendayApp.position.width <= 768, "fullscreen width must fit narrow viewport");
+            assert.ok(tendayApp.position.top + tendayApp.position.height <= 540, "fullscreen height must fit narrow viewport");
+            assert.equal(tendayApp.position.width, 736);
+            assert.equal(tendayApp.position.height, 508);
+            tendayApp._toggleFullscreen();
+            assert.deepEqual(tendayApp.position, normal, "exiting narrow fullscreen restores the prior normal frame");
+
+            // Fullscreen width matching DEFAULT_OPTIONS.position.width (940) must not be overridden back to the prior window width.
+            globalThis.window.innerWidth = 970;
+            globalThis.window.innerHeight = 240;
+            const resizedNormal = { width: 800, height: 500, left: 24, top: 20 };
+            tendayApp.position = { ...resizedNormal };
+            tendayApp._lastWindowFrame = { ...resizedNormal };
+            tendayApp._toggleFullscreen();
+            assert.equal(tendayApp.fullscreen, true);
+            assert.equal(tendayApp.position.width, 940, "fullscreen must apply available width even when it equals default width");
+            assert.equal(tendayApp.position.height, 210);
+            tendayApp._toggleFullscreen();
+            assert.deepEqual(tendayApp.position, resizedNormal, "exiting fullscreen restores prior resized width");
+          } finally {
+            globalThis.window.innerWidth = prevW;
+            globalThis.window.innerHeight = prevH;
+          }
+        }
         for (const [rendered, isConnected] of [[true, false], [false, true]]) {
           tendayApp.fullscreen = true;
           tendayApp.rendered = rendered;

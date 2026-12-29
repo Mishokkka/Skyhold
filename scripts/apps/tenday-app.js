@@ -729,11 +729,12 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       const vw = Number(globalThis.window?.innerWidth);
       const vh = Number(globalThis.window?.innerHeight);
       if (Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0 && typeof this.setPosition === "function") {
+        const margin = Math.min(16, Math.floor(Math.min(vw, vh) / 16));
         this.setPosition({
-          left: 16,
-          top: 16,
-          width: Math.max(820, Math.floor(vw - 32)),
-          height: Math.max(560, Math.floor(vh - 32))
+          left: margin,
+          top: margin,
+          width: Math.max(1, Math.floor(vw - margin * 2)),
+          height: Math.max(1, Math.floor(vh - margin * 2))
         });
       }
     } else {

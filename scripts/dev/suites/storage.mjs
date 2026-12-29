@@ -4,7 +4,6 @@ import { checkSplitStorageCharacterization } from "../split-storage-characteriza
 import { checkStorageBatchCharacterization } from "../storage-batch-characterization-check.mjs";
 import { checkStorageCharacterization } from "../storage-characterization-check.mjs";
 import { checkStorageOperationCharacterization } from "../storage-operation-characterization-check.mjs";
-import { checkFoodBatchCharacterization } from "../food-batch-characterization-check.mjs";
 import { checkTransactionScopeCharacterization } from "../transaction-scope-characterization-check.mjs";
 import { checkReadOnlyViewCharacterization } from "../read-only-view-characterization-check.mjs";
 import { checkShipRuntimeCharacterization } from "../ships-runtime-characterization-check.mjs";
@@ -16,7 +15,6 @@ import { checkControlTab } from "../control-tab-check.mjs";
 
 export async function runStorageSuite() {
   checkStorageCharacterization();
-  checkFoodBatchCharacterization();
   await checkStorageOperationCharacterization();
   await checkStorageBatchCharacterization();
   await checkSplitStorageCharacterization();

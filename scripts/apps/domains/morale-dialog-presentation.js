@@ -154,3 +154,15 @@ export function renderMoraleDialog(context = {}) {
     ${gmDetails}
   </div>`;
 }
+
+export function moraleDialogOptions(holding = {}, content = "") {
+  return {
+    classes: ["fbl-skyhold", "fbl-skyhold-morale-dialog"],
+    window: { title: `Довольство — ${holding?.name || "Поселение"}` },
+    position: { width: 760 },
+    content,
+    // DialogV2 requires an action even when this read-only window hides its footer.
+    buttons: [{ action: "close", label: "Закрыть" }],
+    rejectClose: false
+  };
+}

@@ -29,7 +29,10 @@ export function checkBuildingSocialEffects() {
     const result = app._buildingMoraleSummary(holding);
     assert.equal(result.total, expected);
     assert.equal(result.sources.reduce((sum, row) => sum + row.value, 0), expected);
-    assert.equal(app._reputationSummary(holding).total, 1, "Leisure repeats do not repeat reputation");
+    const reputation = app._reputationSummary(holding);
+    assert.equal(reputation.rawTotal, 1, "Leisure repeats do not repeat building reputation");
+    assert.equal(reputation.populationBonus, 2, "60 living residents contribute the +2 population reputation tier");
+    assert.equal(reputation.total, 3, "Leisure repeats do not increase total reputation");
     holding.buildings.list.reverse();
     assert.equal(app._buildingMoraleSummary(holding).total, expected, "Card order cannot change the total");
     holding.buildings.list.reverse();

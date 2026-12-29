@@ -350,8 +350,8 @@
 
 /* Step 5: Tenday Council fullscreen mode, arrivals tab badge, and guided step bar. */
 .fbl-skyhold-tenday-app.is-fullscreen {
-  max-width: none;
-  max-height: none;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
 }
 
 .fbl-skyhold-tenday-app.is-fullscreen .fbls-tenday-content {
@@ -363,7 +363,7 @@
 }
 
 .fbl-skyhold-tenday-app.is-fullscreen .fbls-arrivals-grid {
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
 }
 
 .fbls-tenday-hero-actions {
