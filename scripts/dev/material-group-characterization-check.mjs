@@ -397,6 +397,35 @@ assert.throws(() => normalizeCraftOperation({
   assert.ok(multiUnitRes, "multi-unit overlapping grouped demands must find the unique feasible bucket combination");
   assert.deepEqual(multiUnitRes.receipt.refundableInputs.map((r) => r.resourceId).sort(), ["bricks", "stone"]);
   assert.deepEqual(multiUnitRes.receipt.fuelConsumedOnStart.map((r) => r.resourceId).sort(), ["fuel-solid", "iron", "wood"]);
+
+  // 7. Astra scaled regression: min-cost max-flow solves larger multi-unit overlapping groups (12 timber + 18 hearth fuel)
+  // without state-cap exhaustion, and keeps primary OR fuel option instead of falsely falling back.
+  const scaledHolding = {
+    storage: {
+      resources: [
+        { id: "s1", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 6, batches: [{ id: "sb1", qty: 6, ageQd: 100 }] },
+        { id: "s2", resourceId: "stone", name: "Камень", categoryTag: "timber", roomId: "outdoors", qty: 6, batches: [{ id: "sb2", qty: 6, ageQd: 0 }] },
+        { id: "s3", resourceId: "bricks", name: "Кирпич", categoryTag: "timber", roomId: "outdoors", qty: 6, batches: [{ id: "sb3", qty: 6, ageQd: 0 }] },
+        { id: "s4", resourceId: "fuel-solid", name: "Уголь", roomId: "outdoors", qty: 6, batches: [{ id: "sb4", qty: 6, ageQd: 0 }] },
+        { id: "s5", resourceId: "iron", name: "Железо", categoryTag: "fuel.hearth", roomId: "outdoors", qty: 6, batches: [{ id: "sb5", qty: 6, ageQd: 0 }] }
+      ]
+    }
+  };
+  const scaledAnd = previewNextCraftConsumption(scaledHolding, {
+    recipe: { inputs: [{ resourceId: "group:timber", qty: 12 }], fuel: [{ resourceId: "group:fuel.hearth", qty: 18 }] }
+  }, { user: { isGM: true } });
+  assert.equal(scaledAnd.ok, true, "scaled 12-timber + 18-hearth-fuel overlap must succeed via min-cost max-flow");
+  assert.deepEqual(scaledAnd.inputs.map((r) => [r.resourceId, r.qty]).sort(), [["bricks", 6], ["stone", 6]]);
+  assert.deepEqual(scaledAnd.fuel.map((r) => [r.resourceId, r.qty]).sort(), [["fuel-solid", 6], ["iron", 6], ["wood", 6]]);
+  const scaledOr = previewNextCraftConsumption(scaledHolding, {
+    recipe: {
+      inputs: [{ resourceId: "group:timber", qty: 12 }],
+      fuel: [{ resourceId: "group:fuel.hearth", qty: 18 }, { resourceId: "iron", qty: 1 }],
+      fuelMode: "or"
+    }
+  }, { user: { isGM: true } });
+  assert.equal(scaledOr.ok, true);
+  assert.equal(scaledOr.fuel.reduce((sum, r) => sum + r.qty, 0), 18, "OR mode must use primary feasible fuel option instead of falsely falling back");
 }
 
 console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

@@ -628,10 +628,15 @@ try {
     const playerCandPublic = workforceCandidate(playerModelPublic, playerModelPublic.people[0], playerModelPublic.taskMap.get("wood::craft:logs"), service);
     assert.equal(playerCandPublic.effectiveLabor, 0.7, "player view combines public morale forecast (-10%) + public politics (-20%)");
 
-    // At -100% craft speed, auto-assign does not wastefully allocate labor.
+    // At -100% craft speed, auto-assign does not wastefully allocate labor (even when mandatory composition is configured).
     setPoliticsRuntimeEffects(slowHolding, { productionPercent: -70 });
     const haltedProposal = proposeWorkforceAssignments(slowHolding, slowDraft, service, { isGM: true });
     assert.equal(haltedProposal.changes.length, 0, "-100% craft speed must not assign dead labor");
+    slowHolding.buildings.list[0].workerProfile = { composition: [{ count: 1, backgrounds: ["Кузнец"] }] };
+    slowHolding.people.list[0].background = "Кузнец";
+    const haltedWithComposition = proposeWorkforceAssignments(slowHolding, slowDraft, service, { isGM: true });
+    assert.equal(haltedWithComposition.changes.length, 0, "-100% craft speed with mandatory specialist composition must not assign dead labor");
+    assert.ok(haltedWithComposition.skipped.some((line) => line.includes("0%")));
   }
   // 2. Periodic required livestock care (rabbits: 2 QD/tenday, dailyNeed=0) reports careGap, requiredGap, warnings and auto-assigns cleanly.
   {

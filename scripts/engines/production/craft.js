@@ -80,85 +80,96 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
   const exact = (row) => !grouped(row);
   const reserveGroupedTagged = (taggedDemands, targetDebits, pool) => {
     if (!taggedDemands.length) return { refundableInputs: [], fuelConsumedOnStart: [] };
-    const distinctCount = (demand) => new Set(
-      pool.filter((c) => c.available > 0 && c.matches.includes(demand.resourceId)).map((c) => c.eligibilityKey)
-    ).size;
-    // Order most-constrained grouped demands first (fewest matching available eligibility buckets),
-    // falling back to bounded backtracking by eligibility bucket when overlapping groups tie and conflict.
-    const ordered = [...taggedDemands].sort((a, b) => distinctCount(a.demand) - distinctCount(b.demand));
-    const tryOrder = (sequence) => {
-      const trialPool = pool.map((candidate) => ({ ...candidate }));
-      const trialDebits = new Map();
-      const refundableInputs = [];
-      const fuelConsumedOnStart = [];
-      for (const entry of sequence) {
-        const rows = reserve([entry.demand], trialDebits, trialPool);
+    // Exact min-cost max-flow over eligibility buckets -> grouped demands:
+    // quantity-independent, globally cheapest-first, FIFO tie-broken, never falsely blocks feasible stock.
+    const bucketMap = new Map();
+    for (const row of [...pool].sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))) {
+      if (row.available <= 0) continue;
+      if (!taggedDemands.some(({ demand }) => row.matches.includes(demand.resourceId))) continue;
+      const existing = bucketMap.get(row.eligibilityKey);
+      if (existing) existing.cap += row.available;
+      else bucketMap.set(row.eligibilityKey, {
+        key: row.eligibilityKey,
+        cap: row.available,
+        priceCost: row.sortPrice < Number.MAX_SAFE_INTEGER ? Math.min(row.sortPrice, 1e9) : 1e9,
+        matches: row.matches
+      });
+    }
+    const buckets = [...bucketMap.values()];
+    const B = buckets.length;
+    const D = taggedDemands.length;
+    const SRC = 0;
+    const SNK = B + D + 1;
+    const adj = Array.from({ length: SNK + 1 }, () => []);
+    const addEdge = (from, to, cap, cost) => {
+      const fwd = { to, rev: adj[to].length, cap, initCap: cap, cost };
+      const rev = { to: from, rev: adj[from].length, cap: 0, initCap: 0, cost: -cost };
+      adj[from].push(fwd);
+      adj[to].push(rev);
+      return fwd;
+    };
+    for (let b = 0; b < B; b++) addEdge(SRC, 1 + b, buckets[b].cap, buckets[b].priceCost * (B + 1) + b);
+    const demandEdges = Array.from({ length: D }, () => []);
+    let need = 0;
+    for (let d = 0; d < D; d++) {
+      const qty = taggedDemands[d].demand.qty;
+      need += qty;
+      addEdge(1 + B + d, SNK, qty, 0);
+      for (let b = 0; b < B; b++) {
+        if (!buckets[b].matches.includes(taggedDemands[d].demand.resourceId)) continue;
+        demandEdges[d].push({ bucketIndex: b, edge: addEdge(1 + b, 1 + B + d, Math.min(buckets[b].cap, qty), 0) });
+      }
+    }
+    let pushed = 0;
+    while (pushed < need) {
+      const dist = Array(SNK + 1).fill(Infinity);
+      const prevNode = Array(SNK + 1).fill(-1);
+      const prevEdge = Array(SNK + 1).fill(null);
+      const inQueue = Array(SNK + 1).fill(false);
+      dist[SRC] = 0;
+      const queue = [SRC];
+      inQueue[SRC] = true;
+      for (let head = 0; head < queue.length; head++) {
+        const u = queue[head];
+        inQueue[u] = false;
+        for (const edge of adj[u]) {
+          if (edge.cap <= 0) continue;
+          const nextDist = dist[u] + edge.cost;
+          if (nextDist < dist[edge.to]) {
+            dist[edge.to] = nextDist;
+            prevNode[edge.to] = u;
+            prevEdge[edge.to] = edge;
+            if (!inQueue[edge.to]) {
+              inQueue[edge.to] = true;
+              queue.push(edge.to);
+            }
+          }
+        }
+      }
+      if (!Number.isFinite(dist[SNK])) return null;
+      let aug = need - pushed;
+      for (let v = SNK; v !== SRC; v = prevNode[v]) aug = Math.min(aug, prevEdge[v].cap);
+      for (let v = SNK; v !== SRC; v = prevNode[v]) {
+        const edge = prevEdge[v];
+        edge.cap -= aug;
+        adj[v][edge.rev].cap += aug;
+      }
+      pushed += aug;
+    }
+    const refundableInputs = [];
+    const fuelConsumedOnStart = [];
+    for (let d = 0; d < D; d++) {
+      const entry = taggedDemands[d];
+      for (const { bucketIndex, edge } of demandEdges[d]) {
+        const used = edge.initCap - edge.cap;
+        if (!used) continue;
+        const rows = reserve([{ ...entry.demand, qty: used }], targetDebits, pool, { onlyEligibilityKey: buckets[bucketIndex].key });
         if (!rows) return null;
         if (entry.bucket === "fuel") fuelConsumedOnStart.push(...rows);
         else refundableInputs.push(...rows);
       }
-      for (let i = 0; i < pool.length; i++) pool[i].available = trialPool[i].available;
-      for (const [row, lots] of trialDebits) {
-        if (!targetDebits.has(row)) targetDebits.set(row, new Map());
-        const dest = targetDebits.get(row);
-        for (const [lotId, qty] of lots) dest.set(lotId, (dest.get(lotId) ?? 0) + qty);
-      }
-      return { refundableInputs, fuelConsumedOnStart };
-    };
-    const direct = tryOrder(ordered);
-    if (direct || ordered.length < 2) return direct;
-    // Bounded backtracking over eligibility-bucket combinations when overlapping groups conflict.
-    const demandKeys = ordered.map((entry) => [...new Set(
-      pool.filter((row) => row.available > 0 && row.matches.includes(entry.demand.resourceId))
-        .sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))
-        .map((row) => row.eligibilityKey)
-    )]);
-    let states = 0;
-    const MAX_STATES = 128;
-    const backtrack = (index, remainingQty, minKeyIndex, curPool, curDebits, curRef, curFuel) => {
-      if (index === ordered.length) return { pool: curPool, debits: curDebits, refundableInputs: curRef, fuelConsumedOnStart: curFuel };
-      if (++states > MAX_STATES) return null;
-      const entry = ordered[index];
-      const keys = demandKeys[index];
-      const availByKey = new Map();
-      for (const row of curPool) {
-        if (row.available > 0 && row.matches.includes(entry.demand.resourceId)) {
-          availByKey.set(row.eligibilityKey, (availByKey.get(row.eligibilityKey) ?? 0) + row.available);
-        }
-      }
-      let totalRemainingAvail = 0;
-      for (let i = minKeyIndex; i < keys.length; i++) totalRemainingAvail += availByKey.get(keys[i]) ?? 0;
-      if (totalRemainingAvail < remainingQty) return null;
-      for (let i = minKeyIndex; i < keys.length; i++) {
-        const bucketKey = keys[i];
-        const bucketAvail = availByKey.get(bucketKey) ?? 0;
-        if (!bucketAvail) continue;
-        const maxTake = Math.min(remainingQty, bucketAvail);
-        for (let take = maxTake; take >= 1; take--) {
-          const nextPool = curPool.map((c) => ({ ...c }));
-          const nextDebits = new Map([...curDebits].map(([row, lots]) => [row, new Map(lots)]));
-          const rows = reserve([{ ...entry.demand, qty: take }], nextDebits, nextPool, { onlyEligibilityKey: bucketKey });
-          if (!rows) continue;
-          const nextRef = entry.bucket === "input" ? [...curRef, ...rows] : curRef;
-          const nextFuel = entry.bucket === "fuel" ? [...curFuel, ...rows] : curFuel;
-          const left = remainingQty - take;
-          const solved = left === 0
-            ? backtrack(index + 1, ordered[index + 1]?.demand.qty ?? 0, 0, nextPool, nextDebits, nextRef, nextFuel)
-            : backtrack(index, left, i + 1, nextPool, nextDebits, nextRef, nextFuel);
-          if (solved) return solved;
-        }
-      }
-      return null;
-    };
-    const solved = backtrack(0, ordered[0].demand.qty, 0, pool, new Map(), [], []);
-    if (!solved) return null;
-    for (let i = 0; i < pool.length; i++) pool[i].available = solved.pool[i].available;
-    for (const [row, lots] of solved.debits) {
-      if (!targetDebits.has(row)) targetDebits.set(row, new Map());
-      const dest = targetDebits.get(row);
-      for (const [lotId, qty] of lots) dest.set(lotId, (dest.get(lotId) ?? 0) + qty);
     }
-    return { refundableInputs: solved.refundableInputs, fuelConsumedOnStart: solved.fuelConsumedOnStart };
+    return { refundableInputs, fuelConsumedOnStart };
   };
   const reserveSet = (inputs, fuel, pool, targetDebits) => {
     const hasGroups = groups.length > 0;

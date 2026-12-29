@@ -388,6 +388,12 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
     const candidates = model.people.filter((person) => !personIds || personIds.includes(person.id))
       .map((person) => workforceCandidate(model, person, task, service))
       .sort((a, b) => b.efficiency - a.efficiency || a.dailyRate - b.dailyRate || a.id.localeCompare(b.id));
+    const eligibleFree = candidates.filter((c) => !c.reason && c.free > 0);
+    if (qd === null && !task.need && !effectMinimum && task.effectiveNeed > 0
+      && eligibleFree.length > 0 && eligibleFree.every((c) => Math.round(c.effectiveLabor * WORK_UNITS_PER_QD) <= 0)) {
+      skipped.push(`${task.name}: текущая эффективность труда 0% — назначение не продвинет задачу`);
+      continue;
+    }
     let coreIds = new Set();
     if (qd === null && task.building) {
       const existingTeam = task.building?.activation?.anyWorkingFunction === true
