@@ -712,6 +712,47 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
   assert.equal(gmHorseConfirmed.ok, true);
   assert.equal(operation(horseTest, stables.id, "horses").orders.slaughterQty, 1);
   assert.equal(operation(horseTest, stables.id, "horses").orders.allowZeroYieldSlaughter, true);
+
+  // Astra review regressions:
+  // 4b. Unconfirmed zero-yield order must not become authorized via unrelated configure field edits,
+  //     and instance-edit.patch must require confirmation before authorizing zero-yield horse culling.
+  const unapprovedStables = building("stables-unapproved", [{ id: "horses", kind: "livestock", speciesId: "horses",
+    herd: { adults: 3, breedingMales: 0 }, orders: { slaughterQty: 1, slaughterBreedingMales: 0, shearQty: 0 } }]);
+  const unapprovedTest = fixture(holding([unapprovedStables]));
+  await unapprovedTest.run(unapprovedTest.command("production", "configure", unapprovedStables.id,
+    { operationId: "horses", patch: { feedingMode: "stored" } }), "gm");
+  assert.equal(operation(unapprovedTest, unapprovedStables.id, "horses").orders.allowZeroYieldSlaughter, undefined,
+    "changing feedingMode alone must never silently approve an unconfirmed zero-yield horse slaughter order");
+
+  const patchStables = building("stables-instance-patch", [{ id: "horses", kind: "livestock", speciesId: "horses",
+    herd: { adults: 3, breedingMales: 0 }, orders: { slaughterQty: 0, slaughterBreedingMales: 0, shearQty: 0 } }]);
+  const patchTest = fixture(holding([patchStables]));
+  const patchCmd = patchTest.command("instance-edit", "patch", patchStables.id, {
+    operations: [{ operationId: "horses", patch: { orders: { slaughterQty: 1 } } }]
+  });
+  const patchPrompt = await patchTest.run(patchCmd, "gm");
+  assert.equal(patchPrompt.requiresConfirmation, true, "instance-edit.patch must require confirmation for zero-yield horse culling");
+  assert.equal(patchPrompt.preview?.zeroYieldSlaughter?.[0]?.speciesId, "horses");
+  assert.equal(operation(patchTest, patchStables.id, "horses").orders.slaughterQty, 0);
+  const patchDone = await patchTest.run({ ...patchCmd, confirmed: true, token: patchPrompt.token }, "gm");
+  assert.equal(patchDone.ok, true);
+  assert.equal(operation(patchTest, patchStables.id, "horses").orders.slaughterQty, 1);
+  assert.equal(operation(patchTest, patchStables.id, "horses").orders.allowZeroYieldSlaughter, true);
+
+  // 4c. Full herd transfer to an empty pen moves and resets prepaid periodic careCreditNumerator.
+  const penSrc = building("rabbit-src", [{ id: "herd", kind: "livestock", speciesId: "rabbits",
+    herd: { adults: 6, breedingMales: 1, feedCreditNumerator: 12, careCreditNumerator: 8 } }]);
+  const penDst = building("rabbit-dst", [{ id: "herd", kind: "livestock", speciesId: "rabbits",
+    herd: { adults: 0, breedingMales: 0, feedCreditNumerator: 0, careCreditNumerator: 0 } }]);
+  const transferTest = fixture(holding([penSrc, penDst]));
+  const moved = await transferTest.run(transferTest.command("production", "transferLivestock", penSrc.id, {
+    operationId: "herd", adults: 6, breedingMales: 1, targetBuildingId: penDst.id, targetOperationId: "herd"
+  }), "gm");
+  assert.equal(moved.ok, true);
+  assert.equal(operation(transferTest, penDst.id, "herd").herd.careCreditNumerator, 8,
+    "full transfer to an empty pen preserves prepaid careCreditNumerator");
+  assert.equal(operation(transferTest, penSrc.id, "herd").herd.careCreditNumerator, 0,
+    "full transfer to an empty pen resets careCreditNumerator on the emptied source");
 }
 
 const profile = (minimum) => ({ source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum }]] } });

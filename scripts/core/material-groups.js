@@ -199,6 +199,8 @@ function explicitGroups(resource = {}) {
     .filter(Boolean);
 }
 
+const HEAT_TIER_SET = new Set(HEAT_TIER_GROUP_IDS);
+
 export function resourceMatchesMaterialGroup(resource = {}, groupValue = "", definition = null) {
   const group = materialGroup(groupValue);
   if (!group) return false;
@@ -213,8 +215,17 @@ export function resourceMatchesMaterialGroup(resource = {}, groupValue = "", def
   );
   if (hasExplicitTaxonomy) {
     const effectiveTag = rowTag || defTag;
+    const rawEffectiveGroups = rowGroups.length ? rowGroups : defGroups;
+    // Enforce one effective heat tier across row categoryTag + catalog materialGroups.
+    const tagHeatTier = HEAT_TIER_GROUP_IDS.find((tier) => normalized(tier) === effectiveTag) ?? "";
+    let seenHeatTier = tagHeatTier;
+    const effectiveGroups = rawEffectiveGroups.filter((groupId) => {
+      if (!HEAT_TIER_SET.has(groupId)) return true;
+      if (seenHeatTier && seenHeatTier !== groupId) return false;
+      seenHeatTier = groupId;
+      return true;
+    });
     if (effectiveTag && effectiveTag === normalized(group.id)) return true;
-    const effectiveGroups = rowGroups.length ? rowGroups : defGroups;
     return effectiveGroups.includes(group.id);
   }
   return (group.resourceIds ?? []).includes(id);

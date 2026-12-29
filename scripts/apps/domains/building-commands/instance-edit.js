@@ -1,7 +1,7 @@
 import { canReadConstructionCrew, canReadWorkTarget } from "../../../data/access-guard.js";
 import { exactFields, requireBuilding, reject, unavailable } from "./contract.js";
 import { buildingFieldPolicy } from "./field-policy.js";
-import { applyOperationSettings } from "./production.js";
+import { applyOperationSettings, zeroYieldSlaughterConfirmationItem } from "./production.js";
 import { confirmBuildingLaborChange } from "./gm-building-modify.js";
 import { renameBuilding } from "./resident-links.js";
 import { HIRING_AGENCY_PROFILES } from "../../../data/hiring-profiles.js";
@@ -67,6 +67,7 @@ export function instanceEditCommand(context) {
     if (typeof value !== "string") reject("Недопустимое описание здания.");
   }
   let editedBuilding;
+  const zeroYieldSlaughter = [];
   if (Object.hasOwn(args, "operations")) {
     if (!Array.isArray(args.operations)) reject("Недопустимые настройки операций.");
     editedBuilding = structuredClone(building);
@@ -75,16 +76,29 @@ export function instanceEditCommand(context) {
       const { operationId, patch } = exactFields(row, ["operationId", "patch"]);
       if (ids.has(operationId)) reject("Операция указана дважды.");
       ids.add(operationId);
-      targets.push(...applyOperationSettings({ ...context, building: editedBuilding }, operationId, patch));
+      const currentOp = editedBuilding.production.operations.find((item) => item.id === operationId);
+      const zeroYield = zeroYieldSlaughterConfirmationItem(currentOp, patch, user);
+      if (zeroYield) zeroYieldSlaughter.push(zeroYield);
+      targets.push(...applyOperationSettings({ ...context, building: editedBuilding }, operationId, patch, { approveZeroYieldSlaughter: false }));
     }
   }
   const nextOvertime = Object.hasOwn(args, "overtimeAllowed") ? args.overtimeAllowed : building.overtimeAllowed;
   if (command.preview === true || editedBuilding || (building.overtimeAllowed === true && !nextOvertime)) {
-    const { prompt, plans } = confirmBuildingLaborChange(context, { ...(editedBuilding ?? building), overtimeAllowed: nextOvertime });
+    const { prompt, plans } = confirmBuildingLaborChange(context, { ...(editedBuilding ?? building), overtimeAllowed: nextOvertime }, {
+      extraPreview: zeroYieldSlaughter.length ? { zeroYieldSlaughter } : null,
+      forceConfirm: zeroYieldSlaughter.length > 0
+    });
     if (prompt) return prompt;
     for (const plan of plans) {
       residentIds.push(...plan.personIds);
       targets.push({ sourceId: building.id, functionId: plan.functionId });
+    }
+  }
+  if (zeroYieldSlaughter.length && editedBuilding) {
+    for (const row of args.operations) {
+      if (zeroYieldSlaughter.some((item) => item.operationId === row.operationId)) {
+        applyOperationSettings({ ...context, building: editedBuilding }, row.operationId, row.patch, { approveZeroYieldSlaughter: true });
+      }
     }
   }
   if (Object.hasOwn(args, "overtimeAllowed")) building.overtimeAllowed = args.overtimeAllowed;

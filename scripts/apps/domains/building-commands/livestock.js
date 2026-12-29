@@ -131,6 +131,7 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
   const fullTransferToEmpty = destBeforeHeadcount === 0 && count === sourceBeforeHeadcount;
   if (fullTransferToEmpty) {
     herd.feedCreditNumerator = source.feedCreditNumerator ?? 0;
+    herd.careCreditNumerator = source.careCreditNumerator ?? 0;
     herd.productionRemainders = structuredClone(source.productionRemainders ?? { eggs: 0, milk: 0 });
   }
   const normalized = normalizeLivestockOperation(next);
@@ -139,6 +140,7 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
   source.woolReady -= wool;
   if (fullTransferToEmpty) {
     source.feedCreditNumerator = 0;
+    source.careCreditNumerator = 0;
     source.productionRemainders = { eggs: 0, milk: 0 };
   }
   source.young = source.young.map((row, index) => ({ ...row, qty: row.qty - quantities[index] })).filter((row) => row.qty);

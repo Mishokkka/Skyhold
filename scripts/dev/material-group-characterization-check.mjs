@@ -311,6 +311,32 @@ assert.throws(() => normalizeCraftOperation({
   const op = { recipe: hearthRecipe };
   assert.equal(previewNextCraftConsumption(secretRoomHolding, op, { user: { isGM: true } }).ok, true, "GM preview sees GM-only room stock");
   assert.equal(previewNextCraftConsumption(secretRoomHolding, op, { user: { isGM: false } }).ok, false, "player preview must never leak GM-only room stock");
+
+  // Astra review regressions:
+  // 1. Conflicting storage row categoryTag vs catalog materialGroups must resolve to at most one effective heat tier.
+  const woodDef = BUILTIN_RESOURCE_DEFS.find((row) => row.id === "wood");
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", categoryTag: "heat.coal" }, "heat.coal", woodDef), true);
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", categoryTag: "heat.coal" }, "heat.wood", woodDef), false,
+    "row-level heat.coal override must suppress catalog heat.wood so a row never matches two heat tiers");
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", categoryTag: "heat.coal" }, "timber", woodDef), true,
+    "non-heat functional groups remain intact when row overrides heat tier");
+
+  // 2. Overlapping grouped input + grouped fuel must find a feasible assignment instead of greedily starving the narrower group.
+  const overlapGroupedHolding = {
+    storage: {
+      resources: [
+        { id: "r-wood", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 1, batches: [{ id: "w1", qty: 1, ageQd: 0 }] },
+        { id: "r-coal", resourceId: "fuel-solid", name: "Твёрдое топливо", roomId: "outdoors", qty: 1, batches: [{ id: "c1", qty: 1, ageQd: 0 }] }
+      ]
+    }
+  };
+  const overlapGroupedRes = reserveProductionInputs(overlapGroupedHolding, {
+    inputs: [{ resourceId: "group:fuel.hearth", qty: 1 }],
+    fuel: [{ resourceId: "group:heat.wood", qty: 1 }]
+  });
+  assert.ok(overlapGroupedRes, "feasible overlapping grouped input (fuel.hearth) + grouped fuel (heat.wood) must succeed");
+  assert.equal(overlapGroupedRes.receipt.refundableInputs[0].resourceId, "fuel-solid");
+  assert.equal(overlapGroupedRes.receipt.fuelConsumedOnStart[0].resourceId, "wood");
 }
 
 console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

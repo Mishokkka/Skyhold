@@ -46,12 +46,19 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
       .map((lot) => ({ row, lot, resourceId, sortPrice, matches, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
-  const reserve = (demands, targetDebits = debits, pool = candidates) => {
+  const reserve = (demands, targetDebits = debits, pool = candidates, preferResourceId = "") => {
     const receipt = [];
     for (const demand of demands) {
       let remaining = demand.qty;
       const orderedPool = grouped(demand)
-        ? [...pool].sort((left, right) => left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot))
+        ? [...pool].sort((left, right) => {
+          if (preferResourceId) {
+            const lp = left.resourceId === preferResourceId ? 0 : 1;
+            const rp = right.resourceId === preferResourceId ? 0 : 1;
+            if (lp !== rp) return lp - rp;
+          }
+          return left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot);
+        })
         : pool;
       for (const candidate of orderedPool) {
         if (!candidate.available || (candidate.resourceId !== demand.resourceId && !candidate.matches.includes(demand.resourceId))) continue;
@@ -76,6 +83,69 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     return receipt;
   };
   const exact = (row) => !grouped(row);
+  const reserveGroupedTagged = (taggedDemands, targetDebits, pool) => {
+    if (!taggedDemands.length) return { refundableInputs: [], fuelConsumedOnStart: [] };
+    const distinctCount = (demand) => new Set(
+      pool.filter((c) => c.available > 0 && c.matches.includes(demand.resourceId)).map((c) => c.resourceId)
+    ).size;
+    // Order most-constrained grouped demands first (fewest matching available resourceIds),
+    // falling back to bounded order backtracking only when overlapping groups tie and conflict.
+    const ordered = [...taggedDemands].sort((a, b) => distinctCount(a.demand) - distinctCount(b.demand));
+    const tryOrder = (sequence) => {
+      const trialPool = pool.map((candidate) => ({ ...candidate }));
+      const trialDebits = new Map();
+      const refundableInputs = [];
+      const fuelConsumedOnStart = [];
+      for (const entry of sequence) {
+        const rows = reserve([entry.demand], trialDebits, trialPool);
+        if (!rows) return null;
+        if (entry.bucket === "fuel") fuelConsumedOnStart.push(...rows);
+        else refundableInputs.push(...rows);
+      }
+      for (let i = 0; i < pool.length; i++) pool[i].available = trialPool[i].available;
+      for (const [row, lots] of trialDebits) {
+        if (!targetDebits.has(row)) targetDebits.set(row, new Map());
+        const dest = targetDebits.get(row);
+        for (const [lotId, qty] of lots) dest.set(lotId, (dest.get(lotId) ?? 0) + qty);
+      }
+      return { refundableInputs, fuelConsumedOnStart };
+    };
+    const direct = tryOrder(ordered);
+    if (direct || ordered.length < 2) return direct;
+    // Bounded backtracking over distinct resource choices when overlapping groups have equal constraint counts.
+    let states = 0;
+    const MAX_STATES = 64;
+    const backtrack = (index, curPool, curDebits, curRef, curFuel) => {
+      if (index === ordered.length) return { pool: curPool, debits: curDebits, refundableInputs: curRef, fuelConsumedOnStart: curFuel };
+      if (++states > MAX_STATES) return null;
+      const entry = ordered[index];
+      const matchingIds = [...new Set(
+        curPool.filter((c) => c.available > 0 && c.matches.includes(entry.demand.resourceId))
+          .sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))
+          .map((c) => c.resourceId)
+      )];
+      for (const preferredId of matchingIds) {
+        const nextPool = curPool.map((c) => ({ ...c }));
+        const nextDebits = new Map([...curDebits].map(([row, lots]) => [row, new Map(lots)]));
+        const rows = reserve([entry.demand], nextDebits, nextPool, preferredId);
+        if (!rows) continue;
+        const nextRef = entry.bucket === "input" ? [...curRef, ...rows] : curRef;
+        const nextFuel = entry.bucket === "fuel" ? [...curFuel, ...rows] : curFuel;
+        const solved = backtrack(index + 1, nextPool, nextDebits, nextRef, nextFuel);
+        if (solved) return solved;
+      }
+      return null;
+    };
+    const solved = backtrack(0, pool, new Map(), [], []);
+    if (!solved) return null;
+    for (let i = 0; i < pool.length; i++) pool[i].available = solved.pool[i].available;
+    for (const [row, lots] of solved.debits) {
+      if (!targetDebits.has(row)) targetDebits.set(row, new Map());
+      const dest = targetDebits.get(row);
+      for (const [lotId, qty] of lots) dest.set(lotId, (dest.get(lotId) ?? 0) + qty);
+    }
+    return { refundableInputs: solved.refundableInputs, fuelConsumedOnStart: solved.fuelConsumedOnStart };
+  };
   const reserveSet = (inputs, fuel, pool, targetDebits) => {
     const hasGroups = groups.length > 0;
     const refundableInputs = reserve(hasGroups ? inputs.filter(exact) : inputs, targetDebits, pool);
@@ -83,12 +153,14 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     const fuelConsumedOnStart = reserve(hasGroups ? fuel.filter(exact) : fuel, targetDebits, pool);
     if (!fuelConsumedOnStart) return null;
     if (hasGroups) {
-      const groupedInputs = reserve(inputs.filter(grouped), targetDebits, pool);
-      if (!groupedInputs) return null;
-      refundableInputs.push(...groupedInputs);
-      const groupedFuel = reserve(fuel.filter(grouped), targetDebits, pool);
-      if (!groupedFuel) return null;
-      fuelConsumedOnStart.push(...groupedFuel);
+      const groupedDemands = [
+        ...inputs.filter(grouped).map((demand) => ({ bucket: "input", demand })),
+        ...fuel.filter(grouped).map((demand) => ({ bucket: "fuel", demand }))
+      ];
+      const groupedResult = reserveGroupedTagged(groupedDemands, targetDebits, pool);
+      if (!groupedResult) return null;
+      refundableInputs.push(...groupedResult.refundableInputs);
+      fuelConsumedOnStart.push(...groupedResult.fuelConsumedOnStart);
     }
     return { refundableInputs, fuelConsumedOnStart };
   };

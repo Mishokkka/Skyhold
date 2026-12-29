@@ -17,7 +17,27 @@ import { livestockCommand } from "./livestock.js";
 
 const boolean = (value) => choice(value, [true, false], "flag");
 
-export function applyOperationSettings({ holding, building, user }, operationId, patch) {
+export function zeroYieldSlaughterConfirmationItem(op, patch, user) {
+  if (!user?.isGM || op?.kind !== "livestock" || livestockHasSlaughterYield(op.profile)) return null;
+  if (!Object.hasOwn(patch ?? {}, "orders")) return null;
+  const rawOrders = patch.orders ?? {};
+  const nextSlaughter = Object.hasOwn(rawOrders, "slaughterQty")
+    ? Number(rawOrders.slaughterQty)
+    : Number(op.orders?.slaughterQty ?? 0);
+  if (!Number.isSafeInteger(nextSlaughter) || nextSlaughter <= 0) return null;
+  const approvedQty = op.orders?.allowZeroYieldSlaughter === true ? Number(op.orders?.slaughterQty ?? 0) : 0;
+  if (nextSlaughter <= approvedQty) return null;
+  return {
+    kind: "zero-yield-slaughter",
+    operationId: op.id,
+    speciesId: op.speciesId,
+    label: op.profile.label,
+    slaughterQty: nextSlaughter,
+    warning: "Этот вид скота не даёт мяса, шкур или жира. Подтвердить выбраковку?"
+  };
+}
+
+export function applyOperationSettings({ holding, building, user }, operationId, patch, { approveZeroYieldSlaughter = false } = {}) {
   const policy = buildingFieldPolicy(holding, user);
   const op = building.production.operations.find((row) => row.id === operationId);
   if (!policy || !op) unavailable();
@@ -65,8 +85,19 @@ export function applyOperationSettings({ holding, building, user }, operationId,
       if (Object.hasOwn(patch, field)) choice(patch[field], choices, field);
     }
     const mergedOrders = { ...op.orders, ...patch.orders };
-    if (user.isGM && !livestockHasSlaughterYield(op.profile) && (mergedOrders.slaughterQty ?? 0) > 0) {
-      mergedOrders.allowZeroYieldSlaughter = true;
+    if (!livestockHasSlaughterYield(op.profile)) {
+      const nextSlaughter = mergedOrders.slaughterQty ?? 0;
+      const previouslyApproved = op.orders?.allowZeroYieldSlaughter === true;
+      const approvedQty = previouslyApproved ? (op.orders?.slaughterQty ?? 0) : 0;
+      if (nextSlaughter <= 0) {
+        delete mergedOrders.allowZeroYieldSlaughter;
+      } else if (previouslyApproved && nextSlaughter <= approvedQty) {
+        mergedOrders.allowZeroYieldSlaughter = true;
+      } else if (user.isGM && approveZeroYieldSlaughter === true && Object.hasOwn(patch, "orders")) {
+        mergedOrders.allowZeroYieldSlaughter = true;
+      } else {
+        delete mergedOrders.allowZeroYieldSlaughter;
+      }
     } else if ((mergedOrders.slaughterQty ?? 0) <= 0) {
       delete mergedOrders.allowZeroYieldSlaughter;
     }
@@ -92,20 +123,12 @@ export function productionCommand(context) {
   if (command.action === "configure") {
     exactFields(args, [...fields, "patch"]);
     const targetOp = building.production.operations.find((row) => row.id === args.operationId);
-    if (targetOp?.kind === "livestock" && user.isGM && !livestockHasSlaughterYield(targetOp.profile)) {
-      const nextSlaughter = Number(args.patch?.orders?.slaughterQty ?? 0);
-      if (Number.isSafeInteger(nextSlaughter) && nextSlaughter > (targetOp.orders?.slaughterQty ?? 0)) {
-        const prompt = confirmation(command, {
-          kind: "zero-yield-slaughter",
-          speciesId: targetOp.speciesId,
-          label: targetOp.profile.label,
-          slaughterQty: nextSlaughter,
-          warning: "Этот вид скота не даёт мяса, шкур или жира. Подтвердить выбраковку?"
-        });
-        if (prompt) return prompt;
-      }
+    const zeroYield = zeroYieldSlaughterConfirmationItem(targetOp, args.patch, user);
+    if (zeroYield) {
+      const prompt = confirmation(command, zeroYield);
+      if (prompt) return prompt;
     }
-    return { targets: applyOperationSettings(context, args.operationId, args.patch) };
+    return { targets: applyOperationSettings(context, args.operationId, args.patch, { approveZeroYieldSlaughter: Boolean(zeroYield) }) };
   }
   const op = building.production.operations.find((row) => row.id === args?.operationId);
   if (!op) unavailable();
