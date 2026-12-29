@@ -133,6 +133,15 @@ export function checkShipOutingReport() {
   assert.equal(legacyIdle.lastOuting.id, "idle-tracking");
   assert.equal(legacyIdle.lastOuting.completedLegs, 1);
 
+  const futureStarted = {};
+  ensurePartialShipOuting(futureStarted, { voyageId: "future-remit", clockQd: 40 });
+  recordShipOutingFunds(futureStarted, { id: "remit-fee", kind: "expense", externalDeltaCopper: -50, transferToShipCopper: 0 }, { clockQd: 40, reason: "Комиссия" });
+  const laggingHome = voyage("lagging-home", "A", "Дом", 0, { operating: 20, reward: 0, durationQd: 4 });
+  planShipOutingLeg(futureStarted, laggingHome);
+  const completedFuture = completeShipOutingLeg(futureStarted, summary(laggingHome, 4, 100));
+  assert.ok(completedFuture.completedAtQd >= completedFuture.startedAtQd, "outing completion must never precede startedAtQd");
+  assert.equal(completedFuture.completedAtQd, 40, "outing completion floors at startedAtQd for legacy future-started partial reports");
+
   return { chainLegs: completed.completedLegs, boundedDetails: crowded.currentOuting.details.length, partial: true };
 }
 

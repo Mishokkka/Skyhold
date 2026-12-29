@@ -773,7 +773,7 @@ export function resolveWorldShipBundleStop(holding, ship, { operationId: supplie
 }
 
 /** Advance deterministic world travel and idle upkeep. This function never rolls outcomes. */
-export function advanceWorldShips(holding, targetQd, { shipId = null, transportOrderId = null } = {}) {
+export function advanceWorldShips(holding, targetQd, { shipId = null, transportOrderId = null, remittancesOnly = false } = {}) {
   const target = integer(targetQd, "время", 0, Number.MAX_SAFE_INTEGER);
   const report = { returned: [], arrived: [], underway: [], awaiting: [], blocked: [], expenses: [], remittances: [] };
   for (const ship of holding.special?.ships?.list ?? []) {
@@ -803,6 +803,7 @@ export function advanceWorldShips(holding, targetQd, { shipId = null, transportO
       const deliveredRemittances = ship.remittances.filter((row) => row?.status !== "in-transit").slice(-40);
       ship.remittances = [...deliveredRemittances, ...inTransitRemittances];
     }
+    if (remittancesOnly) continue;
     if (ship.transportOrderId && !(ship.transportOrderId === transportOrderId && ship.portBilling
       && ship.location?.kind !== "transit" && !ship.activeVoyage && !ship.orderBundle)) continue;
     try {
@@ -955,6 +956,7 @@ export function remitWorldShipFunds(holding, ship, {
   }
   const opId = operationId(suppliedOperationId);
   const clock = integer(clockQd, "время пересылки", 0, Number.MAX_SAFE_INTEGER);
+  const shipClockQd = worldShipTimelineQd(holding, ship);
   const channel = String(quote?.channel ?? "");
   if (!["courier", "bank"].includes(channel)) throw new Error("Неизвестный способ пересылки денег.");
   const minAmountCopper = channel === "bank" ? 10_000 : 100;
@@ -969,8 +971,9 @@ export function remitWorldShipFunds(holding, ship, {
   const from = endpoint(quote?.from ?? ship.location, "порт отправления");
   const distanceKm = finiteNumber(quote?.distanceKm ?? 0, "расстояние пересылки", 0, 1_000_000);
 
-  const billingQd = Math.max(clock, ship.portBilling?.lastCalculatedQd ?? 0);
-  const bill = settleIdleBilling(holding, ship, billingQd);
+  // Settle only port upkeep already accrued on the ship's own timeline so a lagging ship
+  // that remits and then returns home does not pay foreign layover and home upkeep twice.
+  const bill = settleIdleBilling(holding, ship, shipClockQd);
   if (bill.pendingCopper > 0 || integer(ship.pendingPortBillCopper ?? 0, "долг стоянки") > 0) {
     throw new Error("Сначала оплатите накопленное содержание корабля в порту.");
   }
@@ -979,7 +982,7 @@ export function remitWorldShipFunds(holding, ship, {
     throw new Error("Недостаточно средств на борту для пересылки с учётом комиссии.");
   }
 
-  ensurePartialShipOuting(ship, { voyageId: ship.orderBundle?.id ?? ship.activeVoyage?.id ?? opId, clockQd: clock });
+  ensurePartialShipOuting(ship, { voyageId: ship.orderBundle?.id ?? ship.activeVoyage?.id ?? opId, clockQd: shipClockQd });
   ship.onboardCopper = currentOnboard - totalDebit;
   ship.worldLedger ??= [];
   if (fee > 0) {
@@ -992,8 +995,8 @@ export function remitWorldShipFunds(holding, ship, {
       reason: `Комиссия пересылки (${channelLabel}, ${from.label})`
     };
     ship.worldLedger.push(feeReceipt);
-    recordShipOutingFunds(ship, feeReceipt, { clockQd: clock, reason: feeReceipt.reason });
-    recordFleetFunds(ship, feeReceipt, { clockQd: clock });
+    recordShipOutingFunds(ship, feeReceipt, { clockQd: shipClockQd, reason: feeReceipt.reason });
+    recordFleetFunds(ship, feeReceipt, { clockQd: shipClockQd });
   }
   const arrivalQd = integer(clock + delayQd, "прибытие пересылки", 0, Number.MAX_SAFE_INTEGER);
   const transferReceipt = {
@@ -1006,8 +1009,8 @@ export function remitWorldShipFunds(holding, ship, {
     reason: `Пересылка в поселение (${channelLabel}, ${from.label}, ${delayQd / 4} дн.)`
   };
   ship.worldLedger.push(transferReceipt);
-  recordShipOutingFunds(ship, transferReceipt, { clockQd: clock, reason: transferReceipt.reason });
-  recordFleetFunds(ship, transferReceipt, { clockQd: clock });
+  recordShipOutingFunds(ship, transferReceipt, { clockQd: shipClockQd, reason: transferReceipt.reason });
+  recordFleetFunds(ship, transferReceipt, { clockQd: shipClockQd });
   const record = {
     id: opId,
     shipId: ship.id,
@@ -1025,7 +1028,6 @@ export function remitWorldShipFunds(holding, ship, {
     status: "in-transit"
   };
   ship.remittances = [...(Array.isArray(ship.remittances) ? ship.remittances : []), record];
-  ship.timelineQd = Math.max(worldShipTimelineQd(holding, ship), clock);
   return {
     shipId: ship.id,
     remittanceId: opId,

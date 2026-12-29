@@ -467,7 +467,7 @@ async _postTendaySummaryChat(holding, prepared = {}) {
         <h3>${escapeHtml(periodHeading)}: ${escapeHtml(holding.name || "Владение")}</h3>
         <p><strong>Казна:</strong> ${escapeHtml(treasuryText)}.</p>
         ${isPublic ? "" : `<p><strong>Пища:</strong> съедено ${this._safeNumber(food.eaten, 0)} из ${this._safeNumber(food.needed, 0)}${this._safeNumber(food.hungryResidentDays, 0) > 0 ? `; голод ${this._safeNumber(food.hungryResidentDays, 0)} человеко-дней` : ""}.</p>`}
-        <p><strong>Хозяйство:</strong> производственных изменений ${producedCount}, расходных ${consumedCount}${isPublic ? "" : `; стройки ${this._safeNumber(construction.attempts, 0)}, завершено ${this._safeNumber(construction.completed, 0)}`}${skipped.length ? `; не выполнено ${skipped.length}` : ""}.</p>
+        <p><strong>Хозяйство:</strong> производственных изменений ${producedCount}, расходных ${consumedCount}${isPublic ? "" : `; стройки ${this._safeNumber(construction.attempts, 0)}, завершено ${this._safeNumber(construction.completed, 0)}`}${production.partial.length ? `; частично ${production.partial.length}` : ""}${skipped.length ? `; не выполнено ${skipped.length}` : ""}.</p>
         <p><strong>События:</strong> ${escapeHtml(publicEventText)}</p>
       </div>
     `

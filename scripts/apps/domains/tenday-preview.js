@@ -65,9 +65,18 @@ export function shipPortPreview(source, preview, data, user) {
     if (!paid && !debt && !daily) continue;
     const note = blocked ? " Следующий рейс заблокирован до оплаты долга."
       : short ? " На следующий десятник стоянки не хватит денег." : "";
+    const awaitingOutcome = ship.activeVoyage?.awaitingOutcome === true;
+    const idle = foreign && (!ship.activeVoyage || awaitingOutcome) && !ship.orderBundle && !ship.transportOrderId && (paid > 0 || daily > 0)
+      && !preview.special?.market?.outbound?.orders?.some((order) => order.ownShipId === ship.id
+        && !["delivered", "lost", "cancelled"].includes(order.status));
+    const layover = idle
+      ? (awaitingOutcome
+        ? `Простой в чужом порту (ожидает итогов рейса, ${formatShipMoney(daily)}/день). `
+        : `Простой в чужом порту без рейса (${formatShipMoney(daily)}/день). `)
+      : "";
     rows.push({ title: `${ship.name} · ${foreign ? visibility.pointLabel(ship.location, "Чужой порт") : "Стоянка"}`,
-      severity: debt || short ? "warning" : "info", icon: "fa-solid fa-ship",
-      text: `Спишется: ${formatShipMoney(paid)} · на борту останется: ${formatShipMoney(wallet)} · долг: ${formatShipMoney(debt)}.${note}` });
+      severity: idle || debt || short ? "warning" : "info", icon: "fa-solid fa-ship",
+      text: `${layover}Спишется: ${formatShipMoney(paid)} · на борту останется: ${formatShipMoney(wallet)} · долг: ${formatShipMoney(debt)}.${note}` });
   }
   return rows;
 }

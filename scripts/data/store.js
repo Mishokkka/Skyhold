@@ -293,6 +293,10 @@ const socketApi = createSkyholdSocketApi({
     return executeShipOperation(operation, context);
   },
   getData: () => SkyholdData.get(),
+  getShipRevision: () => {
+    const status = SkyholdData.getStorageStatus();
+    return status.mode === "healthy" ? status.effectiveRevision : null;
+  },
   enqueueWrite: enqueueSkyholdWrite,
   persistData: (data, options) => persistSkyholdData(data, { ...options, isGM: false }),
   notifyChanged: notifySkyholdChanged,

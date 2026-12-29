@@ -10,7 +10,18 @@ import {
   SETTING_ROUTE_GRAPH_VIEW
 } from "./constants.js";
 
-export function registerSettings() {
+export function registerSettings(onRemoteCommit) {
+  let timer;
+  const onChange = () => {
+    if (!onRemoteCommit || globalThis.game?.user?.isGM !== false) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      try {
+        const meta = globalThis.game?.settings?.get?.(MODULE_ID, SETTING_META);
+        if (meta?.storageCommit?.writeComplete === true) onRemoteCommit(meta.revision);
+      } catch (_error) { /* Ignore teardown or transient setting reads. */ }
+    }, 60);
+  };
   game.settings.register(MODULE_ID, SETTING_DATA, {
     name: "Skyhold Recovery Snapshot",
     hint: "Combined world data used for recovery and rollback.",
@@ -25,6 +36,7 @@ export function registerSettings() {
     hint: "Internal metadata for FBL Skyhold Manager.",
     scope: "world",
     config: false,
+    onChange,
     type: Object,
     default: {}
   });
@@ -34,6 +46,7 @@ export function registerSettings() {
     hint: "Internal holdings runtime data for FBL Skyhold Manager.",
     scope: "world",
     config: false,
+    onChange,
     type: Object,
     default: []
   });
@@ -43,6 +56,7 @@ export function registerSettings() {
     hint: "Internal catalog data for FBL Skyhold Manager.",
     scope: "world",
     config: false,
+    onChange,
     type: Object,
     default: {}
   });

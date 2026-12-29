@@ -207,7 +207,10 @@ Hooks.once("init", async () => {
   try {
     registerBuiltinUniqueBuildings();
     installApi("init");
-    registerSettings();
+    registerSettings((revision) => {
+      const status = SkyholdData.getStorageStatus();
+      if (status.mode === "healthy" && status.effectiveRevision === revision) Hooks.callAll("fblSkyholdDataChanged");
+    });
     await preloadSkyholdTemplates();
   } catch (error) {
     console.error("FBL Skyhold Manager | Failed to initialize", error);

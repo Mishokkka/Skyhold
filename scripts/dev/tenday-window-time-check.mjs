@@ -4,6 +4,7 @@ import { SkyholdData } from "../data/store.js";
 globalThis.foundry = { applications: { api: {
   ApplicationV2: class {
     async _prepareContext() { return {}; }
+    async _onRender() {}
     render() { this.rendered = true; renders++; return this; }
     async close(options) { await Promise.resolve(); this.rendered = false; await this._onClose(options); }
     async _onClose() {}
@@ -61,16 +62,36 @@ const { formatShipMoney } = await import("../core/ship-gold.js");
   const [low] = shipPortPreview({}, after, markets, { isGM: false });
   assert.match(low.text, /следующий десятник/);
   assert.ok(low.text.includes(`Спишется: ${formatShipMoney(20)}`));
+  ship.onboardCopper = 1000;
+  const [idle] = shipPortPreview({}, after, markets, { isGM: false });
+  assert.equal(idle.severity, "warning");
+  assert.ok(idle.text.includes(`Простой в чужом порту без рейса (${formatShipMoney(2)}/день)`));
+  assert.ok(idle.text.includes(`Спишется: ${formatShipMoney(20)}`));
+  after.special.market = { outbound: { orders: [{ ownShipId: ship.id, status: "active" }] } };
+  assert.equal(shipPortPreview({}, after, markets, { isGM: false })[0].severity, "info");
+  delete after.special.market;
+  ship.onboardCopper = 5;
   ship.activeVoyage = { id: "v-await", awaitingOutcome: true };
   const [awaitingRow] = shipPortPreview({}, after, markets, { isGM: false });
   assert.ok(awaitingRow, "foreign-port ship awaiting voyage outcome must still show port-runway forecast");
   assert.match(awaitingRow.text, /следующий десятник/);
+  ship.onboardCopper = 1000;
+  const [awaitingFunded] = shipPortPreview({}, after, markets, { isGM: false });
+  assert.equal(awaitingFunded.severity, "warning", "funded ship awaiting voyage outcome in foreign port still warns about daily layover");
+  assert.ok(awaitingFunded.text.includes(`Простой в чужом порту (ожидает итогов рейса, ${formatShipMoney(2)}/день)`));
 }
 const { tendayWorkAttention, tendayProductionReportRows } = await import("../engines/production/projection.js");
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 1 }, qd: 40 }), "Десятник №2");
 assert.equal(tendayStepLabel({ clock: { beforePeriod: 3 }, qd: 120 }, 2), "Десятник №5 · шаг 2 из 3");
 const clinic = { buildingName: "Лазарет", label: "Лекарь", plannedQd: 18, workQd: 0, warnings: ["composition-missing"] };
 const shortage = { ...clinic, sourceId: "clinic", functionId: "doctor", warnings: ["consumables"] };
+const limited = { production: { operations: [shortage, { ...shortage, workQd: 12, completed: [{}] },
+  { ...shortage, harvestedQty: 4 }, { ...shortage, completedCount: 2 }] } };
+assert.match(tendayWorkAttention(limited)[1], /частично .*12\/18 QD, партий: 1.*на остаток не хватает расходников/);
+const limitedRows = tendayProductionReportRows(limited);
+assert.equal(limitedRows.skipped.length, 1);
+assert.equal(limitedRows.partial.length, 3);
+assert.match(limitedRows.partial[1], /собрано: 4/);
 const periods = [{ operations: [shortage] }, { operations: [shortage, { ...shortage, sourceId: "other" }, clinic] }, { operations: [] }];
 const attention = tendayWorkAttention({ production: { periods } }, 1);
 assert.equal(attention.length, 3);
@@ -158,6 +179,29 @@ current = true;
 await app.prepare();
 assert.equal(app.prepared, prepared, "restoring time can reuse the same legitimate pending outcomes");
 assert.equal(calculations, 2);
+globalThis.game = { user: { isGM: true } };
+assert.equal(app._canChoosePeriod(), true);
+assert.equal(history._canChoosePeriod(), false);
+const requested = [];
+app.workflow = { ...workflow, _prepareTendayOperation: (input) => {
+  requested.push(input.qd);
+  return workflow._prepareTendayOperation(input);
+} };
+await app._changePeriod(80);
+assert.deepEqual(requested, [80]);
+assert.equal(app.phase, "preview");
+await app._changePeriod(40);
+assert.equal(app.prepared, prepared, "returning to 40 QD reuses the already reviewed outcomes");
+globalThis.game.user.isGM = false;
+await app._changePeriod(80);
+assert.equal(app.qd, 40);
+globalThis.game.user.isGM = true;
+app.prepared = { ...prepared, calendariaGate: { snapshot: { available: true } } };
+assert.equal(app._canChoosePeriod(), false);
+app.phase = "result";
+app.prepared = prepared;
+assert.equal(app._canChoosePeriod(), false);
+delete globalThis.game;
 await app._onClose({});
 assert.equal(hooks.size, 0, "closing removes both data and calendar subscriptions");
 const started = Promise.withResolvers(), pending = Promise.withResolvers();
@@ -179,5 +223,99 @@ assert.notEqual(reopened, slow);
 assert.equal(reopened.phase, "preview");
 assert.equal(reopened.rendered, true);
 await reopened.close();
+
+// Keyboard focus on the period selector survives an async loading -> preview render boundary without stealing focus from other windows.
+{
+  const priorDoc = globalThis.document;
+  const priorGame = globalThis.game;
+  try {
+    const body = { tagName: "BODY", isConnected: true };
+    const doc = { body, documentElement: { tagName: "HTML", isConnected: true }, activeElement: body };
+    globalThis.document = doc;
+    globalThis.game = { user: { isGM: true } };
+    let focusedCount = 0;
+    const makeRoot = (phase) => {
+      const periodSelect = phase === "preview" ? {
+        tagName: "SELECT",
+        isConnected: true,
+        focus() { focusedCount++; doc.activeElement = this; }
+      } : null;
+      return {
+        isConnected: true,
+        contains: (node) => node === periodSelect,
+        addEventListener() {},
+        querySelector: (selector) => selector.includes("[data-tenday-period]") ? periodSelect : null,
+        querySelectorAll: () => []
+      };
+    };
+    const gate = Promise.withResolvers();
+    SkyholdTendayApp.preparedCache.clear();
+    const focusApp = new SkyholdTendayApp({
+      holdingId: "village",
+      workflow: {
+        ...workflow,
+        _prepareTendayOperation: async (input) => {
+          if (input.qd === 80) await gate.promise;
+          return { ok: true, operationId: `focus-${input.qd}`, dependencyHash: "unchanged-data" };
+        }
+      }
+    });
+    focusApp._bindWindowFrameSync = () => {};
+    focusApp._getWindowFrameElement = () => null;
+    focusApp.render = async (options = {}) => {
+      const previousSelect = focusApp.element?.querySelector?.("[data-tenday-period]");
+      if (previousSelect) previousSelect.isConnected = false;
+      focusApp.rendered = true;
+      focusApp.element = makeRoot(focusApp.phase);
+      if (focusApp.phase === "loading") doc.activeElement = body;
+      await focusApp._onRender({}, options);
+      return focusApp;
+    };
+    const flushFrame = async () => {
+      if (focusApp._queuedRenderPromise) await focusApp._queuedRenderPromise;
+      else await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    await focusApp.prepare();
+    await flushFrame();
+    const initialSelect = focusApp.element.querySelector("[data-tenday-period]");
+    doc.activeElement = initialSelect;
+    const switching = focusApp._changePeriod(80);
+    await flushFrame();
+    assert.equal(focusApp.phase, "loading");
+    assert.equal(doc.activeElement, body, "loading phase drops selector from DOM across an animation frame");
+    gate.resolve();
+    await switching;
+    await flushFrame();
+    assert.equal(focusApp.phase, "preview");
+    assert.equal(focusedCount, 1, "preview render restores keyboard focus to the period selector");
+    assert.equal(doc.activeElement, focusApp.element.querySelector("[data-tenday-period]"));
+
+    // If the user focused another window during loading, preview completion must not steal focus.
+    const gate2 = Promise.withResolvers();
+    focusApp.workflow = {
+      ...workflow,
+      _prepareTendayOperation: async (input) => {
+        if (input.qd === 40) await gate2.promise;
+        return { ok: true, operationId: `focus-other-${input.qd}`, dependencyHash: "unchanged-data" };
+      }
+    };
+    SkyholdTendayApp.preparedCache.clear();
+    const otherInput = { tagName: "INPUT", isConnected: true };
+    const switching2 = focusApp._changePeriod(40);
+    await flushFrame();
+    doc.activeElement = otherInput;
+    gate2.resolve();
+    await switching2;
+    await flushFrame();
+    assert.equal(doc.activeElement, otherInput, "preview render must not steal focus from another window");
+    await focusApp.close();
+  } finally {
+    if (priorDoc === undefined) delete globalThis.document;
+    else globalThis.document = priorDoc;
+    if (priorGame === undefined) delete globalThis.game;
+    else globalThis.game = priorGame;
+  }
+}
+
 assert.equal(hooks.size, 0);
 console.log("Tenday window time: rewind/restore, stale cache, fixed outcomes and hook cleanup passed.");

@@ -4,7 +4,7 @@ import { createShipViewState } from "../apps/ships-view-state.js";
 import { shipOperationIntent, ShipEventDomain } from "../apps/domains/events/ship-events.js";
 import { formatShipMoney } from "../core/ship-gold.js";
 import { worldMarketFixture } from "./world-ship-market-characterization-check.mjs";
-import { departWorldShip, homeRelocationShortageCopper, remitWorldShipFunds, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
+import { advanceWorldShips, departWorldShip, homeRelocationShortageCopper, remitWorldShipFunds, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
 import { SHIP_REMITTANCE_CHANNELS, maxWorldShipRemittanceCopper, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, worldShipRemittanceFeeCopper } from "../engines/ships/world-market.js";
 import { evaluateShipRemittanceDraft, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
@@ -156,7 +156,8 @@ app._filterShipRows("order", searchRoot);
 assert.ok(searchRows.every(row => !row.hidden), "clearing a query restores the whole board");
 let renders = 0, commits = 0;
 const errors = [];
-globalThis.ui = { notifications: { error: (message) => errors.push(message) } };
+const warnings = [];
+globalThis.ui = { notifications: { error: (message) => errors.push(message), warn: (message) => warnings.push(message) } };
 app.requestRender = () => { renders += 1; };
 SkyholdData.view = () => data;
 SkyholdData.transaction = async (callback) => {
@@ -170,7 +171,8 @@ const event = (revision, value) => ({ preventDefault() {}, currentTarget: {
 } });
 await app._onShipFieldChange(event(0, "Устаревшая правка"));
 assert.equal(commits, 0);
-assert.match(errors.at(-1), /Данные изменились/);
+assert.match(warnings.at(-1), /Данные изменились/);
+assert.deepEqual(errors, [], "revision conflicts must not log a Foundry error");
 await app._onShipFieldChange(event(1, "Новое имя"));
 assert.equal(commits, 1, "stable ids, not stale list indices, identify the edited ship");
 assert.equal(data.holdings[0].special.ships.list[0].name, "Новое имя");
@@ -441,6 +443,9 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     stored.holdings[0].gm.calendaria = { ...(stored.holdings[0].gm.calendaria ?? {}), lastQd: 40 };
     stored.holdings[0].special.ships.list[0].timelineQd = 0;
     stored.holdings[0].special.ships.list[0].portBilling = { scope: "market", sinceQd: 40, lastCalculatedQd: 40, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
+    const laggedFleet = stored.holdings[0].special.ships;
+    const lockKey = `${f.ship.id}|market:a|0`;
+    laggedFleet.worldOfferLocks = { [lockKey]: true };
     const laggedRes = await execute({
       type: "remit-home", operationId: "remit-lagged-clock", holdingId: f.holding.id, shipId: f.ship.id,
       expectedRevision: stored.meta.revision, channel: "courier", amountCopper: 1000, locationKind: "market", locationId: "a"
@@ -450,7 +455,15 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     assert.equal(stored.holdings[0].storage.moneyCopper, 13000, "treasury unchanged until remittance arrivalQd");
     const inTransitRow = stored.holdings[0].special.ships.list[0].remittances.find((row) => row.id === "remit-lagged-clock");
     assert.equal(inTransitRow?.status, "in-transit");
+    // A transfer pays accrued port debt, but is not a decision to wait out the ship's remaining travel days.
+    const afterTransfer = stored.holdings[0].special.ships;
+    assert.equal(afterTransfer.list[0].timelineQd, 0);
+    assert.equal(afterTransfer.list[0].portBilling.lastCalculatedQd, 40);
+    assert.ok(afterTransfer.worldOfferLocks[lockKey]);
     assert.equal(inTransitRow?.sentAtQd, 40);
+    const board = prepareShipWindowContext(stored.holdings[0], { data: stored, shipId: f.ship.id });
+    assert.equal(board.period, 0);
+    assert.equal(board.rows[0].worldOffersGenerated, true);
 
     // Advance settlement clock past arrivalQd and trigger catchUpShip via return-home: delivers once and logs into holding.storage.log.
     stored.holdings[0].gm.calendaria.lastQd = laggedRes.arrivalQd + 4;
@@ -468,6 +481,96 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     assert.equal(deliveredLogEntries[0].kind, "transfer");
     assert.equal(deliveredLogEntries[0].qty, 1000);
     assert.doesNotMatch(deliveredLogEntries[0].note, /Тайная бухта/, "catchUpShip storage log note must not leak hidden port name");
+
+    // PR #83 CodeRabbit Major + Minor: lagging remit-home -> return-home -> advanceWorldShips(40) must neither
+    // double-bill the post-return interval nor close the outing with completedAtQd < startedAtQd.
+    {
+      const fLag = worldMarketFixture();
+      fLag.data.meta = { ...(fLag.data.meta ?? {}), revision: 1 };
+      fLag.holding.visibility = "public";
+      fLag.holding.gm.playersCanManageShips = true;
+      fLag.holding.gm.calendaria = { ...(fLag.holding.gm.calendaria ?? {}), lastQd: 40 };
+      fLag.holding.storage.moneyCopper = 10000;
+      fLag.ship.status = "away";
+      fLag.ship.location = { kind: "market", id: "a", regionId: "a", label: "Порт А" };
+      fLag.ship.timelineQd = 0;
+      fLag.ship.onboardCopper = 5000;
+      fLag.ship.homeUpkeepCopperPerDay = 12;
+      fLag.ship.idleUpkeepCopperPerDay = 20;
+      fLag.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
+      delete fLag.ship.currentOuting;
+      delete fLag.ship.lastOuting;
+      let lagStored = structuredClone(fLag.data);
+      const executeLag = createShipOperationExecutor({
+        getUser: (id) => users[id],
+        skip: (value) => ({ [skipped]: true, value }),
+        updateHolding: async (holdingId, updater) => {
+          const draft = structuredClone(lagStored);
+          const h = draft.holdings.find((row) => row.id === holdingId);
+          const out = await updater(h, draft);
+          if (out?.[skipped]) return out.value;
+          draft.meta.revision++;
+          lagStored = draft;
+          return out;
+        }
+      });
+      const remitLag = await executeLag({
+        type: "remit-home", operationId: "lag-remit-0", holdingId: fLag.holding.id, shipId: fLag.ship.id,
+        expectedRevision: lagStored.meta.revision, channel: "courier", amountCopper: 1000, locationKind: "market", locationId: "a"
+      }, { userId: "player", remote: true });
+      assert.equal(remitLag.ok, true);
+      assert.equal(remitLag.paidPortBillCopper, 0, "lagging ship at timelineQd=0 must not pre-pay foreign layover through settlementQd=40");
+      assert.equal(remitLag.arrivalQd, 40 + remitLag.delayQd, "remittance transit still starts from settlement date 40 QD");
+      const lagShipAfterRemit = lagStored.holdings[0].special.ships.list[0];
+      assert.equal(lagShipAfterRemit.timelineQd, 0);
+      assert.equal(lagShipAfterRemit.currentOuting.startedAtQd, 0, "partial outing anchors to ship timeline, not future settlement date");
+      const returnLag = await executeLag({
+        type: "return-home", operationId: "lag-return-0", holdingId: fLag.holding.id, shipId: fLag.ship.id,
+        expectedRevision: lagStored.meta.revision, locationKind: "market", locationId: "a"
+      }, { userId: "player", remote: true });
+      assert.equal(returnLag.ok, true);
+      const lagHolding = lagStored.holdings[0];
+      const lagShipReturned = lagHolding.special.ships.list[0];
+      const returnArrivalQd = returnLag.arrivalQd;
+      assert.ok(returnArrivalQd > 0 && returnArrivalQd < 40, "test expects lagging return arrival strictly before 40 QD");
+      assert.equal(lagShipReturned.location.kind, "home");
+      assert.equal(lagShipReturned.portBilling.scope, "home");
+      assert.equal(lagShipReturned.portBilling.sinceQd, returnArrivalQd);
+      assert.ok(lagShipReturned.lastOuting.completedAtQd >= lagShipReturned.lastOuting.startedAtQd,
+        "completed outing must never finish before startedAtQd");
+      assert.equal(lagShipReturned.lastOuting.completedAtQd, returnArrivalQd);
+      const foreignIdleReceipts = (lagShipReturned.worldLedger ?? []).filter((row) => row.id?.includes(":idle:market:"));
+      assert.equal(foreignIdleReceipts.length, 0, "no foreign layover charged for interval spent returning home");
+      const expectedHomeUpkeep = Math.ceil(lagShipReturned.portBilling.dailyCopper * (40 - returnArrivalQd) / 4);
+      const treasuryBeforeCatchUp = lagHolding.storage.moneyCopper;
+      const advanced = advanceWorldShips(lagHolding, 40, { shipId: fLag.ship.id });
+      assert.equal(advanced.expenses.length, 1);
+      assert.equal(advanced.expenses[0].amountCopper, expectedHomeUpkeep, "only post-return home interval is billed through 40 QD");
+      assert.equal(lagHolding.storage.moneyCopper, treasuryBeforeCatchUp - expectedHomeUpkeep);
+
+      // Genuine accrued debt up to shipClockQd=8 is still collected once on remit-home, never doubled on return-home.
+      const fAccrued = worldMarketFixture();
+      fAccrued.holding.gm.calendaria = { ...(fAccrued.holding.gm.calendaria ?? {}), lastQd: 40 };
+      fAccrued.ship.status = "away";
+      fAccrued.ship.location = { kind: "market", id: "a", regionId: "a", label: "Порт А" };
+      fAccrued.ship.timelineQd = 8;
+      fAccrued.ship.onboardCopper = 5000;
+      fAccrued.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 40, dailyCopper: 20, carriedCopper: 15, chargedCopper: 0 };
+      const accruedQuote = quoteWorldShipRemittance(fAccrued.data, fAccrued.holding, fAccrued.ship, {
+        channel: "courier", amountCopper: 1000, isGM: false
+      });
+      const accruedRemit = remitWorldShipFunds(fAccrued.holding, fAccrued.ship, {
+        operationId: "lag-remit-8", quote: accruedQuote, clockQd: 40
+      });
+      assert.equal(accruedRemit.paidPortBillCopper, 55, "remit-home settles genuine carried + 0..8 QD debt (15 + 40)");
+      assert.equal(fAccrued.ship.portBilling.chargedCopper, 55);
+      const retOffer8 = quoteWorldShipReturn(fAccrued.data, fAccrued.holding, fAccrued.ship);
+      const onboardBeforeReturn8 = fAccrued.ship.onboardCopper;
+      const depart8 = departWorldShip(fAccrued.holding, fAccrued.ship, { operationId: "lag-return-8", offer: retOffer8, clockQd: 8 });
+      assert.equal(depart8.ok, true);
+      assert.equal(fAccrued.ship.onboardCopper, onboardBeforeReturn8 - retOffer8.quote.operatingCopper,
+        "return-home at 8 QD must not re-charge the 0..8 QD port debt already settled by remit-home");
+    }
 
     // PR #68 Astra audit finding #4: actual ShipEventDomain._onShipOperation confirmation dialog passes returnOffer and warns below reserve on ordinary foreign dock.
     const fReserve = worldMarketFixture();
@@ -488,11 +591,12 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     const priorSocket = game.socket;
     let capturedConfirm = null;
     const errors = [];
+    const warns = [];
     try {
       SkyholdData.view = () => fReserve.data;
       game.users = [{ id: "gm", isGM: true, active: true }, { id: "player", isGM: false, active: true }];
       game.socket = { emit() {} };
-      globalThis.ui = { notifications: { error: (msg) => errors.push(msg), warn: (msg) => errors.push(msg) } };
+      globalThis.ui = { notifications: { error: (msg) => errors.push(msg), warn: (msg) => warns.push(msg) } };
       globalThis.foundry = {
         ...(priorFoundry ?? {}),
         applications: {
@@ -526,6 +630,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       game.user.isGM = false;
       await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
       assert.deepEqual(errors, [], `unexpected ship-remit-home error: ${errors.join("; ")}`);
+      assert.deepEqual(warns, [], `unexpected ship-remit-home warning: ${warns.join("; ")}`);
       assert.ok(capturedConfirm, "ship-remit-home must open confirmation dialog for authorized player");
       assert.match(capturedConfirm.content, /меньше рекомендуемого запаса/,
         "confirmation dialog for ordinary foreign port dock must warn when remittance dips below return+idle reserve");
@@ -547,7 +652,8 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       for (const isGM of [true, false]) {
         game.user.isGM = isGM;
         await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
-        assert.deepEqual(errors.splice(0), [message]);
+        assert.deepEqual(errors, [], "expected relocation shortage must not notify as error");
+        assert.deepEqual(warns.splice(0), [message], "expected relocation shortage must notify as warn");
         assert.equal(capturedConfirm, null);
       }
       assert.throws(() => departWorldShip(home.holding, home.ship, { operationId: "short-home", offer, clockQd: 0 }),
@@ -563,6 +669,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       game.user.isGM = true;
       await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
       assert.deepEqual(errors, [], "lagging ship clock must not falsely block relocation dialog");
+      assert.deepEqual(warns, [], "lagging ship clock must not warn when ship timelineQd has no unpaid debt");
       assert.ok(capturedConfirm, "relocation confirmation opens when ship timelineQd has no unpaid debt");
       {
         const draft = structuredClone(home.holding);
@@ -584,7 +691,8 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
         for (const isGM of [true, false]) {
           game.user.isGM = isGM;
           await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
-          assert.deepEqual(errors.splice(0), [`В казне поселения не хватает ${formatShipMoney(expected)}.`]);
+          assert.deepEqual(errors, [], "relocation shortage with unpaid port debt must not notify as error");
+          assert.deepEqual(warns.splice(0), [`В казне поселения не хватает ${formatShipMoney(expected)}.`]);
           assert.equal(capturedConfirm, null);
           assert.deepEqual(home.data, before);
         }
@@ -895,5 +1003,30 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     SkyholdShipApp.instances.delete(liveKey);
     globalThis.document = previousDocument;
   }
+}
+{
+  const { createShipSocketApi } = await import("../data/ship-socket.js");
+  const { registerSettings } = await import("../data/settings.js");
+  const originalGame = globalThis.game;
+  const settings = new Map(), refreshes = [];
+  const meta = { revision: 3, storageCommit: { writeComplete: false } };
+  globalThis.game = { user: { id: "player", isGM: false }, users: { contents: [{ id: "gm", active: true, isGM: true }] },
+    socket: { emit() {} }, settings: { register: (_, key, options) => settings.set(key, options), get: () => meta } };
+  try {
+    registerSettings((revision) => refreshes.push(revision));
+    const api = createShipSocketApi({ getShipRevision: () => meta.storageCommit.writeComplete ? meta.revision : 2 });
+    let settled = false;
+    const request = api.requestShipOperation({ operationId: "late" }).then(() => { settled = true; });
+    const response = api.handleShipPayload({ type: "playerShipOperationResponse", requestId: "late", operationId: "late",
+      userId: "player", gmId: "gm", command: { ok: true, operationId: "late", revision: 3 } }, "gm");
+    settings.get("skyholdMeta").onChange();
+    await new Promise((resolve) => setTimeout(resolve, 75));
+    assert.equal(settled, false);
+    assert.deepEqual(refreshes, []);
+    meta.storageCommit.writeComplete = true;
+    for (const key of ["skyholdMeta", "skyholdHoldings", "skyholdCatalog"]) settings.get(key).onChange();
+    await Promise.all([request, response, new Promise((resolve) => setTimeout(resolve, 75))]);
+    assert.deepEqual(refreshes, [3]);
+  } finally { globalThis.game = originalGame; }
 }
 console.log("Ship window: lightweight overview, selected detail, crew membership/drafts, GM reroll intent, stale settings guards, exact shortfalls and lazy load failure feedback passed.");

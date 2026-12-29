@@ -12,6 +12,7 @@ import { shipCrewReadiness, shipWatchRiskReductionPercent } from "../engines/shi
 import { captainRiskTerms } from "../engines/ships/contract-economics.js";
 import { foreignPortRunway } from "./domains/ship-port-runway.js";
 import { shipMoneySummary, shipOutingSummary } from "../engines/ships/summary.js";
+import { worldShipPortDebtCopper } from "../engines/ships/world-voyage.js";
 import { gmShipClockBlockReason } from "../engines/ships/gm-override.js";
 import { prepareShipManagementState, shipTransportState } from "./domains/ship-management-state.js";
 import { prepareShipVoyagePresentation } from "./domains/ship-voyage-presentation.js";
@@ -132,6 +133,7 @@ function worldOfferRow(offer, worldContext, resourceLabels = null) {
     },
     rewardCopper,
     profitCopper,
+    withReturnCopper: profitCopper - returnReserveCopper,
     isProfitable,
     isLoss,
     profitLabel,
@@ -250,7 +252,7 @@ function periodForHolding(holding) {
   return Math.floor(Math.max(0, Number(holding.gm?.calendaria?.lastQd ?? 0)) / 40);
 }
 
-function currentOffersForShip(ships, ship, period) {
+export function currentOffersForShip(ships, ship, period) {
   return (ships.offers ?? []).filter((offer) => String(offer?.period) === String(period)
     && !offer?.consumedBy && String(offer?.shipId ?? "") === String(ship?.id ?? "")
     && (ship.navigationMode !== "world" || (offer.mode === "world" && sameLocation(offer.from, ship.location)))
@@ -417,6 +419,12 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const rawOffers = offersByShip.get(ship.id) ?? [];
     const availableOffers = rawOffers.map((row) => {
       let next = row;
+      if (atHome && moneySummary?.calculationValid) {
+        const soloBudget = Math.max(row.recommendedBudgetCopper,
+          (row.normalGuidance?.suggestedBudgetCopper ?? 0) + row.returnReserveCopper + row.idleReserveCopper);
+        next = { ...row, showWithdrawal: true,
+          withdrawalCopper: Math.max(0, soloBudget + moneySummary.portDebtCopper - moneySummary.walletCopper) };
+      }
       if (watchReductionPercent > 0 && row.contract?.economics?.cautiousReductionPercent != null) {
         next = { ...next, difficultyHint: `${next.difficultyHint} Усиленная вахта (${readiness.readyCount} чел.) снижает базовый риск на ${watchReductionPercent}%.` };
       }
@@ -512,8 +520,18 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const rawRemittanceChannels = isWorld && data && !transport.busy && !management.commands.clockBlocked
       ? worldShipRemittanceChannels(data, holding, ship, { context: worldContext, isGM: permissions.isGM }) : [];
     const canRemitHome = Boolean(permissions.canManageShips && rawRemittanceChannels.some((row) => row.available));
+    let remittancePortDebtCopper = moneySummary?.portDebtCopper ?? 0;
+    if (canRemitHome && moneySummary?.calculationValid) {
+      try { remittancePortDebtCopper = worldShipPortDebtCopper(ship, shipQd); }
+      catch (_error) { /* Keep moneySummary fallback when persisted port billing is malformed. */ }
+    }
     const remittanceForm = canRemitHome
-      ? buildShipRemittanceFormState({ channels: rawRemittanceChannels, moneySummary, onboardCopper: ship.onboardCopper ?? 0 })
+      ? buildShipRemittanceFormState({
+        channels: rawRemittanceChannels,
+        moneySummary,
+        portDebtCopper: remittancePortDebtCopper,
+        onboardCopper: ship.onboardCopper ?? 0
+      })
       : null;
     const remittanceChannels = remittanceForm?.channels ?? rawRemittanceChannels;
     const remittanceUnavailableReason = shipRemittanceUnavailableReason({

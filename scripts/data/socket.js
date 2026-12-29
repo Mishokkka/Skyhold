@@ -48,6 +48,7 @@ function logUnexpectedSocketFailure(label, error, command) {
 export function createSkyholdSocketApi({
   assertStorageWritable = () => {},
   getData,
+  getShipRevision,
   enqueueWrite,
   persistData,
   notifyChanged,
@@ -68,7 +69,7 @@ export function createSkyholdSocketApi({
       return 0;
     }
   };
-  const ships = createShipSocketApi({ executeShipOperation, getData, writeTimeoutMs });
+  const ships = createShipSocketApi({ executeShipOperation, getData, getShipRevision, writeTimeoutMs });
   const politics = createPoliticsSocketApi({ executePoliticsOperation, getData, writeTimeoutMs });
   const arrivals = createArrivalsSocketApi({ executeArrivalOperation, getData, writeTimeoutMs });
   const workforce = createWorkforceSocketApi({ store: workforceStore, writeTimeoutMs });

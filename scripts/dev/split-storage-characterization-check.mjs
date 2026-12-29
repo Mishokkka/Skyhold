@@ -392,6 +392,23 @@ export async function checkSplitStorageCharacterization() {
           assert.deepEqual(diagnostics, { ageMs: age, startedAt, writeId, previousRevision, revision, isGM, recoveryMode: mode });
         }
       }
+      globalThis.game = { user: { isGM: false } };
+      const liveWarnings = [];
+      console.warn = (...args) => liveWarnings.push(args);
+      const live = settingsHarness(recoveryPrevious);
+      const reader = createSkyholdSplitStorage({ settings: live.settings });
+      reader.getDataView();
+      const skewed = clone(recoveryNext.meta);
+      skewed.storageCommit.startedAt = new Date(fixedNow - 25_000).toISOString();
+      live.values.set(SETTING_META, skewed);
+      reader.getDataView();
+      live.values.set(SETTING_HOLDINGS, recoveryNext.holdings);
+      Date.now = () => fixedNow + 14_999;
+      reader.getDataView();
+      assert.equal(liveWarnings.length, 0, "a live replica tolerates GM clock skew across partition updates");
+      Date.now = () => fixedNow + 15_000;
+      reader.getDataView();
+      assert.equal(liveWarnings.length, 1, "same write still incomplete after local grace warns");
     } finally {
       Date.now = previousNow;
       globalThis.game = previousGame;

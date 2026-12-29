@@ -235,6 +235,10 @@ for (const isGM of [true, false]) {
   controller.selected.add("first");
   controller.reviewed = controller.calculate();
   assert.equal(controller.assertReviewed().plan.finalPoint.id, "a");
+  const { prepareShipWindowContext } = await import("../apps/ships-context.js");
+  const solo = prepareShipWindowContext(holding, { data, shipId: ship.id }).rows[0].offers.find((row) => row.id === "first");
+  assert.equal(solo.withReturnCopper, solo.profitCopper - solo.returnReserveCopper);
+  assert.equal(solo.withdrawalCopper, controller.reviewed.plan.settlementWithdrawalCopper);
   const basePlan = controller.cache.basePlan;
   budgetField.value = "0";
   assert.equal(controller.calculate().plan.canDepart, false);
@@ -282,7 +286,8 @@ for (const isGM of [true, false]) {
   const root = {
     querySelector: (selector) => ({ "[data-ship-planner-preview]": output, "[data-ship-bundle-budget]": budgetField,
       "[data-ship-bundle-budget-mode]": modeField, "[data-ship-bundle-style]": styleField })[selector] ?? null,
-    querySelectorAll: () => [],
+    querySelectorAll: (selector) => selector === "[data-ship-bundle-select]"
+      ? ["first", "second"].map((value) => ({ value, closest: () => null })) : [],
     addEventListener(type, fn) { listeners.set(type, fn); }
   };
   const previousHandlebars = globalThis.Handlebars;
@@ -293,7 +298,9 @@ for (const isGM of [true, false]) {
   try {
     const controller = new ShipOrderPlanner({ holdingId: holding.id, shipId: ship.id, getData: () => data });
     controller.selected.add("first");
+    controller.selected.add("stale");
     controller.bind(root);
+    assert.deepEqual([...controller.selected], ["first"]);
     assert.equal(lastContext.isAutoBudget, true);
     assert.equal(lastContext.isTripOnlyBudget, false);
     const firstMandatory = lastContext.mandatoryTripCopper;
@@ -364,6 +371,14 @@ for (const isGM of [true, false]) {
     controller.update();
     assert.equal(lastContext.error, undefined);
     assert.equal(lastContext.hasPlan, true);
+    controller.selected.add("obsolete");
+    controller.calculate();
+    assert.deepEqual([...controller.selected], ["first"], "recheck authoritative offers before calculation");
+    root.querySelectorAll = () => [];
+    controller.bind(root);
+    assert.equal(controller.selected.size, 0);
+    assert.equal(controller.cache, null);
+    assert.equal(controller.budgetMode, "recommended");
     controller.close();
   } finally {
     globalThis.Handlebars = previousHandlebars;

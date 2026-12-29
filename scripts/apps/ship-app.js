@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
+import { COMMAND_ERROR } from "../data/command-result.js";
 import { SkyholdData } from "../data/store.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { fieldValue } from "../core/helpers.js";
@@ -341,7 +342,7 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
         && (!Number.isSafeInteger(value) || value < (tail === "hiddenCapacityLoadPoints" ? 0 : 1)
           || value > (tail === "speedKmPerDay" ? 10_000 : 1_000_000))) throw new Error("Некорректное значение параметра корабля.");
       await SkyholdData.transaction((data) => {
-        if (Number(data.meta?.revision) !== revision) throw new Error("Данные изменились. Проверьте настройки в обновлённом окне и повторите правку.");
+        if (Number(data.meta?.revision) !== revision) throw Object.assign(new Error("Данные изменились. Проверьте настройки в обновлённом окне и повторите правку."), { code: COMMAND_ERROR.CONFLICT });
         const holding = data.holdings?.find((row) => String(row?.id ?? "") === this.holdingId);
         const ship = holding?.special?.ships?.list?.find((row) => String(row?.id ?? "") === this.shipId);
         if (!ship) throw new Error("Корабль больше не найден.");
@@ -357,7 +358,8 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
       }, { reason: `ship-window:field:${tail}`, scope: "holdings" });
       requestSkyholdAppRender();
     } catch (error) {
-      globalThis.ui?.notifications?.error?.(error.message || "Не удалось сохранить настройки корабля.");
+      if (error.code === COMMAND_ERROR.CONFLICT) globalThis.ui?.notifications?.warn?.(error.message);
+      else globalThis.ui?.notifications?.error?.(error.message || "Не удалось сохранить настройки корабля.");
     } finally {
       this.requestRender({ focus: false });
     }

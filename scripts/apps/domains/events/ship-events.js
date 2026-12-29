@@ -1,4 +1,4 @@
-import { shouldRetainPendingOperation } from "../../../data/command-result.js";
+import { COMMAND_ERROR, shouldRetainPendingOperation } from "../../../data/command-result.js";
 import { SkyholdData, requestShipOperation } from "../../../data/store.js";
 import { makeId } from "../../../data/utils.js";
 import { holdingPermissionContext } from "../../../data/holding-permissions.js";
@@ -7,7 +7,7 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { createMarketVisibility } from "../../../data/market/visibility.js";
-import { homeRelocationShortageCopper } from "../../../engines/ships/world-voyage.js";
+import { homeRelocationShortageCopper, worldShipPortDebtCopper, worldShipTimelineQd } from "../../../engines/ships/world-voyage.js";
 import { shipFundsShortage } from "../../../engines/ships/funds.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
 import { shipMoneySummary } from "../../../engines/ships/summary.js";
@@ -218,7 +218,8 @@ export const ShipEventDomain = {
     }
     let intent;
     try { intent = shipOperationIntent({ type, holding, ship, card, button }); }
-    catch (error) { ui.notifications?.error?.(error.message || "Некорректная сумма."); return; }
+    catch (error) { ui.notifications?.warn?.(error.message || "Некорректная сумма."); return; }
+    const reject = (message, code = COMMAND_ERROR.INVALID) => Object.assign(new Error(message), { code });
     const key = JSON.stringify(intent);
     this._shipRetries ??= new Map();
     this._busyShips ??= new Set();
@@ -256,7 +257,7 @@ export const ShipEventDomain = {
         const quote = offer.quote;
         if (!retry && ship.location?.kind === "home") {
           const shortage = homeRelocationShortageCopper(holding, ship, quote);
-          if (shortage > 0) throw new Error(shipFundsShortage("depart", shortage));
+          if (shortage > 0) throw reject(shipFundsShortage("depart", shortage));
         }
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
@@ -276,27 +277,34 @@ export const ShipEventDomain = {
           try { returnOffer = quoteWorldShipReturn(data, holding, ship, { context }); }
           catch (_error) { returnOffer = null; }
         }
-        const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: holding.gm?.calendaria?.lastQd ?? 0 });
-        const neededCopper = money.portDebtCopper + quote.totalDebitCopper;
+        const shipClockQd = worldShipTimelineQd(holding, ship);
+        const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: shipClockQd });
+        const immediatePortDebt = worldShipPortDebtCopper(ship, shipClockQd);
+        const neededCopper = immediatePortDebt + quote.totalDebitCopper;
         if ((ship.onboardCopper ?? 0) < neededCopper) {
-          throw new Error(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, комиссия и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
+          throw reject(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, комиссия и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
         }
         const visibility = createMarketVisibility(data, { isGM });
         const fromLabel = visibility.pointLabel(quote.from, "Чужой порт");
         const afterOnboard = Math.max(0, (ship.onboardCopper ?? 0) - neededCopper);
-        const reserveWarn = money.reserveKnown && afterOnboard < money.reserveCopper
+        const settlementPortDebt = shipMoneySummary(holding, ship, { returnOffer, clockQd: Math.max(shipClockQd, Number(holding.gm?.calendaria?.lastQd ?? 0)) }).portDebtCopper;
+        const futurePortDebt = Math.max(0, settlementPortDebt - immediatePortDebt);
+        const availableAfterBills = Math.max(0, afterOnboard - futurePortDebt);
+        const afterBillsNote = futurePortDebt > 0
+          ? ` (доступно на следующий рейс после счетов стоянки: ${formatShipMoneyHtml(availableAfterBills)})` : "";
+        const reserveWarn = money.reserveKnown && availableAfterBills < money.reserveCopper
           ? `<p class="fbls-ship-notice">После пересылки на борту останется меньше рекомендуемого запаса (${formatShipMoneyHtml(money.reserveCopper)}).</p>` : "";
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
           window: { title: `Пересылка денег: ${ship.name}` }, modal: true,
           yes: { label: "Переслать" }, no: { label: "Отмена" },
-          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Комиссия (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. Всего спишется с борта: ${formatShipMoneyHtml(quote.totalDebitCopper)}.</p><p>На борту останется примерно ${formatShipMoneyHtml(afterOnboard)}.</p>${reserveWarn}`
+          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Комиссия (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. Всего спишется с борта: ${formatShipMoneyHtml(quote.totalDebitCopper)}.</p><p>На борту останется примерно ${formatShipMoneyHtml(afterOnboard)}${afterBillsNote}.</p>${reserveWarn}`
         })) { this._shipRetries.delete(key); return; }
       }
       if (type === "depart-bundle" && !planned) {
-        if (intent.offerIds.length < 2 || intent.offerIds.length > 3) throw new Error("Отметьте два или три заказа для составного рейса.");
+        if (intent.offerIds.length < 2 || intent.offerIds.length > 3) throw reject("Отметьте два или три заказа для составного рейса.");
         const selected = intent.offerIds.map((id) => holding.special?.ships?.offers?.find((offer) => offer.id === id));
-        if (selected.some((offer) => !offer)) throw new Error("Одно из предложений больше недоступно. Обновите окно.");
+        if (selected.some((offer) => !offer)) throw reject("Одно из предложений больше недоступно. Обновите окно.", COMMAND_ERROR.CONFLICT);
         const locationIds = selected.flatMap((offer) => [offer.from?.id, offer.from?.regionId,
           offer.contract?.pickup?.id, offer.contract?.pickup?.regionId, offer.to?.id, offer.to?.regionId]).filter(Boolean);
         const context = buildShipWorldContext(data, holding, { offerLocationIds: locationIds });
@@ -306,7 +314,7 @@ export const ShipEventDomain = {
         const reward = selected.reduce((sum, offer) => sum + Number(offer.contract.rewardCopper ?? 0), 0);
         const budget = intent.budgetCopper == null ? plan.recommendedBudgetCopper : intent.budgetCopper;
         const recommendedReserve = Math.max(0, plan.recommendedBudgetCopper - plan.totalOperatingCopper);
-        if (budget < plan.stops[0].legOffer.quote.operatingCopper) throw new Error("Бортового бюджета недостаточно для первого участка.");
+        if (budget < plan.stops[0].legOffer.quote.operatingCopper) throw reject("Бортового бюджета недостаточно для первого участка.");
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
           window: { title: "Принять составной рейс" }, modal: true,
@@ -386,12 +394,17 @@ export const ShipEventDomain = {
         return;
       }
       this._shipViewState?.clearOperation?.(operation);
-      if (["depart-world", "depart-bundle"].includes(operation.type)) this._shipPlanner?.clear();
+      if (["depart-world", "depart-bundle", "generate-world", "reroll-world", "remit-home", "resolve-world",
+        "resolve-bundle", "return-home", "relocate-world", "gm-move", "gm-arrive", "gm-cancel-voyage", "gm-sync-clock"].includes(operation.type)) {
+        this._shipPlanner?.clear();
+      }
       this.requestRender();
     } catch (error) {
       if (!shouldRetainPendingOperation(error)) this._shipRetries.delete(key);
-      if (error.code === "conflict") this.requestRender();
-      ui.notifications?.error?.(error.userMessage || error.message || "Не удалось выполнить операцию корабля.");
+      if (error.code === COMMAND_ERROR.CONFLICT) this.requestRender();
+      const message = error.userMessage || error.message || "Не удалось выполнить операцию корабля.";
+      if (Object.values(COMMAND_ERROR).includes(error.code) && error.code !== COMMAND_ERROR.EXECUTION_FAILED) ui.notifications?.warn?.(message);
+      else ui.notifications?.error?.(message);
     } finally {
       this._busyShips.delete(busyKey);
       button.disabled = false;
