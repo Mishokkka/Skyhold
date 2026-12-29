@@ -72,6 +72,7 @@ async function commitSkyholdData(data, {
   scope = COMMIT_SCOPES.BOTH,
   baseRevision = data?.meta?.revision,
   playerBase = null,
+  recoveryHash = "",
   forceRollbackSnapshot = false,
   localAuthority = false
 } = {}) {
@@ -93,6 +94,7 @@ async function commitSkyholdData(data, {
     return gmWrites.requestCommit(next, {
       baseRevision,
       scope: prepared.scope,
+      recoveryHash,
       forceRollbackSnapshot,
       localAuthority
     });
@@ -100,6 +102,10 @@ async function commitSkyholdData(data, {
 }
 
 export class SkyholdData {
+  static getStorageStatus(options) {
+    return Object.freeze({ ...splitStorage.getStorageStatus(options) });
+  }
+
   static get() {
     return measureSkyholdPerformance("SkyholdData.get", () => bindSharedMarkets(splitStorage.getData()));
   }
@@ -119,7 +125,10 @@ export class SkyholdData {
   static async set(data, { reason = "set", baseRevision = data?.meta?.revision } = {}) {
     assertSupportedWorldData(data);
     const draft = clone(data);
-    return enqueueSkyholdWrite(() => commitSkyholdData(draft, { reason, baseRevision }));
+    return enqueueSkyholdWrite(() => {
+      if (game.user?.isGM) splitStorage.assertStorageWritable();
+      return commitSkyholdData(draft, { reason, baseRevision });
+    });
   }
 
   /**
@@ -150,6 +159,7 @@ export class SkyholdData {
 
     return enqueueSkyholdWrite(async () => {
       if (localAuthority) gmWrites.assertAuthority();
+      if (localAuthority || game.user?.isGM) splitStorage.assertStorageWritable();
       const playerBase = !localAuthority && !game.user?.isGM ? SkyholdData.view() : null;
       const draft = playerBase ? bindSharedMarkets(clone(playerBase)) : SkyholdData.get();
       const baseRevision = Math.max(0, toNumber(draft?.meta?.revision, 0));
@@ -197,10 +207,12 @@ export class SkyholdData {
       const info = this.getRollbackSnapshotInfo({ expectedDataHash });
       if (!info.ok) return info;
       const snapshot = clone(game.settings.get(MODULE_ID, SETTING_DATA));
+      splitStorage.inspectStorageStatus();
       const current = SkyholdData.view();
       const saved = await commitSkyholdData(snapshot, {
         scope: COMMIT_SCOPES.BOTH,
         baseRevision: current?.meta?.revision,
+        recoveryHash: info.dataHash,
         forceRollbackSnapshot: true
       });
       return { ok: true, restored: true, previousRevision: info.revision, data: saved };
@@ -261,9 +273,12 @@ export class SkyholdData {
 }
 
 const gmWrites = createGmWriteAuthority({ getData: () => SkyholdData.view(), enqueueWrite: enqueueSkyholdWrite,
+  assertStorageWritable: splitStorage.assertStorageWritable,
+  verifyRecovery: (expectedDataHash) => SkyholdData.getRollbackSnapshotInfo({ expectedDataHash }).ok,
   persistData: persistSkyholdData, notifyChanged: notifySkyholdChanged });
 
 const socketApi = createSkyholdSocketApi({
+  assertStorageWritable: splitStorage.assertStorageWritable,
   workforceStore: SkyholdData,
   executePoliticsOperation: async (operation, context) => {
     const { executePoliticsOperation } = await import("../apps/politics-operation-executor.js");
@@ -279,7 +294,7 @@ const socketApi = createSkyholdSocketApi({
   },
   getData: () => SkyholdData.get(),
   enqueueWrite: enqueueSkyholdWrite,
-  persistData: persistSkyholdData,
+  persistData: (data, options) => persistSkyholdData(data, { ...options, isGM: false }),
   notifyChanged: notifySkyholdChanged,
   executeStorageOperation: (operation, context) => {
     if (typeof storageOperationExecutor !== "function") {

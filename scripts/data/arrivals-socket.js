@@ -144,7 +144,7 @@ export function createArrivalsSocketApi({
       command = commandFailure({
         operationId: payload.operationId,
         code: error.code ?? COMMAND_ERROR.EXECUTION_FAILED,
-        message: error.message,
+        message: error.playerMessage ?? error.userMessage ?? error.message,
         revision
       });
     }

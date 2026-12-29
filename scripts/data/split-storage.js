@@ -8,6 +8,12 @@ import { clone, makeId, toNumber } from "./utils.js";
 import { COMMIT_SCOPES, normalizeCommitScope } from "./commit-preparation.js";
 import { COMMAND_ERROR } from "./command-result.js";
 
+const blockedMessage = "Сохранение временно заблокировано: ГМу необходимо проверить целостность данных хранилища.";
+
+function storageWarning({ splitRevision, legacyRevision, reason }) {
+  return `Skyhold: только чтение (split: ${splitRevision}, резерв: ${legacyRevision}, причина: ${reason}). Сначала сохраните резервную копию, затем выполните явное восстановление через SkyholdData.restoreRollbackSnapshot.`;
+}
+
 // World settings are JSON data. Hash their serializable shape so the legacy
 // hydration fallback still recognizes untouched defaults containing undefined
 // source properties after Foundry has round-tripped them.
@@ -89,6 +95,8 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   let cachedCommitToken = "";
   let cachedForwardToken = "";
   let cachedData = null;
+  let cachedStatus = null;
+  let notifiedFallback = "";
   let cachedPartitionHashes = null;
   let persistedPartitionHashes = null;
   let persistedMetaHash = "";
@@ -101,6 +109,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     settingReads: 0,
     settingWrites: 0,
     noOpWrites: 0,
+    verificationHashes: 0,
     hashesByPartition: { holdings: 0, catalog: 0 },
     readsByKey: {},
     writesByKey: {}
@@ -162,7 +171,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
    * @param {object} [providedMeta] Already-read metadata to avoid another settings read.
    * @returns {object} Selected persisted root and, for forward recovery, the verified commit token.
    */
-  function selectPersistedState(rawMeta) {
+  function selectPersistedState(rawMeta, verifying = false) {
     if (!isEmptySetting(rawMeta)) assertSupportedWorldDataVersion(rawMeta);
     const rawHoldings = readSetting(SETTING_HOLDINGS);
     const rawCatalog = readSetting(SETTING_CATALOG);
@@ -174,17 +183,29 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       holdings: clone(rawHoldings ?? []),
       catalog: clone(rawCatalog ?? {})
     };
+    function hashStored(partition, value) {
+      if (!verifying) return hashPartition(partition, value);
+      metrics.verificationHashes += 1;
+      return stableDataHash(value);
+    }
     persistedPartitionHashes = {
-      holdings: hashPartition("holdings", split.holdings),
-      catalog: hashPartition("catalog", split.catalog)
+      holdings: hashStored("holdings", split.holdings),
+      catalog: hashStored("catalog", split.catalog)
     };
     persistedMetaHash = logicalMetadataHash(split.meta);
+    const splitRevision = Math.max(0, toNumber(split?.meta?.revision, 0));
+    function select(data, mode, reason = "missing", forwardToken = "") {
+      const unverified = mode === "legacy-fallback";
+      const status = Object.freeze({ mode, writable: !unverified, unverified, reason, splitRevision,
+        legacyRevision: legacyRead ? Math.max(0, toNumber(legacyRead.value?.meta?.revision, 0)) : null,
+        effectiveRevision: Math.max(0, toNumber(data?.meta?.revision, 0)), writeId: rawMeta?.storageCommit?.writeId ?? "" });
+      return { data, status, unverified, forwardToken };
+    }
     if (isEmptySetting(rawMeta) && emptyPartitions) {
       const legacy = getLegacy();
-      return { data: isEmptySetting(legacy) ? DEFAULT_SKYHOLD_DATA : legacy };
+      return isEmptySetting(legacy) ? select(DEFAULT_SKYHOLD_DATA, "healthy") : select(legacy, "legacy-hydration");
     }
 
-    const splitRevision = Math.max(0, toNumber(split?.meta?.revision, 0));
     const commitInspection = inspectStorageCommit(split, {
       holdingsHash: persistedPartitionHashes.holdings,
       catalogHash: persistedPartitionHashes.catalog
@@ -193,8 +214,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       const legacy = getLegacy();
       const legacyRevision = Math.max(0, toNumber(legacy?.meta?.revision, 0));
       if (isSupportedLegacySnapshot(legacy) && legacyRevision >= splitRevision) {
-        warnCommitProblem(commitInspection, splitRevision, legacyRevision, "legacy-fallback");
-        return { data: legacy };
+        return select(legacy, "legacy-hydration");
       }
       if (splitRevision > 0) {
         warnCommitProblem(commitInspection, splitRevision, legacyRevision, "unrecoverable-split");
@@ -211,7 +231,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       warnCommitProblem(commitInspection, splitRevision, null, recovery.mode);
       const meta = recovery.data.meta;
       const token = completeCommitToken(meta);
-      return { data: recovery.data, forwardToken: token ? `${token}:${stableDataHash(meta)}` : "" };
+      return select(recovery.data, "recovered-forward", commitInspection.reason, token ? `${token}:${stableDataHash(meta)}` : "");
     }
     if (!commitInspection.ok) {
       const legacy = getLegacy();
@@ -224,14 +244,14 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
           && (legacyHasRuntimeData(legacy) || legacyMatchesPartitionHashes(legacy, persistedPartitionHashes)
             || (emptyPartitions && !isEmptySetting(legacy)))) {
           warnCommitProblem(commitInspection, splitRevision, legacyRevision, "legacy-rollback");
-          return { data: legacy };
+          return select(legacy, "legacy-rollback", commitInspection.reason);
         }
         warnCommitProblem(commitInspection, splitRevision, legacyRevision, recovery.mode);
-        return { data: recovery.data };
+        return select(recovery.data, "recovered-rollback", commitInspection.reason);
       }
       if (isSupportedLegacySnapshot(legacy)) {
         warnCommitProblem(commitInspection, splitRevision, legacyRevision, "legacy-fallback");
-        return { data: legacy, unverified: true };
+        return select(legacy, "legacy-fallback", commitInspection.reason);
       }
       warnCommitProblem(commitInspection, splitRevision, legacyRevision, "unrecoverable-split");
       if (!isEmptySetting(legacy)) assertSupportedWorldData(legacy);
@@ -248,40 +268,61 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     });
     const untouchedDefaultSplit = splitRevision === 0 && defaultSplitPayload;
     if (isSupportedLegacySnapshot(legacy)) {
-      if (legacyRevision > splitRevision) return { data: legacy };
-      if (legacyRevision === splitRevision && defaultSplitPayload && legacyHasRuntimeData(legacy)) return { data: legacy };
+      if (legacyRevision > splitRevision || (legacyRevision === splitRevision && defaultSplitPayload && legacyHasRuntimeData(legacy))) {
+        return select(legacy, "legacy-hydration", commitInspection.reason);
+      }
     } else if (commitInspection.reason !== "complete" || untouchedDefaultSplit) {
       if (!isEmptySetting(legacy)) assertSupportedWorldData(legacy);
     }
-    return { data: split };
+    return select(split, "healthy", commitInspection.reason);
   }
 
-  function readPersistedState(providedMeta) {
-    const selected = selectPersistedState(providedMeta ?? readSetting(SETTING_META));
+  function readPersistedState(providedMeta, verifying = false) {
+    const selected = selectPersistedState(providedMeta ?? readSetting(SETTING_META), verifying);
     assertSupportedWorldData(selected.data);
     return selected;
   }
 
-  function resolveData({ cloneResult = true } = {}) {
+  function resolveData({ cloneResult = true, verifying = false } = {}) {
     const rawMeta = readSetting(SETTING_META);
     if (!isEmptySetting(rawMeta)) assertSupportedWorldDataVersion(rawMeta);
-    if (activeCommitWriteId && rawMeta?.storageCommit?.writeId === activeCommitWriteId
+    if (!verifying && activeCommitWriteId && rawMeta?.storageCommit?.writeId === activeCommitWriteId
       && rawMeta?.storageCommit?.writeComplete !== true && cachedData) {
       metrics.cacheHits += 1;
       return cloneResult ? clone(cachedData) : cachedData;
     }
     const rawRevision = Math.max(0, toNumber(rawMeta?.revision, 0));
     const rawCommitToken = completeCommitToken(rawMeta);
-    if (cachedData && !cachedForwardToken && cachedRevision === rawRevision
-      && rawCommitToken && cachedCommitToken === rawCommitToken) {
+    const cacheMatch = cachedData && cachedStatus?.mode === "healthy" && cachedRevision === rawRevision
+      && rawCommitToken && cachedCommitToken === rawCommitToken;
+    if (!verifying && cacheMatch) {
       metrics.cacheHits += 1;
       return cloneResult ? clone(cachedData) : cachedData;
     }
+    if (verifying && cacheMatch && rawMeta?.storageCommit?.writeComplete === true) {
+      const rawHoldings = readSetting(SETTING_HOLDINGS);
+      const rawCatalog = readSetting(SETTING_CATALOG);
+      metrics.verificationHashes += 2;
+      if (stableDataHash(rawHoldings ?? []) === rawMeta.storageCommit.holdingsHash
+        && stableDataHash(rawCatalog ?? []) === rawMeta.storageCommit.catalogHash) {
+        metrics.cacheHits += 1;
+        return cloneResult ? clone(cachedData) : cachedData;
+      }
+    }
 
-    const { data: stored, forwardToken = "" } = readPersistedState(rawMeta);
+    const { data: stored, forwardToken, status } = readPersistedState(rawMeta, verifying);
+    if (!status.unverified) notifiedFallback = "";
+    else if (globalThis.game?.user?.isGM && globalThis.ui?.notifications?.warn) {
+      const warning = storageWarning(status);
+      if (warning !== notifiedFallback) {
+        notifiedFallback = warning;
+        globalThis.ui.notifications.warn(warning, { permanent: true });
+      }
+    }
     // A pending marker alone cannot identify the snapshot. Reuse a recovered view
     // only after both physical partitions have matched its target hashes again.
-    if (cachedData && forwardToken && cachedForwardToken === forwardToken) {
+    if ((cacheMatch && status.mode === "healthy") || (cachedData && forwardToken && cachedForwardToken === forwardToken)) {
+      cachedStatus = status;
       metrics.cacheHits += 1;
       return cloneResult ? clone(cachedData) : cachedData;
     }
@@ -295,11 +336,46 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     // value crossing the storage boundary instead of cloning the same large
     // settlement twice on every cache miss.
     cachedData = freezeDataView(normalized);
+    cachedStatus = status;
     cachedPartitionHashes = {
       holdings: hashPartition("holdings", normalized.holdings),
       catalog: hashPartition("catalog", normalized.catalog)
     };
     return cloneResult ? clone(cachedData) : cachedData;
+  }
+
+  function inspectStorageStatus() {
+    resolveData({ cloneResult: false, verifying: true });
+    return cachedStatus;
+  }
+
+  function getStorageStatus({ verify = false } = {}) {
+    if (verify || !cachedStatus) return inspectStorageStatus();
+    try {
+      const rawMeta = readSetting(SETTING_META);
+      const rawRevision = Math.max(0, toNumber(rawMeta?.revision, 0));
+      const rawCommitToken = completeCommitToken(rawMeta);
+      if (cachedStatus.mode === "healthy" && cachedRevision === rawRevision
+        && rawCommitToken && cachedCommitToken === rawCommitToken) {
+        return cachedStatus;
+      }
+      return inspectStorageStatus();
+    } catch (_error) {
+      return cachedStatus;
+    }
+  }
+
+  function assertStorageWritable({ allowUnverifiedRecovery = false, isGM = globalThis.game?.user?.isGM === true } = {}) {
+    const status = inspectStorageStatus();
+    if (!status.writable && !(allowUnverifiedRecovery && isGM)) {
+      throw Object.assign(new Error(isGM ? storageWarning(status) : blockedMessage), {
+        code: COMMAND_ERROR.FORBIDDEN,
+        retryable: false,
+        playerMessage: blockedMessage,
+        ...(isGM ? {} : { userMessage: blockedMessage })
+      });
+    }
+    return status;
   }
 
   function getData() {
@@ -323,10 +399,13 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     normalized = false,
     scope = COMMIT_SCOPES.BOTH,
     withStatus = false,
-    forceRollbackSnapshot = false
+    forceRollbackSnapshot = false,
+    allowUnverifiedRecovery = false,
+    isGM = globalThis.game?.user?.isGM === true
   } = {}) {
     const commitScope = normalizeCommitScope(scope);
-    const previous = getDataView();
+    const status = assertStorageWritable({ allowUnverifiedRecovery, isGM });
+    const previous = cachedData;
     const proposed = normalized
       ? {
           ...data,
@@ -369,7 +448,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     const splitMatchesLogicalPrevious = persistedPartitionHashes.holdings === logicalPreviousHashes.holdings
       && persistedPartitionHashes.catalog === logicalPreviousHashes.catalog
       && persistedMetaHash === logicalPreviousMetaHash;
-    if (!holdingsDirty && !catalogDirty && !metaDirty && splitMatchesLogicalPrevious) {
+    if (!status.unverified && !holdingsDirty && !catalogDirty && !metaDirty && splitMatchesLogicalPrevious) {
       metrics.noOpWrites += 1;
       const result = clone(previous);
       return withStatus ? { changed: false, data: result, scope: commitScope } : result;
@@ -426,13 +505,17 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
       const uncertain = (partialCommit = false) => Object.assign(new Error("Не удалось подтвердить исход записи настроек.", { cause: error }),
         { code: COMMAND_ERROR.OUTCOME_UNKNOWN, ...(partialCommit ? { partialCommit } : {}) });
       try { persisted = readPersistedState(); }
-      catch (_readError) { throw uncertain(); }
+      catch (_readError) {
+        cachedStatus = null;
+        throw uncertain();
+      }
       const { data: durable } = persisted;
       if (durable.meta?.storageCommit?.writeId !== writeId
         || durable.meta.revision !== next.meta.revision
         || !completeCommitToken(durable.meta)
         || persistedPartitionHashes.holdings !== nextHashes.holdings
         || persistedPartitionHashes.catalog !== nextHashes.catalog) {
+        cachedStatus = persisted.status;
         const observedRevision = toNumber(durable.meta?.revision, 0);
         // A partition write can reach Foundry without acknowledging the caller.
         // A fallback snapshot is not evidence that this attempt rolled back.
@@ -456,6 +539,10 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     cachedCommitToken = completeCommitToken(next.meta);
     cachedForwardToken = forwardToken;
     cachedData = freezeDataView(next);
+    cachedStatus = Object.freeze({ mode: forwardToken ? "recovered-forward" : "healthy", writable: true,
+      unverified: false, reason: forwardToken ? "incomplete" : "complete", splitRevision: cachedRevision,
+      legacyRevision: needsRollbackSnapshot ? previousRevision : status.legacyRevision, effectiveRevision: cachedRevision, writeId });
+    notifiedFallback = "";
     const result = clone(next);
     return withStatus ? { changed: true, data: result, scope: commitScope } : result;
   }
@@ -471,12 +558,16 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     metrics.settingReads = 0;
     metrics.settingWrites = 0;
     metrics.noOpWrites = 0;
+    metrics.verificationHashes = 0;
     metrics.hashesByPartition = { holdings: 0, catalog: 0 };
     metrics.readsByKey = {};
     metrics.writesByKey = {};
   }
 
   return {
+    getStorageStatus,
+    inspectStorageStatus,
+    assertStorageWritable,
     getData,
     getDataView,
     getMetrics,

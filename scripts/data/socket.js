@@ -22,7 +22,7 @@ function resultForError(error, { operationId = "", revision = null } = {}) {
   return commandFailure({
     operationId,
     code: error?.code ?? COMMAND_ERROR.EXECUTION_FAILED,
-    message: error?.message ?? String(error),
+    message: error?.playerMessage ?? error?.userMessage ?? error?.message ?? String(error),
     retryable: Boolean(error?.retryable),
     revision
   });
@@ -35,6 +35,7 @@ function resultForError(error, { operationId = "", revision = null } = {}) {
  * @returns {object} Request methods and a socket payload handler.
  */
 export function createSkyholdSocketApi({
+  assertStorageWritable = () => {},
   getData,
   enqueueWrite,
   persistData,
@@ -602,6 +603,7 @@ export function createSkyholdSocketApi({
             }
             return commandSuccess({ operationId, revision: current.meta.revision });
           }
+          assertStorageWritable({ isGM: false });
           const currentRevision = Math.max(0, toNumber(current?.meta?.revision, 0));
           const patchRevision = Math.max(0, toNumber(payload?.patch?.baseRevision, 0));
           const expectedRevision = Math.max(0, toNumber(payload?.expectedRevision, patchRevision));

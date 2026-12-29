@@ -37,7 +37,7 @@ const [{ BuildingEventDomain }, { NavigationEventDomain }, { GmEventDomain }, { 
   import("../apps/domains/events/building-events.js"), import("../apps/domains/events/navigation-events.js"),
   import("../apps/domains/events/gm-events.js"), import("../apps/mass-combat.js")
 ]);
-const original = { get: SkyholdData.get, updateHolding: SkyholdData.updateHolding, random: Math.random,
+const original = { get: SkyholdData.get, view: SkyholdData.view, updateHolding: SkyholdData.updateHolding, random: Math.random,
   createMessage: foundry.documents.ChatMessage.create, consoleError: console.error };
 globalThis.game = { user: { id: "gm-1", isGM: true }, settings: { get: () => null } };
 globalThis.ui = { notifications: { warn() {} } };
@@ -50,6 +50,7 @@ try {
     const holding = { id: "holding", name: "Holding", visibility, gm: { massCombat: {}, defense: { victorySound: "victory.ogg" } },
       people: { list: [] }, buildings: { list: [] } };
     SkyholdData.get = () => ({ holdings: [holding] });
+    SkyholdData.view = SkyholdData.get;
     SkyholdData.updateHolding = async (_id, updater) => updater(holding);
     const event = { preventDefault() {}, stopPropagation() {}, currentTarget: { dataset: { stat: "reputation" } } };
     const manager = { ...app, activeHoldingId: holding.id, requestRender() {}, _canEditBuildings: () => true,
@@ -94,6 +95,7 @@ try {
       people: { list: [] }, buildings: { list: [] }
     };
     SkyholdData.get = () => ({ holdings: [publicHolding] });
+    SkyholdData.view = SkyholdData.get;
     SkyholdData.updateHolding = async (_id, updater) => updater(publicHolding);
     const repManager = { ...app, activeHoldingId: publicHolding.id, requestRender() {}, _reputationSummary: () => ({ total: 1 }) };
 
@@ -170,6 +172,7 @@ try {
   }
 } finally {
   SkyholdData.get = original.get;
+  SkyholdData.view = original.view;
   SkyholdData.updateHolding = original.updateHolding;
   Math.random = original.random;
   foundry.documents.ChatMessage.create = original.createMessage;

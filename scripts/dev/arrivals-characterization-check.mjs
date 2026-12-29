@@ -1123,6 +1123,9 @@ export async function checkArrivalsCharacterization() {
         tendayApp._stepTab(null, 1);
         assert.equal(tendayApp.activeTab, "arrivals");
 
+        tendayApp.rendered = true;
+        tendayApp.position = { width: 940, height: 760, left: 103, top: 62 };
+        tendayApp.element = { isConnected: true, getBoundingClientRect: () => ({ ...tendayApp.position }) };
         tendayApp._toggleFullscreen();
         assert.equal(tendayApp.fullscreen, true);
         assert.equal(tendayApp.position.width, 1568);
@@ -1130,8 +1133,7 @@ export async function checkArrivalsCharacterization() {
         tendayApp._toggleFullscreen();
         assert.equal(tendayApp.fullscreen, false);
         assert.equal(tendayApp.position.width, 940);
-        tendayApp.rendered = true;
-        tendayApp.element = { getBoundingClientRect: () => ({ ...tendayApp.position }) };
+        assert.equal(tendayApp.position.height, 760);
         for (const [width, height] of [[940, 760], [1120, 800]]) {
           const normal = { width, height, left: 103, top: 62 };
           tendayApp.position = { ...normal };
@@ -1139,6 +1141,15 @@ export async function checkArrivalsCharacterization() {
           tendayApp._toggleFullscreen();
           assert.deepEqual(tendayApp.position, normal);
         }
+        for (const [rendered, isConnected] of [[true, false], [false, true]]) {
+          tendayApp.fullscreen = true;
+          tendayApp.rendered = rendered;
+          tendayApp.element.isConnected = isConnected;
+          tendayApp.setPosition = () => assert.fail("Detached or closed window must not be repositioned");
+          tendayApp._toggleFullscreen();
+          delete tendayApp.setPosition;
+        }
+        tendayApp.rendered = true;
         tendayApp.element = null;
 
         // Preview phase locks new arrivals hint while showing current board

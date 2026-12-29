@@ -1375,11 +1375,21 @@ function checkActionCoverage() {
   assert.deepEqual([...shipNavigationActions].sort(), ["ship-open-market", "ship-open-resident", "ship-open-sale"], "ship window navigation must cover markets, residents and active sales");
   assert.match(shipWindowSource, /import\s*\{\s*navigateFromShip\s*\}\s*from\s*["']\.\/domains\/ship-navigation\.js["']/, "ship window navigation must resolve to its permission-aware domain handler");
   for (const action of shipNavigationActions) assert.ok(shipTemplateActions.has(action), `ShipWindow registers unused navigation action: ${action}`);
+  const shipLocalActions = new Map([
+    ["ship-window-tab", "this._selectShipPanel("],
+    ["ship-place-home", "placeShipHome(this, delegated)"],
+    ["ship-remit-preset", "this._applyRemittancePreset(button, root)"]
+  ]);
+  for (const [action, handler] of shipLocalActions) {
+    assert.ok(shipTemplateActions.has(action), `ShipWindow registers unused local action: ${action}`);
+    const branch = shipWindowSource.split(`button.dataset.action === "${action}") {`)[1]?.split("}")[0];
+    assert.ok(branch?.includes(handler) && branch.includes("return;"), `Missing local dispatch for ${action}`);
+  }
   const mainUsed = mergeActionLocations(
     templateActions(mainTemplateFiles),
     // ShipEventDomain is shared by the manager and its separate ship window.
     new Map([...shipTemplateActions]
-      .filter(([action]) => action !== "ship-window-tab" && action !== "ship-place-home" && !shipNavigationActions.has(action))),
+      .filter(([action]) => !shipLocalActions.has(action) && !shipNavigationActions.has(action))),
     literalDatasetActions([
       path.join(appRoot, "ship-order-planner.js"),
       path.join(appRoot, "domains/ui-domain.js"),

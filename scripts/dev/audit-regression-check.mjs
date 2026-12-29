@@ -176,7 +176,7 @@ export async function checkAuditRegressions() {
       assert.equal(await FailedDialog.open(), null, "render failures must settle the awaiting storage action");
     }
     console.error = originalError;
-    const { SkyholdResidentEditor } = await import("../apps/editors/resident-editor.js");
+    const { SkyholdResidentEditor } = await import("../apps/editors/resident-editor.js?audit-close");
     const editor = new SkyholdResidentEditor();
     editor.element = { querySelector: () => ({}) };
     editor._saveStatus.markDirty();
