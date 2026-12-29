@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createSkyholdSocketApi } from "../data/socket.js";
+import { COMMAND_ERROR } from "../data/command-result.js";
 import { createStorageOperationExecutor } from "../apps/storage-operation-executor.js";
 import { UNSUPPORTED_WORLD_DATA } from "../data/storage-format.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
@@ -782,6 +783,91 @@ export async function checkSocketCharacterization() {
       for (const response of unsupportedEmits) {
         assert.equal(response.ok, false);
         assert.equal(response.revision, 0);
+      }
+    }
+
+    // Expected domain rejections (forbidden/conflict/invalid, including S1 storage writability guard)
+    // must return clean player responses without spamming GM console.error; real failures must still log.
+    {
+      const logEmits = [];
+      const loggedErrors = [];
+      const previousSocket = globalThis.game.socket;
+      const previousConsoleError = console.error;
+      globalThis.game.user = { id: "gm-1", isGM: true };
+      globalThis.game.socket = { emit(_channel, payload) { logEmits.push(payload); } };
+      console.error = (...args) => { loggedErrors.push(args); };
+      try {
+        const domainError = (code, message) => Object.assign(new Error(message), { code });
+        const domainApi = createSkyholdSocketApi({
+          getData: () => ({ meta: { revision: 11 }, holdings: [] }),
+          enqueueWrite: async (operation) => operation(),
+          assertStorageWritable: () => { throw domainError(COMMAND_ERROR.FORBIDDEN, "Сохранение временно заблокировано: ГМу необходимо проверить целостность данных хранилища."); },
+          executeStorageOperation: async () => { throw domainError(COMMAND_ERROR.FORBIDDEN, "Нет прав на склад."); },
+          executeMarketOperation: async () => { throw domainError(COMMAND_ERROR.CONFLICT, "Запас устарел."); },
+          executeConstructionOperation: async () => { throw domainError(COMMAND_ERROR.INVALID, "Некорректная операция."); }
+        });
+        await domainApi.handleSkyholdSocketPayload({
+          type: "playerDataPatchRequest", requestId: "dom-patch", operationId: "dom-patch",
+          expectedRevision: 11, userId: "player-1", targetGmId: "gm-1",
+          patch: { baseRevision: 11, changes: [] }
+        }, "player-1");
+        await domainApi.handleSkyholdSocketPayload({
+          type: "playerStorageOperationRequest", requestId: "dom-storage", userId: "player-1", targetGmId: "gm-1",
+          operation: { type: "batchMove", operationId: "dom-storage" }
+        }, "player-1");
+        await domainApi.handleSkyholdSocketPayload({
+          type: "playerMarketOperationRequest", requestId: "dom-market", operationId: "dom-market",
+          expectedRevision: 11, sourceToken: "t", userId: "player-1", targetGmId: "gm-1",
+          operation: { operationId: "dom-market", expectedRevision: 11, sourceToken: "t" }
+        }, "player-1");
+        await domainApi.handleSkyholdSocketPayload({
+          type: "playerConstructionOperationRequest", requestId: "dom-build", operationId: "dom-build",
+          expectedRevision: 11, userId: "player-1", targetGmId: "gm-1",
+          operation: { operationId: "dom-build", expectedRevision: 11 }
+        }, "player-1");
+        assert.equal(loggedErrors.length, 0, "expected domain rejections must not spam GM console.error");
+        assert.deepEqual(
+          logEmits.map((entry) => [entry.ok, entry.code]),
+          [
+            [false, COMMAND_ERROR.FORBIDDEN],
+            [false, COMMAND_ERROR.FORBIDDEN],
+            [false, COMMAND_ERROR.CONFLICT],
+            [false, COMMAND_ERROR.INVALID]
+          ],
+          "expected domain rejections must still send structured failure responses to the player"
+        );
+
+        const internalApi = createSkyholdSocketApi({
+          getData: () => ({ meta: { revision: 11 }, holdings: [] }),
+          enqueueWrite: async (operation) => operation(),
+          assertStorageWritable: () => { throw Object.assign(new Error("partial commit"), { code: COMMAND_ERROR.OUTCOME_UNKNOWN }); },
+          executeStorageOperation: async () => { throw new Error("unexpected storage crash"); },
+          executeMarketOperation: async () => { throw Object.assign(new Error("market crash"), { code: COMMAND_ERROR.EXECUTION_FAILED }); },
+          executeConstructionOperation: async () => { throw new TypeError("unexpected construction bug"); }
+        });
+        await internalApi.handleSkyholdSocketPayload({
+          type: "playerDataPatchRequest", requestId: "err-patch", operationId: "err-patch",
+          expectedRevision: 11, userId: "player-1", targetGmId: "gm-1",
+          patch: { baseRevision: 11, changes: [] }
+        }, "player-1");
+        await internalApi.handleSkyholdSocketPayload({
+          type: "playerStorageOperationRequest", requestId: "err-storage", userId: "player-1", targetGmId: "gm-1",
+          operation: { type: "batchMove", operationId: "err-storage" }
+        }, "player-1");
+        await internalApi.handleSkyholdSocketPayload({
+          type: "playerMarketOperationRequest", requestId: "err-market", operationId: "err-market",
+          expectedRevision: 11, sourceToken: "t", userId: "player-1", targetGmId: "gm-1",
+          operation: { operationId: "err-market", expectedRevision: 11, sourceToken: "t" }
+        }, "player-1");
+        await internalApi.handleSkyholdSocketPayload({
+          type: "playerConstructionOperationRequest", requestId: "err-build", operationId: "err-build",
+          expectedRevision: 11, userId: "player-1", targetGmId: "gm-1",
+          operation: { operationId: "err-build", expectedRevision: 11 }
+        }, "player-1");
+        assert.equal(loggedErrors.length, 4, "unexpected internal and outcome-unknown socket failures must still log via console.error");
+      } finally {
+        console.error = previousConsoleError;
+        globalThis.game.socket = previousSocket;
       }
     }
   } finally {
