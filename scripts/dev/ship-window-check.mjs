@@ -591,11 +591,12 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     const priorSocket = game.socket;
     let capturedConfirm = null;
     const errors = [];
+    const warns = [];
     try {
       SkyholdData.view = () => fReserve.data;
       game.users = [{ id: "gm", isGM: true, active: true }, { id: "player", isGM: false, active: true }];
       game.socket = { emit() {} };
-      globalThis.ui = { notifications: { error: (msg) => errors.push(msg), warn: (msg) => errors.push(msg) } };
+      globalThis.ui = { notifications: { error: (msg) => errors.push(msg), warn: (msg) => warns.push(msg) } };
       globalThis.foundry = {
         ...(priorFoundry ?? {}),
         applications: {
@@ -629,6 +630,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       game.user.isGM = false;
       await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
       assert.deepEqual(errors, [], `unexpected ship-remit-home error: ${errors.join("; ")}`);
+      assert.deepEqual(warns, [], `unexpected ship-remit-home warning: ${warns.join("; ")}`);
       assert.ok(capturedConfirm, "ship-remit-home must open confirmation dialog for authorized player");
       assert.match(capturedConfirm.content, /меньше рекомендуемого запаса/,
         "confirmation dialog for ordinary foreign port dock must warn when remittance dips below return+idle reserve");
@@ -650,7 +652,8 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       for (const isGM of [true, false]) {
         game.user.isGM = isGM;
         await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
-        assert.deepEqual(errors.splice(0), [message]);
+        assert.deepEqual(errors, [], "expected relocation shortage must not notify as error");
+        assert.deepEqual(warns.splice(0), [message], "expected relocation shortage must notify as warn");
         assert.equal(capturedConfirm, null);
       }
       assert.throws(() => departWorldShip(home.holding, home.ship, { operationId: "short-home", offer, clockQd: 0 }),
@@ -666,6 +669,7 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       game.user.isGM = true;
       await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
       assert.deepEqual(errors, [], "lagging ship clock must not falsely block relocation dialog");
+      assert.deepEqual(warns, [], "lagging ship clock must not warn when ship timelineQd has no unpaid debt");
       assert.ok(capturedConfirm, "relocation confirmation opens when ship timelineQd has no unpaid debt");
       {
         const draft = structuredClone(home.holding);
@@ -687,7 +691,8 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
         for (const isGM of [true, false]) {
           game.user.isGM = isGM;
           await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
-          assert.deepEqual(errors.splice(0), [`В казне поселения не хватает ${formatShipMoney(expected)}.`]);
+          assert.deepEqual(errors, [], "relocation shortage with unpaid port debt must not notify as error");
+          assert.deepEqual(warns.splice(0), [`В казне поселения не хватает ${formatShipMoney(expected)}.`]);
           assert.equal(capturedConfirm, null);
           assert.deepEqual(home.data, before);
         }
