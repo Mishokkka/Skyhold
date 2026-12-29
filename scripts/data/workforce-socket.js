@@ -1,6 +1,6 @@
 import { activeSkyholdGm } from "./authority.js";
 import { canReadWorkTarget } from "./access-guard.js";
-import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess } from "./command-result.js";
+import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess, transportOutcomeError } from "./command-result.js";
 import { MODULE_ID } from "./constants.js";
 import { acceptsGmSocketResponse, acceptsStorageSocketRequest } from "./socket-auth.js";
 import { isPlainObject } from "./utils.js";
@@ -169,11 +169,17 @@ export function createWorkforceSocketApi({ store, writeTimeoutMs = 8000 }) {
     return new Promise((resolve, reject) => {
       const entry = { resolve, reject, attempts: 0, authorities: new Set(), currentGmId: "", timeout: null };
       const stop = (error) => { pending.delete(id); clearTimeout(entry.timeout); reject(error); };
-      const unknown = () => failure(id, COMMAND_ERROR.OUTCOME_UNKNOWN,
-        "Исход сохранения неизвестен. Проверьте общий план перед повторной отправкой того же запроса.", true);
+      const unknown = () => transportOutcomeError({
+        operationId: id,
+        dispatched: true,
+        unknownMessage: "Исход сохранения неизвестен. Проверьте общий план перед повторной отправкой того же запроса."
+      });
       const emit = () => {
         const gm = activeSkyholdGm();
-        if (!gm) return stop(entry.attempts ? unknown() : failure(id, COMMAND_ERROR.AUTHORITY_OFFLINE, "Нет активного ГМа.", true));
+        const dispatched = entry.attempts > 0;
+        if (!gm) return stop(dispatched ? unknown() : transportOutcomeError({
+          operationId: id, dispatched: false, reason: "offline", offlineMessage: "Нет активного ГМа."
+        }));
         entry.attempts += 1;
         entry.currentGmId = gm.id;
         entry.authorities.add(gm.id);
@@ -182,7 +188,9 @@ export function createWorkforceSocketApi({ store, writeTimeoutMs = 8000 }) {
           game.socket.emit(CHANNEL, { type: REQUEST, requestId: id, operationId: id,
             expectedRevision: operation.expectedRevision, targetGmId: gm.id, userId, attempt: entry.attempts, operation });
         } catch (error) {
-          stop(entry.attempts > 1 ? unknown() : failure(id, COMMAND_ERROR.SOCKET_UNAVAILABLE, error.message, true));
+          stop(dispatched ? unknown() : transportOutcomeError({
+            operationId: id, dispatched: false, reason: "socket", socketMessage: error?.message || "Socket недоступен."
+          }));
         }
       };
       pending.set(id, entry);

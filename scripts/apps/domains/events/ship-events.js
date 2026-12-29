@@ -1,3 +1,4 @@
+import { shouldRetainPendingOperation } from "../../../data/command-result.js";
 import { SkyholdData, requestShipOperation } from "../../../data/store.js";
 import { makeId } from "../../../data/utils.js";
 import { holdingPermissionContext } from "../../../data/holding-permissions.js";
@@ -388,7 +389,7 @@ export const ShipEventDomain = {
       if (["depart-world", "depart-bundle"].includes(operation.type)) this._shipPlanner?.clear();
       this.requestRender();
     } catch (error) {
-      if (!error.retryable) this._shipRetries.delete(key);
+      if (!shouldRetainPendingOperation(error)) this._shipRetries.delete(key);
       if (error.code === "conflict") this.requestRender();
       ui.notifications?.error?.(error.userMessage || error.message || "Не удалось выполнить операцию корабля.");
     } finally {

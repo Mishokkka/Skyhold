@@ -2,7 +2,7 @@ import { activeSkyholdGm } from "./authority.js";
 import { acceptsGmSocketResponse, acceptsPlayerSocketRequest } from "./socket-auth.js";
 import { MODULE_ID } from "./constants.js";
 import { makeId } from "./utils.js";
-import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess } from "./command-result.js";
+import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess, transportOutcomeError } from "./command-result.js";
 
 export function createArrivalsSocketApi({
   executeArrivalOperation,
@@ -45,23 +45,26 @@ export function createArrivalsSocketApi({
       const stop = (error) => { pending.delete(operation.operationId); clearTimeout(entry.timeout); reject(error); };
       function emit() {
         const gm = activeSkyholdGm();
+        const dispatched = entry.attempts > 0;
         if (!gm) {
-          const code = entry.attempts > 0 ? COMMAND_ERROR.OUTCOME_UNKNOWN : COMMAND_ERROR.AUTHORITY_OFFLINE;
-          const message = entry.attempts > 0
-            ? "Связь с ГМом потеряна после отправки: проверьте, учтён ли ваш голос, перед повтором."
-            : "Нет активного ГМа.";
-          return stop(failure(operation.operationId, code, message));
+          return stop(transportOutcomeError({
+            operationId: operation.operationId,
+            dispatched,
+            reason: "offline",
+            offlineMessage: "Нет активного ГМа.",
+            unknownMessage: "Связь с ГМом потеряна после отправки: проверьте, учтён ли ваш голос, перед повтором."
+          }));
         }
         entry.attempts += 1;
         entry.authorities.add(gm.id);
         entry.timeout = setTimeout(
           () => (entry.attempts < 2
             ? emit()
-            : stop(failure(
-              operation.operationId,
-              COMMAND_ERROR.OUTCOME_UNKNOWN,
-              "Ответ ГМа не получен: исход неизвестен. Проверьте, учтён ли ваш голос, перед повтором."
-            ))),
+            : stop(transportOutcomeError({
+              operationId: operation.operationId,
+              dispatched: true,
+              unknownMessage: "Ответ ГМа не получен: исход неизвестен. Проверьте, учтён ли ваш голос, перед повтором."
+            }))),
           writeTimeoutMs
         );
         try {
@@ -75,8 +78,13 @@ export function createArrivalsSocketApi({
             operation
           });
         } catch (error) {
-          const code = entry.attempts > 1 ? COMMAND_ERROR.OUTCOME_UNKNOWN : COMMAND_ERROR.SOCKET_UNAVAILABLE;
-          stop(failure(operation.operationId, code, error?.message || "Не удалось отправить запрос через socket."));
+          stop(transportOutcomeError({
+            operationId: operation.operationId,
+            dispatched,
+            reason: "socket",
+            socketMessage: error?.message || "Не удалось отправить запрос через socket.",
+            unknownMessage: error?.message || "Связь потеряна при повторе: проверьте, учтён ли ваш голос, перед повтором."
+          }));
         }
       }
       pending.set(operation.operationId, entry);

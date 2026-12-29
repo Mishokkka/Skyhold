@@ -569,17 +569,18 @@ export async function checkSocketCharacterization() {
       let attempts = 0;
       globalThis.game.socket = { emit() { if (++attempts === 2) throw new Error("disconnected during retry"); } };
       await assert.rejects(retryApi[method]({ ...operation, operationId: `retry-failure-${type.toLowerCase()}` }),
-        (error) => error?.code === (type === "Construction" ? "outcome-unknown" : "socket-unavailable"),
-        `${type} must reject on transport loss`);
+        (error) => error?.code === "outcome-unknown",
+        `${type} must classify post-dispatch transport loss as outcome-unknown`);
       assert.equal(attempts, type === "Construction" ? 1 : 2);
       globalThis.game.socket = { emit(_channel, payload) { retryEmitted.push(payload); } };
     }
     for (const failAttempt of [1, 2]) {
       let attempts = 0;
       globalThis.game.socket = { emit() { if (++attempts === failAttempt) throw new Error("patch transport disconnected"); } };
+      const expectedCode = failAttempt === 1 ? "socket-unavailable" : "outcome-unknown";
       await assert.rejects(retryApi.requestGmDataPatch(proposed),
-        (error) => error?.code === "socket-unavailable" && error?.retryable === true,
-        "player patches must reject the caller if the initial send or timed retry loses its transport");
+        (error) => error?.code === expectedCode && error?.retryable === true,
+        "player patches must report socket-unavailable before first emit and outcome-unknown after first emit");
       assert.equal(attempts, failAttempt);
     }
     {
@@ -595,19 +596,19 @@ export async function checkSocketCharacterization() {
         let attempts = 0;
         game.socket = { emit() { if (++attempts === 2) throw new Error("socket lost during Actor retry"); } };
         await assert.rejects(retryApi.requestStorageOperation({ type: "withdrawResource", operationId: "actor-retry-disconnect" }),
-          error => error?.code === "timeout" && /Сверьте склад и инвентарь/.test(error.message),
+          error => error?.code === "outcome-unknown" && error?.retryable === false && /Сверьте склад и инвентарь/.test(error.message),
           "losing the retry socket cannot change an already submitted Actor exchange into a definite failure");
         game.socket = { emit(_channel, payload) { messages.push(payload); } };
         const transfer = retryApi.requestStorageOperation({ type: "withdrawResource", operationId: "actor-authority-changed" });
         first.active = false;
-        await assert.rejects(transfer, error => error?.code === "timeout" && /Сверьте склад и инвентарь/.test(error.message));
+        await assert.rejects(transfer, error => error?.code === "outcome-unknown" && error?.retryable === false && /Сверьте склад и инвентарь/.test(error.message));
         assert.deepEqual(messages.map(row => row.targetGmId), ["gm-1"], "a new authority must not replay an unconfirmed Actor mutation");
         messages.length = 0;
         first.active = true;
         game.user = originalUser;
         const movement = retryApi.requestStorageOperation({ type: "batchMove", operationId: "storage-authority-changed" });
         first.active = false;
-        await assert.rejects(movement, /timed out/);
+        await assert.rejects(movement, error => error?.code === "outcome-unknown" && error?.retryable === true);
         assert.deepEqual(messages.map(row => [row.targetGmId, row.operation?.operationId]), [
           ["gm-1", "storage-authority-changed"], ["gm-2", "storage-authority-changed"]
         ], "ordinary storage retries still follow the authority without changing their ID");
@@ -628,7 +629,7 @@ export async function checkSocketCharacterization() {
         resourceId: "wood",
         qty: 1
       }),
-      error => error?.code === "timeout" && /Сверьте склад и инвентарь/.test(error.message)
+      error => error?.code === "outcome-unknown" && error?.retryable === false && /Сверьте склад и инвентарь/.test(error.message)
     );
     assert.equal(retryEmitted.length, 2, "a timed-out storage operation must be retried once");
     assert.equal(retryEmitted[0].operation.operationId, retryEmitted[1].operation.operationId, "a retry must preserve the original operation id");
@@ -656,8 +657,8 @@ export async function checkSocketCharacterization() {
     };
     await assert.rejects(
       patchRetryApi.requestGmDataPatch(proposed),
-      (error) => error?.code === "timeout" && error?.retryable === true,
-      "a timed-out player patch must expose the common retryable command error"
+      (error) => error?.code === "outcome-unknown" && error?.retryable === true,
+      "a timed-out player patch must report outcome-unknown after dispatch"
     );
     assert.equal(patchRetryEmitted.length, 2, "a timed-out player patch must be retried once");
     assert.equal(patchRetryEmitted[0].operationId, patchRetryEmitted[1].operationId, "a player patch retry must preserve the operation id");
