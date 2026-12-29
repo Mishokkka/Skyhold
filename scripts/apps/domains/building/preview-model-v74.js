@@ -21,6 +21,13 @@ export function describeBuildingPreview(preview, { type, action, args }) {
   const removedGoals = labor.reduce((total, row) => total + (row.removedGoals?.length ?? 0), 0);
   const details = [];
   const add = (label, items) => { if (items.length) details.push({ label, items }); };
+  const zeroYieldList = preview.kind === "zero-yield-slaughter"
+    ? [preview]
+    : (Array.isArray(preview.zeroYieldSlaughter) ? preview.zeroYieldSlaughter : []);
+  add("Выбраковка без выхода", zeroYieldList.flatMap((item) => [
+    `${item.label || item.speciesId || "Скот"}: к выбраковке — ${qty(item.slaughterQty)} гол.`,
+    item.warning || "Этот вид не даёт мяса, шкур или жира при забое."
+  ]));
   add("Возврат на склад", lines(preview.refunds ?? preview.placements ?? preview.craft?.flatMap((row) => row.returned ?? [])));
   add("Перенос запасов", lines(preview.moved));
   const consumedFuelQty = preview.consumedFuelQty ?? sum(preview.craft, "consumedFuelQty");

@@ -1,3 +1,6 @@
+import { livestockHasSlaughterYield } from "../engines/economy/livestock.js";
+
+export { livestockHasSlaughterYield };
 export const LIVESTOCK_SCHEMA_VERSION = 1;
 export const LIVESTOCK_SPECIES_IDS = Object.freeze(["poultry", "rabbits", "goats", "cattle", "pigs", "sheep", "horses"]);
 export const LIVESTOCK_BUILDING_CAPACITY = 24;
@@ -28,6 +31,7 @@ const PROFILE_BY_SPECIES = Object.freeze({
     offspringNumerator: 0,
     offspringDenominator: 1,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 10,
     producesEggs: true,
     eggResourceId: "eggs",
     eggPerFullFlockDay: 6,
@@ -44,7 +48,8 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 0,
     tallowResourceId: "tallow",
     tallowPerAdult: 0,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 1
   }),
   rabbits: Object.freeze({
     speciesId: "rabbits",
@@ -53,14 +58,16 @@ const PROFILE_BY_SPECIES = Object.freeze({
     capacity: 24,
     grazingSeasons: [],
     breedingSeasonId: "spring",
+    breedingSeasons: Object.freeze(["spring", "summer", "autumn", "winter"]),
     shearingSeasonId: "",
-    maturityQd: 240,
+    maturityQd: 120,
     feedResourceId: "animal-feed",
-    headsPerFeedUnit: 2,
+    headsPerFeedUnit: 18,
     feedUnitsPerHead: 1,
     offspringNumerator: 4,
     offspringDenominator: 1,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 2,
     producesEggs: false,
     producesMilk: false,
     producesWool: false,
@@ -70,7 +77,8 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 0,
     tallowResourceId: "tallow",
     tallowPerAdult: 0,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 6
   }),
   goats: Object.freeze({
     speciesId: "goats",
@@ -87,6 +95,7 @@ const PROFILE_BY_SPECIES = Object.freeze({
     offspringNumerator: 1,
     offspringDenominator: 1,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 10,
     producesEggs: false,
     producesMilk: true,
     milkResourceId: "milk",
@@ -101,7 +110,8 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 1,
     tallowResourceId: "tallow",
     tallowPerAdult: 7,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 1
   }),
   cattle: Object.freeze({
     speciesId: "cattle",
@@ -118,6 +128,7 @@ const PROFILE_BY_SPECIES = Object.freeze({
     offspringNumerator: 1,
     offspringDenominator: 2,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 10,
     producesEggs: false,
     producesMilk: true,
     milkResourceId: "milk",
@@ -136,7 +147,8 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 1,
     tallowResourceId: "tallow",
     tallowPerAdult: 12,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 1
   }),
   pigs: Object.freeze({
     speciesId: "pigs",
@@ -146,13 +158,14 @@ const PROFILE_BY_SPECIES = Object.freeze({
     grazingSeasons: [],
     breedingSeasonId: "spring",
     shearingSeasonId: "",
-    maturityQd: 960,
+    maturityQd: 720,
     feedResourceId: "animal-feed",
-    headsPerFeedUnit: 1,
+    headsPerFeedUnit: 2,
     feedUnitsPerHead: 1,
     offspringNumerator: 6,
     offspringDenominator: 1,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 10,
     producesEggs: false,
     producesMilk: false,
     milkResourceId: "milk",
@@ -168,23 +181,25 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 1,
     tallowResourceId: "tallow",
     tallowPerAdult: 2,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 1
   }),
   sheep: Object.freeze({
     speciesId: "sheep",
     label: "Овцы",
     marketPriceCopper: LIVESTOCK_MARKET_PRICES_COPPER.sheep,
-    capacity: 12,
+    capacity: 24,
     grazingSeasons: ["spring", "summer", "autumn"],
     breedingSeasonId: "spring",
     shearingSeasonId: "spring",
-    maturityQd: 960,
+    maturityQd: 720,
     feedResourceId: "animal-feed",
-    headsPerFeedUnit: 1,
+    headsPerFeedUnit: 2,
     feedUnitsPerHead: 1,
     offspringNumerator: 1,
     offspringDenominator: 1,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 10,
     producesEggs: false,
     producesMilk: false,
     milkResourceId: "milk",
@@ -192,7 +207,7 @@ const PROFILE_BY_SPECIES = Object.freeze({
     milkWorkQdPerHeadDay: 1,
     producesWool: true,
     woolResourceId: "wool",
-    woolPerHead: 1,
+    woolPerHead: 6,
     shearWorkQdPerHead: 1,
     shearBatchWorkQd: 1,
     meatResourceId: "meat",
@@ -201,7 +216,8 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 1,
     tallowResourceId: "tallow",
     tallowPerAdult: 6,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 1
   }),
   horses: Object.freeze({
     speciesId: "horses",
@@ -218,6 +234,7 @@ const PROFILE_BY_SPECIES = Object.freeze({
     offspringNumerator: 0,
     offspringDenominator: 1,
     careWorkQdPerDay: 1,
+    careWorkQdPerTenday: 10,
     producesEggs: false,
     producesMilk: false,
     milkResourceId: "milk",
@@ -235,7 +252,8 @@ const PROFILE_BY_SPECIES = Object.freeze({
     peltPerAdult: 0,
     tallowResourceId: "tallow",
     tallowPerAdult: 0,
-    slaughterWorkQdPerHead: 1
+    slaughterWorkQdPerHead: 1,
+    slaughterHeadsPerQd: 1
   })
 });
 
@@ -291,6 +309,14 @@ export function normalizeLivestockBuilding(value = {}, { building = {} } = {}) {
   const defaults = livestockProfileForSpecies(speciesId);
   const suppliedProfile = source.profile && typeof source.profile === "object" ? source.profile : {};
   const rawProfile = text(suppliedProfile.speciesId) && text(suppliedProfile.speciesId) !== speciesId ? {} : suppliedProfile;
+  const breedingSeasonId = text(rawProfile.breedingSeasonId ?? defaults.breedingSeasonId);
+  const rawBreedingSeasons = rawProfile.breedingSeasons !== undefined
+    ? rawProfile.breedingSeasons
+    : (rawProfile.breedingSeasonId !== undefined ? (breedingSeasonId ? [breedingSeasonId] : []) : (defaults.breedingSeasons ?? (breedingSeasonId ? [breedingSeasonId] : [])));
+  const careWorkQdPerDay = Math.max(1, whole(rawProfile.careWorkQdPerDay, defaults.careWorkQdPerDay ?? 1));
+  const careWorkQdPerTenday = rawProfile.careWorkQdPerTenday !== undefined
+    ? Math.max(1, whole(rawProfile.careWorkQdPerTenday, defaults.careWorkQdPerTenday ?? (careWorkQdPerDay * 10)))
+    : (rawProfile.careWorkQdPerDay !== undefined ? careWorkQdPerDay * 10 : Math.max(1, whole(defaults.careWorkQdPerTenday, careWorkQdPerDay * 10)));
   const profile = {
     ...defaults,
     ...clone(rawProfile),
@@ -299,13 +325,12 @@ export function normalizeLivestockBuilding(value = {}, { building = {} } = {}) {
     marketPriceCopper: whole(rawProfile.marketPriceCopper, defaults.marketPriceCopper),
     capacity: Math.min(
       LIVESTOCK_BUILDING_CAPACITY,
-      // The v18 sheepfold explicitly provides room for breeders and lambs.
-      // A saved 12-head profile keeps its capacity until manual catalog update.
-      speciesId === "sheep" ? LIVESTOCK_BUILDING_CAPACITY : defaults.capacity,
+      defaults.capacity,
       Math.max(1, whole(rawProfile.capacity ?? source.capacity, defaults.capacity))
     ),
     grazingSeasons: stringList(rawProfile.grazingSeasons ?? defaults.grazingSeasons).filter((row) => ["spring", "summer", "autumn", "winter"].includes(row)),
-    breedingSeasonId: text(rawProfile.breedingSeasonId ?? defaults.breedingSeasonId),
+    breedingSeasonId,
+    breedingSeasons: stringList(rawBreedingSeasons).filter((row) => ["spring", "summer", "autumn", "winter"].includes(row)),
     shearingSeasonId: text(rawProfile.shearingSeasonId ?? defaults.shearingSeasonId),
     maturityQd: Math.max(1, whole(rawProfile.maturityQd, defaults.maturityQd)),
     feedResourceId: text(rawProfile.feedResourceId, defaults.feedResourceId),
@@ -313,7 +338,8 @@ export function normalizeLivestockBuilding(value = {}, { building = {} } = {}) {
     feedUnitsPerHead: Math.max(1, whole(rawProfile.feedUnitsPerHead, defaults.feedUnitsPerHead ?? 1)),
     offspringNumerator: whole(rawProfile.offspringNumerator, defaults.offspringNumerator),
     offspringDenominator: Math.max(1, whole(rawProfile.offspringDenominator, defaults.offspringDenominator)),
-    careWorkQdPerDay: Math.max(1, whole(rawProfile.careWorkQdPerDay, defaults.careWorkQdPerDay ?? 1)),
+    careWorkQdPerDay,
+    careWorkQdPerTenday,
     producesEggs: bool(rawProfile.producesEggs, defaults.producesEggs),
     eggResourceId: text(rawProfile.eggResourceId, defaults.eggResourceId ?? "eggs"),
     eggPerFullFlockDay: whole(rawProfile.eggPerFullFlockDay, defaults.eggPerFullFlockDay ?? 0),
@@ -334,7 +360,8 @@ export function normalizeLivestockBuilding(value = {}, { building = {} } = {}) {
     peltPerAdult: whole(rawProfile.peltPerAdult, defaults.peltPerAdult ?? 0),
     tallowResourceId: text(rawProfile.tallowResourceId, defaults.tallowResourceId ?? "tallow"),
     tallowPerAdult: whole(rawProfile.tallowPerAdult, defaults.tallowPerAdult ?? 0),
-    slaughterWorkQdPerHead: Math.max(1, whole(rawProfile.slaughterWorkQdPerHead, defaults.slaughterWorkQdPerHead ?? 1))
+    slaughterWorkQdPerHead: Math.max(1, whole(rawProfile.slaughterWorkQdPerHead, defaults.slaughterWorkQdPerHead ?? 1)),
+    slaughterHeadsPerQd: Math.max(1, whole(rawProfile.slaughterHeadsPerQd, defaults.slaughterHeadsPerQd ?? 1))
   };
   const rawState = source.state && typeof source.state === "object" ? source.state : source;
   const adults = Math.min(profile.capacity, whole(rawState.adults ?? rawState.qty));
@@ -366,7 +393,8 @@ export function normalizeLivestockBuilding(value = {}, { building = {} } = {}) {
     productionRemainders: { eggs: Math.min(9999, whole(rawState.productionRemainders?.eggs)), milk: Math.min(9999, whole(rawState.productionRemainders?.milk)) },
     shortagePeriods: whole(rawState.shortagePeriods),
     shortageQd: whole(rawState.shortageQd, whole(rawState.shortagePeriods) * 40),
-    feedCreditNumerator: whole(rawState.feedCreditNumerator)
+    feedCreditNumerator: whole(rawState.feedCreditNumerator),
+    careCreditNumerator: whole(rawState.careCreditNumerator)
   };
   const rawOperations = source.operations && typeof source.operations === "object" ? source.operations : {};
   return {

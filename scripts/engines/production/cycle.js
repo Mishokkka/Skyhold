@@ -2,7 +2,13 @@ import { setResourceBatchPeriodStep } from "../../core/resource-batches.js";
 import { buildProductionWorkSchedule, productionTargetKey } from "./labor.js";
 import { stepCraftOperation } from "./craft.js";
 import { stepAgricultureOperation } from "./agriculture.js";
-import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
+import {
+  createLivestockWarningTracker,
+  finalizeLivestockTendayWarnings,
+  recordLivestockTickWarnings,
+  stepLivestockOperation,
+  unusedLivestockExtraWork
+} from "./livestock.js";
 import { recordServiceWork, stepServiceOperation } from "./service.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
 import { holdingNormalLaborQd, serviceUnitQd } from "../../data/labor-budget.js";
@@ -33,9 +39,10 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     const building = rows.get(target.sourceId);
     const index = target.operationId === null ? -1 : building.production.operations.findIndex((op) => op.id === target.operationId);
     return { target, building, index, key: productionTargetKey(target), workQd: 0, dayWorkQd: 0, dayWorkers: [], extraWorkers: [],
-      workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
+      workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), livestockWarnings: createLivestockWarningTracker(),
+      caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
   });
-  const outputs = [], inputs = [], losses = [];
+  const outputs = [], inputs = [];
   for (let step = 0; step < 40; step++) {
     const currentQd = startQd + step + 1;
     const season = deps.seasonAtQd(currentQd);
@@ -90,16 +97,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         state.started.push(...result.started);
         state.completed.push(...result.completed);
         state.spoiled.push(...result.spoiled);
-        for (const loss of result.losses) {
-          const located = (row) => {
-            const destination = location(row.roomId);
-            if (location(row.sourceRoomId).visibility === "gm") destination.visibility = "gm";
-            return { ...row, ...destination };
-          };
-          losses.push({ ...source, ...loss, label: target.label, currentQd,
-            refunds: loss.refunds.map(located), spoiledRefunds: loss.spoiledRefunds.map(located) });
-        }
-        if (target.available && workQd && isFunded && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
+        if (target.available && workQd && isFunded && (result.workUnitsAvailable ?? 1) > 0 && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
       } else if (op.kind === "agriculture") {
         const result = stepAgricultureOperation(holding, building, op, options, operationDeps);
         creditProductionWork(state, result.usedWorkerIds, result.workQdUsed);
@@ -114,15 +112,16 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         const result = stepLivestockOperation(holding, building, op, { ...options, workQd: available, careQd }, operationDeps);
         const carry = result.care ? unusedLivestockExtraWork(op, available, careQd, result) : 0;
         const careUsed = result.care?.workQd ?? 0;
-        creditProductionWork(state, state.dayWorkers, careUsed);
-        state.extraWorkers.push(...state.dayWorkers.slice(careUsed));
-        const extraUsed = result.workQdUsed - careUsed;
+        const dayCareUsed = Math.min(state.dayWorkers.length, careUsed);
+        creditProductionWork(state, state.dayWorkers, dayCareUsed);
+        state.extraWorkers.push(...state.dayWorkers.slice(dayCareUsed));
+        const extraUsed = Math.max(0, result.workQdUsed - dayCareUsed);
         creditProductionWork(state, state.extraWorkers, extraUsed);
         state.extraWorkers = state.extraWorkers.slice(extraUsed, extraUsed + carry);
         state.dayWorkers.length = 0;
         state.caredDays += result.care?.caredDays ?? 0;
         state.feedConsumed += result.feeding?.feedConsumed ?? 0;
-        for (const warning of result.warnings) state.warnings.add(warning);
+        recordLivestockTickWarnings(state.livestockWarnings, result, state.warnings);
       } else {
         state.dayWorkQd += workQd;
         for (const id of slot?.workerIds ?? []) state.serviceWorkerQd.set(id, (state.serviceWorkerQd.get(id) ?? 0) + 1);
@@ -136,6 +135,10 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         }
       }
     }
+  }
+  for (const state of states) {
+    const op = state.index >= 0 ? state.building.production.operations[state.index] : null;
+    if (op?.kind === "livestock") finalizeLivestockTendayWarnings(state.livestockWarnings, op, state.warnings);
   }
   const shellOwnMinQd = (building, functionId) => {
     const raw = building?.[functionId]?.minQd;
@@ -187,5 +190,5 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     workQd, workerIds: [...workerIds], warnings: [...warnings], caredDays, feedConsumed, started, completed, spoiled, harvestedQty, ready
   }));
   const services = operations.flatMap((row) => row.ready ? [row.ready] : []);
-  return { outputs, inputs, operations, services, losses };
+  return { outputs, inputs, operations, services };
 }

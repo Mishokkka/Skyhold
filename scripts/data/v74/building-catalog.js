@@ -5,32 +5,52 @@ import { normalizeBuildingLabor } from "../labor-model.js";
 import { normalizeLivestockBuilding } from "../livestock.js";
 import { normalizeAgricultureState } from "../agriculture.js";
 import { normalizeBuildingOperationalState } from "../../core/building-state.js";
+import { materialGroup } from "../../core/material-groups.js";
 import { parseResourceCosts, resourceShelfLifeQd } from "../../core/resources.js";
 import { normalizeBuildingProduction } from "../../engines/production/operations.js";
 
 const MEDICAL_TEMPLATE_IDS = new Set(["lazaret", "hospital"]);
-const HEARTH_FUEL_BUILDING_IDS = new Set([
-  "bakery", "inn", "cheesery", "smokehouse", "brewery", "distillery", "soapworks", "brickworks", "cannery"
-]);
-const DUAL_INDUSTRIAL_FUEL_BUILDING_IDS = new Set(["glassworks", "chemical-plant", "steelworks"]);
 export { LEGACY_BUILDING_FIELDS };
 
-function fromCraft(line, finance, index, buildingId = "") {
-  const costs = parseResourceCosts(line.expenses || line.costsText);
-  const isFuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid";
-  const inputs = costs.filter((row) => !isFuel(row));
-  let fuel = costs.filter(isFuel);
-  let fuelMode = line.fuelMode === "or" ? "or" : "and";
-  if (fuel.length === 1 && fuel[0].resourceId === "fuel-solid") {
-    const qty = fuel[0].qty;
-    if (HEARTH_FUEL_BUILDING_IDS.has(buildingId)) {
-      fuel = [{ resourceId: "fuel-solid", qty }, { resourceId: "wood", qty: qty * 2 }];
-      fuelMode = "or";
-    } else if (DUAL_INDUSTRIAL_FUEL_BUILDING_IDS.has(buildingId)) {
-      fuel = [{ resourceId: "fuel-solid", qty }, { resourceId: "fuel-liquid", qty }];
-      fuelMode = "or";
+function parseFuelSpec(spec) {
+  if (!spec) return { rows: [], implicitOr: false };
+  if (typeof spec === "string") {
+    const parsed = parseResourceCosts(spec);
+    if (parsed.length === 1 && Array.isArray(parsed[0].alternatives) && parsed[0].alternatives.length) {
+      return { rows: parsed[0].alternatives, implicitOr: true };
     }
+    return { rows: parsed, implicitOr: false };
   }
+  if (!Array.isArray(spec)) return { rows: [], implicitOr: false };
+  return {
+    implicitOr: false,
+    rows: spec.map((row) => {
+      const rawId = String(row?.resourceId ?? "").trim();
+      const qty = Math.max(1, Math.ceil(Number(row?.qty) || 0));
+      if (rawId.startsWith("group:")) {
+        const group = materialGroup(rawId.slice(6));
+        return {
+          ...(group ? { resourceGroup: group.id } : {}),
+          resourceId: group ? `group:${group.id}` : rawId,
+          name: row?.name || group?.label || rawId,
+          qty
+        };
+      }
+      return { resourceId: rawId, ...(row?.name ? { name: row.name } : {}), qty };
+    })
+  };
+}
+
+function fromCraft(line, finance, index) {
+  const costs = parseResourceCosts(line.expenses || line.costsText);
+  const isFuel = (row) => row.resourceId === "fuel-solid" || row.resourceId === "fuel-liquid"
+    || row.resourceId === "group:fuel" || row.resourceId === "group:fuel.hearth"
+    || row.resourceId.startsWith("group:heat.");
+  const hasDeclarativeFuel = Array.isArray(line.fuel) || typeof line.fuel === "string";
+  const inputs = hasDeclarativeFuel ? costs : costs.filter((row) => !isFuel(row));
+  const parsedFuel = hasDeclarativeFuel ? parseFuelSpec(line.fuel) : { rows: costs.filter(isFuel), implicitOr: false };
+  const fuel = parsedFuel.rows;
+  const fuelMode = (line.fuelMode === "or" || parsedFuel.implicitOr) && fuel.length > 1 ? "or" : "and";
   return { id: line.id || `line-${index + 1}`, kind: "craft", label: line.name || line.mode,
     useWorkerQualification: line.useWorkerQualification ?? true, enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
     preferredRoomId: line.storageRoomId,
@@ -99,8 +119,7 @@ export function convertBuildingToV74(building) {
   for (const field of LEGACY_BUILDING_FIELDS) delete shell[field];
   shell.labor = normalizeBuildingLabor(shell.labor, shell);
   const finance = { dailyRateCopper: shell.wageDailyCopper ?? 0, operatingUpkeepCopper: 0 };
-  const buildingId = String(shell.templateId ?? shell.id ?? "");
-  const operations = productionLines.map((line, index) => fromCraft(line, finance, index, buildingId));
+  const operations = productionLines.map((line, index) => fromCraft(line, finance, index));
   if (agriculture) operations.push(fromAgriculture(agriculture, finance));
   if (livestock) operations.push(fromLivestock(livestock, finance));
   const service = fromService(shell, income, finance);

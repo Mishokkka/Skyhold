@@ -1,6 +1,12 @@
 const MAX_HEADS = 100_000;
 const MAX_YOUNG_COHORTS = 12;
 
+export function livestockHasSlaughterYield(profile = {}) {
+  return (Number(profile?.meatPerAdult) || 0) > 0
+    || (Number(profile?.peltPerAdult) || 0) > 0
+    || (Number(profile?.tallowPerAdult) || 0) > 0;
+}
+
 function finite(value, fallback = 0) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -69,7 +75,8 @@ export function livestockStateSignature(state = {}) {
     productionRemainders: state.productionRemainders,
     shortagePeriods: state.shortagePeriods,
     shortageQd: state.shortageQd,
-    feedCreditNumerator: state.feedCreditNumerator
+    feedCreditNumerator: state.feedCreditNumerator,
+    careCreditNumerator: state.careCreditNumerator ?? 0
   });
 }
 
@@ -102,7 +109,8 @@ export function normalizeLivestockState(value = {}, profile = {}) {
     productionRemainders: { eggs: Math.min(9999, whole(value.productionRemainders?.eggs)), milk: Math.min(9999, whole(value.productionRemainders?.milk)) },
     shortagePeriods: whole(value.shortagePeriods),
     shortageQd: whole(value.shortageQd, whole(value.shortagePeriods) * 40),
-    feedCreditNumerator: whole(value.feedCreditNumerator)
+    feedCreditNumerator: whole(value.feedCreditNumerator),
+    careCreditNumerator: whole(value.careCreditNumerator)
   };
 }
 
@@ -112,11 +120,20 @@ export function livestockHeadcount(state = {}) {
 }
 
 function normalizedProfile(profile = {}, state = {}) {
+  const breedingSeasonId = text(profile.breedingSeasonId);
+  const rawBreedingSeasons = Array.isArray(profile.breedingSeasons)
+    ? profile.breedingSeasons.map((row) => text(row)).filter(Boolean)
+    : (breedingSeasonId ? [breedingSeasonId] : []);
+  const careWorkQdPerDay = Math.max(1, whole(profile.careWorkQdPerDay, 1));
+  const careWorkQdPerTenday = profile.careWorkQdPerTenday !== undefined && profile.careWorkQdPerTenday !== null
+    ? Math.max(1, whole(profile.careWorkQdPerTenday, careWorkQdPerDay * 10))
+    : careWorkQdPerDay * 10;
   return {
     speciesId: text(profile.speciesId ?? state.speciesId),
     capacity: Math.max(1, whole(profile.capacity ?? state.capacity, 12)),
     grazingSeasons: new Set((Array.isArray(profile.grazingSeasons) ? profile.grazingSeasons : []).map((row) => text(row)).filter(Boolean)),
-    breedingSeasonId: text(profile.breedingSeasonId),
+    breedingSeasonId,
+    breedingSeasons: new Set(rawBreedingSeasons),
     shearingSeasonId: text(profile.shearingSeasonId),
     maturityQd: Math.max(1, whole(profile.maturityQd, 120, Number.MAX_SAFE_INTEGER)),
     feedResourceId: text(profile.feedResourceId || "animal-feed"),
@@ -124,7 +141,8 @@ function normalizedProfile(profile = {}, state = {}) {
     feedUnitsPerHead: Math.max(1, whole(profile.feedUnitsPerHead, 1)),
     offspringNumerator: whole(profile.offspringNumerator, 1),
     offspringDenominator: Math.max(1, whole(profile.offspringDenominator, 2)),
-    careWorkQdPerDay: Math.max(1, whole(profile.careWorkQdPerDay, 1)),
+    careWorkQdPerDay,
+    careWorkQdPerTenday,
     eggResourceId: text(profile.eggResourceId || "eggs"),
     eggPerFullFlockDay: whole(profile.eggPerFullFlockDay, 0),
     milkResourceId: text(profile.milkResourceId || "milk"),
@@ -143,22 +161,29 @@ function normalizedProfile(profile = {}, state = {}) {
     tallowResourceId: text(profile.tallowResourceId || "tallow"),
     tallowPerAdult: whole(profile.tallowPerAdult, 0),
     slaughterWorkQdPerHead: Math.max(1, whole(profile.slaughterWorkQdPerHead, 1)),
+    slaughterHeadsPerQd: Math.max(1, whole(profile.slaughterHeadsPerQd, 1)),
     producesEggs: profile.producesEggs === true,
     producesMilk: profile.producesMilk === true,
     producesWool: profile.producesWool === true
   };
 }
 
-function carePlan(elapsedQd, availableWorkQd, profile) {
+function carePlan(elapsedQd, availableWorkQd, profile, careCreditNumerator = 0) {
   const days = Math.floor(whole(elapsedQd, 0, Number.MAX_SAFE_INTEGER) / 4);
-  const perDay = Math.max(1, profile.careWorkQdPerDay);
-  const caredDays = Math.min(days, Math.floor(whole(availableWorkQd, 0, Number.MAX_SAFE_INTEGER) / perDay));
+  const costPerDayTenths = Math.max(1, profile.careWorkQdPerTenday);
+  const credit = whole(careCreditNumerator, 0, Number.MAX_SAFE_INTEGER);
+  const available = whole(availableWorkQd, 0, Number.MAX_SAFE_INTEGER);
+  const caredDays = Math.min(days, Math.floor((credit + available * 10) / costPerDayTenths));
+  const workQd = caredDays > 0 ? Math.max(0, Math.ceil((caredDays * costPerDayTenths - credit) / 10)) : 0;
+  const careCreditAfter = credit + workQd * 10 - caredDays * costPerDayTenths;
+  const requiredWorkQd = Math.max(0, Math.ceil((days * costPerDayTenths - credit) / 10));
   return {
     days,
     caredDays,
     missedDays: Math.max(0, days - caredDays),
-    workQd: caredDays * perDay,
-    requiredWorkQd: days * perDay
+    workQd,
+    requiredWorkQd,
+    careCreditAfter
   };
 }
 
@@ -207,7 +232,7 @@ function feedingPlan(state, profile, seasonId, availableFeedUnits, feedPriority 
 }
 
 function seasonalBirths(state, profile, feeding, seasonId, seasonKey) {
-  if (!profile.breedingSeasonId || text(seasonId) !== profile.breedingSeasonId) return 0;
+  if (!profile.breedingSeasons.size || !profile.breedingSeasons.has(text(seasonId))) return 0;
   const activeSeasonKey = text(seasonKey);
   if (!activeSeasonKey || state.lastBirthSeasonKey === activeSeasonKey) return 0;
   if (state.breedingMales < 1 || feeding.fedAdults < 2) return 0;
@@ -294,9 +319,24 @@ function woolPlan(state, profile, feeding, seasonId, seasonKey, requestedQty, av
  * Explicitly selected breeding males take priority; other males remain protected.
  * Update adult/male/wool counts and return meat, consumed labor and warnings.
  */
-function slaughterPlan(state, profile, requestedQty, requestedBreedingMales = 0, availableWorkQd = 0) {
+function slaughterPlan(state, profile, requestedQty, requestedBreedingMales = 0, availableWorkQd = 0, { allowZeroYieldSlaughter = false } = {}) {
   const requested = Math.min(whole(requestedQty), state.adults);
-  const qty = Math.min(requested, Math.floor(whole(availableWorkQd, 0, Number.MAX_SAFE_INTEGER) / profile.slaughterWorkQdPerHead));
+  if (requested > 0 && !livestockHasSlaughterYield(profile) && allowZeroYieldSlaughter !== true) {
+    return {
+      requestedQty: requested,
+      appliedQty: 0,
+      breedingMales: 0,
+      workQd: 0,
+      outputQty: 0,
+      blockedZeroYield: true,
+      warnings: ["Этот вид скота не даёт мяса, шкур или жира при забое; выберите выпуск на склад или явную выбраковку ГМа."]
+    };
+  }
+  const available = whole(availableWorkQd, 0, Number.MAX_SAFE_INTEGER);
+  const maxByWork = profile.slaughterWorkQdPerHead > 1
+    ? Math.floor(available / profile.slaughterWorkQdPerHead)
+    : available * Math.max(1, profile.slaughterHeadsPerQd);
+  const qty = Math.min(requested, maxByWork);
   const nonMales = Math.max(0, state.adults - state.breedingMales);
   const breedingMales = Math.min(state.breedingMales, whole(requestedBreedingMales), qty);
   const nonBreeding = Math.min(nonMales, qty - breedingMales);
@@ -308,11 +348,16 @@ function slaughterPlan(state, profile, requestedQty, requestedBreedingMales = 0,
   state.adults -= appliedQty;
   state.breedingMales -= breedingMales;
   state.woolReady = Math.min(state.woolReady, state.adults);
+  const workQd = appliedQty === 0
+    ? 0
+    : (profile.slaughterWorkQdPerHead > 1
+      ? appliedQty * profile.slaughterWorkQdPerHead
+      : Math.ceil(appliedQty / Math.max(1, profile.slaughterHeadsPerQd)));
   return {
     requestedQty: requested,
     appliedQty,
     breedingMales,
-    workQd: appliedQty * profile.slaughterWorkQdPerHead,
+    workQd,
     outputQty: appliedQty * profile.meatPerAdult,
     warnings
   };
@@ -341,7 +386,8 @@ export function planLivestockTenday({
   const feeding = feedingPlan(state, profile, seasonId, availableFeedUnits, feedPriority, qd);
   state.feedCreditNumerator = feeding.feedCreditAfter;
   let workRemaining = whole(availableWorkQd, 0, Number.MAX_SAFE_INTEGER);
-  const care = carePlan(qd, Math.min(workRemaining, availableCareQd), profile);
+  const care = carePlan(qd, Math.min(workRemaining, availableCareQd), profile, state.careCreditNumerator);
+  state.careCreditNumerator = care.careCreditAfter;
   workRemaining -= care.workQd;
   const careRatio = care.days > 0 ? care.caredDays / care.days : 1;
   const caredFeeding = {
@@ -354,7 +400,9 @@ export function planLivestockTenday({
   const milk = milkPlan(state, profile, feeding, care.caredDays, operations.milk === true);
   const wool = woolPlan(state, profile, caredFeeding, seasonId, seasonKey, operations.shearQty, workRemaining);
   workRemaining -= wool.workQd;
-  const slaughter = slaughterPlan(state, profile, operations.slaughterQty, operations.slaughterBreedingMales, workRemaining);
+  const slaughter = slaughterPlan(state, profile, operations.slaughterQty, operations.slaughterBreedingMales, workRemaining, {
+    allowZeroYieldSlaughter: operations.allowZeroYieldSlaughter === true
+  });
   workRemaining -= slaughter.workQd;
   const resourceChanges = [];
   if (feeding.feedConsumed > 0) resourceChanges.push({ resourceId: profile.feedResourceId, qty: -feeding.feedConsumed, reason: "livestock-feed" });

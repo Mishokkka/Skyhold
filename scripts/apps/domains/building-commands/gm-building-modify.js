@@ -87,11 +87,11 @@ function prepareLabor(holding, building, requests, user) {
   return { draft, plans };
 }
 
-export function confirmBuildingLaborChange({ command, holding, building, user }, nextBuilding) {
+export function confirmBuildingLaborChange({ command, holding, building, user }, nextBuilding, { extraPreview = null, forceConfirm = false } = {}) {
   const requests = withdrawalRequests(holding, building, nextBuilding);
   const { draft, plans } = requests.length ? prepareLabor(holding, building, requests, user) : { plans: [] };
-  const prompt = confirmation(command, { buildingId: building.id, labor: plans }, {
-    required: plans.length > 0, token: canonicalSignatureV1([building.id, command.args, plans.map(({ token }) => token)])
+  const prompt = confirmation(command, { buildingId: building.id, labor: plans, ...(extraPreview ?? {}) }, {
+    required: forceConfirm || plans.length > 0, token: canonicalSignatureV1([building.id, command.args, plans.map(({ token }) => token), extraPreview ?? null])
   });
   if (prompt) return { prompt };
   if (plans.length) {
@@ -132,7 +132,7 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
     if (!active(op)) continue;
     nextByTarget.delete(functionId);
     if (next === op) continue;
-    if (!next || ["kind", "moraleYieldRemainder", "productionBonusRemainder",
+    if (!next || ["kind", "moraleYieldRemainder",
       "activeBatches", "phase", "phaseProgressQd", "phaseWorkUnits", "seedsPaid", "herd", "cropId", "crops",
       "readyAgeQd", "readySeasonKey", "harvestTotalQty", "harvestedQty", "speciesId"].some((field) =>
       canonicalSignatureV1([op[field] ?? null]) !== canonicalSignatureV1([next[field] ?? null]))) {

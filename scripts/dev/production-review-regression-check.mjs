@@ -6,7 +6,7 @@ import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
 import { SkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
-import { resourceBasePriceCopper, resourceDef } from "../core/resources.js";
+import { cheapestResourceForGroup, resourceBasePriceCopper, resourceDef } from "../core/resources.js";
 import { inferBuildingSpecialKind } from "../core/building-specials.js";
 import { workerBackgroundGroupMembers } from "../engines/workers/building-qualification.js";
 import { beginPerishableStoragePeriod, expireProductionIngredients, finishPerishableStoragePeriod } from "../engines/economy/perishable-storage.js";
@@ -21,20 +21,27 @@ const quantity = (holding, id) => holding.storage.resources.filter((row) => row.
 const report = () => ({ periodQd: 40, periodLabel: "проверка", produced: [], consumed: [], skipped: [], income: [], formulas: [], work: [], ledger: [], treasury: { spent: 0, deficit: 0, lines: [] } });
 const craftOps = (building) => (building?.production?.operations ?? []).filter((op) => op.kind === "craft");
 
+function resolvedCostPrice(resourceId) {
+  if (String(resourceId ?? "").startsWith("group:")) {
+    return cheapestResourceForGroup(resourceId)?.basePriceCopper ?? 0;
+  }
+  return resourceBasePriceCopper(resourceId);
+}
+
 function craftMarginCopper(op, building) {
   const output = op.recipe?.outputs?.[0];
   const revenue = (output?.qty ?? 0) * resourceBasePriceCopper(output?.resourceId ?? "");
   const allCosts = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])];
   for (const cost of allCosts) {
-    if (!Number.isFinite(resourceBasePriceCopper(cost.resourceId)) || resourceBasePriceCopper(cost.resourceId) <= 0) {
+    if (!Number.isFinite(resolvedCostPrice(cost.resourceId)) || resolvedCostPrice(cost.resourceId) <= 0) {
       return { available: false, marginMin: 0 };
     }
   }
   const fuelRows = op.recipe?.fuel ?? [];
   const fuelCost = op.recipe?.fuelMode === "or" && fuelRows.length > 1
-    ? (fuelRows[0].qty ?? 0) * resourceBasePriceCopper(fuelRows[0].resourceId)
-    : fuelRows.reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0);
-  const inputCost = (op.recipe?.inputs ?? []).reduce((sum, cost) => sum + (cost.qty ?? 0) * resourceBasePriceCopper(cost.resourceId), 0) + fuelCost;
+    ? (fuelRows[0].qty ?? 0) * resolvedCostPrice(fuelRows[0].resourceId)
+    : fuelRows.reduce((sum, cost) => sum + (cost.qty ?? 0) * resolvedCostPrice(cost.resourceId), 0);
+  const inputCost = (op.recipe?.inputs ?? []).reduce((sum, cost) => sum + (cost.qty ?? 0) * resolvedCostPrice(cost.resourceId), 0) + fuelCost;
   const dailyRate = op.finance?.dailyRateCopper ?? building.wageDailyCopper ?? 0;
   const laborCost = ((op.recipe?.workQdTotal ?? 1) * dailyRate) / 2;
   return { available: true, marginMin: revenue - inputCost - laborCost };
@@ -56,7 +63,11 @@ function fixture(id, opId) {
     workAllocations: [{ id: `work-${index}`, sourceId: "building", functionId: `${op.kind}:${op.id}`, normalQd: 18, overtimeQd: 0 }]
   }));
   const inputs = [...(op.recipe?.inputs ?? []), ...(op.recipe?.fuel ?? [])];
-  const uniqueIds = [...new Set(inputs.map((cost) => cost.resourceId))];
+  const uniqueIds = [...new Set(inputs.map((cost) => (
+    String(cost.resourceId ?? "").startsWith("group:")
+      ? (cheapestResourceForGroup(cost.resourceId)?.id ?? cost.resourceId)
+      : cost.resourceId
+  )))];
   const holding = mergeHoldingDefaults({ id: "production-review", people: { list: people }, buildings: { list: [building] },
     storage: { moneyCopper: 10_000_000, resources: uniqueIds.map((resourceId) => ({
       id: resourceId, resourceId, qty: 10_000, roomId: "outdoors", batches: [{ id: `raw-${resourceId}`, qty: 10_000, ageQd: 0 }]
@@ -147,10 +158,10 @@ export async function checkProductionReview() {
     assert.equal(taken.batches[0].ageQd, 0, "Virtual FIFO age must not be persisted early and then aged twice");
     finishPerishableStoragePeriod({ holding: stock, elapsedQd: 8 });
 
-    const shortShift = fixture("cannery", "line-1-preserved-meat");
+    const shortShift = fixture("cannery", "line-1-canned-meat");
     const specialists = shortShift.people.list.filter((person) => person.background);
     assert.equal(specialists.length, 2);
-    for (const person of specialists) person.workAllocations[0].normalQd = 2;
+    for (const person of specialists) person.workAllocations[0].normalQd = 3;
     const fullShift = structuredClone(shortShift);
     for (const person of fullShift.people.list.filter((person) => person.background)) person.workAllocations[0].normalQd = 18;
     await runV74(shortShift, { operationId: "cannery-short" });

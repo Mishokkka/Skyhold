@@ -37,7 +37,7 @@ export function normalizedOperationCopy(raw, kind) {
   if (Object.hasOwn(fields, "moraleYieldRemainder")) {
     const entries = Object.entries(fields.moraleYieldRemainder ?? {}).filter(([key, units]) =>
       key && !["__proto__", "constructor", "prototype"].includes(key) && Number.isSafeInteger(units) && units !== 0 && Math.abs(units) < 100);
-    if (kind !== "service" && entries.length) fields.moraleYieldRemainder = Object.fromEntries(entries);
+    if ((kind === "agriculture" || kind === "livestock") && entries.length) fields.moraleYieldRemainder = Object.fromEntries(entries);
     else delete fields.moraleYieldRemainder;
   }
   return fields;

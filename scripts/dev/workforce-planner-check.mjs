@@ -12,6 +12,9 @@ import { planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
 import { buildBuildingLaborWithdrawalCommand, buildWorkforceCommand } from "../data/workforce-socket.js";
 import { executeWorkforcePlan } from "../apps/workforce-plan-executor.js";
 import { buildingCompositionStatus } from "../engines/workers/building-qualification.js";
+import { setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { stepCraftOperation } from "../engines/production/craft.js";
+import { livestockProfileForSpecies } from "../data/livestock.js";
 
 const clone = (value) => structuredClone(value);
 const template = (id) => clone(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id));
@@ -593,6 +596,82 @@ try {
     assert.throws(() => reviseWorkforceAssignment(debtHolding, debtDraft, service, {
       personId: "p-1", fromKey: "", targetKey: task.key, add: true, normalQd: 6, overtimeQd: 0, isGM: true
     }), /Долг по оплате труда/, "paid resident with old wage debt cannot be assigned in planner");
+  }
+  // PR #84 audit regressions:
+  // 1. Craft speed scaling in workforce planner (GM uses frozen moraleSnapshot + politics; player never leaks gm.moraleSnapshot).
+  {
+    const slowHolding = fixture(1);
+    slowHolding.gm.moraleSnapshot = { rawMorale: -30 }; // -30% craft speed
+    slowHolding.buildings.list[0].production.operations[0].recipe = {
+      inputs: [], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1
+    };
+    const slowDraft = createWorkforceDraft(slowHolding, service);
+    slowDraft.plan.productionGoals = [{ sourceId: "wood", functionId: "craft:logs", preparedUnits: 1 }];
+    const gmProposal = proposeWorkforceAssignments(slowHolding, slowDraft, service, { isGM: true });
+    assert.equal(gmProposal.model.normalQd, 2, "at -30% craft speed a 1-QD batch requires 2 QD (14,000 >= 10,000 workUnits)");
+    const gmTask = gmProposal.model.taskMap.get("wood::craft:logs");
+    assert.equal(gmTask.effectiveRemaining, 0);
+    const gmCand = workforceCandidate(gmProposal.model, gmProposal.model.people[0], gmTask, service);
+    assert.deepEqual([gmCand.efficiency, gmCand.efficiencyText, gmCand.effectiveLabor], [1, "100%", 0.7],
+      "qualification stays 100% while effectiveLabor reflects -30% craft speed");
+    const craftRun = stepCraftOperation(structuredClone(slowHolding), slowHolding.buildings.list[0], slowHolding.buildings.list[0].production.operations[0],
+      { currentQd: 1, workQd: gmProposal.model.normalQd }, { storeOutput: () => [{ roomId: "outdoors", qty: 1 }] });
+    assert.equal(craftRun.completed.length, 1, "auto-assigned QD under -30% craft speed actually completes the batch");
+
+    // Player must NOT see GM's hidden moraleSnapshot (-30%), only public forecast + politics.
+    const playerModelNoPublic = buildWorkforceModel(slowHolding, slowDraft, service, { isGM: false });
+    const playerTask = playerModelNoPublic.taskMap.get("wood::craft:logs");
+    const playerCandNoPublic = workforceCandidate(playerModelNoPublic, playerModelNoPublic.people[0], playerTask, service);
+    assert.equal(playerCandNoPublic.effectiveLabor, 1, "player view must not leak gm.moraleSnapshot");
+    setPoliticsRuntimeEffects(slowHolding, { productionPercent: -20 });
+    const playerModelPublic = buildWorkforceModel(slowHolding, slowDraft, service, { isGM: false, publicCraftMoralePercent: -10 });
+    const playerCandPublic = workforceCandidate(playerModelPublic, playerModelPublic.people[0], playerModelPublic.taskMap.get("wood::craft:logs"), service);
+    assert.equal(playerCandPublic.effectiveLabor, 0.7, "player view combines public morale forecast (-10%) + public politics (-20%)");
+
+    // At -100% craft speed, auto-assign does not wastefully allocate labor (even when mandatory composition is configured).
+    setPoliticsRuntimeEffects(slowHolding, { productionPercent: -70 });
+    const haltedProposal = proposeWorkforceAssignments(slowHolding, slowDraft, service, { isGM: true });
+    assert.equal(haltedProposal.changes.length, 0, "-100% craft speed must not assign dead labor");
+    slowHolding.buildings.list[0].workerProfile = { composition: [{ count: 1, backgrounds: ["Кузнец"] }] };
+    slowHolding.people.list[0].background = "Кузнец";
+    const haltedWithComposition = proposeWorkforceAssignments(slowHolding, slowDraft, service, { isGM: true });
+    assert.equal(haltedWithComposition.changes.length, 0, "-100% craft speed with mandatory specialist composition must not assign dead labor");
+    assert.ok(haltedWithComposition.skipped.some((line) => line.includes("0%")));
+    // Also skip when filling building activation minimum on a halted craft line (craft at 0% credits 0 QD toward activation).
+    slowHolding.buildings.list[0].activation = { minOperationalQd: 2, minWorkers: 0, anyWorkingFunction: true };
+    const haltedMinimum = proposeWorkforceAssignments(slowHolding, slowDraft, service, {
+      isGM: true, taskKeys: ["wood::craft:logs"], useBuildingMinimum: true
+    });
+    assert.equal(haltedMinimum.changes.length, 0, "-100% craft speed must not assign dead labor even with useBuildingMinimum: true");
+  }
+  // 2. Periodic required livestock care (rabbits: 2 QD/tenday, dailyNeed=0) reports careGap, requiredGap, warnings and auto-assigns cleanly.
+  {
+    const rabbitHolding = fixture(1);
+    const rabbitProfile = livestockProfileForSpecies("rabbits");
+    rabbitHolding.buildings.list = [{
+      id: "rabbit-pen", name: "Крольчатник", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact",
+      labor: { version: 2, capacityQd: 18 }, workersMax: 2, wageDailyCopper: 8, functions: { production: true },
+      production: { version: 2, operations: [{
+        id: "herd", kind: "livestock", label: "Кролики", enabled: true, visibility: "public", minQd: 0,
+        speciesId: "rabbits", speciesOptions: ["rabbits"], profile: rabbitProfile,
+        herd: { adults: 6, breedingMales: 1, young: [] }, orders: { slaughterQty: 0, slaughterBreedingMales: 0, shearQty: 0 },
+        finance: { dailyRateCopper: 8, operatingUpkeepCopper: 0 }
+      }] }
+    }];
+    const rabbitDraft = createWorkforceDraft(rabbitHolding, service);
+    const before = buildWorkforceModel(rabbitHolding, rabbitDraft, service, { isGM: true });
+    const rabbitTask = before.taskMap.get("rabbit-pen::livestock:herd");
+    assert.equal(rabbitTask.careGap, 2, "unassigned periodic rabbit care must report careGap=2");
+    assert.equal(before.requiredGap, 2, "model.requiredGap must include missing periodic rabbit care");
+    assert.ok(rabbitTask.warnings.some((w) => w.includes("0 из 2 QD")), "unassigned periodic rabbit care must warn");
+    const groupsBefore = workforceTaskGroups(before);
+    assert.equal(groupsBefore[0].requiredGap, true);
+    assert.match(groupsBefore[0].requiredText, /0 \/ 2 QD/);
+    const filled = proposeWorkforceAssignments(rabbitHolding, rabbitDraft, service, { isGM: true });
+    assert.equal(filled.model.normalQd, 2);
+    assert.equal(filled.model.requiredGap, 0);
+    assert.equal(filled.model.taskMap.get("rabbit-pen::livestock:herd").careGap, 0);
+    assert.match(filled.changes[0].reason, /периодического ухода/);
   }
 } finally {
   if (priorGame === undefined) delete globalThis.game;

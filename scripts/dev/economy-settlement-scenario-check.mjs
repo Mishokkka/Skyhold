@@ -17,7 +17,7 @@ import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { transportLoad, cargoLoad, cargoValue } from "../engines/transport/quantities.js";
 import { ensureTransportState } from "../data/transport/state.js";
 import { advanceTransportShipments } from "../workflows/transport/orders.js";
-import { resourceDef } from "../core/resources.js";
+import { cheapestResourceForGroup, resourceDef } from "../core/resources.js";
 import { productionSeasonAtQd } from "../engines/production/agriculture.js";
 import { DEFAULT_NORMAL_LABOR_QD } from "../data/labor-budget.js";
 import { validateHoldingWorkAllocations } from "../data/work-allocations.js";
@@ -107,13 +107,16 @@ export async function settlementScenario({ population = 12, demandFactor = 1, pr
       // prices. These paid purchases are part of the owner-funded scenario.
       let heatingInputCost = 0;
       for (const input of bakeryInputs.filter((row) => row.resourceId !== "flour")) {
-        const qty = Math.max(0, bakeryCycles * input.qty - total(h, input.resourceId));
+        const concreteId = String(input.resourceId ?? "").startsWith("group:")
+          ? (cheapestResourceForGroup(input.resourceId)?.id ?? input.resourceId)
+          : input.resourceId;
+        const qty = Math.max(0, bakeryCycles * input.qty - total(h, concreteId));
         if (!qty) continue;
-        const cost = qty * resourceDef(input.resourceId).basePriceCopper;
+        const cost = qty * resourceDef(concreteId).basePriceCopper;
         assert.ok(h.storage.moneyCopper >= cost, "heating inputs must be paid before baking starts");
         h.storage.moneyCopper -= cost;
         heatingInputCost += cost;
-        h.storage.resources.push({ id: `heating-${input.resourceId}-${period}`, resourceId: input.resourceId, qty, roomId: "outdoors" });
+        h.storage.resources.push({ id: `heating-${concreteId}-${period}`, resourceId: concreteId, qty, roomId: "outdoors" });
       }
       /** Assigns one resident via Labor v2 workAllocations and records the reserved budget. */
       const job = (b, fn, qd) => {

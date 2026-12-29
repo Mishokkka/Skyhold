@@ -129,9 +129,12 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
     }
   }
   const fullTransferToEmpty = destBeforeHeadcount === 0 && count === sourceBeforeHeadcount;
-  if (fullTransferToEmpty) {
-    herd.feedCreditNumerator = source.feedCreditNumerator ?? 0;
-    herd.productionRemainders = structuredClone(source.productionRemainders ?? { eggs: 0, milk: 0 });
+  if (destBeforeHeadcount === 0) {
+    herd.feedCreditNumerator = fullTransferToEmpty ? (source.feedCreditNumerator ?? 0) : 0;
+    herd.careCreditNumerator = fullTransferToEmpty ? (source.careCreditNumerator ?? 0) : 0;
+    herd.productionRemainders = fullTransferToEmpty
+      ? structuredClone(source.productionRemainders ?? { eggs: 0, milk: 0 })
+      : { eggs: 0, milk: 0 };
   }
   const normalized = normalizeLivestockOperation(next);
   if (normalized.herd.young.length !== herd.young.length) reject("В загоне слишком много возрастных групп.");
@@ -139,6 +142,7 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
   source.woolReady -= wool;
   if (fullTransferToEmpty) {
     source.feedCreditNumerator = 0;
+    source.careCreditNumerator = 0;
     source.productionRemainders = { eggs: 0, milk: 0 };
   }
   source.young = source.young.map((row, index) => ({ ...row, qty: row.qty - quantities[index] })).filter((row) => row.qty);
@@ -163,7 +167,13 @@ export function livestockCommand(context, op, target, seasonKey) {
   if (!moving && !resourceId) reject("Этот вид не продаётся живым.");
   if (moving || settling) checkOpen(holding, building, op);
   if (settling) {
+    const emptyBefore = livestockHeadcount(op.herd) === 0;
     const next = receivingHerd(op, speciesId, adults);
+    if (emptyBefore) {
+      next.herd.feedCreditNumerator = 0;
+      next.herd.careCreditNumerator = 0;
+      next.herd.productionRemainders = { eggs: 0, milk: 0 };
+    }
     next.herd.adults += adults;
     next.herd.breedingMales += males;
     takeStock(holding, resourceId, adults, user);

@@ -83,7 +83,12 @@ export function workforceTaskGroups(model, matchingTasks = model.tasks) {
       warningCount: warnings.length,
       warningsText: warnings.join("; "),
       requiredGap: group.allTasks.some((task) => task.careGap > 0),
-      requiredText: group.allTasks.filter((task) => task.dailyNeed > 0).map((task) => `Уход: покрыто ${10 - task.missedDays} / 10 дней · ${task.dailyNeed} эфф. QD/день`).join("; ")
+      requiredText: group.allTasks
+        .filter((task) => task.dailyNeed > 0 || (task.category === "required" && task.effectiveNeed > 0))
+        .map((task) => task.dailyNeed > 0
+          ? `Уход: покрыто ${10 - task.missedDays} / 10 дней · ${task.dailyNeed} эфф. QD/день`
+          : `Уход: ${Math.min(task.effectiveNeed, task.totalQd)} / ${task.effectiveNeed} QD за десятник`)
+        .join("; ")
     };
   }).filter((group) => group.tasks.length);
 }

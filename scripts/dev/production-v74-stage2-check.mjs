@@ -27,6 +27,7 @@ import { constructionAttemptGate, constructionPeriodForHolding, resolveConstruct
 import { planTransportChain } from "../engines/transport/planner.js";
 import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { stepCraftOperation, normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
+import { runProductionCycleV74 } from "../engines/production/cycle.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
 import { buildingActiveWorkerSummary, buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
@@ -297,6 +298,9 @@ assert.equal(LAPUTA_IMPORT.holding.buildings.list.filter((building) => building.
 assert.equal(LAPUTA_IMPORT.holding.storage.moneyCopper, 15000, "Laputa starts with 150 gold");
 assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "wood")?.qty, 100, "Laputa starts with 100 wood");
 assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "stone")?.qty, 80, "Laputa starts with 80 stone");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "preserved-meat")?.qty, 60, "Laputa starts with 60 preserved-meat");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "dried-fruit")?.qty, 60, "Laputa starts with 60 dried-fruit");
+assert.equal(LAPUTA_IMPORT.holding.storage.resources.find((row) => row.resourceId === "animal-feed")?.qty, 12, "Laputa starts with 12 animal-feed");
 {
   const pasture = LAPUTA_IMPORT.holding.buildings.list.find((entry) => entry.id === "laputa-building-pasture");
   const herd = pasture?.production?.operations?.find((op) => op.kind === "livestock")?.herd;
@@ -562,12 +566,23 @@ for (const [rawMorale, expected, carry] of [[30, 12, 65], [-30, 8, -30], [undefi
   const owner = holding([], [{ id: "active" }]);
   owner.gm.modifiers = { morale: -30 };
   if (rawMorale !== undefined) owner.gm.moraleSnapshot = { rawMorale };
-  const line = craft("line", "wood", [], { outputs: [{ resourceId: "wood", qty: 11 }] });
+  // Craft morale modifies labor speed inside workBudget instead of printing or destroying output without raw materials.
+  const line = craft("line", "wood", [{ resourceId: "stone", qty: 2 }], { outputs: [{ resourceId: "wood", qty: 11 }], workQdTotal: 2 });
   const workshop = solid("shop", [line]);
   owner.buildings.list = [workshop];
+  owner.storage.resources = [stock("stone", 10)];
   const result = stepCraftOperation(owner, workshop, line, { currentQd: 1, workQd: 1 }, { storeOutput: storeProductionOutput });
-  assert.equal(qty(owner, "wood"), expected);
-  assert.equal(normalizeCraftOperation(result.operation).moraleYieldRemainder?.wood ?? 0, carry);
+  const expectedSpeed = rawMorale === 30 ? 15 : rawMorale === -30 ? -30 : 0;
+  const expectedUnits = 10_000 * (100 + expectedSpeed) / 100;
+  assert.equal(result.workUnitsUsed, expectedUnits, "craft morale must scale workUnits inside workBudget");
+  assert.equal(qty(owner, "wood"), 0, "1 QD on a 2-QD craft batch stays in progress without premature output");
+  assert.equal(qty(owner, "stone"), 8, "inputs are reserved once per started batch");
+  const finished = stepCraftOperation(owner, workshop, result.operation, { currentQd: 2, workQd: 2 }, { storeOutput: storeProductionOutput });
+  assert.equal(qty(owner, "wood"), 11, "completed craft batch yields exact recipe output with zero phantom printing or raw loss");
+  assert.equal(finished.operation.activeBatches.length, 1,
+    "surplus workUnits carry cleanly into the next started batch without rounding away progress");
+  assert.equal(finished.operation.activeBatches[0].workUnitsDone, expectedUnits * 3 - 20_000,
+    "carried workUnits match exact integer speed math across ticks");
   const op = normalizeAgricultureOperation(fieldOp({ crops: [{ ...crop, outputQty: 22 }], phase: "harvesting", harvestTotalQty: 22 }));
   const field = solid("field", [op]);
   owner.buildings.list = [field];
@@ -1363,6 +1378,69 @@ for (const useWorkerQualification of [true, false]) {
   assert.equal(orFallback.receipt.refundableInputs[0].resourceId, "stone");
   assert.equal(orFallback.receipt.fuelConsumedOnStart[0].resourceId, "wood");
   assert.equal(orFallback.receipt.fuelConsumedOnStart[0].qty, 2);
+}
+
+{
+  // PR #84 CodeRabbit #4 regression: custom livestock profile with careWorkQdPerDay >= 2 still credits worker QD used on slaughter.
+  const pigPen = instantiateBuildingV74("pigsty", { id: "pig-custom-care", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact" });
+  pigPen.activation = { minOperationalQd: 1, anyWorkingFunction: true };
+  const op = pigPen.production.operations.find((row) => row.kind === "livestock");
+  op.profile.careWorkQdPerDay = 2;
+  op.profile.careWorkQdPerTenday = 20;
+  op.herd.adults = 3;
+  op.orders.slaughterQty = 1;
+  const owner = holding([pigPen], [worker("butcher", "pig-custom-care", "livestock:herd", 1)], [stock("animal-feed", 50)]);
+  const cycle = runProductionCycleV74(owner, {
+    startQd: 0, periodKey: "tenday:1",
+    targets: [{ sourceId: "pig-custom-care", buildingId: "pig-custom-care", operationId: "herd", functionId: "livestock:herd",
+      kind: "livestock", label: "Свиньи", available: true, visibility: "public", minQd: 0, thresholdMode: "calendar" }],
+    workers: [{ id: "butcher", normalQd: 18, overtimeQd: 0,
+      assignments: [{ sourceId: "pig-custom-care", functionId: "livestock:herd", normalQd: 1, overtimeQd: 0, scheduleMode: "daily-4qd" }] }],
+    funded: () => true
+  }, {
+    seasonAtQd: () => ({ seasonId: "summer", seasonKey: "y1:summer" }),
+    storeOutput: storeProductionOutput
+  });
+  assert.equal(cycle.operations[0].workQd, 1);
+  assert.deepEqual(pigPen.serviceState?.activeWorkerIdsByFunction?.["livestock:herd"], ["butcher"],
+    "worker QD spent on slaughter must be recorded in activeWorkerIdsByFunction even when careWorkQdPerDay >= 2 prevents daily care");
+  assert.equal(pigPen.serviceState?.workedQdByWorkerAndFunction?.butcher?.["livestock:herd"], 1,
+    "worker QD spent on slaughter must be recorded in workedQdByWorkerAndFunction exactly once");
+
+  // PR #84 Dot smoke T6 regression: 6 rabbits with 3 QD (2 care + 1 slaughter) complete all 6 slaughters on Day 1
+  // without leaving a stale Day 0 "0 из 6" warning; partial slaughter (6 of 10) reports accurate tenday total "6 из 10".
+  const rabbitPen = instantiateBuildingV74("animal-pen", { id: "rab-t6", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact" });
+  const rabOp = rabbitPen.production.operations.find((row) => row.kind === "livestock");
+  rabOp.speciesId = "rabbits";
+  rabOp.profile = { ...rabOp.profile, speciesId: "rabbits", label: "Кролики", capacity: 24, grazingSeasons: [],
+    breedingSeasons: ["spring", "summer", "autumn", "winter"], maturityQd: 120, headsPerFeedUnit: 18,
+    offspringNumerator: 4, offspringDenominator: 1, careWorkQdPerDay: 1, careWorkQdPerTenday: 2,
+    producesEggs: false, meatPerAdult: 2, slaughterWorkQdPerHead: 1, slaughterHeadsPerQd: 6 };
+  rabOp.herd = { ...rabOp.herd, speciesId: "rabbits", adults: 6, breedingMales: 1, young: [] };
+  rabOp.orders = { slaughterQty: 6, slaughterBreedingMales: 1, shearQty: 0 };
+  const rabHolding = holding([rabbitPen], [worker("rab-worker", "rab-t6", "livestock:herd", 3)], [stock("animal-feed", 12)]);
+  const rabCycle = runProductionCycleV74(rabHolding, {
+    startQd: 0, periodKey: "tenday:1",
+    targets: [{ sourceId: "rab-t6", buildingId: "rab-t6", operationId: "herd", functionId: "livestock:herd",
+      kind: "livestock", label: "Кролики", available: true, visibility: "public", minQd: 0, thresholdMode: "calendar" }],
+    workers: [{ id: "rab-worker", normalQd: 18, overtimeQd: 0,
+      assignments: [{ sourceId: "rab-t6", functionId: "livestock:herd", normalQd: 3, overtimeQd: 0, scheduleMode: "daily-4qd" }] }],
+    funded: () => true
+  }, { seasonAtQd: () => ({ seasonId: "summer", seasonKey: "y1:summer" }), storeOutput: storeProductionOutput });
+  assert.equal(rabCycle.operations[0].caredDays, 10, "rabbits receive full 10/10 cared days");
+  assert.equal(rabOp.orders.slaughterQty, 0, "all 6 ordered rabbits are slaughtered");
+  assert.equal(rabCycle.operations[0].warnings.some((w) => w.includes("На забой выделено труда")), false,
+    "completed tenday slaughter must not retain stale Day 0 '0 из 6' warning");
+
+  const partialForecast = forecastLivestockTenday({
+    ...rabOp,
+    herd: { ...rabOp.herd, adults: 12, breedingMales: 1, young: [] },
+    orders: { slaughterQty: 10, slaughterBreedingMales: 0, shearQty: 0 }
+  }, { seasonId: "summer", seasonKey: "y1:summer", availableFeedUnits: 12, dailyWorkQd: [1, 1, 0, 0, 0, 1, 0, 0, 0, 0] });
+  assert.equal(partialForecast.ordersAfter.slaughterQty, 4);
+  assert.ok(partialForecast.warnings.includes("На забой выделено труда только для 6 из 10 голов."),
+    "partial tenday slaughter reports accurate aggregate shortfall (6 of 10), not stale Day 0 '0 из 10'");
+  assert.equal(partialForecast.warnings.some((w) => w.includes("0 из 10")), false);
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

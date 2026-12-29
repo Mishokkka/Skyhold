@@ -11,6 +11,7 @@
       <article class="fbls-v74-card fbls-stack">
         <header class="fbls-card-header"><h4>{{title}}</h4></header>
         {{#if recipe}}<p>{{recipe}}</p>{{/if}}
+        {{#if consumptionHint}}<p class="fbls-muted">{{consumptionHint}}</p>{{/if}}
         {{#if draining}}<p class="fbls-callout info">Новые партии не начнутся; текущие доделываются и выдерживаются; назначения жителей не снимаются.</p>{{/if}}
         {{#if service}}<p>{{service}}</p>{{/if}}
         {{#with target}}
