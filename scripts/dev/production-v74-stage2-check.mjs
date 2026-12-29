@@ -1406,6 +1406,41 @@ for (const useWorkerQualification of [true, false]) {
     "worker QD spent on slaughter must be recorded in activeWorkerIdsByFunction even when careWorkQdPerDay >= 2 prevents daily care");
   assert.equal(pigPen.serviceState?.workedQdByWorkerAndFunction?.butcher?.["livestock:herd"], 1,
     "worker QD spent on slaughter must be recorded in workedQdByWorkerAndFunction exactly once");
+
+  // PR #84 Dot smoke T6 regression: 6 rabbits with 3 QD (2 care + 1 slaughter) complete all 6 slaughters on Day 1
+  // without leaving a stale Day 0 "0 из 6" warning; partial slaughter (6 of 10) reports accurate tenday total "6 из 10".
+  const rabbitPen = instantiateBuildingV74("animal-pen", { id: "rab-t6", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact" });
+  const rabOp = rabbitPen.production.operations.find((row) => row.kind === "livestock");
+  rabOp.speciesId = "rabbits";
+  rabOp.profile = { ...rabOp.profile, speciesId: "rabbits", label: "Кролики", capacity: 24, grazingSeasons: [],
+    breedingSeasons: ["spring", "summer", "autumn", "winter"], maturityQd: 120, headsPerFeedUnit: 18,
+    offspringNumerator: 4, offspringDenominator: 1, careWorkQdPerDay: 1, careWorkQdPerTenday: 2,
+    producesEggs: false, meatPerAdult: 2, slaughterWorkQdPerHead: 1, slaughterHeadsPerQd: 6 };
+  rabOp.herd = { ...rabOp.herd, speciesId: "rabbits", adults: 6, breedingMales: 1, young: [] };
+  rabOp.orders = { slaughterQty: 6, slaughterBreedingMales: 1, shearQty: 0 };
+  const rabHolding = holding([rabbitPen], [worker("rab-worker", "rab-t6", "livestock:herd", 3)], [stock("animal-feed", 12)]);
+  const rabCycle = runProductionCycleV74(rabHolding, {
+    startQd: 0, periodKey: "tenday:1",
+    targets: [{ sourceId: "rab-t6", buildingId: "rab-t6", operationId: "herd", functionId: "livestock:herd",
+      kind: "livestock", label: "Кролики", available: true, visibility: "public", minQd: 0, thresholdMode: "calendar" }],
+    workers: [{ id: "rab-worker", normalQd: 18, overtimeQd: 0,
+      assignments: [{ sourceId: "rab-t6", functionId: "livestock:herd", normalQd: 3, overtimeQd: 0, scheduleMode: "daily-4qd" }] }],
+    funded: () => true
+  }, { seasonAtQd: () => ({ seasonId: "summer", seasonKey: "y1:summer" }), storeOutput: storeProductionOutput });
+  assert.equal(rabCycle.operations[0].caredDays, 10, "rabbits receive full 10/10 cared days");
+  assert.equal(rabOp.orders.slaughterQty, 0, "all 6 ordered rabbits are slaughtered");
+  assert.equal(rabCycle.operations[0].warnings.some((w) => w.includes("На забой выделено труда")), false,
+    "completed tenday slaughter must not retain stale Day 0 '0 из 6' warning");
+
+  const partialForecast = forecastLivestockTenday({
+    ...rabOp,
+    herd: { ...rabOp.herd, adults: 12, breedingMales: 1, young: [] },
+    orders: { slaughterQty: 10, slaughterBreedingMales: 0, shearQty: 0 }
+  }, { seasonId: "summer", seasonKey: "y1:summer", availableFeedUnits: 12, dailyWorkQd: [1, 1, 0, 0, 0, 1, 0, 0, 0, 0] });
+  assert.equal(partialForecast.ordersAfter.slaughterQty, 4);
+  assert.ok(partialForecast.warnings.includes("На забой выделено труда только для 6 из 10 голов."),
+    "partial tenday slaughter reports accurate aggregate shortfall (6 of 10), not stale Day 0 '0 из 10'");
+  assert.equal(partialForecast.warnings.some((w) => w.includes("0 из 10")), false);
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

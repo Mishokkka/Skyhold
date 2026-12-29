@@ -85,7 +85,11 @@ function craftConsumptionHint(snapshot, op) {
   }
   const usesHeatWood = (recipe.fuel ?? []).some((row) => row.resourceId === "group:heat.wood")
     && preview.fuel.some((row) => row.resourceId === "wood");
-  if (usesHeatWood) parts.push("чтобы зарезервировать древесину под стройку, включите «Без автотрат» на строке склада");
+  if (usesHeatWood) {
+    parts.push(snapshot.user?.isGM
+      ? "чтобы зарезервировать древесину под стройку, включите «Без автотрат» для древесины в каталоге ресурсов"
+      : "чтобы зарезервировать древесину под стройку, попросите ГМа включить «Без автотрат» для древесины в каталоге ресурсов");
+  }
   return parts.length ? `${parts.join(" · ")}.` : "";
 }
 

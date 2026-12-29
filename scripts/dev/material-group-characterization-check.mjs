@@ -15,6 +15,7 @@ import {
   resourceUnitLoad
 } from "../core/resources.js";
 import { normalizeCraftOperation, previewNextCraftConsumption, reserveProductionInputs } from "../engines/production/craft.js";
+import { productionDetails } from "../apps/domains/building/production-view-v74.js";
 import { convertBuildingToV74 } from "../data/v74/building-catalog.js";
 import { planStorageCosts } from "../engines/storage/group-payment.js";
 
@@ -458,6 +459,21 @@ assert.throws(() => normalizeCraftOperation({
   assert.ok(jointRes, "exact wood + grouped heat.wood must assign noAutoConsume lot to exact input and normal lot to grouped fuel");
   assert.equal(jointRes.receipt.refundableInputs[0].lotId, "wood-new-prot");
   assert.equal(jointRes.receipt.fuelConsumedOnStart[0].lotId, "wood-old-normal");
+
+  // 9. Dot smoke T3 regression: wood-protection hint points to the Resource Catalog (not non-existent storage-row toggle) for both GM and player.
+  const woodHintHolding = {
+    buildings: { list: [] },
+    storage: { resources: [{ id: "w1", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 6, batches: [{ id: "wb1", qty: 6, ageQd: 0 }] }] }
+  };
+  const hearthOp = {
+    id: "bake", kind: "craft", enabled: true, drainOnly: false, runLimit: null,
+    recipe: { inputs: [], fuel: [{ resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }], fuelMode: "or", outputs: [{ resourceId: "bread", qty: 4 }], workQdTotal: 1 }
+  };
+  const gmDetails = productionDetails({ holding: woodHintHolding, user: { isGM: true } }, {}, hearthOp, null);
+  const playerDetails = productionDetails({ holding: woodHintHolding, user: { isGM: false } }, {}, hearthOp, null);
+  assert.match(gmDetails.consumptionHint, /в каталоге ресурсов/);
+  assert.doesNotMatch(gmDetails.consumptionHint, /на строке склада/);
+  assert.match(playerDetails.consumptionHint, /попросите ГМа.*в каталоге ресурсов/);
 }
 
 console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

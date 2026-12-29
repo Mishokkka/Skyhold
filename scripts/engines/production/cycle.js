@@ -2,7 +2,13 @@ import { setResourceBatchPeriodStep } from "../../core/resource-batches.js";
 import { buildProductionWorkSchedule, productionTargetKey } from "./labor.js";
 import { stepCraftOperation } from "./craft.js";
 import { stepAgricultureOperation } from "./agriculture.js";
-import { stepLivestockOperation, unusedLivestockExtraWork } from "./livestock.js";
+import {
+  createLivestockWarningTracker,
+  finalizeLivestockTendayWarnings,
+  recordLivestockTickWarnings,
+  stepLivestockOperation,
+  unusedLivestockExtraWork
+} from "./livestock.js";
 import { recordServiceWork, stepServiceOperation } from "./service.js";
 import { canReadWorkTarget } from "../../data/access-guard.js";
 import { holdingNormalLaborQd, serviceUnitQd } from "../../data/labor-budget.js";
@@ -33,7 +39,8 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
     const building = rows.get(target.sourceId);
     const index = target.operationId === null ? -1 : building.production.operations.findIndex((op) => op.id === target.operationId);
     return { target, building, index, key: productionTargetKey(target), workQd: 0, dayWorkQd: 0, dayWorkers: [], extraWorkers: [],
-      workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
+      workerIds: new Set(), serviceWorkerQd: new Map(), warnings: new Set(), livestockWarnings: createLivestockWarningTracker(),
+      caredDays: 0, feedConsumed: 0, started: [], completed: [], spoiled: [], harvestedQty: 0, ready: null };
   });
   const outputs = [], inputs = [];
   for (let step = 0; step < 40; step++) {
@@ -114,7 +121,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         state.dayWorkers.length = 0;
         state.caredDays += result.care?.caredDays ?? 0;
         state.feedConsumed += result.feeding?.feedConsumed ?? 0;
-        for (const warning of result.warnings) state.warnings.add(warning);
+        recordLivestockTickWarnings(state.livestockWarnings, result, state.warnings);
       } else {
         state.dayWorkQd += workQd;
         for (const id of slot?.workerIds ?? []) state.serviceWorkerQd.set(id, (state.serviceWorkerQd.get(id) ?? 0) + 1);
@@ -128,6 +135,10 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         }
       }
     }
+  }
+  for (const state of states) {
+    const op = state.index >= 0 ? state.building.production.operations[state.index] : null;
+    if (op?.kind === "livestock") finalizeLivestockTendayWarnings(state.livestockWarnings, op, state.warnings);
   }
   const shellOwnMinQd = (building, functionId) => {
     const raw = building?.[functionId]?.minQd;
