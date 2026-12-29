@@ -16,8 +16,10 @@ export function registerSettings(onRemoteCommit) {
     if (!onRemoteCommit || globalThis.game?.user?.isGM !== false) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const meta = game.settings.get(MODULE_ID, SETTING_META);
-      if (meta?.storageCommit?.writeComplete === true) onRemoteCommit(meta.revision);
+      try {
+        const meta = globalThis.game?.settings?.get?.(MODULE_ID, SETTING_META);
+        if (meta?.storageCommit?.writeComplete === true) onRemoteCommit(meta.revision);
+      } catch (_error) { /* Ignore teardown or transient setting reads. */ }
     }, 60);
   };
   game.settings.register(MODULE_ID, SETTING_DATA, {

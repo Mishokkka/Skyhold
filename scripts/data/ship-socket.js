@@ -61,8 +61,10 @@ export function createShipSocketApi({ executeShipOperation, getData, getShipRevi
       const command = commandResultFromPayload(payload, { operationId: payload.requestId });
       if (command.revision != null) {
         for (const delay of [30, 60, 120, 240, 480]) {
-          try { if (getShipRevision() >= command.revision) break; }
-          catch (_error) { /* Broadcast partitions may still be landing. */ }
+          try {
+            const current = getShipRevision();
+            if (Number.isFinite(current) && current >= command.revision) break;
+          } catch (_error) { /* Broadcast partitions may still be landing. */ }
           await new Promise((resolve) => setTimeout(resolve, delay));
         }
       }
