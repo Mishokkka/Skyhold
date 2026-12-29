@@ -183,7 +183,6 @@ try {
   };
   assertTemplateClosure("core", [path.join(root, "templates/skyhold-app.hbs")]);
   assertTemplateClosure("buildingsV74", [path.join(root, "templates/buildings/building-window.hbs"), path.join(root, "templates/buildings/template-browser.hbs")]);
-  assertTemplateClosure("uiReview", [path.join(root, "templates/ui-review-app.hbs")]);
   assertTemplateClosure("uniqueBuilding", [
     path.join(root, "templates/unique-buildings/medical.hbs"),
     path.join(root, "templates/unique-buildings/fasti-shop.hbs")

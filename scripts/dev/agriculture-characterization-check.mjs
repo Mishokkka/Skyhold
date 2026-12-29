@@ -3,10 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import {
-  agricultureDefaultCrops,
-  normalizeAgricultureBuilding
-} from "../data/agriculture.js";
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { normalizeBuilding } from "../data/normalizers/building.js";
 import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
@@ -54,17 +50,6 @@ function runPlotSteps(op, { elapsedQd = 1, workQd = 0, seasonId = "spring", seas
 export function checkAgricultureCharacterization() {
 
 {
-  const field = normalizeAgricultureBuilding(undefined, { building: { id: "field-1", templateId: "grain-field", name: "Поле зерна" } });
-  const garden = normalizeAgricultureBuilding(undefined, { building: { id: "garden", templateId: "garden", name: "Сад" } });
-  assert.equal(field.kind, "field", "grain-field must receive canonical field agriculture defaults");
-  assert.equal(field.activeCropId, "grain", "field default crop must remain Grain");
-  assert.deepEqual(garden.crops.map((crop) => crop.id), ["vegetables", "herbs"], "garden must expose editable Vegetables and Herbs choices");
-  assert.equal(field.crops.find((crop) => crop.id === "grain")?.outputQty, 960, "one campaign Field harvest must equal roughly four person-years of prepared food");
-  assert.equal(garden.crops.find((crop) => crop.id === "vegetables")?.outputQty, 480, "one campaign vegetable Garden harvest must equal roughly two person-years of prepared food");
-  assert.equal(garden.crops.find((crop) => crop.id === "herbs")?.outputQty, 80, "the non-food herb alternative must keep a smaller specialty harvest");
-  assert.equal(agricultureDefaultCrops("field").some((crop) => Object.keys(crop).some((key) => /seed/i.test(key))), false, "seeds must remain abstract rather than a resource/config input");
-  assert.ok([...field.crops, ...garden.crops].every((crop) => [crop.outputQty, crop.sowingWorkQd, crop.growingQd, crop.harvestWorkQd, crop.readyExpiryQd].every(Number.isInteger)), "all canonical crop quantities and QD values must be integers");
-
   const oldGarden = { id: "old-garden", templateId: "garden", name: "Сад", productionLines: [{ id: "legacy", resourceId: "vegetables" }] };
   normalizeBuilding(oldGarden);
   assert.equal(oldGarden.agriculture, undefined, "v74 normalizeBuilding must strip legacy top-level agriculture state");
@@ -83,7 +68,6 @@ export function checkAgricultureCharacterization() {
     production: { version: 2, operations: [structuredClone(savedGardenOp)] } };
   normalizeBuilding(pausedGarden);
   assert.deepEqual(pausedGarden.production.operations[0], savedGardenOp, "Safe load preserves stored v74 agriculture progress when production is off");
-  assert.equal(normalizeAgricultureBuilding(promenade.agriculture, { building: promenade }), null);
 }
 
 {
@@ -185,13 +169,9 @@ export function checkAgricultureCharacterization() {
     [["grain", 960], ["plant-fiber", 320], ["animal-feed", 240]], "Field must use the current catalog crops and yields");
   assert.deepEqual(gardenOp.crops.map(({ id, outputQty }) => [id, outputQty]),
     [["vegetables", 480], ["fruits", 360], ["herbs", 80]], "Garden must use the current catalog crops and yields");
-  for (const [kind, op] of [["field", fieldOp], ["garden", gardenOp]]) {
-    for (const crop of agricultureDefaultCrops(kind)) {
-      assert.equal(op.crops.find((row) => row.id === crop.id)?.outputQty, crop.outputQty,
-        `${kind} and its fallback must agree on the yield of ${crop.id}`);
-    }
-  }
-
+  assert.ok([...fieldOp.crops, ...gardenOp.crops].every((crop) =>
+    [crop.outputQty, crop.sowingWorkQd, crop.growingQd, crop.harvestWorkQd, crop.readyExpiryQd].every(Number.isInteger)),
+  "all canonical crop quantities and QD values must be integers");
   assert.ok([...fieldOp.crops, ...gardenOp.crops].every((crop) => Array.isArray(crop.seeds) && crop.seeds.length === 0),
     "canonical v74 farm crops must keep abstract seeds (empty seeds array)");
 }

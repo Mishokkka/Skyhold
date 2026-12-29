@@ -10,11 +10,6 @@ export function resolveCanonicalFunctionProvider(building, canonicalFn) {
   return canonicalFunctionProviders(building).get(canonicalFn) ?? null;
 }
 
-export function buildingHasProduction(building) {
-  if (building?.production?.version === 2) return buildingProductionOperations(building).length > 0;
-  return Boolean(building?.productionLines?.length || building?.agriculture?.enabled || building?.livestock?.enabled || building?.functions?.income);
-}
-
 function exactFunction(building, fn) {
   const provider = resolveCanonicalFunctionProvider(building, fn) ?? buildingProductionOperations(building)
     .find((operation) => productionOperationFunctionId(operation) === fn);
@@ -49,12 +44,4 @@ export function hasConfirmedWorkedFunction(holding, building, fn, { periodKey, m
   const byFunction = state?.workedQdByFunction ?? {};
   return Boolean(expectedPeriod && state?.periodKey === expectedPeriod && Object.hasOwn(byFunction, target.functionId)
     && Number(byFunction[target.functionId]) >= Math.max(1, minQd ?? recordedWorkThreshold(holding, building, target.functionId, target.config, { periodKey: expectedPeriod }).minQd));
-}
-
-export function buildingProductionSummary(building) {
-  return buildingProductionOperations(building).map((operation) => ({
-    operationId: operation.id, functionId: productionOperationFunctionId(operation), kind: operation.kind,
-    label: operation.label || operation.id, visibility: building.visibility === "gm" || operation.visibility === "gm" ? "gm" : "public",
-    enabled: operation.enabled !== false, activeBatches: operation.activeBatches?.length ?? 0
-  }));
 }

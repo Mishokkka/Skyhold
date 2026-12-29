@@ -2,7 +2,6 @@ function requireDependencies(dependencies = {}) {
   const required = [
     "safeNumber",
     "isMoneyResource",
-    "storageQuantity",
     "addMoney",
     "storageResourceMatches"
   ];
@@ -21,18 +20,6 @@ function takeStorage(dependencies, holding, resource, qty) {
   if (typeof dependencies.storageTake === "function") return dependencies.storageTake(holding, resource, qty);
   dependencies.storageAdd(holding, resource, -qty);
   return { takenQty: qty, batches: [] };
-}
-
-export function canPayStorageCosts({ holding, costs = [], dependencies } = {}) {
-  const deps = requireDependencies(dependencies);
-  const missing = [];
-  for (const cost of costs) {
-    const amount = Math.max(0, Math.ceil(deps.safeNumber(cost?.qty, 0)));
-    if (!amount) continue;
-    const have = Math.max(0, Math.floor(deps.safeNumber(deps.storageQuantity(holding, cost), 0)));
-    if (have < amount) missing.push({ ...cost, qty: amount, have });
-  }
-  return { ok: missing.length === 0, missing };
 }
 
 export function payStorageCosts({ holding, costs = [], resourceSources, dependencies, captureReceipt = false } = {}) {

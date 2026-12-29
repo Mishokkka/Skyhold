@@ -444,27 +444,3 @@ export function planLivestockTenday({
     warnings
   };
 }
-
-function requireApplyDependencies(dependencies = {}) {
-  for (const name of ["resourceQuantity", "consumeResource", "addResource", "setState"]) {
-    if (typeof dependencies[name] !== "function") throw new TypeError(`FBL Skyhold | Livestock requires dependency "${name}".`);
-  }
-  return dependencies;
-}
-
-export function applyLivestockPlan({ currentState = {}, plan, profile = {}, dependencies = {} } = {}) {
-  const deps = requireApplyDependencies(dependencies);
-  if (!plan || typeof plan !== "object") return { ok: false, message: "План поголовья отсутствует." };
-  const normalizedCurrent = normalizeLivestockState(currentState, profile);
-  if (livestockStateSignature(normalizedCurrent) !== text(plan.stateBeforeSignature)) return { ok: false, stale: true, message: "Поголовье изменилось после Preview." };
-  const consumptions = (plan.resourceChanges ?? []).filter((row) => whole(-row.qty) > 0);
-  for (const row of consumptions) {
-    if (whole(deps.resourceQuantity(row.resourceId)) < whole(-row.qty)) return { ok: false, stale: true, message: `Не хватает ресурса ${row.resourceId} после Preview.` };
-  }
-  for (const row of consumptions) deps.consumeResource(row.resourceId, whole(-row.qty), row.reason);
-  for (const row of plan.resourceChanges ?? []) {
-    if (whole(row.qty) > 0) deps.addResource(row.resourceId, whole(row.qty), row.reason);
-  }
-  deps.setState(clone(plan.stateAfter));
-  return { ok: true, state: clone(plan.stateAfter), resourceChanges: clone(plan.resourceChanges), warnings: [...(plan.warnings ?? [])] };
-}

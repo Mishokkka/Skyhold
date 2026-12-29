@@ -367,7 +367,7 @@ function checkConstructionLeaderWork() {
   assert.equal(harness._setCrewLeader(holding, "crew", person.id), true);
   assert.equal(harness._assignedWorkerSet(holding).has(person.id), true, "leadership is a real reserved job");
   const context = harness._residentWorkOptionsContext(holding);
-  const label = harness._peopleWorkAssignments(holding, context).get(person.id);
+  const label = harness._peopleWorkDetails(holding, context).get(person.id).label;
   assert.equal(label, "Руководитель: Каменщики");
   for (const injuredDays of [0, 3]) {
     person.injuredDays = injuredDays;

@@ -1,5 +1,3 @@
-import { buildProductionFinanceInputs } from "../../../engines/production/finance.js";
-import { planProductionLabor } from "../../../engines/production/labor.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { buildingOperationalState } from "../../../core/building-state.js";
 import { hiddenBuildingIds } from "../../../data/access-guard.js";
@@ -10,7 +8,6 @@ import { isFoodResource } from "../../../engines/economy/food-consumption.js";
 import { foodRationTarget, foodRationTierLabel, normalizeFoodRationUnits, resolveFoodRation } from "../../../engines/economy/food-rations.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { applySettlementHunger, hungerPenaltyFactor, normalizeHungerLevel } from "../../../engines/economy/hunger.js";
-import { financePeriodIdentity } from "../../../engines/economy/finance-period.js";
 import { appendEconomyLedger, economyLedgerTotals, normalizeEconomyLedger } from "../../../engines/economy/ledger.js";
 import { addCalendariaQd, getCalendariaSeasonSnapshot, getCalendariaSnapshot } from "../../../integrations/calendaria-bridge.js";
 import { clone } from "../../../data/utils.js";
@@ -110,10 +107,6 @@ _periodLabel(periodQd = 0) {
 
 _financeFunctionKey(buildingId = "", functionId = "") {
   return `${String(buildingId ?? "")}::${String(functionId ?? "")}`;
-},
-
-_financePlanInputs(holding, periodQd, identity = financePeriodIdentity(holding, periodQd)) {
-  return buildProductionFinanceInputs(holding, planProductionLabor(holding, identity), identity);
 },
 
 _financeExecutionContext(result = {}, { oldBlockers = null, plannedWorkers = [], periodQd = 40 } = {}) {

@@ -280,10 +280,6 @@ export function buildingWorkerIds(holding = {}, buildingId = "", functionId = ""
     .filter(Boolean);
 }
 
-export const buildingStaffingWorkerIds = buildingWorkerIds;
-export const explicitWorkerIdsForBuilding = buildingWorkerIds;
-export const explicitWorkAllocationsForBuilding = buildingWorkAllocationsForBuilding;
-
 export function isProductionWorkFunction(functionId = "") {
   const id = text(functionId);
   return id === "production" || id.startsWith("production:") || id === "agriculture" || id === "livestock"
@@ -463,15 +459,6 @@ export function allocatedBuildingQd(rows = [], sourceId = "", functionId = "") {
   return (rows ?? []).reduce((total, row) => {
     if (allocationSourceId(row) !== text(sourceId)) return total;
     return workFunctionMatches(allocationFunctionId(row), functionId) ? total + allocationTotalQd(row) : total;
-  }, 0);
-}
-
-export function plannedAssignmentQd(assignments = [], sourceId = "", functionId = "") {
-  const source = text(sourceId);
-  const fn = text(functionId);
-  return (Array.isArray(assignments) ? assignments : []).reduce((sum, row) => {
-    if (text(row?.sourceId) !== source || text(row?.functionId) !== fn) return sum;
-    return sum + whole(row?.normalQd) + whole(row?.overtimeQd);
   }, 0);
 }
 

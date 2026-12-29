@@ -9,7 +9,8 @@ import { COMMAND_ERROR } from "../data/command-result.js";
 import { applyBuildingLaborWithdrawal, canReadBuildingLaborWithdrawal, LABOR_WITHDRAWAL_UNAVAILABLE, planBuildingLaborWithdrawal } from "../data/labor-mutations.js";
 import { assertSupportedWorldData } from "../data/storage-format.js";
 import { SKYHOLD_SCHEMA_VERSION } from "../data/schema-version.js";
-import { buildingHasProduction, buildingProductionOperations, buildingProductionSummary, canReadWorkTarget,
+import { advanceTendayClock, TENDAY_QD } from "../engines/tenday/clock.js";
+import { buildingProductionOperations, canReadWorkTarget,
   hasConfirmedWorkedFunction, hasOperationalBuildingFunction, resolveCanonicalFunctionProvider } from "../engines/production/building-queries.js";
 import { advanceCraftOperation, cancelAllCraftBatches, cancelCraftBatch, normalizeCraftOperation } from "../engines/production/craft.js";
 import { describeBuildingWorkTargets } from "../engines/production/work-targets.js";
@@ -90,9 +91,9 @@ function checkWorkTargets() {
   ] } };
   const holding = { id: "home", buildings: { list: [building] }, gm: { calendaria: { lastQd: 40 } } };
   const target = { sourceId: building.id, functionId: "service:host" };
-  assert.equal(buildingHasProduction(building), true);
+  assert.equal(buildingProductionOperations(building).length, 2);
   assert.deepEqual(buildingProductionOperations({ production: { version: 1, operations: building.production.operations } }), []);
-  assert.equal(buildingProductionSummary(building)[0].visibility, "gm");
+  assert.equal(buildingProductionOperations(building)[0].visibility, "gm");
   assert.equal(canReadWorkTarget(holding, target, player), false);
   assert.equal(canReadWorkTarget(holding, target, gm), true);
   assert.equal(canReadWorkTarget({ ...holding, visibility: "gm" }, { ...target, functionId: "craft:brew" }, player), false);
@@ -135,10 +136,10 @@ async function checkTendays() {
     appendStorageLog: (_holding, report) => report, normalizeHolding: (holding) => holding,
     isFoodResource: () => false, roomLabel: (_holding, id) => id,
     safeNumber: (value, fallback) => value ?? fallback, formatCurrency: String, formatNumber: String,
-    runEconomy: (holding, qd, { data: draftData }) => {
-      draftData.meta.transportV2.clockQd += qd;
-      holding.storage.moneyCopper += qd;
-      return { work: [], treasury: { spent: 4 } };
+    runCycle: (draftData, holding) => {
+      draftData.meta.transportV2.clockQd += TENDAY_QD;
+      holding.storage.moneyCopper += TENDAY_QD;
+      return { ok: true, report: { work: [], treasury: { spent: 4 } }, clock: advanceTendayClock(holding, TENDAY_QD) };
     }
   };
   const original = structuredClone(data);
@@ -180,9 +181,10 @@ async function checkTendays() {
     { id: "vol", name: "Доброволец", volunteerLabor: true },
     { id: "paid", name: "Наёмный", volunteerLabor: false }
   ] };
+  const financeCycle = (report) => async (_data, holding) => ({ ok: true, report, clock: advanceTendayClock(holding, TENDAY_QD) });
   const paidOff = await prepareSingleTenday({ ...input, data: debtData, operationId: "debt-paid-off" }, {
     ...deps,
-    runEconomy: async () => ({
+    runCycle: financeCycle({
       work: [], treasury: { spent: 0, deficit: 0 },
       finance: { unpaidTotalCopper: 0, skippedWorkers: new Set(["paid"]), blockers: { workers: { paid: { blocked: true } } } }
     })
@@ -192,7 +194,7 @@ async function checkTendays() {
 
   const emptySkipped = await prepareSingleTenday({ ...input, data: debtData, operationId: "debt-empty-set" }, {
     ...deps,
-    runEconomy: async () => ({
+    runCycle: financeCycle({
       work: [], treasury: { spent: 0, deficit: 20 },
       finance: { unpaidTotalCopper: 20, skippedWorkers: new Set(), blockers: { workers: { paid: { blocked: true }, vol: { blocked: true } } } }
     })
@@ -201,7 +203,7 @@ async function checkTendays() {
 
   const volunteerFallback = await prepareSingleTenday({ ...input, data: debtData, operationId: "debt-vol-fallback" }, {
     ...deps,
-    runEconomy: async () => ({
+    runCycle: financeCycle({
       work: [], treasury: { spent: 0, deficit: 20 },
       finance: { unpaidTotalCopper: 20, blockers: { workers: { vol: { blocked: true } } } }
     })

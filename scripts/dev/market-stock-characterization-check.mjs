@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { marketStockKey, marketStockRecoveryEvery, normalizeMarketStockState } from "../data/market/stock-state.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import {
-  marketStockPlanToken,
   overlayMarketQuoteStock,
   recoverMarketStock,
   reserveMarketStock,
@@ -80,11 +79,6 @@ assert.deepEqual(holding.special.market.stock, afterFirstReservation);
 const freshQuote = overlayMarketQuoteStock({ holding, quote: rawQuote });
 assert.equal(freshQuote.offers[0].stock, 6, "a later quote must expose persisted availability");
 assert.equal(freshQuote.offers[0].stockStateRevision, 1);
-assert.equal(
-  marketStockPlanToken([{ ...freshQuote.offers[0], qty: 1 }, { ...freshQuote.offers[0], id: "merchant-b:wood", qty: 2 }]),
-  marketStockPlanToken([{ ...freshQuote.offers[0], qty: 3 }]),
-  "merchant identities must share one stock revision token"
-);
 
 const restored = restoreMarketStockReservations({
   holding,

@@ -1,4 +1,4 @@
-import { isLiveLivestockResource } from "../../core/resources.js";
+import { isLiveLivestockResource, isStorageMoneyResource } from "../../core/resources.js";
 
 export function availableStorageMoveDestinations({
   rooms = [],
@@ -181,6 +181,9 @@ function planSelectedRows({
     return { ok: false, message: selection.message ?? "Выбери хотя бы одну позицию в текущем помещении.", rowType: type, rows: [] };
   }
   const { rows } = selection;
+  if (type === "resources" && rows.some(isStorageMoneyResource)) {
+    return { ok: false, message: "Деньги перемещаются через казну, не через склады.", rowType: type, rows: [] };
+  }
   if (type === "resources" && toRoom !== "outdoors" && rows.some(isLiveLivestockResource)) {
     return { ok: false, message: "Живой скот можно держать только под открытым небом.", rowType: type, rows: [] };
   }

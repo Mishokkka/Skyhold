@@ -9,11 +9,9 @@ import {
   resourceDef,
   resourceIcon,
   resourceLabel,
-  resourceUnit,
   storageResourceId,
   storageResourceStackKey
 } from "../../../core/resources.js";
-import { moveStorageResource } from "../../../engines/storage/move.js";
 import { applyStorageBatchMove, planStorageBatchMove } from "../../../engines/storage/batch-move.js";
 import { payStorageCosts } from "../../../engines/storage/payment.js";
 import { planStorageCosts } from "../../../engines/storage/group-payment.js";
@@ -408,15 +406,6 @@ _storagePlacementText(holding, placements = []) {
   }).join("; ");
 },
 
-_storageCanPay(holding, costs = [], { eligibleResourceRow, explicitResource = false } = {}) {
-  return planStorageCosts({
-    holding,
-    costs,
-    eligibleResourceRow,
-    dependencies: this._storageCostPlanningDependencies({ explicitResource })
-  });
-},
-
 _storagePay(holding, costs = [], { captureReceipt = false, eligibleResourceRow, explicitResource = false } = {}) {
   const { resourceSources, ...plan } = planStorageCosts({
     holding,
@@ -485,7 +474,6 @@ _storagePaymentDependencies() {
   return {
     safeNumber: (value, fallback = 0) => this._safeNumber(value, fallback),
     isMoneyResource,
-    storageQuantity: (holding, resource) => this._storageQuantity(holding, legacyRecipeResource(resource)),
     addMoney: (holding, amount) => this._addMoney(holding, amount),
     storageAdd: (holding, resource, qty) => this._storageAdd(holding, resource, qty),
     takeResourceBatch: (holding, row, batchId, qty) => takeResourceBatchById(row, batchId, qty, { holding, makeId }),
@@ -525,19 +513,6 @@ _applyManualStorageChange(holding, { resourceId = "", name = "", qty = 0, note =
   const suffix = isStorageMoneyResource({ resourceId: id, name: label }) ? "" : (amount > 0 ? `; ${this._storagePlacementText(holding, placements)}` : ` → ${this._storageRoomLabel(holding, targetRoom)}`);
   return { ok: true, roomId: placements.find((item) => item.roomId === targetRoom)?.roomId ?? placements[0]?.roomId,
     message: `${label}: ${amount > 0 ? "+" : ""}${this._formatNumber(amount)}${suffix}.` };
-},
-
-_applyStorageMove(holding, { resourceId = "", name = "", qty = 0, fromRoomId = "outdoors", toRoomId = "outdoors", note = "" } = {}) {
-  return moveStorageResource({
-    holding,
-    resourceId,
-    name,
-    qty,
-    fromRoomId,
-    toRoomId,
-    note,
-    dependencies: this._storageMoveDependencies()
-  });
 },
 
 _storageBatchMoveDependencies(hiddenRooms = new Set()) {
@@ -589,28 +564,6 @@ _applyStorageBatchMove(holding, options = {}) {
     ...options,
     dependencies: this._storageBatchMoveDependencies(options.hiddenRooms)
   });
-},
-
-_storageMoveDependencies() {
-  return {
-    clone,
-    safeNumber: (value, fallback = 0) => this._safeNumber(value, fallback),
-    normalizeStorageRoomId: (roomId) => this._normalizeStorageRoomId(roomId),
-    storageResourceId,
-    isStorageMoneyResource,
-    resourceLabel,
-    resourceUnit,
-    storageFind: (holding, resource) => this._storageFind(holding, resource),
-    storageAvailableQuantity: (holding, row) => this._storageAvailableRowQuantity(holding, row),
-    storageUnitLoad: (resource) => this._storageUnitLoad(resource),
-    storageAdd: (holding, resource, qty) => this._storageAdd(holding, resource, qty),
-    storageTake: (holding, resource, qty) => this._storageTake(holding, resource, qty),
-    storageAddWithOverflow: (holding, resource, qty) => this._storageAddWithOverflow(holding, resource, qty),
-    storageRoomLabel: (holding, roomId) => this._storageRoomLabel(holding, roomId),
-    appendStorageLog: (holding, entries) => this._appendStorageLog(holding, entries),
-    storagePlacementText: (holding, placements) => this._storagePlacementText(holding, placements),
-    formatNumber: (value) => this._formatNumber(value)
-  };
 },
 
 _appendEconomyStorageLog(holding, report, { operationId = "" } = {}) {

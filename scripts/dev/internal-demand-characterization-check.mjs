@@ -11,7 +11,8 @@ import {
   planInternalDemand
 } from "../engines/economy/internal-demand.js";
 import { settleProductionDemand } from "../engines/production/demand.js";
-import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
+import { internalDemandTradeDefaults } from "./internal-demand-fixtures.mjs";
+import { DEFAULT_INTERNAL_DEMAND_CONFIG } from "../data/economy/internal-demand.js";
 import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 
 function candidate(id, overrides = {}) {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { applyLivestockPlan, livestockHasSlaughterYield, livestockHeadcount, normalizeLivestockState, planLivestockTenday } from "../engines/economy/livestock.js";
+import { normalizeLivestockOperation, stepLivestockOperation } from "../engines/production/livestock.js";
+import { livestockHasSlaughterYield, livestockHeadcount, normalizeLivestockState, planLivestockTenday } from "../engines/economy/livestock.js";
 import { LIVESTOCK_MARKET_PRICES_COPPER, livestockProfileForSpecies, normalizeLivestockBuilding } from "../data/livestock.js";
 import { forecastLivestockTenday } from "../engines/production/livestock.js";
 
@@ -198,31 +199,20 @@ export function checkLivestockCharacterization() {
   assert.match(laborLimitedSlaughter.slaughter.warnings[0], /1 из 3/);
 
   const applyState = { speciesId: "cattle", capacity: 12, adults: 2, breedingMales: 1 };
-  const applyPlan = planLivestockTenday({
-    state: applyState,
-    profile: cattle,
-    seasonId: "winter",
-    availableFeedUnits: 4,
-    availableWorkQd: 10,
-    operations: { milk: true }
-  });
-  const resources = { "animal-feed": 4, milk: 0 };
-  let storedState = null;
-  const applied = applyLivestockPlan({
-    currentState: applyState,
-    profile: cattle,
-    plan: applyPlan,
-    dependencies: {
-      resourceQuantity: (id) => resources[id] ?? 0,
-      consumeResource: (id, qty) => { resources[id] -= qty; },
-      addResource: (id, qty) => { resources[id] = (resources[id] ?? 0) + qty; },
-      setState: (state) => { storedState = state; }
-    }
-  });
-  assert.equal(applied.ok, true);
-  assert.equal(resources["animal-feed"], 0);
-  assert.equal(resources.milk, 10);
-  assert.equal(storedState.adults, 2);
+  const operation = normalizeLivestockOperation({ id: "herd", kind: "livestock", speciesId: "cattle", profile: cattle, herd: applyState, milk: true });
+  const barn = { id: "barn", constructionStatus: "built", production: { version: 2, operations: [operation] } };
+  const feed = { id: "feed", resourceId: "animal-feed", qty: 4 };
+  const farm = { buildings: { list: [barn] }, storage: { resources: [feed] } };
+  let milkStored = 0;
+  for (let day = 0; day < 10; day++) {
+    const tick = stepLivestockOperation(farm, barn, operation, { seasonId: "winter", workQd: 1 }, {
+      storeOutput: (_holding, row, qty) => { if (row.resourceId === "milk") milkStored += qty; }
+    });
+    assert.equal(operation.herd, tick.stateAfter);
+  }
+  assert.equal(feed.qty, 0);
+  assert.equal(milkStored, 10);
+  assert.equal(operation.herd.adults, 2);
 
   const poultry = livestockProfileForSpecies("poultry");
   const eggs = planLivestockTenday({
@@ -247,19 +237,14 @@ export function checkLivestockCharacterization() {
   });
   assert.equal(tallow.resourceChanges.find((row) => row.resourceId === "tallow")?.qty, 12, "cattle slaughter yields the approved tallow by-product");
 
-  const stale = applyLivestockPlan({
-    currentState: { ...applyState, adults: 3 },
-    profile: cattle,
-    plan: applyPlan,
-    dependencies: {
-      resourceQuantity: () => 999,
-      consumeResource: () => { throw new Error("stale plan must not spend"); },
-      addResource: () => { throw new Error("stale plan must not produce"); },
-      setState: () => { throw new Error("stale plan must not write state"); }
-    }
+  const unfunded = normalizeLivestockOperation({ ...operation, herd: { ...applyState, adults: 3 } });
+  const before = structuredClone(unfunded);
+  const blocked = stepLivestockOperation(farm, barn, unfunded, { seasonId: "winter", workQd: 1, funded: false }, {
+    onConsume: () => assert.fail("blocked tick must not spend"),
+    storeOutput: () => assert.fail("blocked tick must not produce")
   });
-  assert.equal(stale.ok, false);
-  assert.equal(stale.stale, true);
+  assert.equal(blocked.workQdUsed, 0);
+  assert.deepEqual(unfunded, before);
 
   // Species sync (sheep/pigs), periodic care for rabbits (2 QD/tenday), and horse zero-yield slaughter protection.
   const syncedSheep = livestockProfileForSpecies("sheep");

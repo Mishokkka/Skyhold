@@ -17,8 +17,7 @@ import {
   storageRowLoad,
   storageUnitLoad
 } from "../engines/storage/capacity.js";
-import { moveStorageResource } from "../engines/storage/move.js";
-import { availableStorageMoveDestinations } from "../engines/storage/batch-move.js";
+import { applyStorageBatchMove, availableStorageMoveDestinations } from "../engines/storage/batch-move.js";
 import { payStorageCosts } from "../engines/storage/payment.js";
 import { planStorageCosts } from "../engines/storage/group-payment.js";
 import { addStorageWithOverflow } from "../engines/storage/placement.js";
@@ -294,7 +293,7 @@ export function checkStorageCharacterization() {
     const mothballedRoom = storage._storageRooms(holding).find((row) => row.id === "warehouse");
     assert.equal(mothballedRoom.available, true, "mothballing must preserve the building's physical storage capacity");
     assert.equal(mothballedRoom.profileEffectFactor, 0, "mothballing must disable specialized storage advantages");
-    assert.equal(storage._storageRoomOptions(holding, "outdoors").some((option) => option.value === "warehouse"), true, "placement options must retain a mothballed physical store");
+    assert.equal(storage._storageRoomOptionsFromRooms(storage._storageRooms(holding), "outdoors").some((option) => option.value === "warehouse"), true, "placement options must retain a mothballed physical store");
   }
 
   {
@@ -355,19 +354,17 @@ export function checkStorageCharacterization() {
     const directHolding = clone(baseHolding);
     const wrappedHolding = clone(baseHolding);
     const move = {
-      resourceId: "wood",
-      name: "Wood",
-      qty: 3,
+      rowIds: ["wood"], rowQuantities: { wood: 3 },
       fromRoomId: "outdoors",
       toRoomId: "warehouse",
       note: "перенос"
     };
-    const directResult = moveStorageResource({
+    const directResult = applyStorageBatchMove({
       holding: directHolding,
       ...move,
-      dependencies: storage._storageMoveDependencies()
+      dependencies: storage._storageBatchMoveDependencies()
     });
-    const wrappedResult = storage._applyStorageMove(wrappedHolding, move);
+    const wrappedResult = storage._applyStorageBatchMove(wrappedHolding, move);
     assert.deepEqual(wrappedResult, directResult, "storage move wrapper must preserve the pure move operation result");
     assert.deepEqual(storageResourceState(wrappedHolding), storageResourceState(directHolding), "storage move wrapper must preserve resource mutations");
     assert.deepEqual(storageLogState(wrappedHolding), storageLogState(directHolding), "storage move wrapper must preserve both journal sides");
@@ -377,25 +374,21 @@ export function checkStorageCharacterization() {
     assert.deepEqual(wrappedHolding.storage.log.map((row) => row.kind), ["move-out", "move-in"], "a move must preserve both journal sides");
 
     const beforeRejected = clone(wrappedHolding.storage);
-    const rejected = storage._applyStorageMove(wrappedHolding, {
-      resourceId: "wood",
-      name: "Wood",
-      qty: 9,
-      fromRoomId: "outdoors",
-      toRoomId: "warehouse"
-    });
+    const rejected = storage._applyStorageBatchMove(wrappedHolding, { ...move, rowQuantities: { wood: 9 } });
     assert.equal(rejected.ok, false, "a move larger than the source quantity must be rejected");
     assert.deepEqual(wrappedHolding.storage, beforeRejected, "a rejected move must not mutate storage or append journal entries");
 
     const sameRoomHolding = clone(baseHolding);
-    const sameRoom = storage._applyStorageMove(sameRoomHolding, { ...move, toRoomId: "outdoors" });
+    const sameRoom = storage._applyStorageBatchMove(sameRoomHolding, { ...move, toRoomId: "outdoors" });
     assert.equal(sameRoom.ok, false, "a move must reject identical source and target rooms");
     assert.deepEqual(sameRoomHolding.storage, baseHolding.storage, "same-room rejection must be atomic");
 
     const moneyHolding = clone(baseHolding);
-    const moneyMove = storage._applyStorageMove(moneyHolding, { ...move, resourceId: "money", name: "Деньги" });
+    moneyHolding.storage.resources.push(resource("coins", "money", 3, "outdoors", { name: "Деньги" }));
+    const beforeMoney = clone(moneyHolding.storage);
+    const moneyMove = storage._applyStorageBatchMove(moneyHolding, { ...move, rowIds: ["coins"], rowQuantities: { coins: 3 } });
     assert.equal(moneyMove.ok, false, "money must not use resource room movement");
-    assert.deepEqual(moneyHolding.storage, baseHolding.storage, "money move rejection must be atomic");
+    assert.deepEqual(moneyHolding.storage, beforeMoney, "money move rejection must be atomic");
   }
 
   {
@@ -411,7 +404,7 @@ export function checkStorageCharacterization() {
     for (const result of [
       storage._planStorageBatchMove(cold, move),
       storage._applyStorageBatchMove(cold, move),
-      storage._applyStorageMove(cold, { ...move, resourceId: "milk", qty: 2 })
+      storage._applyStorageBatchMove(cold, { ...move, rowIds: ["old-milk"] })
     ]) {
       assert.equal(result.ok, false);
       assert.match(result.message, /испортится 2/);
@@ -550,10 +543,8 @@ export function checkStorageCharacterization() {
       costs,
       dependencies: storage._storageCostPlanningDependencies()
     });
-    const wrappedCanPay = storage._storageCanPay(clone(baseHolding), costs);
-    assert.deepEqual(wrappedCanPay, directCanPay, "storage can-pay wrapper must preserve the pure concrete payment plan");
-    assert.equal(wrappedCanPay.ok, true, "combined room resources and treasury must satisfy affordable costs");
-    assert.deepEqual(wrappedCanPay.missing, []);
+    assert.equal(directCanPay.ok, true, "combined room resources and treasury must satisfy affordable costs");
+    assert.deepEqual(directCanPay.missing, []);
 
     const directHolding = clone(baseHolding);
     const wrappedHolding = clone(baseHolding);
@@ -573,10 +564,10 @@ export function checkStorageCharacterization() {
     assert.equal(quantityInRoom(wrappedHolding, "stone", "warehouse"), 1, "room-specific payment must deduct only the selected room");
     assert.equal(wrappedHolding.storage.moneyCopper, 70, "money payment must deduct copper through the treasury adapter");
 
-    const insufficient = storage._storageCanPay(baseHolding, [
+    const insufficient = planStorageCosts({ holding: baseHolding, costs: [
       { resourceId: "wood", name: "Wood", qty: 7 },
       { resourceId: "money", name: "Деньги", qty: 121 }
-    ]);
+    ], dependencies: storage._storageCostPlanningDependencies() });
     assert.equal(insufficient.ok, false, "can-pay must reject insufficient combined resources or treasury");
     assert.deepEqual(insufficient.missing.map((cost) => cost.have), [6, 120], "can-pay must report the available amount for every missing cost");
     assert.deepEqual(baseHolding.storage.resources.map((row) => row.qty), [2, 4, 3, 3], "can-pay must remain read-only");

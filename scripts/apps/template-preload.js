@@ -60,15 +60,6 @@ export const SKYHOLD_TEMPLATE_GROUPS = Object.freeze({
     template("buildings/confirmation.hbs"),
     template("buildings/notice.hbs")
   ]),
-  uiReview: Object.freeze([
-    template("ship-app.hbs"),
-    template("parts/ui-review-ships.hbs"),
-    template("parts/save-status.hbs"),
-    template("parts/ui-review-samples.hbs"),
-    template("parts/ui-review-audit-samples.hbs"),
-    template("parts/ui-review-behavior-samples.hbs"),
-    template("parts/ui-review-row-card-samples.hbs")
-  ]),
   shipWindow: Object.freeze([
     template("parts/ship-window/orders.hbs"),
     template("parts/ship-window/voyage-progress.hbs"),

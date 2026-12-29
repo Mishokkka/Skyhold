@@ -2,7 +2,6 @@ import { openCountryHubApp, openRacesEditorApp, openMarketCatalogEditor } from "
 import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { HoldingService } from "../../data/holding-service.js";
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
-import { ensureSkyholdTemplateGroup } from "../template-preload.js";
 
 function stopEvent(event) {
   event.preventDefault();
@@ -84,13 +83,5 @@ async _onOpenContentPackImporter(event) {
   await ensureSkyholdStylesheet("secondary");
   const { SkyholdContentPackImporter } = await import("../editors/content-pack-importer.js");
   new SkyholdContentPackImporter({ holdingId, owner: this }).render({ force: true, focus: true });
-},
-
-async _onOpenUiReview(event) {
-  stopEvent(event);
-  if (!game.user?.isGM) return;
-  await Promise.all([ensureSkyholdStylesheet("secondary"), ensureSkyholdTemplateGroup("uiReview")]);
-  const { SkyholdUiReviewApp } = await import("../ui-review-app.js");
-  SkyholdUiReviewApp.open();
 }
 };

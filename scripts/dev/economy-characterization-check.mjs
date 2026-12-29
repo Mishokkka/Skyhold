@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { FinanceDomain } from "../apps/domains/finance-domain.js";
 import { BuildingProductionDomain } from "../apps/domains/building/production-domain.js";
 import { BuildingWorkerDomain } from "../apps/domains/building/worker-domain.js";
-import { normalizeProductionLine } from "../core/resources.js";
+import { BuildingMetaDomain } from "../apps/domains/building/meta-domain.js";
 import { normalizeBuilding } from "../data/normalizers/building.js";
 import { BASE_HOLDING } from "../data/schema/base-holding.js";
 import { clone } from "../data/utils.js";
@@ -139,9 +139,7 @@ export function createEconomyHarness() {
 
     _workerEfficiencyForPerson: BuildingWorkerDomain._workerEfficiencyForPerson,
 
-    _buildingEfficiencyModifier() {
-      return { value: 0, reasons: [] };
-    },
+    _gmEfficiencyModifiers: BuildingMetaDomain._gmEfficiencyModifiers,
 
     _buildingHasOvertimeProduction(building = {}) {
       return (building.productionLines ?? []).some((line) => line.overtime);
@@ -190,18 +188,11 @@ export async function checkEconomyCharacterization() {
   const economy = createEconomyHarness();
 
   {
-    const line = normalizeProductionLine({
-      id: "fractional-line",
-      resourceId: "wood",
-      outputQty: 1.8,
-      workQd: 1.2,
-      collectQd: 1.2,
-      pendingQty: 2.9
-    });
-    assert.equal(line.outputQty, 1, "canonical production output must floor fractional quantities");
-    assert.equal(line.workQd, 2, "canonical production work QD must round up");
-    assert.equal(line.collectQd, 2, "canonical collection QD must round up");
-    assert.equal(line.pendingQty, 2, "canonical pending output must floor fractional quantities");
+    const craft = (qty, workQdTotal) => ({ id: "wood", kind: "craft", recipe: { outputs: [{ resourceId: "wood", qty }], workQdTotal } });
+    for (const operation of [craft(1.8, 2), craft(1, 1.2)]) {
+      assert.throws(() => normalizeBuilding({ production: { version: 2, operations: [operation] } }), TypeError,
+        "v74 rejects fractional output quantities and work QD");
+    }
     const building = {
       id: "fractional-building",
       productionLines: [{ resourceId: "wood", outputQty: 1.8, workQd: 1.2, collectQd: 1.2, pendingQty: 2.9 }],

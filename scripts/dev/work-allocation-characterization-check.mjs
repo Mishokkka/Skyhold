@@ -10,13 +10,11 @@ import { normalizePerson } from "../data/normalizers/resident.js";
 import { calculatePlannedWorkerWage } from "../engines/economy/finance-obligations.js";
 import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guard.js";
 import {
-  buildingStaffingWorkerIds,
+  buildingWorkerIds,
   buildPlannedWorkSlots,
   buildWorkAllocationTargets,
-  explicitWorkerIdsForBuilding,
-  explicitWorkAllocationsForBuilding,
+  buildingWorkAllocationsForBuilding,
   normalizePersonWorkAllocations,
-  plannedAssignmentQd,
   validateHoldingWorkAllocations,
   validateWorkAllocationPlan,
   WORK_ALLOCATION_SCHEMA_VERSION
@@ -189,9 +187,8 @@ export function checkWorkAllocationCharacterization() {
   const holding = holdingFixture();
   const checked = validateHoldingWorkAllocations(holding);
   assert.equal(checked.ok, true, "a valid split allocation passes holding validation");
-  assert.equal(explicitWorkAllocationsForBuilding(holding.people.list[1], "workshop").length, 2, "two functions in one building must remain visible in the resident plan");
-  assert.deepEqual(explicitWorkerIdsForBuilding(holding, "workshop"), ["split"], "two functions in one building must still describe one planned worker");
-  assert.deepEqual(buildingStaffingWorkerIds(holding, "workshop"), ["split"], "one resident must occupy only one staffing place per building");
+  assert.equal(buildingWorkAllocationsForBuilding(holding.people.list[1], "workshop").length, 2, "two functions in one building must remain visible in the resident plan");
+  assert.deepEqual(buildingWorkerIds(holding, "workshop"), ["split"], "one resident must occupy only one staffing place per building");
 
   const crossBuilding = holdingFixture();
   crossBuilding.buildings.list.push({
@@ -222,8 +219,8 @@ export function checkWorkAllocationCharacterization() {
   assert.equal(crossBuildingChecked.plans.get("split").totals.normalQd, 18);
   assert.equal(crossBuildingChecked.targetMap.has("workshop::craft:forge"), true);
   assert.equal(crossBuildingChecked.targetMap.has("inn::service:host"), true);
-  assert.deepEqual(buildingStaffingWorkerIds(crossBuilding, "workshop"), ["split"]);
-  assert.deepEqual(buildingStaffingWorkerIds(crossBuilding, "inn"), ["split"], "a split resident must occupy capacity in every building receiving positive QD");
+  assert.deepEqual(buildingWorkerIds(crossBuilding, "workshop"), ["split"]);
+  assert.deepEqual(buildingWorkerIds(crossBuilding, "inn"), ["split"], "a split resident must occupy capacity in every building receiving positive QD");
   assert.match(crossBuildingChecked.targetMap.get("workshop::craft:forge").label, /3 ММ\/день/, "the allocation picker must disclose the effective function wage");
 
   const overCapacity = clone(crossBuilding);
@@ -297,7 +294,9 @@ export function checkWorkAllocationCharacterization() {
     plannedWorkers: [{ id: "split", assignments }],
     periodQd: 40
   });
-  assert.equal(plannedAssignmentQd(financeContext.plannedAssignmentsByWorkerId.get("split"), "workshop", "craft:forge"), 14);
+  const forgeAssignments = financeContext.plannedAssignmentsByWorkerId.get("split")
+    .filter((row) => row.sourceId === "workshop" && row.functionId === "craft:forge");
+  assert.equal(forgeAssignments.reduce((sum, row) => sum + row.normalQd + row.overtimeQd, 0), 14);
   assert.equal(financeContext.plannedWorkSlotsByWorkerId.get("split").size, 22, "finance execution must preserve the one-QD-one-function schedule");
 
   const crossFunctionAssignments = [

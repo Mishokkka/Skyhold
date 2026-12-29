@@ -161,10 +161,6 @@ _storageRooms(holding, { includeUnavailable = true } = {}) {
   return buildStorageRooms({ holding, includeUnavailable, dependencies: this._storageCapacityDependencies() });
 },
 
-_storageRoomOptions(holding, selected = "outdoors") {
-  return this._storageRoomOptionsFromRooms(this._storageRooms(holding, { includeUnavailable: true }), selected);
-},
-
 _storageRoomOptionsFromRooms(rooms = [], selected = "outdoors") {
   return storageRoomOptionsFromRooms(rooms, selected);
 },

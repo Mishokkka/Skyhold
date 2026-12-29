@@ -4,10 +4,7 @@ import { canReadWorkTarget } from "../../data/access-guard.js";
 import {
   beginResourceBatchPeriod,
   cancelResourceBatchPeriod,
-  expireResourceBatch,
-  finishResourceBatchPeriod,
-  resourceBatchElapsedQd,
-  resourceBatchTotal
+  finishResourceBatchPeriod
 } from "../../core/resource-batches.js";
 import {
   resourceDef,
@@ -61,27 +58,6 @@ function expiredVisibility(holding, row, roomId) {
 }
 
 /** Raw ingredients may expire between the daily deliveries and processing shifts. */
-export function expireProductionIngredients(holding, step, report, appendLedger) {
-  for (const row of holding?.storage?.resources ?? []) {
-    const shelfLifeQd = storageShelfLifeForRow(row);
-    if (!shelfLifeQd || definitionForRow(row).foodEdible) continue;
-    const deadlineQd = storageEffectiveShelfLifeQd(expirationRoom(holding, row), row, shelfLifeQd);
-    const expired = (row.batches ?? []).filter((batch) => batch.ageQd + resourceBatchElapsedQd(holding, batch, step) >= deadlineQd);
-    if (!expired.length) continue;
-    const qty = expired.reduce((sum, batch) => sum + expireResourceBatch(holding, row, batch), 0);
-    if (!qty) continue;
-    row.batches = row.batches.filter((batch) => batch.qty > 0);
-    row.qty = resourceBatchTotal(row.batches);
-    const name = row.name || resourceLabel(row.resourceId);
-    report.skipped.push(`${name}: испорчено сырья ${qty} перед производственной сменой.`);
-    report.food ??= { lines: [] };
-    report.food.expiredQty = (report.food.expiredQty ?? 0) + qty;
-    appendLedger?.(report, { domain: "food", kind: "resource", resourceId: row.resourceId, name, qty: -qty,
-      roomId: row.roomId, source: "Порча сырья", status: "expired", note: `Истёк срок к ${step} QD периода`,
-      visibility: expiredVisibility(holding, row, row.roomId) });
-  }
-}
-
 export function finishPerishableStoragePeriod({
   holding,
   elapsedQd = 0,

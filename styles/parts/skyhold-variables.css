@@ -65,21 +65,16 @@
   --fbls-row-height: calc(var(--fbls-control-height) + 0.5rem);
   --fbls-header-control-height: 2.2rem;
   --fbls-header-stat-height: 2.3rem;
-  --fbls-label-gap: 0.18rem;
   --fbls-dev-food: var(--fbls-warning);
   --fbls-dev-technology: var(--fbls-info);
   --fbls-dev-culture: var(--fbls-culture);
   --fbls-dev-war: var(--fbls-danger);
-  --fbls-dev-morale: var(--fbls-accent);
-  --fbls-blueprint-grid: 22px 22px;
   --fbls-blueprint-border: rgba(125, 190, 255, 0.62);
   --fbls-blueprint-bg:
     linear-gradient(rgba(166, 213, 255, 0.055) 1px, transparent 1px),
     linear-gradient(90deg, rgba(166, 213, 255, 0.055) 1px, transparent 1px),
     linear-gradient(135deg, rgba(10, 34, 60, 0.96), rgba(6, 18, 34, 0.95));
   --fbls-blueprint-shadow: inset 0 0 0 1px rgba(166, 213, 255, 0.08), 0 0 0 1px rgba(70, 140, 210, 0.18);
-  --fbls-blueprint-icon-bg: rgba(125, 190, 255, 0.12);
-  --fbls-blueprint-icon-border: rgba(166, 213, 255, 0.24);
   color: var(--fbls-text);
 }
 

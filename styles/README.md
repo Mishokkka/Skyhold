@@ -53,7 +53,6 @@ CSS is split by semantic ownership. Edit the narrowest owner file; never add ver
 - `parts/mass-combat/*` — mass combat base, details, interactions, dialogs, tag editor and chat summaries.
 - `parts/skyhold-random-events.css` & `skyhold-random-event-dialogs.css` — random-event list and companion dialogs.
 - `parts/buildings-v74/cards.css` — building cards and metrics; `parts/buildings-v74/window.css` — instance window and blueprint browser.
-- `parts/ui-review*.css` — GM UI comparison/review window only (`ui-review.css`, `ui-review-comparisons.css`, `ui-review-ships.css`); inert fixtures never bind production persistence.
 
 ## Rules & Checks
 
