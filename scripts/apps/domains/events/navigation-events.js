@@ -162,7 +162,7 @@ async _onShowMoraleHelp(event) {
   const summary = this._moraleSummary(holding);
   const { rawMorale, state } = summary;
   const control = this._controlSummary(holding, rawMorale);
-  const { renderMoraleDialog } = await import("../morale-dialog-presentation.js");
+  const { moraleDialogOptions, renderMoraleDialog } = await import("../morale-dialog-presentation.js");
   const levels = [
     this._moraleState(-30),
     this._moraleState(-20),
@@ -186,15 +186,7 @@ async _onShowMoraleHelp(event) {
     residents: summary.residents,
     buildings: summary.buildings
   });
-  await foundryDialogV2().wait({
-    classes: ["fbl-skyhold", "fbl-skyhold-morale-dialog"],
-    window: { title: `Довольство — ${holding.name || "Поселение"}` },
-    position: { width: 760 },
-    content,
-    // DialogV2 requires an action even when this read-only window hides its footer.
-    buttons: [{ action: "close", label: "Закрыть" }],
-    rejectClose: false
-  });
+  await foundryDialogV2().wait(moraleDialogOptions(holding, content));
 },
 
 _onStorageSubtab(event) {

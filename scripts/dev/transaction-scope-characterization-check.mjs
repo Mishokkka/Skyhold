@@ -7,7 +7,11 @@ import { Linter } from "eslint";
 const root = path.resolve(import.meta.dirname, "../..");
 const productionRoot = path.join(root, "scripts");
 const VALID_LITERAL_SCOPES = new Set(["holdings", "catalog", "both"]);
-const VALID_CONSTANT_SCOPES = new Set(["HOLDINGS", "CATALOG", "BOTH"]);
+const CONSTANT_SCOPE_VALUES = new Map([
+  ["HOLDINGS", "holdings"],
+  ["CATALOG", "catalog"],
+  ["BOTH", "both"]
+]);
 
 function productionJavaScriptFiles(directory = productionRoot) {
   const files = [];
@@ -20,51 +24,73 @@ function productionJavaScriptFiles(directory = productionRoot) {
   return files;
 }
 
-function isSkyholdTransaction(node) {
-  return node?.type === "CallExpression"
-    && node.callee?.type === "MemberExpression"
-    && node.callee.computed !== true
-    && node.callee.object?.type === "Identifier"
-    && node.callee.object.name === "SkyholdData"
-    && node.callee.property?.name === "transaction";
+function isSkyholdTransaction(node, file = "") {
+  if (node?.type !== "CallExpression"
+    || node.callee?.type !== "MemberExpression"
+    || node.callee.computed === true
+    || node.callee.property?.name !== "transaction") {
+    return false;
+  }
+  if (node.callee.object?.type === "Identifier" && node.callee.object.name === "SkyholdData") return true;
+  return file === "scripts/data/store.js" && node.callee.object?.type === "ThisExpression";
 }
 
-function isKnownScopeExpression(node) {
-  if (node?.type === "Literal") return VALID_LITERAL_SCOPES.has(node.value);
-  if (node?.type === "MemberExpression" && node.computed !== true) {
-    return node.object?.name === "COMMIT_SCOPES" && VALID_CONSTANT_SCOPES.has(node.property?.name);
+function resolveScopeValues(node) {
+  if (node?.type === "Literal" && VALID_LITERAL_SCOPES.has(node.value)) return new Set([node.value]);
+  if (node?.type === "MemberExpression" && node.computed !== true && node.object?.name === "COMMIT_SCOPES") {
+    const mapped = CONSTANT_SCOPE_VALUES.get(node.property?.name);
+    if (mapped) return new Set([mapped]);
   }
   if (node?.type === "ConditionalExpression") {
-    return isKnownScopeExpression(node.consequent) && isKnownScopeExpression(node.alternate);
+    const consequent = resolveScopeValues(node.consequent);
+    const alternate = resolveScopeValues(node.alternate);
+    if (consequent && alternate) return new Set([...consequent, ...alternate]);
   }
-  return false;
+  return null;
 }
 
-function scopeProperty(optionsNode) {
+function objectProperty(optionsNode, name) {
   if (optionsNode?.type !== "ObjectExpression") return null;
   return optionsNode.properties.find((property) => property?.type === "Property"
     && property.computed !== true
-    && (property.key?.name === "scope" || property.key?.value === "scope")) ?? null;
+    && (property.key?.name === name || property.key?.value === name)) ?? null;
 }
 
-function explicitTransactionScopeRule(context) {
-  return {
-    CallExpression(node) {
-      if (!isSkyholdTransaction(node)) return;
-      const property = scopeProperty(node.arguments[1]);
-      if (!property) {
-        context.report({ node, message: "SkyholdData.transaction must declare an explicit storage scope." });
-        return;
-      }
-      if (!isKnownScopeExpression(property.value)) {
-        context.report({ node: property.value, message: "Transaction scope must resolve locally to holdings, catalog, or both." });
-      }
-    }
-  };
+function extractReasonDescriptor(optionsNode) {
+  const value = objectProperty(optionsNode, "reason")?.value;
+  if (value?.type === "Literal" && typeof value.value === "string") return { exact: value.value, prefix: value.value };
+  if (value?.type === "TemplateLiteral" && value.quasis.length) {
+    const prefix = value.quasis[0]?.value?.cooked ?? "";
+    return { exact: value.expressions.length === 0 ? prefix : "", prefix };
+  }
+  return { exact: "", prefix: "" };
 }
 
 export function checkTransactionScopeCharacterization() {
   const linter = new Linter({ configType: "flat" });
+  const callsites = [];
+  let activeFile = "";
+  const explicitTransactionScopeRule = (context) => ({
+    CallExpression(node) {
+      if (!isSkyholdTransaction(node, activeFile)) return;
+      const property = objectProperty(node.arguments[1], "scope");
+      if (!property) {
+        context.report({ node, message: "SkyholdData.transaction must declare an explicit storage scope." });
+        return;
+      }
+      const scopes = resolveScopeValues(property.value);
+      if (!scopes) {
+        context.report({ node: property.value, message: "Transaction scope must resolve locally to holdings, catalog, or both." });
+        return;
+      }
+      callsites.push({
+        file: activeFile,
+        reason: extractReasonDescriptor(node.arguments[1]),
+        scopes: [...scopes].sort(),
+        conditional: property.value.type === "ConditionalExpression"
+      });
+    }
+  });
   const config = [{
     languageOptions: { ecmaVersion: "latest", sourceType: "module" },
     plugins: {
@@ -75,29 +101,41 @@ export function checkTransactionScopeCharacterization() {
     rules: { "skyhold/explicit-transaction-scope": "error" }
   }];
   const failures = [];
-  let transactionCount = 0;
 
   for (const file of productionJavaScriptFiles()) {
+    activeFile = path.relative(root, file).replaceAll(path.sep, "/");
     const source = readFileSync(file, "utf8");
     const messages = linter.verify(source, config, { filename: file });
-    transactionCount += source.match(/\bSkyholdData\.transaction\s*\(/g)?.length ?? 0;
     for (const message of messages) {
-      failures.push(`${path.relative(root, file)}:${message.line}:${message.column} ${message.message}`);
+      failures.push(`${activeFile}:${message.line}:${message.column} ${message.message}`);
     }
   }
 
+  const transactionCount = callsites.length;
   assert.ok(transactionCount > 0, "transaction scope inventory must cover production callsites");
   assert.deepEqual(failures, [], `every direct SkyholdData transaction needs an explicit, locally auditable scope:\n${failures.join("\n")}`);
 
-  const contentImporter = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
-  const holdingService = readFileSync(path.join(root, "scripts/data/holding-service.js"), "utf8");
-  const store = readFileSync(path.join(root, "scripts/data/store.js"), "utf8");
-  const regionEditor = readFileSync(path.join(root, "scripts/apps/editors/country-hub-app.js"), "utf8");
-  assert.match(contentImporter, /content-pack:\$\{operationId\}`\s*,\s*scope:\s*["']both["']/, "content-pack import must retain both-partition scope");
-  assert.match(holdingService, /holding-service:update-data["']\s*,\s*scope:\s*["']both["']/, "generic HoldingService updates must retain both-partition scope");
-  assert.match(store, /reason:\s*["']import-laputa["']\s*,\s*scope:\s*COMMIT_SCOPES\.BOTH/, "Laputa import must retain both-partition scope");
-  assert.match(regionEditor, /reason:\s*["']region-catalog:delete["']\s*,\s*scope:\s*["']both["']/, "region deletion must retain both-partition scope because it rewrites holding references");
-  assert.match(regionEditor, /scope:\s*key\s*===\s*["']value["']\s*\?\s*["']both["']\s*:\s*["']catalog["']/, "region id changes must retain conditional both-partition scope");
+  const findCallsite = (file, predicate) => callsites.find((entry) => entry.file === file && predicate(entry));
+  assert.ok(
+    findCallsite("scripts/apps/editors/content-pack-importer.js", (entry) => entry.reason.prefix === "content-pack:" && entry.scopes.join(",") === "both"),
+    "content-pack import must retain both-partition scope"
+  );
+  assert.ok(
+    findCallsite("scripts/data/holding-service.js", (entry) => entry.reason.exact === "holding-service:update-data" && entry.scopes.join(",") === "both"),
+    "generic HoldingService updates must retain both-partition scope"
+  );
+  assert.ok(
+    findCallsite("scripts/data/store.js", (entry) => entry.reason.exact === "import-laputa" && entry.scopes.join(",") === "both"),
+    "Laputa import must retain both-partition scope"
+  );
+  assert.ok(
+    findCallsite("scripts/apps/editors/country-hub-app.js", (entry) => entry.reason.exact === "region-catalog:delete" && entry.scopes.join(",") === "both"),
+    "region deletion must retain both-partition scope because it rewrites holding references"
+  );
+  assert.ok(
+    findCallsite("scripts/apps/editors/country-hub-app.js", (entry) => entry.reason.prefix === "region-catalog:" && entry.conditional && entry.scopes.join(",") === "both,catalog"),
+    "region id changes must retain conditional both-partition scope"
+  );
 
   return { transactionCount };
 }

@@ -1,3 +1,5 @@
+// Design-balance proposal validator for static recipe tables (building-production-line-proposal-data.mjs).
+// Kept separate from runtime production engine tests (see production:v74-* and suite:economy).
 import assert from "node:assert/strict";
 
 import { ECONOMY_RESOURCE_PRICE_COPPER as PRICE } from "../data/resources/resource-base-definitions.js";

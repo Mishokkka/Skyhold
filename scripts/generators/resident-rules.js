@@ -111,14 +111,6 @@ export function ageThresholdsFor(raceKey = "human") {
   return AGE_THRESHOLDS[raceKey] ?? AGE_THRESHOLDS.human;
 }
 
-export function clampAgeForRace(age, race = "", subrace = "", raceId = "") {
-  const key = raceKeyFromRace(race, subrace, raceId);
-  const t = ageThresholdsFor(key);
-  const parsed = Number(age);
-  if (!Number.isFinite(parsed)) return t.adult;
-  return Math.max(0, Math.min(t.max, Math.floor(parsed)));
-}
-
 export function normalizeStoredAge(age, race = "", subrace = "", raceId = "") {
   const key = raceKeyFromRace(race, subrace, raceId);
   const t = ageThresholdsFor(key);

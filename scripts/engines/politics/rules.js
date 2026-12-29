@@ -78,22 +78,6 @@ export const POLITICS_SYSTEMS = Object.freeze({
   "guild-council": { label: "Гильдейский совет", slots: [...POLITICS_SLOTS], term: 12 }
 });
 
-export const POLITICS_DIRECTIVES = Object.freeze({
-  supply: ["", "ration-lean", "ration-generous"],
-  order: ["", "gates-open", "gates-permits", "gates-closed"],
-  labor: ["", "labor-mobilization", "labor-festivals"],
-  external: ["", "external-patron", "external-trade", "external-network"]
-});
-
-export const POLITICS_DECREES = Object.freeze({
-  fair: { label: "Ярмарка", copper: 300, influence: 1, duration: 2 },
-  festival: { label: "Общинный праздник", copper: 200, influence: 0, duration: 1 },
-  "patrol-surge": { label: "Усиленные патрули", copper: 400, influence: 0, duration: 3 },
-  "construction-drive": { label: "Строительный аврал", copper: 300, influence: 1, duration: 2 },
-  "public-trial": { label: "Публичное разбирательство", copper: 200, influence: 1, duration: 1 },
-  "intel-support": { label: "Сведения", copper: 300, influence: 1, duration: 3 }
-});
-
 export function politicsPeriodIndex(lastQd = 0) {
   const qd = Number(lastQd);
   return Math.floor(Math.max(0, Number.isFinite(qd) ? qd : 0) / 40) + 1;

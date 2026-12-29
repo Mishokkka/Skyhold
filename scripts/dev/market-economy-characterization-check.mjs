@@ -404,6 +404,11 @@ assert.equal(merchantAbbreviation("Независимые торговцы"), "�
 assert.equal(merchantAbbreviation("Свободная Торговая Лига"), "СТЛ");
 assert.equal(merchantAbbreviation("Купцы"), "КУП");
 assert.equal(merchantTone("merchant-house"), merchantTone("merchant-house"), "merchant chip colors must remain stable across renders");
+const sampleMerchantTones = ["independent-merchants", "merchant-house", "free-league", "guild-iron", "sky-caravan", "royal-charter"]
+  .map((providerId) => merchantTone(providerId));
+assert.ok(sampleMerchantTones.every((tone) => Number.isInteger(tone) && tone >= 0 && tone < 6), "merchant tone index must stay inside the 6-tone palette");
+assert.ok(new Set(sampleMerchantTones).size > 1, "merchant tone hashing must distribute distinct providers across multiple palette tones");
+assert.equal(merchantTone("merchant-house", 0), 0, "merchant tone must clamp non-positive palette counts safely");
 const simultaneousQuantities = Object.fromEntries(grainGroup.offers.slice(0, 2).map((offer, index) => [offer.id, index + 2]));
 const simultaneousTotals = marketOfferGroupTotals(grainGroup.offers, simultaneousQuantities);
 assert.equal(simultaneousTotals.providerCount, 2, "one product row must retain quantities from several merchant offers at once");

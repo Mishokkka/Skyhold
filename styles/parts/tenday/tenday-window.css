@@ -1,6 +1,6 @@
 .fbl-skyhold-tenday-app {
-  min-width: 720px;
-  min-height: 560px;
+  min-width: min(720px, calc(100vw - 32px));
+  min-height: min(560px, calc(100vh - 32px));
   color-scheme: dark;
 }
 .fbl-skyhold-tenday-app .window-content,

@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
+  core-checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,3 +27,49 @@ jobs:
       - run: npm run check
       - run: npm run audit:check
       - run: npm run css:check
+      - run: npm run docs:check
+
+  domain-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ships:check
+      - run: npm run market:check
+      - run: npm run market:ui:check
+      - run: npm run bank:check
+      - run: npm run tenday:check
+      - run: npm run routes:check
+      - run: npm run materials:check
+      - run: npm run labor:core:check
+      - run: npm run finance:obligations:check
+      - run: npm run settlement:effects:check
+      - run: npm run construction:check
+      - run: npm run building:projects:check
+      - run: npm run economy:scenarios:check
+      - run: npm run development:workers:check
+      - run: node scripts/dev/workflow-service-characterization-check.mjs
+
+  production-and-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ui:check
+      - run: npm run production:v74-stage1:check
+      - run: npm run production:v74:stage2:check
+      - run: npm run production:v74:stage3a:check
+      - run: npm run production:v74:stage3b:check
+      - run: npm run production:v74:stage3c2:check
