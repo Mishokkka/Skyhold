@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createSkyholdSocketApi } from "../data/socket.js";
 import { COMMAND_ERROR } from "../data/command-result.js";
+import { createBuildingOperationExecutor } from "../apps/building-operation-executor.js";
 import { createStorageOperationExecutor } from "../apps/storage-operation-executor.js";
 import { UNSUPPORTED_WORLD_DATA } from "../data/storage-format.js";
 import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
@@ -865,6 +866,36 @@ export async function checkSocketCharacterization() {
           operation: { operationId: "err-build", expectedRevision: 11 }
         }, "player-1");
         assert.equal(loggedErrors.length, 4, "unexpected internal and outcome-unknown socket failures must still log via console.error");
+
+        // Real executeBuildingOperation: unexpected TypeError inside transaction must still log via console.error
+        // even when mapped to COMMAND_ERROR.INVALID, while genuine BuildingCommandRejection stays silent.
+        const realBuildingEmits = [];
+        const realLoggedBefore = loggedErrors.length;
+        globalThis.game.socket = { emit(_channel, payload) { realBuildingEmits.push(payload); } };
+        const realBuildingExecutor = createBuildingOperationExecutor({
+          transaction: async () => { throw new TypeError("unexpected null deref in building transaction"); },
+          userById: () => ({ id: "player-1", isGM: false })
+        });
+        const realBuildingApi = createSkyholdSocketApi({
+          getData: () => ({ meta: { revision: 11 }, holdings: [] }),
+          enqueueWrite: async (operation) => operation(),
+          executeConstructionOperation: realBuildingExecutor
+        });
+        await realBuildingApi.handleSkyholdSocketPayload({
+          type: "playerConstructionOperationRequest", requestId: "real-invalid", operationId: "real-invalid",
+          expectedRevision: 11, userId: "player-1", targetGmId: "gm-1",
+          operation: { operationId: "real-invalid", expectedRevision: 11, type: "unknown-type", holdingId: "h1" }
+        }, "player-1");
+        assert.equal(loggedErrors.length, realLoggedBefore, "BuildingCommandRejection from real executor must not spam console.error");
+        assert.equal(realBuildingEmits.at(-1)?.code, COMMAND_ERROR.INVALID);
+
+        await realBuildingApi.handleSkyholdSocketPayload({
+          type: "playerConstructionOperationRequest", requestId: "real-typeerr", operationId: "real-typeerr",
+          expectedRevision: 11, userId: "player-1", targetGmId: "gm-1",
+          operation: { operationId: "real-typeerr", expectedRevision: 11, type: "construction", holdingId: "h1", action: "plan" }
+        }, "player-1");
+        assert.equal(loggedErrors.length, realLoggedBefore + 1, "unexpected TypeError inside real building executor must still log via console.error");
+        assert.equal(realBuildingEmits.at(-1)?.ok, false);
       } finally {
         console.error = previousConsoleError;
         globalThis.game.socket = previousSocket;

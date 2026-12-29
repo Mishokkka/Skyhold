@@ -185,7 +185,12 @@ export function createBuildingOperationExecutor({ transaction = worldTransaction
           : error instanceof TypeError ? COMMAND_ERROR.INVALID : COMMAND_ERROR.EXECUTION_FAILED;
       const message = code === COMMAND_ERROR.OUTCOME_UNKNOWN ? "Исход записи неизвестен. Обновите окно и проверьте результат; не повторяйте действие вслепую."
         : error instanceof BuildingCommandRejection ? error.message : catalog ? "Не удалось изменить каталог чертежей." : "Не удалось выполнить действие со зданием.";
-      throw commandError(commandFailure({ operationId, code, message }));
+      const wrapped = commandError(commandFailure({ operationId, code, message }));
+      if (!(error instanceof BuildingCommandRejection)) {
+        wrapped.cause = error;
+        wrapped.unexpected = true;
+      }
+      throw wrapped;
     }
   };
 }

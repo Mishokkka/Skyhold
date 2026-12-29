@@ -1057,12 +1057,13 @@ async function checkExternalRerenderCharacterization() {
     focusKeeper.rememberProtectedSkyholdWindow(secondaryButton);
     fakeNow += 6000;
     assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null, "expired protected window must be released");
+    assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: -1 }), null, "expired protected window state must be cleared, not merely skipped");
 
     focusKeeper.rememberProtectedSkyholdWindow(secondaryButton);
     secondaryFrame.isConnected = false;
     assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null, "disconnected protected window must be released");
-
     secondaryFrame.isConnected = true;
+    assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null, "disconnected protected window state must be cleared even if frame reconnects");
     focusKeeper.rememberProtectedSkyholdWindow(secondaryButton);
     assert.equal(focusKeeper.forgetProtectedSkyholdWindow(secondaryFrame), true, "explicit cleanup must forget the matching protected frame");
     assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null, "forgotten protected frame must no longer block manager rerenders");
@@ -1086,8 +1087,10 @@ async function checkExternalRerenderCharacterization() {
   assert.ok(windowFrameOnClose, "window-frame mixin must define _onClose");
   assert.ok(
     findAstNode(windowFrameOnClose.value, (node) => node.type === "TryStatement" && node.finalizer
-      && astCalls(node.finalizer).some(({ node: call }) => isCalleeNamed(call.callee, "forgetProtectedSkyholdWindow"))),
-    "secondary window close must forget its protected frame in finally even when no manager render was pending"
+      && astCalls(node.finalizer).some(({ node: call }) => isCalleeNamed(call.callee, "forgetProtectedSkyholdWindow")
+        && call.arguments[0]?.type === "Identifier"
+        && call.arguments[0].name === "frame")),
+    "secondary window close must forget its specific protected frame in finally even when no manager render was pending"
   );
   assert.match(tendaySource, /focusApplicationContent\(this,/, "tenday window must claim initial focus through the shared focus helper");
   assert.match(uniqueBuildingSource, /manager\?\._pendingExternalRerender/, "unique building close must refresh the manager only when an update was deferred");

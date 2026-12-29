@@ -35,7 +35,7 @@ function resultForError(error, { operationId = "", revision = null } = {}) {
 }
 
 function logUnexpectedSocketFailure(label, error, command) {
-  if (EXPECTED_DOMAIN_REJECTION_CODES.has(command?.code)) return;
+  if (!error?.unexpected && EXPECTED_DOMAIN_REJECTION_CODES.has(command?.code)) return;
   console.error(label, error);
 }
 
