@@ -47,22 +47,16 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
       .map((lot) => ({ row, lot, resourceId, sortPrice, matches, eligibilityKey, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
-  const reserve = (demands, targetDebits = debits, pool = candidates, preferEligibilityKey = "") => {
+  const reserve = (demands, targetDebits = debits, pool = candidates, { onlyEligibilityKey = "" } = {}) => {
     const receipt = [];
     for (const demand of demands) {
       let remaining = demand.qty;
       const orderedPool = grouped(demand)
-        ? [...pool].sort((left, right) => {
-          if (preferEligibilityKey) {
-            const lp = left.eligibilityKey === preferEligibilityKey ? 0 : 1;
-            const rp = right.eligibilityKey === preferEligibilityKey ? 0 : 1;
-            if (lp !== rp) return lp - rp;
-          }
-          return left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot);
-        })
+        ? [...pool].sort((left, right) => left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot))
         : pool;
       for (const candidate of orderedPool) {
         if (!candidate.available || (candidate.resourceId !== demand.resourceId && !candidate.matches.includes(demand.resourceId))) continue;
+        if (onlyEligibilityKey && candidate.eligibilityKey !== onlyEligibilityKey) continue;
         if (demand.resourceId === "custom" && customResourceName(candidate.row.name) !== customResourceName(demand.name)) continue;
         const qty = Math.min(remaining, candidate.available);
         const { row, lot, resourceId } = candidate;
@@ -113,31 +107,50 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     };
     const direct = tryOrder(ordered);
     if (direct || ordered.length < 2) return direct;
-    // Bounded backtracking over distinct eligibility buckets when overlapping groups tie on constraint count.
+    // Bounded backtracking over eligibility-bucket combinations when overlapping groups conflict.
+    const demandKeys = ordered.map((entry) => [...new Set(
+      pool.filter((row) => row.available > 0 && row.matches.includes(entry.demand.resourceId))
+        .sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))
+        .map((row) => row.eligibilityKey)
+    )]);
     let states = 0;
-    const MAX_STATES = 64;
-    const backtrack = (index, curPool, curDebits, curRef, curFuel) => {
+    const MAX_STATES = 128;
+    const backtrack = (index, remainingQty, minKeyIndex, curPool, curDebits, curRef, curFuel) => {
       if (index === ordered.length) return { pool: curPool, debits: curDebits, refundableInputs: curRef, fuelConsumedOnStart: curFuel };
       if (++states > MAX_STATES) return null;
       const entry = ordered[index];
-      const matchingKeys = [...new Set(
-        curPool.filter((c) => c.available > 0 && c.matches.includes(entry.demand.resourceId))
-          .sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))
-          .map((c) => c.eligibilityKey)
-      )];
-      for (const preferredKey of matchingKeys) {
-        const nextPool = curPool.map((c) => ({ ...c }));
-        const nextDebits = new Map([...curDebits].map(([row, lots]) => [row, new Map(lots)]));
-        const rows = reserve([entry.demand], nextDebits, nextPool, preferredKey);
-        if (!rows) continue;
-        const nextRef = entry.bucket === "input" ? [...curRef, ...rows] : curRef;
-        const nextFuel = entry.bucket === "fuel" ? [...curFuel, ...rows] : curFuel;
-        const solved = backtrack(index + 1, nextPool, nextDebits, nextRef, nextFuel);
-        if (solved) return solved;
+      const keys = demandKeys[index];
+      const availByKey = new Map();
+      for (const row of curPool) {
+        if (row.available > 0 && row.matches.includes(entry.demand.resourceId)) {
+          availByKey.set(row.eligibilityKey, (availByKey.get(row.eligibilityKey) ?? 0) + row.available);
+        }
+      }
+      let totalRemainingAvail = 0;
+      for (let i = minKeyIndex; i < keys.length; i++) totalRemainingAvail += availByKey.get(keys[i]) ?? 0;
+      if (totalRemainingAvail < remainingQty) return null;
+      for (let i = minKeyIndex; i < keys.length; i++) {
+        const bucketKey = keys[i];
+        const bucketAvail = availByKey.get(bucketKey) ?? 0;
+        if (!bucketAvail) continue;
+        const maxTake = Math.min(remainingQty, bucketAvail);
+        for (let take = maxTake; take >= 1; take--) {
+          const nextPool = curPool.map((c) => ({ ...c }));
+          const nextDebits = new Map([...curDebits].map(([row, lots]) => [row, new Map(lots)]));
+          const rows = reserve([{ ...entry.demand, qty: take }], nextDebits, nextPool, { onlyEligibilityKey: bucketKey });
+          if (!rows) continue;
+          const nextRef = entry.bucket === "input" ? [...curRef, ...rows] : curRef;
+          const nextFuel = entry.bucket === "fuel" ? [...curFuel, ...rows] : curFuel;
+          const left = remainingQty - take;
+          const solved = left === 0
+            ? backtrack(index + 1, ordered[index + 1]?.demand.qty ?? 0, 0, nextPool, nextDebits, nextRef, nextFuel)
+            : backtrack(index, left, i + 1, nextPool, nextDebits, nextRef, nextFuel);
+          if (solved) return solved;
+        }
       }
       return null;
     };
-    const solved = backtrack(0, pool, new Map(), [], []);
+    const solved = backtrack(0, ordered[0].demand.qty, 0, pool, new Map(), [], []);
     if (!solved) return null;
     for (let i = 0; i < pool.length; i++) pool[i].available = solved.pool[i].available;
     for (const [row, lots] of solved.debits) {
@@ -234,24 +247,14 @@ function store(holding, resource, ageQd, roomId, deps, lotId) {
   return place(holding, { ...resource, roomId, batches: [batch] }, resource.qty);
 }
 
-function refundInputs(draft, batch, currentQd, deps, lost = 1, base = 1) {
+function refundInputs(draft, batch, currentQd, deps) {
   const elapsed = currentQd - batch.startedAtQd;
   if (elapsed < 0 || (batch.finishedAtQd ?? 0) > currentQd) throw say("batch clock");
   const expiresIn = deps.expiresIn ?? storageExpiresInQd;
   const refunds = [], spoiledRefunds = [];
-  const remainingByResource = new Map();
-  const lotKey = (lot) => lot.resourceId === "custom" ? `custom:${customResourceName(lot.name)}` : lot.resourceId;
   for (const lot of batch.inputReceipt.refundableInputs) {
-    const key = lotKey(lot);
-    remainingByResource.set(key, (remainingByResource.get(key) ?? 0) + lot.qty);
-  }
-  for (const [key, total] of remainingByResource) remainingByResource.set(key, Math.floor(total * lost / base));
-  for (const lot of batch.inputReceipt.refundableInputs) {
-    const key = lotKey(lot);
-    const remaining = remainingByResource.get(key) ?? 0;
-    const qty = Math.min(lot.qty, remaining);
+    const qty = lot.qty;
     if (!qty) continue;
-    remainingByResource.set(key, remaining - qty);
     const ageQd = whole(lot.originalAgeQd + Math.max(0, elapsed - (lot.ageDelayQd ?? 0)), "refund ageQd");
     const roomId = productionOutputRoom(draft, lot.sourceRoomId, deps);
     const { resourceId, name, shelfLifeQd, meta } = lot;
@@ -282,7 +285,7 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
   const operation = normalizeCraftOperation(raw);
   const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const speedPercent = craftSpeedPercent(draft);
-  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], losses: [], speedPercent };
+  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], speedPercent };
   const budget = workBudget(operation, workSlots, workQd, results, { speedPercent });
   results.workUnitsAvailable = budget.remaining;
   const working = funded && operation.enabled && buildingProductionStatus(draft, building).operational;

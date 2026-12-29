@@ -4,7 +4,8 @@ import { pathToFileURL } from "node:url";
 import { clone } from "../data/utils.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { SkyholdData } from "../data/store.js";
-import { politicsProductionOutcome, setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { scaleWorkUnits } from "../engines/production/effective-work.js";
 import { cancelCraftBatch, normalizeCraftOperation, stepCraftOperation } from "../engines/production/craft.js";
 import { runTendayCycleV74 } from "../engines/production/tenday-v74.js";
 import { projectTendayReportV74 } from "../engines/production/projection.js";
@@ -79,16 +80,14 @@ function checkCraftSettlement() {
   assert.equal(quantity(holding, "wood"), 97);
   assert.equal(quantity(holding, "stone"), 0);
   setPoliticsRuntimeEffects(holding, { productionPercent: -5 });
-  const aged = step(holding, 4, 0);
+  step(holding, 4, 0);
   assert.equal(quantity(holding, "stone"), 20, "already-completed aging batch settles with full exact output under negative politics");
-  assert.equal(aged.losses.length, 0, "negative politics must not trigger RNG destruction on craft settlement");
 
   // Negative politics (-5%): 20 QD of work yields 20 * 9,500 = 190,000 workUnits = 19 exact batches, zero raw waste.
   const slow = craftFixture({ workQdTotal: 1 });
   setPoliticsRuntimeEffects(slow, { productionPercent: -5 });
   for (let currentQd = 1; currentQd <= 20; currentQd++) {
     const res = step(slow, currentQd, 1);
-    assert.equal(res.losses.length, 0);
     assert.equal(res.workUnitsUsed, 9500);
   }
   assert.equal(quantity(slow, "stone"), 19, "-5% craft speed over 20 QD completes 19 exact batches");
@@ -97,8 +96,13 @@ function checkCraftSettlement() {
 
   // Positive politics (+5%): 20 QD of work yields 20 * 10,500 = 210,000 workUnits = 21 exact batches paid with real inputs.
   const fast = craftFixture({ workQdTotal: 1 });
-  const normalized = normalizeCraftOperation(line(fast));
-  assert.ok(!Object.hasOwn(normalized, "productionBonusRemainder"));
+  const normalized = normalizeCraftOperation({
+    ...line(fast),
+    productionBonusRemainder: { stone: 500 },
+    moraleYieldRemainder: { stone: 10 }
+  });
+  assert.ok(!Object.hasOwn(normalized, "productionBonusRemainder"), "craft normalizer drops legacy productionBonusRemainder");
+  assert.ok(!Object.hasOwn(normalized, "moraleYieldRemainder"), "craft normalizer drops legacy moraleYieldRemainder");
   assert.deepEqual(normalizeCraftOperation(normalized), normalized);
   setPoliticsRuntimeEffects(fast, { productionPercent: 5 });
   for (let currentQd = 1; currentQd <= 20; currentQd++) {
@@ -160,21 +164,17 @@ async function checkPoliticalTenday(percent, visibility = "public") {
   assert.equal(produced("milk"), 20);
   // 18 QD at -5% = 171,000 units = 17 batches + 1,000 carried; at +5% = 189,000 units = 18 batches + 9,000 carried.
   assert.equal(produced("stone"), percent < 0 ? 17 : 18);
-  assert.equal(report.production.losses.length, 0);
   const player = projectTendayReportV74(holding, report, { isGM: false });
   if (visibility === "gm") assert.doesNotMatch(JSON.stringify(player), /craft:line|Камень/);
 }
 
 export async function checkPoliticsProduction() {
-  let called = 0;
-  assert.deepEqual(politicsProductionOutcome(20, -5, () => { called += 1; return 0; }), { total: 19, lost: 1, probabilistic: false });
-  assert.equal(called, 0, "whole penalties do not use random completion loss");
-  assert.equal(politicsProductionOutcome(1, -5, () => 0.05).total, 1);
-  assert.equal(politicsProductionOutcome(1, -5, () => 0.049).total, 0);
-  assert.throws(() => politicsProductionOutcome(1, -5, () => 1), RangeError);
-  assert.equal(politicsProductionOutcome(20, 5).total, 21);
-  assert.deepEqual(politicsProductionOutcome(10, -90), { total: 1, lost: 9, probabilistic: false },
-    "exact scaled percentage math avoids float under-rounding at -90%");
+  assert.equal(scaleWorkUnits(10_000, -5), 9_500);
+  assert.equal(scaleWorkUnits(10_000, 5), 10_500);
+  assert.equal(scaleWorkUnits(10_000, -90), 1_000, "exact scaled percentage math avoids float under-rounding at -90%");
+  assert.equal(scaleWorkUnits(10_000, -100), 0);
+  assert.equal(scaleWorkUnits(10_000, -120), 0);
+  assert.equal(scaleWorkUnits(15_000, -30), 10_500);
 
   checkCraftSettlement();
   await checkPoliticalTenday(-5);
@@ -188,7 +188,6 @@ export async function checkPoliticsProduction() {
     assert.equal(stepped.workQdUsed, 1);
     assert.equal(stepped.workUnitsUsed, 9500);
     assert.equal(stepped.completed.length, 0);
-    assert.equal(stepped.losses.length, 0);
     const target = clone(sourceSnapshot);
     const originalRandom = Math.random;
     try {

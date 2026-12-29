@@ -753,6 +753,36 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
     "full transfer to an empty pen preserves prepaid careCreditNumerator");
   assert.equal(operation(transferTest, penSrc.id, "herd").herd.careCreditNumerator, 0,
     "full transfer to an empty pen resets careCreditNumerator on the emptied source");
+
+  // PR #84 deep audit regressions:
+  // 4d. Player saving feedingMode alongside visible orders.shearQty on Horse Stable must succeed when GM has active approved slaughter.
+  const playerHorseSave = await horseTest.run(horseTest.command("production", "configure", stables.id, {
+    operationId: "horses", patch: { feedingMode: "stored", orders: { shearQty: 0 } }
+  }), "player");
+  assert.equal(playerHorseSave.ok, true, "player must not be blocked from saving feedingMode when form includes orders.shearQty alongside GM-approved horse slaughter");
+  assert.equal(operation(horseTest, stables.id, "horses").feedingMode, "stored");
+  assert.equal(operation(horseTest, stables.id, "horses").orders.slaughterQty, 1);
+  assert.equal(operation(horseTest, stables.id, "horses").orders.allowZeroYieldSlaughter, true);
+
+  // 4e. GM production.configure must validate invalid horse orders before prompting for zero-yield confirmation.
+  await assert.rejects(
+    horseTest.run(horseTest.command("production", "configure", stables.id, {
+      operationId: "horses", patch: { orders: { slaughterQty: 2, slaughterBreedingMales: 5 } }
+    }), "gm"),
+    { code: COMMAND_ERROR.INVALID },
+    "invalid slaughterBreedingMales > slaughterQty must reject immediately instead of showing confirmation dialog"
+  );
+
+  // 4f. Settling livestock into an empty pen clears leftover prepaid care/feed credits from any prior slaughtered herd.
+  const emptyPen = building("rabbit-stale", [{ id: "herd", kind: "livestock", speciesId: "rabbits",
+    herd: { adults: 0, breedingMales: 0, feedCreditNumerator: 15, careCreditNumerator: 8, productionRemainders: { eggs: 0, milk: 50 } } }]);
+  const settleTest = fixture(holding([emptyPen], [], [stock("live-rab", "live-rabbits", 4, "outdoors")]));
+  const settled = await settleTest.run(settleTest.command("production", "settleLivestock", emptyPen.id, {
+    operationId: "herd", speciesId: "rabbits", adults: 4, breedingMales: 1
+  }), "gm");
+  assert.equal(settled.ok, true);
+  assert.equal(operation(settleTest, emptyPen.id, "herd").herd.careCreditNumerator, 0);
+  assert.equal(operation(settleTest, emptyPen.id, "herd").herd.feedCreditNumerator, 0);
 }
 
 const profile = (minimum) => ({ source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum }]] } });

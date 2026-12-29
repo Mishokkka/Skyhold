@@ -27,19 +27,6 @@ function flag(value, field) {
 
 const reservedKeys = new Set(["__proto__", "prototype", "constructor"]);
 
-function bonusRemainder(value) {
-  if (value == null) return;
-  if (typeof value !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw say("productionBonusRemainder");
-  const entries = [];
-  for (const [rawKey, units] of Object.entries(value)) {
-    let key = rawKey.trim();
-    if (key.startsWith("custom:")) key = `custom:${key.slice(7).trim().toLowerCase()}`;
-    if (!key || key === "custom:" || key === "custom" || reservedKeys.has(key)) continue;
-    if (Number.isSafeInteger(units) && units > 0 && units < 10_000) entries.push([key, units]);
-  }
-  if (entries.length) return Object.fromEntries(entries);
-}
-
 function ingredient(row, field) {
   if (Array.isArray(row?.alternatives) && row.alternatives.length) throw say(`${field}.alternatives`);
   const resourceId = text(row?.resourceId, `${field}.resourceId`);
@@ -125,9 +112,7 @@ export function normalizeCraftOperation(raw) {
     useWorkerQualification: flag(raw.useWorkerQualification ?? true, "useWorkerQualification"),
     visibility, recipe, runLimit: raw.runLimit == null ? null : whole(raw.runLimit, "runLimit"),
     drainOnly: flag(raw.drainOnly ?? false, "drainOnly"), activeBatches, preferredRoomId: normalizeStorageRoomId(raw.preferredRoomId) };
-  const remainder = bonusRemainder(raw.productionBonusRemainder);
-  if (remainder) operation.productionBonusRemainder = remainder;
-  else delete operation.productionBonusRemainder;
+  delete operation.productionBonusRemainder;
   return operation;
 }
 

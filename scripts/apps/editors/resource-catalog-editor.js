@@ -261,10 +261,17 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
         rows[index].materialGroups = normalizeResourceCatalogRow({ ...rows[index], materialGroups: value }).materialGroups;
         return true;
       }
-      rows[index][key] = value;
       if (key === "categoryTag") {
-        rows[index].materialGroups = normalizeResourceCatalogRow(rows[index]).materialGroups;
+        const priorGroups = normalizeResourceCatalogRow(rows[index]).materialGroups;
+        rows[index][key] = value;
+        const normalizedRow = normalizeResourceCatalogRow(rows[index]);
+        if (HEAT_TIER_GROUP_IDS.includes(normalizedRow.categoryTag)) {
+          heatTierConflict = priorGroups.some((item) => HEAT_TIER_GROUP_IDS.includes(item) && item !== normalizedRow.categoryTag);
+        }
+        rows[index].materialGroups = normalizedRow.materialGroups;
+        return true;
       }
+      rows[index][key] = value;
       return true;
     }, { reason: `resource-row-editor:field:${key}`, scope: "catalog" }).catch((error) => {
       if (error.code !== "conflict") throw error;

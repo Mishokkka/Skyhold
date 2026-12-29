@@ -73,10 +73,8 @@ export function applyOperationSettings({ holding, building, user }, operationId,
     if (Object.hasOwn(patch, "orders")) {
       exactFields(patch.orders, policy.livestockOrders);
       for (const [field, value] of Object.entries(patch.orders)) whole(value, field);
-      const requestedSlaughter = Object.hasOwn(patch.orders, "slaughterQty")
-        ? patch.orders.slaughterQty : (op.orders?.slaughterQty ?? 0);
-      const requestedMales = Object.hasOwn(patch.orders, "slaughterBreedingMales")
-        ? patch.orders.slaughterBreedingMales : (op.orders?.slaughterBreedingMales ?? 0);
+      const requestedSlaughter = Object.hasOwn(patch.orders, "slaughterQty") ? patch.orders.slaughterQty : 0;
+      const requestedMales = Object.hasOwn(patch.orders, "slaughterBreedingMales") ? patch.orders.slaughterBreedingMales : 0;
       if ((requestedSlaughter > 0 || requestedMales > 0) && !livestockHasSlaughterYield(op.profile) && !user.isGM) {
         reject("Этот вид скота не даёт мяса, шкур или жира при забое. Продайте или выпустите животных вместо забоя.");
       }
@@ -125,6 +123,7 @@ export function productionCommand(context) {
     const targetOp = building.production.operations.find((row) => row.id === args.operationId);
     const zeroYield = zeroYieldSlaughterConfirmationItem(targetOp, args.patch, user);
     if (zeroYield) {
+      applyOperationSettings({ ...context, building: structuredClone(building) }, args.operationId, args.patch, { approveZeroYieldSlaughter: false });
       const prompt = confirmation(command, zeroYield);
       if (prompt) return prompt;
     }

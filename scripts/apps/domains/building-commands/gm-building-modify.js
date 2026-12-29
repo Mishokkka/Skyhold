@@ -132,7 +132,7 @@ export function gmBuildingModifyCommand({ command, holding, building, user }) {
     if (!active(op)) continue;
     nextByTarget.delete(functionId);
     if (next === op) continue;
-    if (!next || ["kind", "moraleYieldRemainder", "productionBonusRemainder",
+    if (!next || ["kind", "moraleYieldRemainder",
       "activeBatches", "phase", "phaseProgressQd", "phaseWorkUnits", "seedsPaid", "herd", "cropId", "crops",
       "readyAgeQd", "readySeasonKey", "harvestTotalQty", "harvestedQty", "speciesId"].some((field) =>
       canonicalSignatureV1([op[field] ?? null]) !== canonicalSignatureV1([next[field] ?? null]))) {

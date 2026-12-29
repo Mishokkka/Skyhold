@@ -15,6 +15,7 @@ import {
   resourceUnitLoad
 } from "../core/resources.js";
 import { normalizeCraftOperation, previewNextCraftConsumption, reserveProductionInputs } from "../engines/production/craft.js";
+import { convertBuildingToV74 } from "../data/v74/building-catalog.js";
 import { planStorageCosts } from "../engines/storage/group-payment.js";
 
 const parsed = parseResourceCosts("Кладочные материалы 2; Белковое сырьё 1");
@@ -48,8 +49,8 @@ assert.equal(resourceMatchesMaterialGroup(
 assert.equal(resourceMatchesMaterialGroup(
   { resourceId: "wood" },
   "heat.wood",
-  { id: "wood", categoryTag: "", materialGroups: [] }
-), false, "explicitly clearing materialGroups on a normalized definition removes its group membership");
+  { id: "wood", categoryTag: "", materialGroups: ["timber"] }
+), false, "explicit non-empty materialGroups removes omitted groups from a normalized definition");
 assert.equal(FinanceDomain._storageResourceMatchesGroup({ resourceId: "fuel-solid", noAutoConsume: true }, "fuel"), false, "row-level noAutoConsume must exclude stock from group auto-selection");
 
 {
@@ -356,6 +357,46 @@ assert.throws(() => normalizeCraftOperation({
     assert.equal(sameIdRes.receipt.refundableInputs[0].lotId, "lot-hc", "timber takes the heat.coal-tagged wood lot");
     assert.equal(sameIdRes.receipt.fuelConsumedOnStart[0].lotId, "lot-hw", "heat.wood takes the heat.wood-tagged wood lot");
   }
+
+  // PR #84 deep audit regressions:
+  // 4. Pre-PR saved resource overrides with empty categoryTag & materialGroups must keep canonical group fallback.
+  const legacyWoodOverride = normalizeResourceCatalogRow({ id: "wood", label: "Древесина", categoryTag: "", materialGroups: [] });
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood" }, "timber", legacyWoodOverride), true);
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood" }, "heat.wood", legacyWoodOverride), true);
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood" }, "fuel.hearth", legacyWoodOverride), true);
+  const explicitTimberOnly = normalizeResourceCatalogRow({ id: "wood", label: "Древесина", categoryTag: "", materialGroups: ["timber"] });
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood" }, "timber", explicitTimberOnly), true);
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood" }, "heat.wood", explicitTimberOnly), false,
+    "non-empty explicit materialGroups still overrides default group membership");
+
+  // 5. String fuel specifications with | / ИЛИ alternatives flatten cleanly and enable fuelMode: "or".
+  const convertedStringFuel = convertBuildingToV74({
+    id: "custom-string-fuel", name: "Печь",
+    productionLines: [{ id: "bake", resourceId: "bread", outputQty: 2, workQd: 1, fuel: "group:heat.wood 2 | group:heat.coal 1", fuelMode: "or" }]
+  });
+  const stringFuelRecipe = convertedStringFuel.production.operations[0].recipe;
+  assert.equal(stringFuelRecipe.fuelMode, "or");
+  assert.deepEqual(stringFuelRecipe.fuel.map(({ resourceId, qty }) => [resourceId, qty]), [["group:heat.wood", 2], ["group:heat.coal", 1]]);
+
+  // 6. Multi-unit overlapping grouped demands (qty >= 2) must backtrack across bucket combinations when skipping the cheapest bucket is required.
+  const multiUnitHolding = {
+    storage: {
+      resources: [
+        { id: "r1", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 1, batches: [{ id: "b1", qty: 1, ageQd: 100 }] },
+        { id: "r2", resourceId: "stone", name: "Камень", categoryTag: "timber", roomId: "outdoors", qty: 1, batches: [{ id: "b2", qty: 1, ageQd: 0 }] },
+        { id: "r3", resourceId: "bricks", name: "Кирпич", categoryTag: "timber", roomId: "outdoors", qty: 1, batches: [{ id: "b3", qty: 1, ageQd: 0 }] },
+        { id: "r4", resourceId: "fuel-solid", name: "Уголь", roomId: "outdoors", qty: 1, batches: [{ id: "b4", qty: 1, ageQd: 0 }] },
+        { id: "r5", resourceId: "iron", name: "Железо", categoryTag: "fuel.hearth", roomId: "outdoors", qty: 1, batches: [{ id: "b5", qty: 1, ageQd: 0 }] }
+      ]
+    }
+  };
+  const multiUnitRes = reserveProductionInputs(multiUnitHolding, {
+    inputs: [{ resourceId: "group:timber", qty: 2 }],
+    fuel: [{ resourceId: "group:fuel.hearth", qty: 3 }]
+  });
+  assert.ok(multiUnitRes, "multi-unit overlapping grouped demands must find the unique feasible bucket combination");
+  assert.deepEqual(multiUnitRes.receipt.refundableInputs.map((r) => r.resourceId).sort(), ["bricks", "stone"]);
+  assert.deepEqual(multiUnitRes.receipt.fuelConsumedOnStart.map((r) => r.resourceId).sort(), ["fuel-solid", "iron", "wood"]);
 }
 
 console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

@@ -209,10 +209,7 @@ export function resourceMatchesMaterialGroup(resource = {}, groupValue = "", def
   const defTag = normalized(definition?.categoryTag);
   const rowGroups = explicitGroups(resource);
   const defGroups = explicitGroups(definition ?? {});
-  const hasExplicitTaxonomy = Boolean(
-    rowTag || defTag || rowGroups.length || defGroups.length
-    || (definition && Array.isArray(definition.materialGroups))
-  );
+  const hasExplicitTaxonomy = Boolean(rowTag || defTag || rowGroups.length || defGroups.length);
   if (hasExplicitTaxonomy) {
     const effectiveTag = rowTag || defTag;
     const rawEffectiveGroups = rowGroups.length ? rowGroups : defGroups;

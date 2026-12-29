@@ -688,11 +688,6 @@ export function normalizeProductionLine(line = {}, makeId = null) {
     workReservedFormula: String(line?.workReservedFormula ?? ""),
     ...(line?.workReservedInputs && typeof line.workReservedInputs === "object"
       ? { workReservedInputs: JSON.parse(JSON.stringify(line.workReservedInputs)) } : {}),
-    ...(line?.productionBonusRemainder && typeof line.productionBonusRemainder === "object"
-      ? { productionBonusRemainder: { resourceId: String(line.productionBonusRemainder.resourceId ?? ""),
-        name: String(line.productionBonusRemainder.name ?? ""),
-        units: Number.isSafeInteger(line.productionBonusRemainder.units) && line.productionBonusRemainder.units >= 0 && line.productionBonusRemainder.units < 10_000
-          ? line.productionBonusRemainder.units : 0 } } : {}),
     pendingQty: floorNonNegativeQuantity(line?.pendingQty ?? line?.storedQty ?? line?.readyQty, 0),
     storageRoomId: String(line?.storageRoomId ?? line?.roomId ?? "outdoors"),
     seasons: normalizeProductionSeasons(line?.seasons),

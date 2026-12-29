@@ -1,6 +1,6 @@
 import { MODULE_ID } from "../data/constants.js";
 import { requestWorkforceOperation, SkyholdData } from "../data/store.js";
-import { canReadStorageRow, canReadWorkTarget, findReadableHoldingEntry } from "../data/access-guard.js";
+import { canReadStorageRow, canReadWorkTarget, findReadableHoldingEntry, readableHeaderHolding } from "../data/access-guard.js";
 import { allocationSourceId } from "../data/labor-primitives.js";
 import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { isWorkforcePlanRowVisible, mergePublicWorkAllocations, workforceKey, workforceLockKey, workforceCapacity, workforceProductionGoalKey } from "../data/workforce-plan.js";
@@ -15,7 +15,7 @@ import { RenderSchedulerMixin } from "./common/render-scheduler.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
 import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { DisclosureState } from "./common/disclosure-state.js";
-import { requestSkyholdAppRender } from "./registry.js";
+import { getSkyholdDomainOwner, requestSkyholdAppRender } from "./registry.js";
 import { buildingBaseUpkeepMonthlyCopper } from "../engines/production/finance.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -163,7 +163,16 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       }
     }
     display.workforcePlan = plan;
-    this.planningOptions = { ...this.permissions, presenceHolding: holding };
+    let publicCraftMoralePercent = null;
+    if (!this.permissions.isGM) {
+      const publicSummary = getSkyholdDomainOwner()?._moraleSummary?.(readableHeaderHolding(holding));
+      publicCraftMoralePercent = publicSummary?.sources?.population ? (Number(publicSummary.state?.yieldPercent) || 0) : 0;
+    }
+    this.planningOptions = {
+      ...this.permissions,
+      presenceHolding: holding,
+      ...(this.permissions.isGM ? {} : { publicCraftMoralePercent })
+    };
     const model = buildWorkforceModel(display, { ...this.draft, plan }, this.service, this.planningOptions);
     const templates = data.catalog?.buildings ?? [];
     const categories = this.service._buildingCategoryOptions();

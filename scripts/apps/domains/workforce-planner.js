@@ -1,4 +1,5 @@
-import { productionWorkUnits, WORK_UNITS_PER_QD } from "../../engines/production/effective-work.js";
+import { craftSpeedPercent, productionWorkUnits, scaleWorkUnits, WORK_UNITS_PER_QD } from "../../engines/production/effective-work.js";
+import { politicsRuntimeEffects } from "../../engines/politics/runtime-effects.js";
 import { buildWorkAllocationTargets, buildPlannedWorkSlots } from "../../data/work-allocations.js";
 import { buildingProductionOperations, canReadResident, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "../../data/access-guard.js";
 import { isResidentInPopulation } from "../../data/resident-presence.js";
@@ -56,7 +57,8 @@ export function workforceDraftError(holding, draft, { isGM = false } = {}) {
   return workforceChangeError(holding, next, { isGM });
 }
 
-export function buildWorkforceModel(holding, draft, service, { isGM = false, presenceHolding = holding } = {}) {
+export function buildWorkforceModel(holding, draft, service, { isGM = false, presenceHolding = holding, publicCraftMoralePercent = null } = {}) {
+  const craftSpeed = resolveCraftSpeedPercent(holding, { isGM, publicCraftMoralePercent });
   const working = applyWorkforceDraft(clone(holding), draft, { isGM });
   const visibleAllocation = (row) => canReadWorkTarget(working, row, { isGM });
   const peopleMap = new Map((holding.people?.list ?? []).map((row) => [String(row.id), row]));
@@ -173,14 +175,15 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       for (const row of rows) {
         const task = taskMap.get(row.key);
         if (!task || !hasWork(row)) continue;
-        const efficiency = priced.ok ? laborEfficiency(task, person) : 0;
+        const qualification = priced.ok ? laborEfficiency(task, person) : 0;
+        const effectiveLabor = priced.ok ? effectiveLaborEfficiency(task, person, craftSpeed) : 0;
         task.normalQd += row.normalQd;
         task.overtimeQd += row.overtimeQd;
         const productive = task.effectiveStartStep > 0
           ? [...slots].filter(([step, slot]) => step >= task.effectiveStartStep && workforceKey(slot) === row.key).length
           : row.normalQd + row.overtimeQd;
-        task.effectiveQd = Number((task.effectiveQd + productive * efficiency).toFixed(4));
-        task.assignments.push({ ...row, personId: id, name: candidate.name, efficiency });
+        task.effectiveQd = Number((task.effectiveQd + productive * effectiveLabor).toFixed(4));
+        task.assignments.push({ ...row, personId: id, name: candidate.name, efficiency: qualification, effectiveLabor });
       }
       for (const [step, row] of slots) {
         const task = taskMap.get(workforceKey(row));
@@ -204,7 +207,10 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     task.remaining = Math.max(0, task.need - task.normalQd - task.overtimeQd);
     task.effectiveRemaining = Math.max(0, Number((task.effectiveNeed - task.effectiveQd).toFixed(4)));
     task.missedDays = task.dailyNeed ? task.effectiveDaily.filter((value) => Math.floor(value + 0.00001) < task.dailyNeed).length : 0;
-    task.careGap = task.dailyNeed ? task.effectiveDaily.reduce((sum, value) => sum + Math.max(0, task.dailyNeed - Math.floor(value + 0.00001)), 0) : 0;
+    const periodicRequiredCare = task.category === "required" && !task.dailyNeed && task.effectiveNeed > 0;
+    task.careGap = task.dailyNeed
+      ? task.effectiveDaily.reduce((sum, value) => sum + Math.max(0, task.dailyNeed - Math.floor(value + 0.00001)), 0)
+      : (periodicRequiredCare ? Math.max(0, Math.ceil(task.effectiveRemaining - 0.00001)) : 0);
     task.categoryLabel = { required: "Обязательный уход", chosen: "Выбранная задача", optional: "По желанию" }[task.category];
     if (task.blocked) task.warnings.push(task.blocked);
     if (task.preparationWarning) task.warnings.push(task.preparationWarning);
@@ -219,6 +225,9 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     }
     if (task.assignments.length && task.idle) task.warnings.push("Выделены QD, но сейчас работы нет; проверьте события десятника");
     if (task.missedDays) task.warnings.push(`Уход: не покрыто дней — ${task.missedDays} из 10`);
+    else if (periodicRequiredCare && task.careGap > 0) {
+      task.warnings.push(`Уход: выделено ${task.normalQd + task.overtimeQd} из ${task.effectiveNeed} QD за десятник`);
+    }
     task.attention = Boolean(task.warnings.length || task.remaining > 0 || task.effectiveRemaining > 0);
     task.totalQd = task.normalQd + task.overtimeQd;
     const activation = task.building?.activation;
@@ -243,7 +252,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
       task.capacityMessage = `Достигнут лимит здания: ${reserved}/${task.capacityQd} QD`;
     }
   }
-  return { holding, draft, people, tasks, taskMap, staffByBuilding, reservedQdByBuilding,
+  return { holding, draft, people, tasks, taskMap, staffByBuilding, reservedQdByBuilding, craftSpeedPercent: craftSpeed,
     free: sum(people, "free"), normalQd: sum(people.filter((row) => !row.unavailable), "normalQd"),
     overtimeQd: sum(people.filter((row) => !row.unavailable), "overtimeQd"), wage: sum(people.filter((row) => !row.unavailable), "wage"),
     requiredGap: sum(tasks.filter((row) => row.category === "required"), "careGap"),
@@ -251,8 +260,24 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     warnings: tasks.filter((row) => row.attention).length, invalidWages: people.filter((row) => !row.unavailable && !row.wageValid).length };
 }
 
+function resolveCraftSpeedPercent(holding, { isGM = false, publicCraftMoralePercent = null } = {}) {
+  if (isGM) return craftSpeedPercent(holding);
+  const publicMorale = Number.isFinite(Number(publicCraftMoralePercent)) && publicCraftMoralePercent !== null
+    ? Number(publicCraftMoralePercent)
+    : 0;
+  const politics = Number(politicsRuntimeEffects(holding)?.productionPercent) || 0;
+  return publicMorale + politics;
+}
+
 function laborEfficiency(task, person) {
   return productionWorkUnits(task.building, person, findV74Operation(task.building, task.functionId)) / WORK_UNITS_PER_QD;
+}
+
+function effectiveLaborEfficiency(task, person, speedPercent = 0) {
+  const op = findV74Operation(task.building, task.functionId);
+  const baseUnits = productionWorkUnits(task.building, person, op);
+  const units = op?.kind === "craft" ? scaleWorkUnits(baseUnits, speedPercent) : baseUnits;
+  return units / WORK_UNITS_PER_QD;
 }
 
 export function workforceCandidate(model, person, task, _service, { fromKey = "" } = {}) {
@@ -266,6 +291,7 @@ export function workforceCandidate(model, person, task, _service, { fromKey = ""
     ? workerAdmission(task.admissionProfile ? { ...task.building, workerProfile: task.admissionProfile } : task.building, person.person)
     : null;
   const efficiency = laborEfficiency(task, person.person);
+  const effectiveLabor = effectiveLaborEfficiency(task, person.person, model.craftSpeedPercent ?? 0);
   const rate = calculatePlannedWorkerWage({
     id: person.id,
     volunteer: person.person.volunteerLabor,
@@ -278,8 +304,8 @@ export function workforceCandidate(model, person, task, _service, { fromKey = ""
     || (task.capacityQd !== null && !existing
       && effectiveReservedQd >= task.capacityQd ? "Предел труда здания исчерпан" : "")
     || (!rate.ok ? "Нужна ставка или договорённость о бесплатной работе" : "");
-  return { ...person, reason, efficiency, effectiveLabor: efficiency, efficiencyText: `${Math.round(efficiency * 100)}%`,
-    effectiveLaborText: `${efficiency.toLocaleString("ru-RU", { maximumFractionDigits: 4 })} эфф. QD / QD`, dailyRate: rate.dueCopper,
+  return { ...person, reason, efficiency, effectiveLabor, efficiencyText: `${Math.round(efficiency * 100)}%`,
+    effectiveLaborText: `${effectiveLabor.toLocaleString("ru-RU", { maximumFractionDigits: 4 })} эфф. QD / QD`, dailyRate: rate.dueCopper,
     existingNormal: existing?.normalQd ?? 0, existingOvertime: existing?.overtimeQd ?? 0,
     assignmentText: person.allocations.filter(hasWork).map((row) => `${row.label.split(" · ").slice(0, 2).join(" · ")}: ${row.normalQd}+${row.overtimeQd}`).join("; ") };
 }
@@ -331,10 +357,11 @@ export function reviseWorkforceAssignment(holding, draft, service, { personId, t
 }
 
 /** Incremental, opt-in helper. It never removes existing work and never fills optional capacities. */
-export function proposeWorkforceAssignments(holding, draft, service, { isGM = false, presenceHolding = holding, taskKeys = null, personIds = null, qd = null, useBuildingMinimum = false } = {}) {
+export function proposeWorkforceAssignments(holding, draft, service, { isGM = false, presenceHolding = holding, publicCraftMoralePercent = null, taskKeys = null, personIds = null, qd = null, useBuildingMinimum = false } = {}) {
   if (qd !== null && qd !== "all" && (!Number.isSafeInteger(qd) || qd < 1 || qd > DEFAULT_NORMAL_LABOR_QD)) throw new Error("Для массового назначения укажите от 1 до 18 обычных QD.");
   const proposed = clone(draft), changes = [], skipped = [];
-  let model = buildWorkforceModel(holding, proposed, service, { isGM, presenceHolding });
+  const modelOptions = { isGM, presenceHolding, publicCraftMoralePercent };
+  let model = buildWorkforceModel(holding, proposed, service, modelOptions);
   const unavailableSummary = (task) => {
     const reasons = new Map();
     for (const person of model.people.filter((row) => !personIds || personIds.includes(row.id))) {
@@ -406,7 +433,7 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
         for (let amount = 1; amount <= candidate.free; amount += 1) {
           const trial = clone(proposed);
           setWorkforceAllocation(trial, candidate.id, task, candidate.existingNormal + amount, candidate.existingOvertime, { isGM });
-          const gap = buildWorkforceModel(holding, trial, service, { isGM, presenceHolding }).taskMap.get(task.key)[metric];
+          const gap = buildWorkforceModel(holding, trial, service, modelOptions).taskMap.get(task.key)[metric];
           if (gap < bestGap) { bestGap = gap; bestAdd = amount; }
           if (!gap) break;
         }
@@ -426,12 +453,12 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
       Object.assign(proposed, attempt);
       coreIds.delete(candidate.id);
       changes.push({ personId: candidate.id, name: candidate.name, task: `${task.name} · ${task.functionName}`,
-        reason: qd !== null ? "Ручное распределение" : task.careGap > 0 ? "Не хватает ежедневного ухода"
+        reason: qd !== null ? "Ручное распределение" : task.careGap > 0 ? (task.dailyNeed ? "Не хватает ежедневного ухода" : "Не хватает периодического ухода")
           : effectGap() > 0 ? "Не достигнут порог службы"
           : task.preparedUnits > 0 ? "Подготовка к выпуску"
           : task.effectiveRemaining > 0 ? "Незавершённая работа" : "Не хватает рабочих QD",
         before: candidate.existingNormal, after: candidate.existingNormal + add, free: candidate.free - add });
-      model = buildWorkforceModel(holding, proposed, service, { isGM, presenceHolding });
+      model = buildWorkforceModel(holding, proposed, service, modelOptions);
       task = model.taskMap.get(initial.key);
     }
     const left = Math.max(task.remaining, effectGap(), task.effectiveRemaining, task.careGap);
@@ -443,8 +470,9 @@ export function proposeWorkforceAssignments(holding, draft, service, { isGM = fa
   return { draft: proposed, changes, skipped, model };
 }
 
-export function proposeWorkforceIdleReview(holding, draft, service, { isGM = false, presenceHolding = holding } = {}) {
-  const proposed = clone(draft), model = buildWorkforceModel(holding, draft, service, { isGM, presenceHolding }), changes = [], skipped = [];
+export function proposeWorkforceIdleReview(holding, draft, service, { isGM = false, presenceHolding = holding, publicCraftMoralePercent = null } = {}) {
+  const modelOptions = { isGM, presenceHolding, publicCraftMoralePercent };
+  const proposed = clone(draft), model = buildWorkforceModel(holding, draft, service, modelOptions), changes = [], skipped = [];
   for (const task of model.tasks.filter((row) => row.certainIdle)) {
     for (const assignment of task.assignments) {
       const lockRow = (proposed.plan?.locks ?? []).find((row) => String(row.personId) === String(assignment.personId) && workforceKey(row) === task.key);
@@ -461,5 +489,5 @@ export function proposeWorkforceIdleReview(holding, draft, service, { isGM = fal
     }
   }
   skipped.push("Сняты только назначения при ожидании дольше всего десятника. Конечные этапы, поставки и возможные поломки требуют проверки в расчёте; их QD автоматически не снимаются.");
-  return { draft: proposed, changes, skipped, model: buildWorkforceModel(holding, proposed, service, { isGM, presenceHolding }) };
+  return { draft: proposed, changes, skipped, model: buildWorkforceModel(holding, proposed, service, modelOptions) };
 }

@@ -27,6 +27,7 @@ import { constructionAttemptGate, constructionPeriodForHolding, resolveConstruct
 import { planTransportChain } from "../engines/transport/planner.js";
 import { bookTransportOrder } from "../engines/transport/runtime.js";
 import { stepCraftOperation, normalizeCraftOperation, reserveProductionInputs, debitProductionInputs, cancelCraftBatch } from "../engines/production/craft.js";
+import { runProductionCycleV74 } from "../engines/production/cycle.js";
 import { applySettlementBattleDamage } from "../apps/mass-combat/damage.js";
 import { applyRandomEventEffects } from "../engines/events/effect-executor.js";
 import { buildingActiveWorkerSummary, buildingConfirmedSocialStatus, buildingServiceBlockReasons, traceFunctionQd } from "../engines/economy/building-service.js";
@@ -1377,6 +1378,34 @@ for (const useWorkerQualification of [true, false]) {
   assert.equal(orFallback.receipt.refundableInputs[0].resourceId, "stone");
   assert.equal(orFallback.receipt.fuelConsumedOnStart[0].resourceId, "wood");
   assert.equal(orFallback.receipt.fuelConsumedOnStart[0].qty, 2);
+}
+
+{
+  // PR #84 CodeRabbit #4 regression: custom livestock profile with careWorkQdPerDay >= 2 still credits worker QD used on slaughter.
+  const pigPen = instantiateBuildingV74("pigsty", { id: "pig-custom-care", status: "built", lifecycle: "active", constructionStatus: "built", condition: "intact" });
+  pigPen.activation = { minOperationalQd: 1, anyWorkingFunction: true };
+  const op = pigPen.production.operations.find((row) => row.kind === "livestock");
+  op.profile.careWorkQdPerDay = 2;
+  op.profile.careWorkQdPerTenday = 20;
+  op.herd.adults = 3;
+  op.orders.slaughterQty = 1;
+  const owner = holding([pigPen], [worker("butcher", "pig-custom-care", "livestock:herd", 1)], [stock("animal-feed", 50)]);
+  const cycle = runProductionCycleV74(owner, {
+    startQd: 0, periodKey: "tenday:1",
+    targets: [{ sourceId: "pig-custom-care", buildingId: "pig-custom-care", operationId: "herd", functionId: "livestock:herd",
+      kind: "livestock", label: "Свиньи", available: true, visibility: "public", minQd: 0, thresholdMode: "calendar" }],
+    workers: [{ id: "butcher", normalQd: 18, overtimeQd: 0,
+      assignments: [{ sourceId: "pig-custom-care", functionId: "livestock:herd", normalQd: 1, overtimeQd: 0, scheduleMode: "daily-4qd" }] }],
+    funded: () => true
+  }, {
+    seasonAtQd: () => ({ seasonId: "summer", seasonKey: "y1:summer" }),
+    storeOutput: storeProductionOutput
+  });
+  assert.equal(cycle.operations[0].workQd, 1);
+  assert.deepEqual(pigPen.serviceState?.activeWorkerIdsByFunction?.["livestock:herd"], ["butcher"],
+    "worker QD spent on slaughter must be recorded in activeWorkerIdsByFunction even when careWorkQdPerDay >= 2 prevents daily care");
+  assert.equal(pigPen.serviceState?.workedQdByWorkerAndFunction?.butcher?.["livestock:herd"], 1,
+    "worker QD spent on slaughter must be recorded in workedQdByWorkerAndFunction exactly once");
 }
 
 console.log("Production v74 stage 2: catalog, presets, labor, seven phases, finance, repair, and visibility passed.");

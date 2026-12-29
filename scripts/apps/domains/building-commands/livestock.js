@@ -165,7 +165,13 @@ export function livestockCommand(context, op, target, seasonKey) {
   if (!moving && !resourceId) reject("Этот вид не продаётся живым.");
   if (moving || settling) checkOpen(holding, building, op);
   if (settling) {
+    const emptyBefore = livestockHeadcount(op.herd) === 0;
     const next = receivingHerd(op, speciesId, adults);
+    if (emptyBefore) {
+      next.herd.feedCreditNumerator = 0;
+      next.herd.careCreditNumerator = 0;
+      next.herd.productionRemainders = { eggs: 0, milk: 0 };
+    }
     next.herd.adults += adults;
     next.herd.breedingMales += males;
     takeStock(holding, resourceId, adults, user);

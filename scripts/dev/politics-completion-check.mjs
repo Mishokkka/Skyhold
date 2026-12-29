@@ -17,7 +17,8 @@ import { politicsDecisionContext } from "../apps/politics-decision-context.js";
 import { executePoliticsOperation } from "../apps/politics-operation-executor.js";
 import { createPoliticsSocketApi } from "../data/politics-socket.js";
 import { politicsPermissionContext } from "../data/politics-permissions.js";
-import { setPoliticsRuntimeEffects, politicsProductionBonus } from "../engines/politics/runtime-effects.js";
+import { setPoliticsRuntimeEffects } from "../engines/politics/runtime-effects.js";
+import { scaleWorkUnits } from "../engines/production/effective-work.js";
 import { EconomyEventDomain } from "../apps/domains/events/economy-events.js";
 import { stableDataHash } from "../data/storage-commit.js";
 import { buildTendayOperationPayload, hydrateTendayOperation } from "../engines/tenday/operation-payload.js";
@@ -279,11 +280,7 @@ function checkEconomyContext() {
   holding.gm.moraleSnapshot = { ration: { fullySupplied: false } };
   holding.log = [{ type: "tenday", payload: { economy: { food: { needed: 10, eaten: 10, effectiveTier: 10, selectedTier: 10 } } } }];
   assert.equal(politicsDecisionContext(holding, null, { data }).rationFullySupplied, false, "production uses the previous actual snapshot, not a new forecast");
-  let units = 0;
-  let total = 0;
-  for (let index = 0; index < 20; index++) { const bonus = politicsProductionBonus(1, 5, units); units = bonus.remainderUnits; total += bonus.total; }
-  assert.equal(total, 21);
-  assert.equal(units, 0);
+  assert.equal(scaleWorkUnits(10_000, 5) * 20, 210_000, "+5% production speed over 20 QD equals 21 exact craft batches");
 }
 
 async function checkSequential() {

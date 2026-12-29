@@ -13,23 +13,32 @@ const MEDICAL_TEMPLATE_IDS = new Set(["lazaret", "hospital"]);
 export { LEGACY_BUILDING_FIELDS };
 
 function parseFuelSpec(spec) {
-  if (!spec) return [];
-  if (typeof spec === "string") return parseResourceCosts(spec);
-  if (!Array.isArray(spec)) return [];
-  return spec.map((row) => {
-    const rawId = String(row?.resourceId ?? "").trim();
-    const qty = Math.max(1, Math.ceil(Number(row?.qty) || 0));
-    if (rawId.startsWith("group:")) {
-      const group = materialGroup(rawId.slice(6));
-      return {
-        ...(group ? { resourceGroup: group.id } : {}),
-        resourceId: group ? `group:${group.id}` : rawId,
-        name: row?.name || group?.label || rawId,
-        qty
-      };
+  if (!spec) return { rows: [], implicitOr: false };
+  if (typeof spec === "string") {
+    const parsed = parseResourceCosts(spec);
+    if (parsed.length === 1 && Array.isArray(parsed[0].alternatives) && parsed[0].alternatives.length) {
+      return { rows: parsed[0].alternatives, implicitOr: true };
     }
-    return { resourceId: rawId, ...(row?.name ? { name: row.name } : {}), qty };
-  });
+    return { rows: parsed, implicitOr: false };
+  }
+  if (!Array.isArray(spec)) return { rows: [], implicitOr: false };
+  return {
+    implicitOr: false,
+    rows: spec.map((row) => {
+      const rawId = String(row?.resourceId ?? "").trim();
+      const qty = Math.max(1, Math.ceil(Number(row?.qty) || 0));
+      if (rawId.startsWith("group:")) {
+        const group = materialGroup(rawId.slice(6));
+        return {
+          ...(group ? { resourceGroup: group.id } : {}),
+          resourceId: group ? `group:${group.id}` : rawId,
+          name: row?.name || group?.label || rawId,
+          qty
+        };
+      }
+      return { resourceId: rawId, ...(row?.name ? { name: row.name } : {}), qty };
+    })
+  };
 }
 
 function fromCraft(line, finance, index) {
@@ -39,8 +48,9 @@ function fromCraft(line, finance, index) {
     || row.resourceId.startsWith("group:heat.");
   const hasDeclarativeFuel = Array.isArray(line.fuel) || typeof line.fuel === "string";
   const inputs = hasDeclarativeFuel ? costs : costs.filter((row) => !isFuel(row));
-  const fuel = hasDeclarativeFuel ? parseFuelSpec(line.fuel) : costs.filter(isFuel);
-  const fuelMode = line.fuelMode === "or" && fuel.length > 1 ? "or" : "and";
+  const parsedFuel = hasDeclarativeFuel ? parseFuelSpec(line.fuel) : { rows: costs.filter(isFuel), implicitOr: false };
+  const fuel = parsedFuel.rows;
+  const fuelMode = (line.fuelMode === "or" || parsedFuel.implicitOr) && fuel.length > 1 ? "or" : "and";
   return { id: line.id || `line-${index + 1}`, kind: "craft", label: line.name || line.mode,
     useWorkerQualification: line.useWorkerQualification ?? true, enabled: line.active !== false, visibility: line.visibility ?? "public", minQd: 0,
     preferredRoomId: line.storageRoomId,
