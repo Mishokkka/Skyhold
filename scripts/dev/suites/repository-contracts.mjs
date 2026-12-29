@@ -750,7 +750,19 @@ function checkSettlementSeasonBoundaries() {
   assert.match(app, /getCalendariaSeasonSnapshot\(lastDateTime,\s*lastText\)/, "Skyhold header season must use the settlement last-update date");
   assert.doesNotMatch(app, /_calendarSeasonText\(snapshot\.season\)/, "Skyhold header must not display the current world season as settlement season");
   const economyAst = parseModuleAst(economy, "scripts/apps/domains/finance/economy-domain.js");
-  const seasonResolver = findObjectPropertyAst(economyAst, "seasonAtQd", "seasonAtQd in economy-domain.js");
+  const tendayMethod = findObjectPropertyAst(economyAst, "_runTendayCycleV74", "_runTendayCycleV74 in economy-domain.js");
+  const calendarDeclarator = findAstNode(tendayMethod.value, (node) => node.type === "VariableDeclarator"
+    && node.id?.type === "Identifier"
+    && node.id.name === "calendar");
+  assert.ok(calendarDeclarator?.init, "economy production cycle must bind settlement calendar state");
+  assert.ok(
+    findAstNode(calendarDeclarator.init, (node) => isMemberProperty(node, "calendaria")
+      && isMemberProperty(node.object, "gm")
+      && node.object.object?.type === "Identifier"
+      && node.object.object.name === "holding"),
+    "economy production calendar must originate from holding.gm.calendaria"
+  );
+  const seasonResolver = findObjectPropertyAst(tendayMethod.value, "seasonAtQd", "seasonAtQd in economy-domain.js");
   assert.ok(
     findAstNode(seasonResolver.value, (node) => isMemberProperty(node, "lastDateTime") && node.object?.type === "Identifier" && node.object.name === "calendar"),
     "economy production season must start from the settlement last-update date"
@@ -1083,8 +1095,20 @@ async function checkExternalRerenderCharacterization() {
   assert.match(buildingEventsSource, /rememberApplicationFocusReturn\(this,\s*event\.currentTarget\)/, "building cards must register their focus-return target before opening an editor");
   assert.match(appSource, /focusedOtherWindow\s*=\s*Boolean\([^)]*activeManager !== app\.element\)/, "external manager rerenders must detect focus in another window");
   assert.match(appSource, /focusedOtherWindow\s*\|\|\s*\(activeControl && !isBuildingsFilter\)/, "external manager rerenders must defer while another window or an editable control is active");
-  assert.match(appSource, /addEventListener\("pointerdown"/, "pending external data must listen for deliberate pointer return to the manager surface");
-  assert.match(appSource, /_pendingExternalRerender/, "manager must track deferred external rerenders");
+  const appAst = parseModuleAst(appSource, "scripts/apps/skyhold-app.js");
+  const delegatedBinder = findClassMethodAst(appAst, "SkyholdApp", "_bindDelegatedEvents", "SkyholdApp._bindDelegatedEvents");
+  const pointerdownCall = astCalls(delegatedBinder.value).find(({ node }) => isMemberProperty(node.callee, "addEventListener")
+    && node.arguments[0]?.value === "pointerdown");
+  assert.ok(pointerdownCall?.node?.arguments?.[1], "manager must listen for deliberate pointerdown return to the manager surface");
+  const pointerdownHandler = pointerdownCall.node.arguments[1];
+  assert.ok(
+    findAstNode(pointerdownHandler, (node) => isMemberProperty(node, "_pendingExternalRerender") && node.object?.type === "ThisExpression"),
+    "pointerdown handler must inspect and flush this._pendingExternalRerender"
+  );
+  assert.ok(
+    astCalls(pointerdownHandler).some(({ node }) => isThisMethodCall(node.callee, "requestRender")),
+    "pointerdown handler must trigger this.requestRender when flushing a deferred external rerender"
+  );
 
   const mainAst = parseModuleAst(mainSource, "scripts/main.js");
   const dataChangedHook = findAstNode(mainAst, (node) => node.type === "CallExpression"
@@ -1117,14 +1141,28 @@ function checkResidentInputHotPath() {
   assert.match(inputGuardSource, /textareaSanitizeOnInput\s*\?\s*"input"\s*:\s*"change"/, "input guard must preserve opt-in immediate sanitation for existing editors");
 
   const appAst = parseModuleAst(appSource, "scripts/apps/skyhold-app.js");
+  const delegatedBinder = findClassMethodAst(appAst, "SkyholdApp", "_bindDelegatedEvents", "SkyholdApp._bindDelegatedEvents");
+  const inputListener = astCalls(delegatedBinder.value).find(({ node }) => isMemberProperty(node.callee, "addEventListener")
+    && node.arguments[0]?.value === "input");
+  assert.ok(inputListener?.node?.arguments?.[1], "manager must bind a delegated input listener");
   assert.ok(
-    astCalls(appAst).some(({ node }) => isThisMethodCall(node.callee, "_scheduleResidentAppearanceTextarea")),
-    "resident appearance input handler must invoke this._scheduleResidentAppearanceTextarea(...)"
+    astCalls(inputListener.node.arguments[1]).some(({ node }) => isThisMethodCall(node.callee, "_scheduleResidentAppearanceTextarea")
+      && node.arguments[0]?.type === "Identifier"
+      && node.arguments[0].name === "target"),
+    "resident appearance input handler must invoke this._scheduleResidentAppearanceTextarea(target)"
   );
   const schedulerMethod = findClassMethodAst(appAst, "SkyholdApp", "_scheduleResidentAppearanceTextarea", "resident appearance scheduler");
+  const applyDeclarator = findAstNode(schedulerMethod.value, (node) => node.type === "VariableDeclarator"
+    && node.id?.type === "Identifier"
+    && node.id.name === "apply"
+    && node.init
+    && astCalls(node.init).some(({ node: inner }) => isThisMethodCall(inner.callee, "_syncResidentAppearanceTextarea")));
+  assert.ok(applyDeclarator, "resident appearance scheduler must define an apply callback that syncs queued textareas");
   assert.ok(
-    astCalls(schedulerMethod.value).some(({ node }) => isCalleeNamed(node.callee, "requestAnimationFrame")),
-    "resident appearance autosize must coalesce layout work to one animation frame"
+    astCalls(schedulerMethod.value).some(({ node }) => isCalleeNamed(node.callee, "requestAnimationFrame")
+      && node.arguments[0]?.type === "Identifier"
+      && node.arguments[0].name === "apply"),
+    "resident appearance autosize must pass apply to requestAnimationFrame"
   );
   const closeMethod = findClassMethodAst(appAst, "SkyholdApp", "_onClose", "SkyholdApp._onClose");
   assert.ok(
@@ -1200,13 +1238,17 @@ function checkEditorDelegatedBindings() {
     assert.match(source, /from\s+["'][^"']*common\/delegated-events\.js["']/, `${consumer.file} must use the shared delegated event binder`);
     assert.ok(
       renderCalls.some(({ node }) => isCalleeNamed(node.callee, "bindDelegatedActions")
+        && node.arguments[0]?.type === "ThisExpression"
+        && node.arguments[1]?.type === "Identifier"
+        && node.arguments[1].name === "root"
         && node.arguments[2]?.type === "Identifier"
         && node.arguments[2].name === consumer.actionMap),
-      `${consumer.file} must bind ${consumer.actionMap} in _onRender`
+      `${consumer.file} must bind ${consumer.actionMap} to (this, root, ${consumer.actionMap}) in _onRender`
     );
     assert.ok(
-      astCalls(onClose.value).some(({ node }) => isCalleeNamed(node.callee, "unbindDelegatedActions")),
-      `${consumer.file} must abort delegated listeners on close`
+      astCalls(onClose.value).some(({ node }) => isCalleeNamed(node.callee, "unbindDelegatedActions")
+        && node.arguments[0]?.type === "ThisExpression"),
+      `${consumer.file} must abort delegated listeners for this on close`
     );
     assert.equal(
       renderCalls.some(({ node, ancestors }) => isMemberProperty(node.callee, "addEventListener")

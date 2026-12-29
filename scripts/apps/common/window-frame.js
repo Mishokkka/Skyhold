@@ -38,7 +38,7 @@ export function WindowFrameMixin(Base) {
       const hasPositionKey = (key) => Object.prototype.hasOwnProperty.call(nextPosition, key);
       const moving = this.rendered && this.element && (hasPositionKey("left") || hasPositionKey("top"));
 
-      if (moving) {
+      if (moving && !this.fullscreen) {
         const liveFrame = this._captureWindowFrame();
         const rememberedFrame = this._lastWindowFrame ?? {};
         const frame = liveFrame ? {
