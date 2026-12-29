@@ -132,6 +132,7 @@ function worldOfferRow(offer, worldContext, resourceLabels = null) {
     },
     rewardCopper,
     profitCopper,
+    withReturnCopper: profitCopper - returnReserveCopper,
     isProfitable,
     isLoss,
     profitLabel,
@@ -250,7 +251,7 @@ function periodForHolding(holding) {
   return Math.floor(Math.max(0, Number(holding.gm?.calendaria?.lastQd ?? 0)) / 40);
 }
 
-function currentOffersForShip(ships, ship, period) {
+export function currentOffersForShip(ships, ship, period) {
   return (ships.offers ?? []).filter((offer) => String(offer?.period) === String(period)
     && !offer?.consumedBy && String(offer?.shipId ?? "") === String(ship?.id ?? "")
     && (ship.navigationMode !== "world" || (offer.mode === "world" && sameLocation(offer.from, ship.location)))
@@ -417,6 +418,12 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const rawOffers = offersByShip.get(ship.id) ?? [];
     const availableOffers = rawOffers.map((row) => {
       let next = row;
+      if (atHome && moneySummary?.calculationValid) {
+        const soloBudget = Math.max(row.recommendedBudgetCopper,
+          (row.normalGuidance?.suggestedBudgetCopper ?? 0) + row.returnReserveCopper + row.idleReserveCopper);
+        next = { ...row, showWithdrawal: true,
+          withdrawalCopper: Math.max(0, soloBudget + moneySummary.portDebtCopper - moneySummary.walletCopper) };
+      }
       if (watchReductionPercent > 0 && row.contract?.economics?.cautiousReductionPercent != null) {
         next = { ...next, difficultyHint: `${next.difficultyHint} Усиленная вахта (${readiness.readyCount} чел.) снижает базовый риск на ${watchReductionPercent}%.` };
       }

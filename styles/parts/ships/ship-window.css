@@ -236,7 +236,7 @@
 .fbl-skyhold-ship .fbls-ship-order > summary .fbls-order-prices { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fbl-skyhold-ship .fbls-order-select strong,
 .fbl-skyhold-ship .fbls-order-destination strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fbl-skyhold-ship .fbls-order-prices { white-space: nowrap; }
+.fbl-skyhold-ship .fbls-order-prices { white-space: normal; }
 .fbl-skyhold-ship .fbls-ship-order[open] > summary { background: var(--fbls-surface-2); border-bottom: 1px solid var(--fbls-border); }
 .fbl-skyhold-ship .fbls-ship-order[open] > summary > i { transform: rotate(180deg); }
 

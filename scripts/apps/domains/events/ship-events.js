@@ -1,4 +1,4 @@
-import { shouldRetainPendingOperation } from "../../../data/command-result.js";
+import { COMMAND_ERROR, shouldRetainPendingOperation } from "../../../data/command-result.js";
 import { SkyholdData, requestShipOperation } from "../../../data/store.js";
 import { makeId } from "../../../data/utils.js";
 import { holdingPermissionContext } from "../../../data/holding-permissions.js";
@@ -386,12 +386,17 @@ export const ShipEventDomain = {
         return;
       }
       this._shipViewState?.clearOperation?.(operation);
-      if (["depart-world", "depart-bundle"].includes(operation.type)) this._shipPlanner?.clear();
+      if (["depart-world", "depart-bundle", "generate-world", "reroll-world", "remit-home", "resolve-world",
+        "resolve-bundle", "return-home", "relocate-world", "gm-move", "gm-arrive", "gm-cancel-voyage", "gm-sync-clock"].includes(operation.type)) {
+        this._shipPlanner?.clear();
+      }
       this.requestRender();
     } catch (error) {
       if (!shouldRetainPendingOperation(error)) this._shipRetries.delete(key);
-      if (error.code === "conflict") this.requestRender();
-      ui.notifications?.error?.(error.userMessage || error.message || "Не удалось выполнить операцию корабля.");
+      if (error.code === COMMAND_ERROR.CONFLICT) this.requestRender();
+      const message = error.userMessage || error.message || "Не удалось выполнить операцию корабля.";
+      if (Object.values(COMMAND_ERROR).includes(error.code) && error.code !== COMMAND_ERROR.EXECUTION_FAILED) ui.notifications?.warn?.(message);
+      else ui.notifications?.error?.(message);
     } finally {
       this._busyShips.delete(busyKey);
       button.disabled = false;

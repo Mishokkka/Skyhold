@@ -111,6 +111,7 @@ function economySections(report = {}, owner = null) {
     { key: "treasury", title: "Казна", icon: "fa-solid fa-vault", rows: report?.treasurySummary?.lines ?? [] },
     { key: "finance", title: "Денежные обязательства", icon: "fa-solid fa-file-invoice-dollar", rows: financeReportRows(report?.finance, owner) },
     { key: "work", title: "Другие процессы", icon: "fa-solid fa-list-check", rows: report?.work ?? [] },
+    { key: "partial", title: "Выполнено частично", icon: "fa-solid fa-triangle-exclamation", rows: report?.partial ?? [], warning: true },
     { key: "skipped", title: "Не выполнено", icon: "fa-solid fa-triangle-exclamation", rows: report?.skipped ?? [], warning: true },
     { key: "formulas", title: "Броски и формулы", icon: "fa-solid fa-square-root-variable", rows: report?.formulas ?? [], technical: true }
   ].map((section) => ({ ...section, rows: section.rows.map((text) => Array.isArray(text?.details) ? text : { text: String(text) }) }))
@@ -191,7 +192,6 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     const existing = this.instances.get(instanceKey);
     if (existing && !existing._tendayClosed) {
       if (workflow) existing.workflow = workflow;
-      existing.qd = Math.max(40, Number(qd) || 40);
       existing.render({ force: true, focus: true });
       return existing;
     }
@@ -329,6 +329,18 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       if (this._operationToken === token) this._operationToken = null;
       if (!this._tendayClosed) this.requestRender({ focus: false });
     }
+  }
+
+  _canChoosePeriod() {
+    return globalThis.game?.user?.isGM === true && this.phase === "preview" && this.prepared?.ok
+      && !this.prepared.calendariaGate?.snapshot?.available && [40, 80].includes(this.qd);
+  }
+
+  _changePeriod(qd) {
+    if (!this._canChoosePeriod() || ![40, 80].includes(qd) || qd === this.qd) return;
+    this.qd = qd;
+    this.prepared = null;
+    return this.prepare();
   }
 
   _preparedCacheKey() {
@@ -545,6 +557,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       phase,
       isLoading: phase === "loading",
       isPreview: phase === "preview",
+      canChoosePeriod: phase === "preview" && this._canChoosePeriod(),
+      twoTendays: this.qd === 80,
       isApplying: phase === "applying",
       isResult: phase === "result",
       isError: phase === "error",
@@ -685,6 +699,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
         }
         return;
       }
+      const period = event.target?.closest?.("[data-tenday-period]");
+      if (period && root.contains(period)) return this._changePeriod(Number(period.value));
       const select = event.target?.closest?.("[data-tenday-ration]");
       if (!select || !root.contains(select) || this.phase !== "preview") return;
       const next = normalizeFoodRationUnits(select.value, this.rationUnitsPerResident ?? 10);

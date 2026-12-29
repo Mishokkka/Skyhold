@@ -4,7 +4,7 @@ import { MODULE_ID } from "./constants.js";
 import { makeId } from "./utils.js";
 import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess, transportOutcomeError } from "./command-result.js";
 
-export function createShipSocketApi({ executeShipOperation, getData, writeTimeoutMs = 8000 }) {
+export function createShipSocketApi({ executeShipOperation, getData, getShipRevision = () => getData()?.meta?.revision, writeTimeoutMs = 8000 }) {
   const pending = new Map();
   function failure(operationId, code, message) {
     return commandError(commandFailure({ operationId, code, message, retryable: true }));
@@ -59,6 +59,13 @@ export function createShipSocketApi({ executeShipOperation, getData, writeTimeou
       clearTimeout(entry.timeout);
       pending.delete(payload.requestId);
       const command = commandResultFromPayload(payload, { operationId: payload.requestId });
+      if (command.revision != null) {
+        for (const delay of [30, 60, 120, 240, 480]) {
+          try { if (getShipRevision() >= command.revision) break; }
+          catch (_error) { /* Broadcast partitions may still be landing. */ }
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+      }
       if (command.ok) entry.resolve(payload.result);
       else entry.reject(commandError(command));
       return true;

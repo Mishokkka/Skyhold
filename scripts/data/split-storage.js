@@ -101,6 +101,7 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
   let persistedPartitionHashes = null;
   let persistedMetaHash = "";
   let warnedCommitProblem = "";
+  let observedWrite = null;
   let activeCommitWriteId = "";
   const metrics = {
     cacheHits: 0,
@@ -153,9 +154,12 @@ export function createSkyholdSplitStorage({ settings = null, assertWriteAuthorit
     const isGM = globalThis.game?.user?.isGM;
     const { startedAt, writeId, previousRevision, revision } = inspection.commit ?? {};
     const ageMs = Date.now() - Date.parse(startedAt);
-    if (isGM === false && inspection.reason === "incomplete"
+    if (isGM === false && inspection.reason === "incomplete" && writeId && Number.isFinite(ageMs)
       && ["forward", "rollback", "legacy-rollback"].includes(recoveryMode)) {
-      if (ageMs >= -5_000 && ageMs < 15_000) return;
+      if (observedWrite?.id !== writeId && cachedStatus?.mode === "healthy" && cachedRevision === previousRevision) {
+        observedWrite = { id: writeId, since: Date.now() };
+      }
+      if (observedWrite?.id === writeId ? Date.now() - observedWrite.since < 15_000 : ageMs >= -5_000 && ageMs < 15_000) return;
     }
     const warningKey = `${inspection.reason}:${inspection.commit?.writeId ?? splitRevision}:${legacyRevision}:${recoveryMode}`;
     if (warningKey === warnedCommitProblem) return;

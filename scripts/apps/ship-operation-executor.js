@@ -84,8 +84,8 @@ function worldResponse(operation, payload = {}) {
   return { operationId: operation.operationId, ...payload, ok: payload?.ok !== false };
 }
 
-function catchUpShip(holding, ship, settlementQd) {
-  const result = advanceWorldShips(holding, settlementQd, { shipId: ship.id });
+function catchUpShip(holding, ship, settlementQd, { remittancesOnly = false } = {}) {
+  const result = advanceWorldShips(holding, settlementQd, { shipId: ship.id, remittancesOnly });
   if (result.blocked.length) throw new Error(result.blocked[0].message);
   for (const row of result.returned) disembarkShipCrew(holding, ship, row.arrivalQd);
   if (result.remittances?.length) {
@@ -434,7 +434,7 @@ export function createShipOperationExecutor({
             channel: operation.channel, amountCopper: operation.amountCopper, context, isGM: user.isGM === true
           });
           payload = remitWorldShipFunds(holding, ship, { operationId: operation.operationId, quote, clockQd });
-          const caught = catchUpShip(holding, ship, clockQd);
+          const caught = catchUpShip(holding, ship, clockQd, { remittancesOnly: true });
           if (caught.remittances?.length) payload.deliveredRemittances = caught.remittances;
         } else if (operation.type === "adjust") {
           if (ship.navigationMode === "world") {

@@ -93,6 +93,15 @@
         {{#if activeSummary}}
           <section class="fbls-tenday-view" data-fbls-tab-panel="tenday" role="tabpanel">
             <div class="fbls-tenday-contract-note fbls-cluster">
+              {{#if canChoosePeriod}}
+                <label class="fbls-field">
+                  <span>Период расчёта</span>
+                  <select data-tenday-period aria-label="Период расчёта">
+                    <option value="40" {{#unless twoTendays}}selected{{/unless}}>1 десятник (40 QD)</option>
+                    <option value="80" {{#if twoTendays}}selected{{/if}}>2 десятника (80 QD)</option>
+                  </select>
+                </label>
+              {{/if}}
               <i class="fa-solid fa-utensils"></i>
               <label class="fbls-field">
                 <span>Рацион на жителя за десятник</span>

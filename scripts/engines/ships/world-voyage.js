@@ -773,7 +773,7 @@ export function resolveWorldShipBundleStop(holding, ship, { operationId: supplie
 }
 
 /** Advance deterministic world travel and idle upkeep. This function never rolls outcomes. */
-export function advanceWorldShips(holding, targetQd, { shipId = null, transportOrderId = null } = {}) {
+export function advanceWorldShips(holding, targetQd, { shipId = null, transportOrderId = null, remittancesOnly = false } = {}) {
   const target = integer(targetQd, "время", 0, Number.MAX_SAFE_INTEGER);
   const report = { returned: [], arrived: [], underway: [], awaiting: [], blocked: [], expenses: [], remittances: [] };
   for (const ship of holding.special?.ships?.list ?? []) {
@@ -803,6 +803,7 @@ export function advanceWorldShips(holding, targetQd, { shipId = null, transportO
       const deliveredRemittances = ship.remittances.filter((row) => row?.status !== "in-transit").slice(-40);
       ship.remittances = [...deliveredRemittances, ...inTransitRemittances];
     }
+    if (remittancesOnly) continue;
     if (ship.transportOrderId && !(ship.transportOrderId === transportOrderId && ship.portBilling
       && ship.location?.kind !== "transit" && !ship.activeVoyage && !ship.orderBundle)) continue;
     try {
@@ -1025,7 +1026,6 @@ export function remitWorldShipFunds(holding, ship, {
     status: "in-transit"
   };
   ship.remittances = [...(Array.isArray(ship.remittances) ? ship.remittances : []), record];
-  ship.timelineQd = Math.max(worldShipTimelineQd(holding, ship), clock);
   return {
     shipId: ship.id,
     remittanceId: opId,

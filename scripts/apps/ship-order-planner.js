@@ -5,6 +5,8 @@ import { parseShipGoldInput, shipGoldInput } from "../core/ship-gold.js";
 import { previewShipOrders, withShipOrderBudget } from "../engines/ships/order-preview.js";
 import { shipRouteMapContext, bindRouteMapView } from "./common/route-map-view.js";
 import { buildShipWorldContext } from "../engines/ships/world-market.js";
+import { currentOffersForShip } from "./ships-context.js";
+import { shipPresentationTimelineQd } from "./domains/ship-command-availability.js";
 
 const TEMPLATE = `modules/${MODULE_ID}/templates/parts/ship-window/order-preview.hbs`;
 
@@ -56,14 +58,24 @@ export class ShipOrderPlanner {
     this.update();
   }
 
+  _prune(validIds) {
+    const count = this.selected.size;
+    for (const id of this.selected) if (!validIds.has(id)) this.selected.delete(id);
+    if (count === this.selected.size) return;
+    this.cache = this.reviewed = null;
+    if (!this.selected.size) this.clear();
+  }
+
   bind(root, signal) {
     this.mapController?.abort();
     this.root = root;
     this.signal = signal;
+    const fields = [...root.querySelectorAll("[data-ship-bundle-select]")];
+    this._prune(new Set(fields.map((field) => field.value)));
     const output = root.querySelector?.("[data-ship-planner-preview]");
     if (!output) return;
     this.budgetMode = this._readBudgetMode();
-    for (const field of root.querySelectorAll("[data-ship-bundle-select]")) field.checked = this.selected.has(field.value);
+    for (const field of fields) field.checked = this.selected.has(field.value);
     root.addEventListener("change", (event) => {
       const field = event.target;
       if (field.matches?.("[data-ship-bundle-select]")) {
@@ -117,6 +129,10 @@ export class ShipOrderPlanner {
     const { holding } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
     if (!holding) throw new Error("Владение недоступно.");
     const ship = holding.special?.ships?.list?.find((row) => row.id === this.shipId);
+    const period = Math.floor(shipPresentationTimelineQd(holding, ship) / 40);
+    const offers = ship && !ship.orderBundle && !ship.transportOrderId
+      ? currentOffersForShip(holding.special.ships, ship, period) : [];
+    this._prune(new Set(offers.map((offer) => offer.id)));
     const parameters = this.parameters();
     const permissions = holdingPermissionContext(holding);
     const routeKey = JSON.stringify([data.meta?.revision, parameters.offerIds, parameters.style, permissions.isGM]);
@@ -144,12 +160,8 @@ export class ShipOrderPlanner {
     const restoreBudgetPreset = output.contains?.(active) ? String(active?.dataset?.shipPlannerBudgetPreset ?? "") : "";
     const disclosures = new Map([...output.querySelectorAll("details")].map((node) => [node.dataset.shipPlanDetails ?? "budget", node.open]));
     const restoreMapToggle = output.contains?.(active) && active?.hasAttribute?.("data-ship-planner-map-toggle");
-    const context = { selectedCount: this.selected.size, mapOpen: this.mapOpen, mapPanelId: `ship-route-map-${this.holdingId}-${this.shipId}` };
+    const context = { mapOpen: this.mapOpen, mapPanelId: `ship-route-map-${this.holdingId}-${this.shipId}` };
     this.reviewed = null;
-    for (const field of root.querySelectorAll("[data-ship-bundle-select]")) {
-      field.disabled = !field.checked && this.selected.size >= 3;
-      field.closest("[data-ship-order-choice]")?.classList.toggle("is-selected", field.checked);
-    }
     if (this.selected.size) {
       try {
         const result = this.calculate();
@@ -174,8 +186,17 @@ export class ShipOrderPlanner {
             hasCosts: leg.operatingCopper != null, durationDays: leg.durationQd / 4,
             cargoText: leg.offerIds.map((id) => `№${numbers.get(id)}`).join(", ") || "Порожний подход" })) });
         this.reviewed = result;
-      } catch (error) { context.error = error.message || "Не удалось рассчитать рейс."; }
-    } else {
+      } catch (error) {
+        if (this.selected.size) context.error = error.message || "Не удалось рассчитать рейс.";
+      }
+    }
+    context.selectedCount = this.selected.size;
+    for (const field of root.querySelectorAll("[data-ship-bundle-select]")) {
+      field.checked = this.selected.has(field.value);
+      field.disabled = !field.checked && this.selected.size >= 3;
+      field.closest("[data-ship-order-choice]")?.classList.toggle("is-selected", field.checked);
+    }
+    if (!this.selected.size) {
       if (this._readBudgetMode() === "minimum") this._writeDraftField("[data-ship-bundle-budget]", "");
       try {
         const data = this.getData();

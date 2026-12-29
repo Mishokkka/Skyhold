@@ -156,7 +156,8 @@ app._filterShipRows("order", searchRoot);
 assert.ok(searchRows.every(row => !row.hidden), "clearing a query restores the whole board");
 let renders = 0, commits = 0;
 const errors = [];
-globalThis.ui = { notifications: { error: (message) => errors.push(message) } };
+const warnings = [];
+globalThis.ui = { notifications: { error: (message) => errors.push(message), warn: (message) => warnings.push(message) } };
 app.requestRender = () => { renders += 1; };
 SkyholdData.view = () => data;
 SkyholdData.transaction = async (callback) => {
@@ -170,7 +171,8 @@ const event = (revision, value) => ({ preventDefault() {}, currentTarget: {
 } });
 await app._onShipFieldChange(event(0, "Устаревшая правка"));
 assert.equal(commits, 0);
-assert.match(errors.at(-1), /Данные изменились/);
+assert.match(warnings.at(-1), /Данные изменились/);
+assert.deepEqual(errors, [], "revision conflicts must not log a Foundry error");
 await app._onShipFieldChange(event(1, "Новое имя"));
 assert.equal(commits, 1, "stable ids, not stale list indices, identify the edited ship");
 assert.equal(data.holdings[0].special.ships.list[0].name, "Новое имя");
@@ -441,6 +443,9 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     stored.holdings[0].gm.calendaria = { ...(stored.holdings[0].gm.calendaria ?? {}), lastQd: 40 };
     stored.holdings[0].special.ships.list[0].timelineQd = 0;
     stored.holdings[0].special.ships.list[0].portBilling = { scope: "market", sinceQd: 40, lastCalculatedQd: 40, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
+    const laggedFleet = stored.holdings[0].special.ships;
+    const lockKey = `${f.ship.id}|market:a|0`;
+    laggedFleet.worldOfferLocks = { [lockKey]: true };
     const laggedRes = await execute({
       type: "remit-home", operationId: "remit-lagged-clock", holdingId: f.holding.id, shipId: f.ship.id,
       expectedRevision: stored.meta.revision, channel: "courier", amountCopper: 1000, locationKind: "market", locationId: "a"
@@ -450,7 +455,15 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     assert.equal(stored.holdings[0].storage.moneyCopper, 13000, "treasury unchanged until remittance arrivalQd");
     const inTransitRow = stored.holdings[0].special.ships.list[0].remittances.find((row) => row.id === "remit-lagged-clock");
     assert.equal(inTransitRow?.status, "in-transit");
+    // A transfer pays accrued port debt, but is not a decision to wait out the ship's remaining travel days.
+    const afterTransfer = stored.holdings[0].special.ships;
+    assert.equal(afterTransfer.list[0].timelineQd, 0);
+    assert.equal(afterTransfer.list[0].portBilling.lastCalculatedQd, 40);
+    assert.ok(afterTransfer.worldOfferLocks[lockKey]);
     assert.equal(inTransitRow?.sentAtQd, 40);
+    const board = prepareShipWindowContext(stored.holdings[0], { data: stored, shipId: f.ship.id });
+    assert.equal(board.period, 0);
+    assert.equal(board.rows[0].worldOffersGenerated, true);
 
     // Advance settlement clock past arrivalQd and trigger catchUpShip via return-home: delivers once and logs into holding.storage.log.
     stored.holdings[0].gm.calendaria.lastQd = laggedRes.arrivalQd + 4;
@@ -895,5 +908,30 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     SkyholdShipApp.instances.delete(liveKey);
     globalThis.document = previousDocument;
   }
+}
+{
+  const { createShipSocketApi } = await import("../data/ship-socket.js");
+  const { registerSettings } = await import("../data/settings.js");
+  const originalGame = globalThis.game;
+  const settings = new Map(), refreshes = [];
+  const meta = { revision: 3, storageCommit: { writeComplete: false } };
+  globalThis.game = { user: { id: "player", isGM: false }, users: { contents: [{ id: "gm", active: true, isGM: true }] },
+    socket: { emit() {} }, settings: { register: (_, key, options) => settings.set(key, options), get: () => meta } };
+  try {
+    registerSettings((revision) => refreshes.push(revision));
+    const api = createShipSocketApi({ getShipRevision: () => meta.storageCommit.writeComplete ? meta.revision : 2 });
+    let settled = false;
+    const request = api.requestShipOperation({ operationId: "late" }).then(() => { settled = true; });
+    const response = api.handleShipPayload({ type: "playerShipOperationResponse", requestId: "late", operationId: "late",
+      userId: "player", gmId: "gm", command: { ok: true, operationId: "late", revision: 3 } }, "gm");
+    settings.get("skyholdMeta").onChange();
+    await new Promise((resolve) => setTimeout(resolve, 75));
+    assert.equal(settled, false);
+    assert.deepEqual(refreshes, []);
+    meta.storageCommit.writeComplete = true;
+    for (const key of ["skyholdMeta", "skyholdHoldings", "skyholdCatalog"]) settings.get(key).onChange();
+    await Promise.all([request, response, new Promise((resolve) => setTimeout(resolve, 75))]);
+    assert.deepEqual(refreshes, [3]);
+  } finally { globalThis.game = originalGame; }
 }
 console.log("Ship window: lightweight overview, selected detail, crew membership/drafts, GM reroll intent, stale settings guards, exact shortfalls and lazy load failure feedback passed.");
