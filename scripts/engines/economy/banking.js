@@ -17,12 +17,41 @@ function ensureState(holding) {
 export function bankLoanBalance(loan = {}) {
   return whole(loan.principalCopper) + whole(loan.interestCopper) + (whole(loan.interestRemainder) > 0 ? 1 : 0);
 }
+export function isBankVisibleToRole(bank, { isGM = true } = {}) {
+  return Boolean(bank && (isGM || bank.visibility !== "gm"));
+}
+export function resolveBankContractLabels(row = {}, { data = null, model = null, isGM = false, deposits = false } = {}) {
+  const fallbackOffer = deposits ? "Вклад" : "Заём";
+  if (isGM) {
+    return {
+      hidden: false,
+      bankName: String(row.bankName ?? "").trim() || "Банк",
+      offerName: String(row.offerName ?? "").trim() || fallbackOffer
+    };
+  }
+  const bankId = String(row.bankId ?? "").trim();
+  const bank = bankId
+    ? (model?.byId ? model.byId.get(bankId) : (data ? bankCatalog(data).find((entry) => entry.id === bankId) : null))
+    : null;
+  if (!isBankVisibleToRole(bank, { isGM: false })) {
+    return {
+      hidden: true,
+      bankName: "Скрытый банк",
+      offerName: deposits ? "Скрытый вклад" : "Скрытый заём"
+    };
+  }
+  return {
+    hidden: false,
+    bankName: String(row.bankName ?? "").trim() || bank.name || "Банк",
+    offerName: String(row.offerName ?? "").trim() || fallbackOffer
+  };
+}
 export function bankTermsToken(data, holding, { isGM = true } = {}) {
-  const banks = bankCatalog(data).filter((bank) => isGM || bank.visibility !== "gm");
+  const banks = bankCatalog(data).filter((bank) => isBankVisibleToRole(bank, { isGM }));
   return stableDataHash({ banks, banking: bankState(holding), money: holding?.storage?.moneyCopper });
 }
 export function prepareBankingModel(data, holding, { isGM = true } = {}) {
-  const banks = bankCatalog(data).filter((bank) => isGM || bank.visibility !== "gm");
+  const banks = bankCatalog(data).filter((bank) => isBankVisibleToRole(bank, { isGM }));
   const loans = bankState(holding).loans ?? [], deposits = bankState(holding).deposits ?? [];
   const exposure = new Map(), deposited = new Map();
   for (const loan of loans) if (loan.status !== "paid") exposure.set(loan.bankId, (exposure.get(loan.bankId) ?? 0) + whole(loan.principalCopper));
@@ -35,7 +64,7 @@ export function quoteBankLoan({ data, holding, bankId, offerId, amountCopper, is
   const bank = model.byId.get(bankId);
   const offer = bank?.offers.find((row) => row.id === offerId && row.active);
   const principal = whole(amountCopper);
-  if (!bank?.active || (!isGM && bank.visibility === "gm") || !offer || !Number.isSafeInteger(principal) || !principal || principal > 100000000 || principal !== Number(amountCopper)) return { ok: false, message: "Выберите доступное предложение и целую сумму в медных монетах." };
+  if (!bank?.active || !isBankVisibleToRole(bank, { isGM }) || !offer || !Number.isSafeInteger(principal) || !principal || principal > 100000000 || principal !== Number(amountCopper)) return { ok: false, message: "Выберите доступное предложение и целую сумму в медных монетах." };
   if (model.overdue) return { ok: false, message: "Просрочка блокирует новые займы во всех банках. Сначала погасите просроченный заём." };
   if (model.loanCount >= 100) return { ok: false, message: "Достигнут предел активных займов." };
   const exposure = model.exposure.get(bank.id) ?? 0;
