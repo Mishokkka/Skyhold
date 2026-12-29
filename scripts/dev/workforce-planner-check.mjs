@@ -637,6 +637,12 @@ try {
     const haltedWithComposition = proposeWorkforceAssignments(slowHolding, slowDraft, service, { isGM: true });
     assert.equal(haltedWithComposition.changes.length, 0, "-100% craft speed with mandatory specialist composition must not assign dead labor");
     assert.ok(haltedWithComposition.skipped.some((line) => line.includes("0%")));
+    // Also skip when filling building activation minimum on a halted craft line (craft at 0% credits 0 QD toward activation).
+    slowHolding.buildings.list[0].activation = { minOperationalQd: 2, minWorkers: 0, anyWorkingFunction: true };
+    const haltedMinimum = proposeWorkforceAssignments(slowHolding, slowDraft, service, {
+      isGM: true, taskKeys: ["wood::craft:logs"], useBuildingMinimum: true
+    });
+    assert.equal(haltedMinimum.changes.length, 0, "-100% craft speed must not assign dead labor even with useBuildingMinimum: true");
   }
   // 2. Periodic required livestock care (rabbits: 2 QD/tenday, dailyNeed=0) reports careGap, requiredGap, warnings and auto-assigns cleanly.
   {

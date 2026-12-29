@@ -426,6 +426,38 @@ assert.throws(() => normalizeCraftOperation({
   }, { user: { isGM: true } });
   assert.equal(scaledOr.ok, true);
   assert.equal(scaledOr.fuel.reduce((sum, r) => sum + r.qty, 0), 18, "OR mode must use primary feasible fuel option instead of falsely falling back");
+
+  // 8. CodeRabbit Minor regressions:
+  // 8a. Equal-price resources preserve per-lot FIFO across resources (meat 5 QD + fish 3 QD, not meat 5 QD + meat 0 QD).
+  const equalPriceFifo = {
+    storage: {
+      resources: [
+        { id: "p-meat", resourceId: "meat", name: "Мясо", roomId: "outdoors", qty: 2, batches: [{ id: "meat-old", qty: 1, ageQd: 5 }, { id: "meat-new", qty: 1, ageQd: 0 }] },
+        { id: "p-fish", resourceId: "fish", name: "Рыба", roomId: "outdoors", qty: 1, batches: [{ id: "fish-mid", qty: 1, ageQd: 3 }] }
+      ]
+    }
+  };
+  const fifoPick = reserveProductionInputs(equalPriceFifo, { inputs: [{ resourceId: "group:ingredient.protein", qty: 2 }], fuel: [] });
+  assert.ok(fifoPick);
+  assert.deepEqual(fifoPick.receipt.refundableInputs.map((r) => r.lotId).sort(), ["fish-mid", "meat-old"],
+    "per-lot FIFO across equal-price meat/fish must pick meat(5 QD) + fish(3 QD) ahead of meat(0 QD)");
+
+  // 8b. Exact + grouped demands jointly respect noAutoConsume rows so an exact demand uses the protected row and leaves the normal row for the group.
+  const exactVsGroupNoAuto = {
+    storage: {
+      resources: [
+        { id: "w-normal", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 1, batches: [{ id: "wood-old-normal", qty: 1, ageQd: 20 }] },
+        { id: "w-protected", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 1, noAutoConsume: true, batches: [{ id: "wood-new-prot", qty: 1, ageQd: 0 }] }
+      ]
+    }
+  };
+  const jointRes = reserveProductionInputs(exactVsGroupNoAuto, {
+    inputs: [{ resourceId: "wood", qty: 1 }],
+    fuel: [{ resourceId: "group:heat.wood", qty: 1 }]
+  });
+  assert.ok(jointRes, "exact wood + grouped heat.wood must assign noAutoConsume lot to exact input and normal lot to grouped fuel");
+  assert.equal(jointRes.receipt.refundableInputs[0].lotId, "wood-new-prot");
+  assert.equal(jointRes.receipt.fuelConsumedOnStart[0].lotId, "wood-old-normal");
 }
 
 console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

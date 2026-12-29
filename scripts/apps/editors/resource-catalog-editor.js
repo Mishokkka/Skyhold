@@ -243,6 +243,7 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
     if (field instanceof HTMLTextAreaElement) value = sanitizeTextBlock(value);
     const oldId = this.resourceId;
     let heatTierConflict = false;
+    let syncedMaterialGroups = null;
     const updated = await SkyholdData.transaction((data) => {
       const rows = Array.isArray(data?.catalog?.resources) ? data.catalog.resources : [];
       const index = rows.findIndex((row) => String(row?.id ?? "") === oldId);
@@ -258,7 +259,8 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
         const currentTag = normalizeResourceCatalogRow(rows[index]).categoryTag;
         if (HEAT_TIER_GROUP_IDS.includes(currentTag)) tiers.add(currentTag);
         heatTierConflict = tiers.size > 1;
-        rows[index].materialGroups = normalizeResourceCatalogRow({ ...rows[index], materialGroups: value }).materialGroups;
+        syncedMaterialGroups = normalizeResourceCatalogRow({ ...rows[index], materialGroups: value }).materialGroups;
+        rows[index].materialGroups = syncedMaterialGroups;
         return true;
       }
       if (key === "categoryTag") {
@@ -268,7 +270,8 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
         if (HEAT_TIER_GROUP_IDS.includes(normalizedRow.categoryTag)) {
           heatTierConflict = priorGroups.some((item) => HEAT_TIER_GROUP_IDS.includes(item) && item !== normalizedRow.categoryTag);
         }
-        rows[index].materialGroups = normalizedRow.materialGroups;
+        syncedMaterialGroups = normalizedRow.materialGroups;
+        rows[index].materialGroups = syncedMaterialGroups;
         return true;
       }
       rows[index][key] = value;
@@ -280,6 +283,8 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
       return false;
     });
     if (!updated) return;
+    const groupsField = this.element?.querySelector?.("[data-resource-field='materialGroups']");
+    if (groupsField && syncedMaterialGroups) groupsField.value = syncedMaterialGroups.join(", ");
     if (heatTierConflict) {
       ui.notifications?.warn?.("Ресурс может иметь только один уровень топлива (heat.wood, heat.coal или heat.liquid); лишние уровни пропущены.");
     }

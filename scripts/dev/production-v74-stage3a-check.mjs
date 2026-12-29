@@ -783,6 +783,23 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
   assert.equal(settled.ok, true);
   assert.equal(operation(settleTest, emptyPen.id, "herd").herd.careCreditNumerator, 0);
   assert.equal(operation(settleTest, emptyPen.id, "herd").herd.feedCreditNumerator, 0);
+
+  // 4g. Partial transfer into an empty pen clears stale destination care/feed credit instead of letting new animals inherit old credit.
+  const partialSrc = building("rabbit-psrc", [{ id: "herd", kind: "livestock", speciesId: "rabbits",
+    herd: { adults: 6, breedingMales: 1, feedCreditNumerator: 12, careCreditNumerator: 8 } }]);
+  const partialDst = building("rabbit-pdst", [{ id: "herd", kind: "livestock", speciesId: "rabbits",
+    herd: { adults: 0, breedingMales: 0, feedCreditNumerator: 15, careCreditNumerator: 6 } }]);
+  const partialTransferTest = fixture(holding([partialSrc, partialDst]));
+  const partialMoved = await partialTransferTest.run(partialTransferTest.command("production", "transferLivestock", partialSrc.id, {
+    operationId: "herd", adults: 2, breedingMales: 0, targetBuildingId: partialDst.id, targetOperationId: "herd"
+  }), "gm");
+  assert.equal(partialMoved.ok, true);
+  assert.equal(operation(partialTransferTest, partialDst.id, "herd").herd.careCreditNumerator, 0,
+    "partial transfer into an empty pen must clear stale destination careCreditNumerator");
+  assert.equal(operation(partialTransferTest, partialDst.id, "herd").herd.feedCreditNumerator, 0,
+    "partial transfer into an empty pen must clear stale destination feedCreditNumerator");
+  assert.equal(operation(partialTransferTest, partialSrc.id, "herd").herd.careCreditNumerator, 8,
+    "partial transfer leaves remaining source herd's own careCreditNumerator intact");
 }
 
 const profile = (minimum) => ({ source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum }]] } });

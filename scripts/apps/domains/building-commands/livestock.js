@@ -129,10 +129,12 @@ function transfer({ holding, user, command }, op, adults, males, seasonKey) {
     }
   }
   const fullTransferToEmpty = destBeforeHeadcount === 0 && count === sourceBeforeHeadcount;
-  if (fullTransferToEmpty) {
-    herd.feedCreditNumerator = source.feedCreditNumerator ?? 0;
-    herd.careCreditNumerator = source.careCreditNumerator ?? 0;
-    herd.productionRemainders = structuredClone(source.productionRemainders ?? { eggs: 0, milk: 0 });
+  if (destBeforeHeadcount === 0) {
+    herd.feedCreditNumerator = fullTransferToEmpty ? (source.feedCreditNumerator ?? 0) : 0;
+    herd.careCreditNumerator = fullTransferToEmpty ? (source.careCreditNumerator ?? 0) : 0;
+    herd.productionRemainders = fullTransferToEmpty
+      ? structuredClone(source.productionRemainders ?? { eggs: 0, milk: 0 })
+      : { eggs: 0, milk: 0 };
   }
   const normalized = normalizeLivestockOperation(next);
   if (normalized.herd.young.length !== herd.young.length) reject("В загоне слишком много возрастных групп.");

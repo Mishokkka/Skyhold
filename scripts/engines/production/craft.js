@@ -40,36 +40,39 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     if (!required.has(resourceId) && !matches.length) return [];
     const basePrice = resourceBasePriceCopper(resourceId);
     const sortPrice = basePrice > 0 ? basePrice : Number.MAX_SAFE_INTEGER;
-    const eligibilityKey = `${resourceId}\0${[...matches].sort().join("|")}`;
     return availableResourceBatchInventory(row, holding, { compact: false })
       .filter((lot) => !excludedLotIds.has(lot.id))
       .filter((lot) => expiresIn(holding, row, lot.ageQd) > 0)
-      .map((lot) => ({ row, lot, resourceId, sortPrice, matches, eligibilityKey, available: lot.qty }));
+      .map((lot) => ({ row, lot, resourceId, sortPrice, matches, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
-  const reserve = (demands, targetDebits = debits, pool = candidates, { onlyEligibilityKey = "" } = {}) => {
+  const debitCandidate = (candidate, demand, qty, targetDebits) => {
+    const { row, lot, resourceId } = candidate;
+    const sourceRoomId = normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
+    const ageDelayQd = resourceBatchAgeDelayQd(holding, lot);
+    const meta = captureRowMeta(row);
+    if (!targetDebits.has(row)) targetDebits.set(row, new Map());
+    const lots = targetDebits.get(row);
+    lots.set(lot.id, (lots.get(lot.id) ?? 0) + qty);
+    candidate.available -= qty;
+    return { resourceId, name: row.name || demand.name, qty, lotId: lot.id, sourceRoomId,
+      originalAgeQd: lot.ageQd, ...(ageDelayQd ? { ageDelayQd } : {}), shelfLifeQd: storageShelfLifeForRow(row),
+      ...(meta ? { meta } : {}) };
+  };
+  const matchesDemand = (candidate, demand) => {
+    if (demand.resourceId === "custom") {
+      return candidate.resourceId === "custom" && customResourceName(candidate.row.name) === customResourceName(demand.name);
+    }
+    return candidate.resourceId === demand.resourceId || candidate.matches.includes(demand.resourceId);
+  };
+  const reserve = (demands, targetDebits = debits, pool = candidates) => {
     const receipt = [];
     for (const demand of demands) {
       let remaining = demand.qty;
-      const orderedPool = grouped(demand)
-        ? [...pool].sort((left, right) => left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot))
-        : pool;
-      for (const candidate of orderedPool) {
-        if (!candidate.available || (candidate.resourceId !== demand.resourceId && !candidate.matches.includes(demand.resourceId))) continue;
-        if (onlyEligibilityKey && candidate.eligibilityKey !== onlyEligibilityKey) continue;
-        if (demand.resourceId === "custom" && customResourceName(candidate.row.name) !== customResourceName(demand.name)) continue;
+      for (const candidate of pool) {
+        if (!candidate.available || !matchesDemand(candidate, demand)) continue;
         const qty = Math.min(remaining, candidate.available);
-        const { row, lot, resourceId } = candidate;
-        const sourceRoomId = normalizeStorageRoomId(row.roomId ?? row.storageRoomId);
-        const ageDelayQd = resourceBatchAgeDelayQd(holding, lot);
-        const meta = captureRowMeta(row);
-        receipt.push({ resourceId, name: row.name || demand.name, qty, lotId: lot.id, sourceRoomId,
-          originalAgeQd: lot.ageQd, ...(ageDelayQd ? { ageDelayQd } : {}), shelfLifeQd: storageShelfLifeForRow(row),
-          ...(meta ? { meta } : {}) });
-        if (!targetDebits.has(row)) targetDebits.set(row, new Map());
-        const lots = targetDebits.get(row);
-        lots.set(lot.id, (lots.get(lot.id) ?? 0) + qty);
-        candidate.available -= qty;
+        receipt.push(debitCandidate(candidate, demand, qty, targetDebits));
         remaining -= qty;
         if (!remaining) break;
       }
@@ -78,28 +81,18 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     return receipt;
   };
   const exact = (row) => !grouped(row);
-  const reserveGroupedTagged = (taggedDemands, targetDebits, pool) => {
+  const reserveUnifiedFlow = (taggedDemands, targetDebits, pool) => {
     if (!taggedDemands.length) return { refundableInputs: [], fuelConsumedOnStart: [] };
-    // Exact min-cost max-flow over eligibility buckets -> grouped demands:
-    // quantity-independent, globally cheapest-first, FIFO tie-broken, never falsely blocks feasible stock.
-    const bucketMap = new Map();
-    for (const row of [...pool].sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))) {
-      if (row.available <= 0) continue;
-      if (!taggedDemands.some(({ demand }) => row.matches.includes(demand.resourceId))) continue;
-      const existing = bucketMap.get(row.eligibilityKey);
-      if (existing) existing.cap += row.available;
-      else bucketMap.set(row.eligibilityKey, {
-        key: row.eligibilityKey,
-        cap: row.available,
-        priceCost: row.sortPrice < Number.MAX_SAFE_INTEGER ? Math.min(row.sortPrice, 1e9) : 1e9,
-        matches: row.matches
-      });
-    }
-    const buckets = [...bucketMap.values()];
-    const B = buckets.length;
+    // Exact per-lot min-cost max-flow across ALL exact + grouped demands:
+    // quantity-independent, globally cheapest-first, strict per-lot FIFO on equal prices,
+    // and resolves exact vs grouped conflicts (e.g. noAutoConsume rows usable only by exact demands).
+    const lots = [...pool]
+      .filter((row) => row.available > 0 && taggedDemands.some(({ demand }) => matchesDemand(row, demand)))
+      .sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot));
+    const L = lots.length;
     const D = taggedDemands.length;
     const SRC = 0;
-    const SNK = B + D + 1;
+    const SNK = L + D + 1;
     const adj = Array.from({ length: SNK + 1 }, () => []);
     const addEdge = (from, to, cap, cost) => {
       const fwd = { to, rev: adj[to].length, cap, initCap: cap, cost };
@@ -108,16 +101,19 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
       adj[to].push(rev);
       return fwd;
     };
-    for (let b = 0; b < B; b++) addEdge(SRC, 1 + b, buckets[b].cap, buckets[b].priceCost * (B + 1) + b);
+    for (let i = 0; i < L; i++) {
+      const priceCost = lots[i].sortPrice < Number.MAX_SAFE_INTEGER ? Math.min(lots[i].sortPrice, 1e9) : 1e9;
+      addEdge(SRC, 1 + i, lots[i].available, priceCost * (L + 1) + i);
+    }
     const demandEdges = Array.from({ length: D }, () => []);
     let need = 0;
     for (let d = 0; d < D; d++) {
-      const qty = taggedDemands[d].demand.qty;
-      need += qty;
-      addEdge(1 + B + d, SNK, qty, 0);
-      for (let b = 0; b < B; b++) {
-        if (!buckets[b].matches.includes(taggedDemands[d].demand.resourceId)) continue;
-        demandEdges[d].push({ bucketIndex: b, edge: addEdge(1 + b, 1 + B + d, Math.min(buckets[b].cap, qty), 0) });
+      const { demand } = taggedDemands[d];
+      need += demand.qty;
+      addEdge(1 + L + d, SNK, demand.qty, 0);
+      for (let i = 0; i < L; i++) {
+        if (!matchesDemand(lots[i], demand)) continue;
+        demandEdges[d].push({ lotIndex: i, edge: addEdge(1 + i, 1 + L + d, Math.min(lots[i].available, demand.qty), 0) });
       }
     }
     let pushed = 0;
@@ -160,34 +156,33 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     const fuelConsumedOnStart = [];
     for (let d = 0; d < D; d++) {
       const entry = taggedDemands[d];
-      for (const { bucketIndex, edge } of demandEdges[d]) {
+      for (const { lotIndex, edge } of demandEdges[d]) {
         const used = edge.initCap - edge.cap;
         if (!used) continue;
-        const rows = reserve([{ ...entry.demand, qty: used }], targetDebits, pool, { onlyEligibilityKey: buckets[bucketIndex].key });
-        if (!rows) return null;
-        if (entry.bucket === "fuel") fuelConsumedOnStart.push(...rows);
-        else refundableInputs.push(...rows);
+        const row = debitCandidate(lots[lotIndex], entry.demand, used, targetDebits);
+        if (entry.bucket === "fuel") fuelConsumedOnStart.push(row);
+        else refundableInputs.push(row);
       }
     }
     return { refundableInputs, fuelConsumedOnStart };
   };
   const reserveSet = (inputs, fuel, pool, targetDebits) => {
-    const hasGroups = groups.length > 0;
-    const refundableInputs = reserve(hasGroups ? inputs.filter(exact) : inputs, targetDebits, pool);
-    if (!refundableInputs) return null;
-    const fuelConsumedOnStart = reserve(hasGroups ? fuel.filter(exact) : fuel, targetDebits, pool);
-    if (!fuelConsumedOnStart) return null;
-    if (hasGroups) {
-      const groupedDemands = [
-        ...inputs.filter(grouped).map((demand) => ({ bucket: "input", demand })),
-        ...fuel.filter(grouped).map((demand) => ({ bucket: "fuel", demand }))
-      ];
-      const groupedResult = reserveGroupedTagged(groupedDemands, targetDebits, pool);
-      if (!groupedResult) return null;
-      refundableInputs.push(...groupedResult.refundableInputs);
-      fuelConsumedOnStart.push(...groupedResult.fuelConsumedOnStart);
+    const hasGroups = inputs.some(grouped) || fuel.some(grouped);
+    if (!hasGroups) {
+      const refundableInputs = reserve(inputs, targetDebits, pool);
+      if (!refundableInputs) return null;
+      const fuelConsumedOnStart = reserve(fuel, targetDebits, pool);
+      if (!fuelConsumedOnStart) return null;
+      return { refundableInputs, fuelConsumedOnStart };
     }
-    return { refundableInputs, fuelConsumedOnStart };
+    // Order exact demands before grouped demands so ties prefer exact FIFO attribution.
+    const taggedDemands = [
+      ...inputs.filter(exact).map((demand) => ({ bucket: "input", demand })),
+      ...fuel.filter(exact).map((demand) => ({ bucket: "fuel", demand })),
+      ...inputs.filter(grouped).map((demand) => ({ bucket: "input", demand })),
+      ...fuel.filter(grouped).map((demand) => ({ bucket: "fuel", demand }))
+    ];
+    return reserveUnifiedFlow(taggedDemands, targetDebits, pool);
   };
   const fuelRows = recipe.fuel ?? [];
   const fuelOr = recipe.fuelMode === "or" && fuelRows.length > 1;
