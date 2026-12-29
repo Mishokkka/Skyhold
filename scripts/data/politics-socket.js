@@ -60,7 +60,7 @@ export function createPoliticsSocketApi({ executePoliticsOperation, getData, wri
       if (revision === null) {
         try { revision = getData()?.meta?.revision ?? null; } catch { revision = null; }
       }
-      command = commandFailure({ operationId: payload.operationId, code: error.code ?? COMMAND_ERROR.EXECUTION_FAILED, message: error.message, revision });
+      command = commandFailure({ operationId: payload.operationId, code: error.code ?? COMMAND_ERROR.EXECUTION_FAILED, message: error.playerMessage ?? error.userMessage ?? error.message, revision });
     }
     game.socket?.emit?.(`module.${MODULE_ID}`, { type: "playerPoliticsOperationResponse", requestId: payload.requestId, operationId: payload.operationId,
       userId: payload.userId, gmId: game.user.id, ok: command.ok, command, result });

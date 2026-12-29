@@ -711,6 +711,38 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
   assert.equal(emptyState.tone, "muted");
   assert.equal(emptyState.canFillMax, true);
   assert.equal(emptyState.canFillAboveReserve, true);
+  const presets = ["above-reserve", "max"].map((shipRemitPreset) => ({ dataset: { action: "ship-remit-preset", shipRemitPreset } }));
+  const amount = { value: "" }, submit = {}, clicks = [];
+  const form = {
+    dataset: { shipRemitWallet: "5000", shipRemitDebt: "100", shipRemitReserve: "1000", shipRemitReserveKnown: "1" },
+    querySelectorAll: (selector) => selector === "[data-ship-remit-preset]" ? presets : [],
+    querySelector: (selector) => selector === "[data-ship-remit-amount]" ? amount : selector === '[data-action="ship-remit-home"]' ? submit : null
+  };
+  const windowApp = new SkyholdShipApp({ holdingId: holding.id, shipId: ship.id });
+  let operations = 0;
+  windowApp._onShipOperation = () => { operations += 1; };
+  windowApp.element.contains = () => true;
+  windowApp.element.addEventListener = (type, handler) => { if (type === "click") clicks.push(handler); };
+  windowApp.element.querySelector = (selector) => selector === "[data-ship-remit-form]" ? form : form.querySelector(selector);
+  await windowApp._onRender({}, {});
+  assert.equal(submit.disabled, true);
+  for (const [index, budget] of [3900, 4900].entries()) {
+    const button = presets[index];
+    assert.equal(button.disabled, false);
+    clicks.at(-1)({ type: "click", target: { closest: () => button }, preventDefault() {} });
+    const copper = Math.round(Number(amount.value) * 100);
+    assert.ok(copper + worldShipRemittanceFeeCopper(copper, "courier") <= budget);
+    assert.ok(copper + 1 + worldShipRemittanceFeeCopper(copper + 1, "courier") > budget);
+    assert.equal(submit.disabled, false);
+  }
+  assert.equal(operations, 0);
+  form.dataset.shipRemitWallet = "1000";
+  windowApp._syncRemittanceForm();
+  assert.deepEqual(presets.map((button) => button.disabled), [true, false]);
+  form.dataset.shipRemitWallet = "100";
+  windowApp._syncRemittanceForm();
+  assert.deepEqual(presets.map((button) => button.disabled), [true, true]);
+  assert.equal(submit.disabled, true);
   assert.match(emptyState.message, /Мин\. 1 З.*5% \(мин\. 1 С\)/);
 
   const belowCourier = evaluateShipRemittanceDraft({ channel: "courier", rawAmount: "0.99", walletCopper: 5000 });

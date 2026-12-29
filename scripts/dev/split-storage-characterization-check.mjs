@@ -12,6 +12,8 @@ import { DEFAULT_SKYHOLD_DATA } from "../data/defaults/default-skyhold-data.js";
 import { COMMIT_SCOPES, prepareSkyholdCommit } from "../data/commit-preparation.js";
 import { normalizeSkyholdData } from "../data/normalizers.js";
 import { createSkyholdSplitStorage } from "../data/split-storage.js";
+import { SkyholdData, handleSkyholdSocketPayload } from "../data/store.js";
+import { createStorageOperationExecutor } from "../apps/storage-operation-executor.js";
 import { UNSUPPORTED_WORLD_DATA } from "../data/storage-format.js";
 import { inspectStorageCommit, makeStorageCommitMeta, stableDataHash } from "../data/storage-commit.js";
 import { clone } from "../data/utils.js";
@@ -144,16 +146,82 @@ async function checkUnsupportedWorldData(current) {
   const empty = settingsHarness({ meta: {}, holdings: [], catalog: {} }, { legacy: {} });
   const fresh = createSkyholdSplitStorage({ settings: empty.settings });
   const world = fresh.getData();
+  assert.equal(fresh.getStorageStatus().writable, true);
+  assert.equal(world.meta.revision, 0);
+  world.meta.revision = 1;
   assert.equal(world.meta.schemaVersion, 75);
   assert.equal(world.meta.templateCatalogVersion, 22);
   assert.deepEqual(empty.writes, [], "Reading a fresh world must not write settings");
   await fresh.persistData(world);
+  assert.equal(empty.values.get(SETTING_META).revision, 1);
   assert.equal(empty.values.get(SETTING_META).schemaVersion, 75);
   assert.equal(empty.values.get(SETTING_META).templateCatalogVersion, 22);
   cached.values.set(SETTING_META, oldSchema.meta);
   assert.throws(() => storage.getData(), { code: UNSUPPORTED_WORLD_DATA }, "An old format must invalidate an otherwise matching cache token");
   await assert.rejects(() => storage.persistData(current), { code: UNSUPPORTED_WORLD_DATA });
   assert.deepEqual(cached.writes, []);
+}
+
+async function checkUnverifiedFallback() {
+  const legacy = committedRoot({ revision: 10, holdingName: "Old" });
+  const fixture = settingsHarness(committedRoot({ revision: 25 }), { legacy });
+  const storage = createSkyholdSplitStorage({ settings: fixture.settings });
+  const original = { game: globalThis.game, Hooks: globalThis.Hooks, ui: globalThis.ui };
+  const gm = { id: "gm", active: true, isGM: true };
+  const warnings = [];
+  try {
+    const replies = [];
+    globalThis.game = { settings: fixture.settings, user: gm, users: { contents: [gm, { id: "player", isGM: false }] },
+      socket: { emit: (_channel, payload) => replies.push(payload) } };
+    globalThis.Hooks = { callAll() {} };
+    globalThis.ui = { notifications: { warn: (...args) => warnings.push(args) } };
+    assert.equal(SkyholdData.get().meta.revision, 25);
+    fixture.values.get(SETTING_CATALOG).buildings[0].name = "Corrupt";
+    const snapshot = storage.getData();
+    assert.equal(snapshot.meta.revision, 10);
+    assert.equal(storage.getDataView().holdings[0].name, "Old");
+    assert.deepEqual(storage.getStorageStatus(), { mode: "legacy-fallback", writable: false, unverified: true,
+      splitRevision: 25, legacyRevision: 10, effectiveRevision: 10, reason: "catalog-hash-mismatch", writeId: "fixture-25" });
+    const blocked = (error) => error?.retryable === false
+      && /25.*10.*hash-mismatch.*restoreRollbackSnapshot/.test(String(error?.message))
+      && error?.userMessage === undefined
+      && error?.playerMessage === "Сохранение временно заблокировано: ГМу необходимо проверить целостность данных хранилища.";
+    let calls = 0;
+    const updater = () => { calls += 1; };
+    for (const scope of ["both", "holdings", "catalog"]) {
+      await assert.rejects(storage.persistData(snapshot, { scope }), blocked);
+      await assert.rejects(SkyholdData.transaction(updater, { scope }), blocked);
+    }
+    assert.equal(SkyholdData.getStorageStatus().writable, false);
+    assert.equal(SkyholdData.getStorageStatus({ verify: true }).mode, "legacy-fallback");
+    assert.ok(Object.isFrozen(SkyholdData.getStorageStatus()));
+    await assert.rejects(SkyholdData.set(snapshot), blocked);
+    const holdingId = snapshot.holdings[0].id;
+    await assert.rejects(SkyholdData.updateHolding(holdingId, updater), blocked);
+    const execute = createStorageOperationExecutor({ getUser: () => gm, getActor: updater,
+      logic: { _withdrawResourceToActor: updater }, updateHolding: SkyholdData.updateHolding.bind(SkyholdData) });
+    await assert.rejects(execute({ type: "withdrawResource", operationId: "blocked-transfer", holdingId,
+      actorId: "actor-1", resourceId: "wood", qty: 1 }, { userId: gm.id }), blocked);
+    assert.equal(calls, 0);
+    assert.equal(warnings.length, 2, "one persistent warning per independent storage instance");
+    assert.equal(warnings[1][1].permanent, true);
+    await assert.rejects(storage.persistData(snapshot, { isGM: false }), { retryable: false,
+      message: "Сохранение временно заблокировано: ГМу необходимо проверить целостность данных хранилища." });
+    await handleSkyholdSocketPayload({ type: "playerDataPatchRequest", userId: "player", targetGmId: gm.id,
+      operationId: "blocked-patch", requestId: "blocked-patch", expectedRevision: 10, patch: { baseRevision: 10 } }, "player");
+    assert.equal(replies[0].command.retryable, false);
+    assert.equal(replies[0].command.message, "Сохранение временно заблокировано: ГМу необходимо проверить целостность данных хранилища.");
+    assert.equal((await SkyholdData.restoreRollbackSnapshot({ expectedDataHash: "stale" })).ok, false);
+    assert.deepEqual(fixture.writes, []);
+    const restored = await SkyholdData.restoreRollbackSnapshot({ expectedDataHash: stableDataHash(legacy) });
+    assert.equal(restored.ok, true);
+    assert.equal(SkyholdData.getStorageStatus().mode, "healthy");
+    assert.equal(SkyholdData.getStorageStatus().writable, true);
+    await SkyholdData.updateHolding(holdingId, (holding) => { holding.name = "After recovery"; });
+    assert.equal(storage.getData().holdings[0].name, "After recovery");
+  } finally {
+    Object.assign(globalThis, original);
+  }
 }
 
 /** Checks partition caching, write scopes and coherent metadata recovery using settings fixtures with injected write failures. */
@@ -163,6 +231,7 @@ export async function checkSplitStorageCharacterization() {
   try {
     const initial = committedRoot({ revision: 7 });
     await checkUnsupportedWorldData(initial);
+    await checkUnverifiedFallback();
     const harness = settingsHarness(initial);
     const storage = createSkyholdSplitStorage({ settings: harness.settings });
     const first = storage.getData();
@@ -335,6 +404,8 @@ export async function checkSplitStorageCharacterization() {
     });
     const forwardStorage = createSkyholdSplitStorage({ settings: forwardHarness.settings });
     const forwardRecovered = forwardStorage.getDataView();
+    assert.equal(forwardStorage.getStorageStatus().mode, "recovered-forward");
+    assert.equal(forwardStorage.getStorageStatus().writable, true);
     assert.equal(forwardRecovered.meta.revision, 21, "a completed single partition payload must recover forward after an interrupted final meta write");
     assert.equal(forwardRecovered.holdings[0].name, "After interrupted write", "forward recovery must retain the fully written target partition");
     forwardStorage.resetMetrics();
@@ -345,6 +416,8 @@ export async function checkSplitStorageCharacterization() {
     assert.deepEqual(forwardHarness.writes, [], "reading a recovered commit must not write a marker");
     forwardHarness.values.set(SETTING_HOLDINGS, clone(recoveryPrevious.holdings));
     const revalidated = forwardStorage.getDataView();
+    assert.equal(forwardStorage.getStorageStatus().mode, "recovered-rollback");
+    assert.equal(forwardStorage.getStorageStatus().writable, true);
     assert.equal(revalidated.meta.revision, 20, "a change under the same pending marker must fall back to the coherent previous revision");
     assert.equal(revalidated.holdings[0].name, "Before interrupted write");
     forwardHarness.values.set(SETTING_HOLDINGS, clone(recoveryNext.holdings));
@@ -497,6 +570,8 @@ export async function checkSplitStorageCharacterization() {
     const legacyHarness = settingsHarness(defaultSplit, { legacy: legacyRoot });
     const legacyStorage = createSkyholdSplitStorage({ settings: legacyHarness.settings });
     const migratedLegacy = legacyStorage.getData();
+    assert.equal(legacyStorage.getStorageStatus().mode, "legacy-hydration");
+    assert.equal(legacyStorage.getStorageStatus().writable, true);
     assert.equal(migratedLegacy.holdings[0].name, "Legacy source", "a newer legacy root must remain readable before split hydration");
     migratedLegacy.meta.revision = 31;
     migratedLegacy.holdings[0].name = "Hydrated split";

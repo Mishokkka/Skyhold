@@ -13,6 +13,7 @@ function failure(code, message, revision = null) {
 
 /** All GM commits share the authority client's existing player/GM write queue. */
 export function createGmWriteAuthority({ getData, enqueueWrite, persistData, notifyChanged,
+  assertStorageWritable = () => {}, verifyRecovery = () => false,
   user = () => globalThis.game?.user,
   authority = () => activeSkyholdGm() ?? globalThis.game?.user,
   sender = socketSender,
@@ -38,12 +39,16 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
       || !Array.isArray(request.data?.holdings) || !request.data?.catalog) {
       throw failure(COMMAND_ERROR.INVALID, "Некорректный GM-коммит.");
     }
-    const signature = stableDataHash([request.userId, request.expectedRevision, request.scope, request.forceRollbackSnapshot, request.data]);
+    const signature = stableDataHash([request.userId, request.expectedRevision, request.scope, request.forceRollbackSnapshot, request.recoveryHash, request.data]);
     const prior = completed.get(request.operationId);
     if (prior) {
       if (prior.signature !== signature) throw failure(COMMAND_ERROR.CONFLICT, "ID коммита уже использован другим изменением.");
       return prior.receipt;
     }
+    const allowUnverifiedRecovery = Boolean(request.recoveryHash && request.scope === "both"
+      && request.forceRollbackSnapshot && verifyRecovery(request.recoveryHash));
+    if (request.recoveryHash && !allowUnverifiedRecovery) throw failure(COMMAND_ERROR.INVALID, "Резервная копия изменилась. Проверьте её повторно.");
+    assertStorageWritable({ allowUnverifiedRecovery });
     const current = getData();
     const revision = Math.max(0, Number(current?.meta?.revision) || 0);
     if (revision !== request.expectedRevision) {
@@ -51,6 +56,7 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
     }
     assertNoNewEntityCollisions(current, request.data);
     const result = await persistData(request.data, { normalized: true, scope: normalizeCommitScope(request.scope),
+      allowUnverifiedRecovery,
       forceRollbackSnapshot: Boolean(request.forceRollbackSnapshot), withStatus: true });
     const receipt = { meta: result.data.meta, changed: result.changed };
     completed.set(request.operationId, { signature, receipt });
@@ -69,10 +75,10 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
    * @param {object} [options={}] Commit scope, base revision, rollback snapshot and authority locality.
    * @returns {Promise<object>} Draft with acknowledged metadata; rejects on conflict or transport failure.
    */
-  function requestCommit(data, { scope, baseRevision, forceRollbackSnapshot = false, localAuthority = false } = {}) {
+  function requestCommit(data, { scope, baseRevision, forceRollbackSnapshot = false, localAuthority = false, recoveryHash = "" } = {}) {
     if (!user()?.isGM) return Promise.reject(failure(COMMAND_ERROR.FORBIDDEN, "GM-коммит недоступен игроку."));
     const request = { operationId: makeId("gm-commit", 20), userId: user().id, data,
-      scope: normalizeCommitScope(scope), expectedRevision: baseRevision, forceRollbackSnapshot };
+      scope: normalizeCommitScope(scope), expectedRevision: baseRevision, forceRollbackSnapshot, recoveryHash };
     // Called from a transaction already holding this client's queue: never enqueue twice.
     if (localAuthority || authority()?.id === user().id) return commitLocal(request).then((receipt) => ({ ...data, meta: receipt.meta }));
     if (!socket()?.emit || !authority()?.isGM) {

@@ -214,7 +214,7 @@ export function createWorkforceSocketApi({ store, writeTimeoutMs = 8000 }) {
       result = await executeWorkforcePlan(payload.operation, { senderId, store });
       command = commandSuccess({ operationId: payload.operationId, revision: result.revision });
     } catch (error) {
-      command = commandFailure({ operationId: payload.operationId, code: error.code, message: error.message,
+      command = commandFailure({ operationId: payload.operationId, code: error.code, message: error.playerMessage ?? error.userMessage ?? error.message,
         revision: error.revision, retryable: error.retryable });
     }
     game.socket?.emit?.(CHANNEL, { type: RESPONSE, requestId: payload.requestId,
