@@ -134,7 +134,7 @@ function main() {
   const active = activeCssFiles();
   const includeAll = process.argv.includes("--all");
   const strict = process.argv.includes("--strict");
-  const cssFiles = includeAll ? allCssFiles : allCssFiles.filter((file) => active.has(file));
+  const cascadeCssFiles = includeAll ? allCssFiles : allCssFiles.filter((file) => active.has(file));
   const inactiveCssFiles = allCssFiles.filter((file) => !active.has(file));
   const nonCssFiles = walk(root, (file) => /\.(js|mjs|hbs|json|md)$/.test(file));
 
@@ -146,7 +146,9 @@ function main() {
   const exactRules = new Map();
   const cssClasses = new Set();
 
-  for (const file of cssFiles) {
+  // Always enforce hygiene (!important, line budget, same-file exact duplicates)
+  // across every CSS file in styles/, independent of active-cascade analysis.
+  for (const file of allCssFiles) {
     const text = readFileSync(file, "utf8");
     const lines = text.split(/\r?\n/).length;
     const important = (text.match(/!important/g) ?? []).length;
@@ -159,7 +161,10 @@ function main() {
       if (seenInFile.has(rule)) sameFileDuplicates.push({ file: rel(file), rule });
       seenInFile.add(rule);
     }
+  }
 
+  for (const file of cascadeCssFiles) {
+    const text = readFileSync(file, "utf8");
     for (const className of extractClassNames(text)) cssClasses.add(className);
 
     for (const rule of extractRules(text)) {
@@ -199,8 +204,8 @@ function main() {
 
   console.log("FBL Skyhold CSS audit");
   console.log("=====================");
-  console.log(`Scope: ${includeAll ? "all CSS files" : "manifest plus lazy runtime cascades"}`);
-  console.log(`CSS files: ${cssFiles.length}${includeAll ? "" : ` active, ${inactiveCssFiles.length} inactive/archive`}`);
+  console.log(`Scope: ${includeAll ? "all CSS files" : "all CSS files for hygiene; manifest plus lazy runtime cascades for cross-file/unused analysis"}`);
+  console.log(`CSS files: ${cascadeCssFiles.length}${includeAll ? "" : ` active, ${inactiveCssFiles.length} inactive/archive`} (${allCssFiles.length} total)`);
   console.log(`!important total: ${totalImportant}`);
   console.log(`CSS files over ${MAX_CSS_FILE_LINES} lines: ${oversizedFiles.length}`);
   console.log(`Exact duplicate rules within a file: ${sameFileDuplicates.length}`);

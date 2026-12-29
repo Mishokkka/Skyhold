@@ -49,6 +49,29 @@ function resolveScopeValues(node) {
   return null;
 }
 
+function extractEqualityPredicate(node) {
+  if (node?.type !== "BinaryExpression" || !["===", "!=="].includes(node.operator)) return null;
+  if (node.left?.type === "Identifier" && node.right?.type === "Literal") {
+    return { operator: node.operator, identifier: node.left.name, literal: node.right.value };
+  }
+  if (node.right?.type === "Identifier" && node.left?.type === "Literal") {
+    return { operator: node.operator, identifier: node.right.name, literal: node.left.value };
+  }
+  return null;
+}
+
+function extractConditionalDescriptor(node) {
+  if (node?.type !== "ConditionalExpression") return null;
+  const consequent = resolveScopeValues(node.consequent);
+  const alternate = resolveScopeValues(node.alternate);
+  if (!consequent || !alternate) return null;
+  return {
+    test: extractEqualityPredicate(node.test),
+    consequent: [...consequent].sort(),
+    alternate: [...alternate].sort()
+  };
+}
+
 function objectProperty(optionsNode, name) {
   if (optionsNode?.type !== "ObjectExpression") return null;
   return optionsNode.properties.find((property) => property?.type === "Property"
@@ -87,7 +110,7 @@ export function checkTransactionScopeCharacterization() {
         file: activeFile,
         reason: extractReasonDescriptor(node.arguments[1]),
         scopes: [...scopes].sort(),
-        conditional: property.value.type === "ConditionalExpression"
+        conditional: extractConditionalDescriptor(property.value)
       });
     }
   });
@@ -133,8 +156,15 @@ export function checkTransactionScopeCharacterization() {
     "region deletion must retain both-partition scope because it rewrites holding references"
   );
   assert.ok(
-    findCallsite("scripts/apps/editors/country-hub-app.js", (entry) => entry.reason.prefix === "region-catalog:" && entry.conditional && entry.scopes.join(",") === "both,catalog"),
-    "region id changes must retain conditional both-partition scope"
+    findCallsite("scripts/apps/editors/country-hub-app.js", (entry) => {
+      if (entry.reason.prefix !== "region-catalog:" || !entry.conditional?.test) return false;
+      const { test, consequent, alternate } = entry.conditional;
+      if (test.identifier !== "key" || test.literal !== "value") return false;
+      return test.operator === "==="
+        ? consequent.join(",") === "both" && alternate.join(",") === "catalog"
+        : consequent.join(",") === "catalog" && alternate.join(",") === "both";
+    }),
+    "region id changes (key === 'value') must map strictly to both-partition scope and other fields to catalog"
   );
 
   return { transactionCount };

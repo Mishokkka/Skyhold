@@ -648,16 +648,116 @@ function checkCheckboxRenderingStability() {
   assert.match(massCombat, /fbls-battle-check input\[type="checkbox"\]:checked[\s\S]{0,500}data:image\/svg\+xml/, "mass combat must locally own the visible checked mark");
 }
 
+const astLinter = new Linter({ configType: "flat" });
+
+function parseModuleAst(source, filename = "module.js") {
+  let program = null;
+  const messages = astLinter.verify(source, [{
+    languageOptions: { ecmaVersion: "latest", sourceType: "module" },
+    plugins: {
+      skyhold: {
+        rules: {
+          "capture-ast": {
+            create: () => ({
+              Program(node) {
+                program = node;
+              }
+            })
+          }
+        }
+      }
+    },
+    rules: { "skyhold/capture-ast": "error" }
+  }], { filename });
+  const fatal = messages.find((message) => message.fatal);
+  assert.equal(fatal, undefined, `Failed to parse ${filename}: ${fatal?.message ?? ""}`);
+  assert.ok(program, `AST missing for ${filename}`);
+  return program;
+}
+
+function walkAst(node, visitor, ancestors = []) {
+  if (!node || typeof node !== "object") return;
+  visitor(node, ancestors);
+  const nextAncestors = [...ancestors, node];
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "parent" || key === "loc" || key === "range" || key === "tokens" || key === "comments") continue;
+    if (Array.isArray(value)) {
+      for (const child of value) {
+        if (child && typeof child.type === "string") walkAst(child, visitor, nextAncestors);
+      }
+    } else if (value && typeof value.type === "string") {
+      walkAst(value, visitor, nextAncestors);
+    }
+  }
+}
+
+function findAstNode(ast, predicate) {
+  let found = null;
+  walkAst(ast, (node, ancestors) => {
+    if (!found && predicate(node, ancestors)) found = node;
+  });
+  return found;
+}
+
+function astCalls(rootNode) {
+  const calls = [];
+  walkAst(rootNode, (node, ancestors) => {
+    if (node.type === "CallExpression") calls.push({ node, ancestors });
+  });
+  return calls;
+}
+
+function isMemberProperty(node, propertyName) {
+  const member = node?.type === "ChainExpression" ? node.expression : node;
+  return member?.type === "MemberExpression"
+    && member.computed !== true
+    && member.property?.type === "Identifier"
+    && member.property.name === propertyName;
+}
+
+function isCalleeNamed(callee, name) {
+  const target = callee?.type === "ChainExpression" ? callee.expression : callee;
+  return (target?.type === "Identifier" && target.name === name) || isMemberProperty(target, name);
+}
+
+function isThisMethodCall(callee, methodName) {
+  const target = callee?.type === "ChainExpression" ? callee.expression : callee;
+  return isMemberProperty(target, methodName) && target.object?.type === "ThisExpression";
+}
+
+function findClassMethodAst(ast, className, methodName, label) {
+  const classNode = findAstNode(ast, (node) => node.type === "ClassDeclaration" && node.id?.name === className);
+  assert.ok(classNode, `Missing class ${className} for ${label}`);
+  const methodNode = findAstNode(classNode.body, (node) => node.type === "MethodDefinition"
+    && node.computed !== true
+    && node.key?.name === methodName);
+  assert.ok(methodNode, `Missing method ${className}.${methodName} for ${label}`);
+  return methodNode;
+}
+
+function findObjectPropertyAst(ast, propertyName, label) {
+  const propNode = findAstNode(ast, (node) => node.type === "Property"
+    && node.computed !== true
+    && (node.key?.name === propertyName || node.key?.value === propertyName));
+  assert.ok(propNode, `Missing property ${propertyName} for ${label}`);
+  return propNode;
+}
+
 function checkSettlementSeasonBoundaries() {
   const app = readFileSync(path.join(root, "scripts/apps/skyhold-app.js"), "utf8");
   const economy = readFileSync(path.join(root, "scripts/apps/domains/finance/economy-domain.js"), "utf8");
   const production = readFileSync(path.join(root, "scripts/engines/production/cycle.js"), "utf8");
   assert.match(app, /getCalendariaSeasonSnapshot\(lastDateTime,\s*lastText\)/, "Skyhold header season must use the settlement last-update date");
   assert.doesNotMatch(app, /_calendarSeasonText\(snapshot\.season\)/, "Skyhold header must not display the current world season as settlement season");
-  const seasonResolverBody = methodBody(economy, "seasonAtQd:", "seasonAtQd in economy-domain.js");
-  assert.match(seasonResolverBody, /calendar\.lastDateTime/, "economy production season must start from the settlement last-update date");
-  assert.match(seasonResolverBody, /addCalendariaQd\(/, "economy production season must advance settlement date per QD");
-  assert.match(seasonResolverBody, /getCalendariaSeasonSnapshot\(/, "economy production season must resolve season snapshot for the settlement date");
+  const economyAst = parseModuleAst(economy, "scripts/apps/domains/finance/economy-domain.js");
+  const seasonResolver = findObjectPropertyAst(economyAst, "seasonAtQd", "seasonAtQd in economy-domain.js");
+  assert.ok(
+    findAstNode(seasonResolver.value, (node) => isMemberProperty(node, "lastDateTime") && node.object?.type === "Identifier" && node.object.name === "calendar"),
+    "economy production season must start from the settlement last-update date"
+  );
+  const seasonCalls = astCalls(seasonResolver.value);
+  assert.ok(seasonCalls.some(({ node }) => isCalleeNamed(node.callee, "addCalendariaQd")), "economy production season must advance settlement date per QD");
+  assert.ok(seasonCalls.some(({ node }) => isCalleeNamed(node.callee, "getCalendariaSeasonSnapshot")), "economy production season must resolve season snapshot for the settlement date");
   assert.match(production, /deps\.seasonAtQd\(currentQd\)/, "v74 production cycle must resolve season for the settlement date at each step");
 }
 
@@ -753,7 +853,7 @@ function checkCurrentCssOwnerSplit() {
     assert.ok(audio.includes(selector), `Audio track editor must retain ${selector}`);
   }
   const toolbar = readFileSync(path.join(root, "styles/parts/current/skyhold-current-building-toolbar.css"), "utf8");
-  assert.ok(toolbar.includes(".fbls-buildings-panel.compact-buildings"), "building toolbar CSS owner must keep compact-buildings layout rules");
+  assert.match(toolbar, /\.fbls-buildings-panel\.compact-buildings\s*\{[^}]*\bgap\s*:/, "building toolbar CSS owner must declare compact-buildings gap layout rules");
 
   const ownership = readFileSync(path.join(root, "styles/README.md"), "utf8");
   for (const filename of orderedImports.map(file => path.basename(file))) {
@@ -892,12 +992,24 @@ async function checkExternalRerenderCharacterization() {
   const uniqueBuildingSource = readFileSync(path.join(root, "scripts/apps/unique-buildings/base-app.js"), "utf8");
   const buildingEventsSource = readFileSync(path.join(root, "scripts/apps/domains/events/building-events.js"), "utf8");
 
-  // Behavioral tests for window-focus-keeper instead of internal source-regex mirrors.
+  // Behavioral tests for window-focus-keeper (including WeakRef retention and GC release).
   const originalDocument = globalThis.document;
   const originalDateNow = Date.now;
+  const originalWeakRef = globalThis.WeakRef;
   let fakeNow = 10_000;
   try {
     Date.now = () => fakeNow;
+    const trackedWeakRefs = [];
+    globalThis.WeakRef = class TrackingWeakRef {
+      constructor(target) {
+        this._target = target;
+        this._collected = false;
+        trackedWeakRefs.push(this);
+      }
+      deref() {
+        return this._collected ? undefined : this._target;
+      }
+    };
     const managerFrame = { isConnected: true, style: { zIndex: "110" } };
     const secondaryFrame = { isConnected: true, style: { zIndex: "100" } };
     const secondaryWindow = {
@@ -925,7 +1037,12 @@ async function checkExternalRerenderCharacterization() {
 
     const remembered = focusKeeper.rememberProtectedSkyholdWindow(secondaryButton);
     assert.equal(remembered?.frame, secondaryFrame, "protected secondary windows must be remembered");
+    assert.ok(trackedWeakRefs.length >= 2, "focus keeper must hold protected window elements via WeakRef instead of strong references");
     assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 })?.frame, secondaryFrame, "connected recent secondary window must stay protected");
+    trackedWeakRefs.forEach((ref) => { ref._collected = true; });
+    assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null, "garbage-collected protected window references must be released cleanly");
+
+    focusKeeper.rememberProtectedSkyholdWindow(secondaryButton);
     fakeNow += 6000;
     assert.equal(focusKeeper.getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null, "expired protected window must be released");
 
@@ -947,12 +1064,19 @@ async function checkExternalRerenderCharacterization() {
     assert.equal(focusedCount, 1);
   } finally {
     focusKeeper.forgetProtectedSkyholdWindow();
+    globalThis.WeakRef = originalWeakRef;
     globalThis.document = originalDocument;
     Date.now = originalDateNow;
   }
 
-  const windowFrameOnClose = methodBody(windowFrameSource, "async _onClose(", "_onClose in window-frame.js");
-  assert.match(windowFrameOnClose, /finally\s*\{[\s\S]*forgetProtectedSkyholdWindow\(/, "secondary window close must forget its protected frame even when no manager render was pending");
+  const windowFrameAst = parseModuleAst(windowFrameSource, "scripts/apps/common/window-frame.js");
+  const windowFrameOnClose = findAstNode(windowFrameAst, (node) => node.type === "MethodDefinition" && node.key?.name === "_onClose");
+  assert.ok(windowFrameOnClose, "window-frame mixin must define _onClose");
+  assert.ok(
+    findAstNode(windowFrameOnClose.value, (node) => node.type === "TryStatement" && node.finalizer
+      && astCalls(node.finalizer).some(({ node: call }) => isCalleeNamed(call.callee, "forgetProtectedSkyholdWindow"))),
+    "secondary window close must forget its protected frame in finally even when no manager render was pending"
+  );
   assert.match(tendaySource, /focusApplicationContent\(this,/, "tenday window must claim initial focus through the shared focus helper");
   assert.match(uniqueBuildingSource, /manager\?\._pendingExternalRerender/, "unique building close must refresh the manager only when an update was deferred");
   assert.match(uniqueBuildingSource, /requestSkyholdAppRender\(\{\s*deferForActiveWindow:\s*false\s*\}\)/, "unique building close must flush deferred manager rerenders");
@@ -961,9 +1085,28 @@ async function checkExternalRerenderCharacterization() {
   assert.match(appSource, /focusedOtherWindow\s*\|\|\s*\(activeControl && !isBuildingsFilter\)/, "external manager rerenders must defer while another window or an editable control is active");
   assert.match(appSource, /addEventListener\("pointerdown"/, "pending external data must listen for deliberate pointer return to the manager surface");
   assert.match(appSource, /_pendingExternalRerender/, "manager must track deferred external rerenders");
-  assert.match(mainSource, /Hooks\.on\("fblSkyholdDataChanged"/, "main bootstrap must subscribe to fblSkyholdDataChanged");
-  assert.match(mainSource, /rerenderSkyhold\(\)/, "remote data changes must route through the manager's defer-or-render policy");
-  assert.doesNotMatch(mainSource, /active\?\.closest\?\.\("\.fbl-skyhold-app"\)[\s\S]{0,100}return/, "the global hook must not silently discard manager updates while a player is editing");
+
+  const mainAst = parseModuleAst(mainSource, "scripts/main.js");
+  const dataChangedHook = findAstNode(mainAst, (node) => node.type === "CallExpression"
+    && isMemberProperty(node.callee, "on")
+    && node.callee.object?.name === "Hooks"
+    && node.arguments[0]?.type === "Literal"
+    && node.arguments[0].value === "fblSkyholdDataChanged");
+  assert.ok(dataChangedHook && dataChangedHook.arguments[1], "main bootstrap must register a Hooks.on('fblSkyholdDataChanged') listener");
+  const dataChangedCallback = dataChangedHook.arguments[1];
+  assert.ok(
+    astCalls(dataChangedCallback).some(({ node }) => node.callee?.type === "Identifier" && node.callee.name === "rerenderSkyhold"),
+    "fblSkyholdDataChanged hook callback must invoke rerenderSkyhold() directly"
+  );
+  assert.equal(
+    findAstNode(dataChangedCallback, (node) => node.type === "IfStatement"
+      && Boolean(findAstNode(node.test, (testNode) => testNode.type === "CallExpression"
+        && isMemberProperty(testNode.callee, "closest")
+        && testNode.arguments[0]?.value === ".fbl-skyhold-app"))
+      && Boolean(findAstNode(node.consequent, (consNode) => consNode.type === "ReturnStatement"))),
+    null,
+    "fblSkyholdDataChanged hook callback must not silently discard manager updates while a player is editing"
+  );
 }
 
 function checkResidentInputHotPath() {
@@ -972,10 +1115,23 @@ function checkResidentInputHotPath() {
   const inputGuardSource = readFileSync(path.join(root, "scripts/utils/input-guards.js"), "utf8");
   assert.match(uiDomainSource, /textareaSanitizeOnInput:\s*false/, "manager textareas must defer full-block sanitation until commit/change");
   assert.match(inputGuardSource, /textareaSanitizeOnInput\s*\?\s*"input"\s*:\s*"change"/, "input guard must preserve opt-in immediate sanitation for existing editors");
-  const scheduleBody = methodBody(appSource, "_scheduleResidentAppearanceTextarea(", "_scheduleResidentAppearanceTextarea in skyhold-app.js");
-  assert.match(scheduleBody, /requestAnimationFrame\(/, "resident appearance autosize must coalesce layout work to one animation frame");
-  const closeBody = methodBody(appSource, "async _onClose(", "_onClose in skyhold-app.js");
-  assert.match(closeBody, /cancelAnimationFrame\?\.\(this\._residentAppearanceInputFrame\)/, "resident appearance input frame must be cancelled on close");
+
+  const appAst = parseModuleAst(appSource, "scripts/apps/skyhold-app.js");
+  assert.ok(
+    astCalls(appAst).some(({ node }) => isThisMethodCall(node.callee, "_scheduleResidentAppearanceTextarea")),
+    "resident appearance input handler must invoke this._scheduleResidentAppearanceTextarea(...)"
+  );
+  const schedulerMethod = findClassMethodAst(appAst, "SkyholdApp", "_scheduleResidentAppearanceTextarea", "resident appearance scheduler");
+  assert.ok(
+    astCalls(schedulerMethod.value).some(({ node }) => isCalleeNamed(node.callee, "requestAnimationFrame")),
+    "resident appearance autosize must coalesce layout work to one animation frame"
+  );
+  const closeMethod = findClassMethodAst(appAst, "SkyholdApp", "_onClose", "SkyholdApp._onClose");
+  assert.ok(
+    astCalls(closeMethod.value).some(({ node }) => isCalleeNamed(node.callee, "cancelAnimationFrame")
+      && node.arguments.some((arg) => isMemberProperty(arg, "_residentAppearanceInputFrame") && arg.object?.type === "ThisExpression")),
+    "resident appearance input frame must be cancelled on close"
+  );
 }
 
 async function checkBuildingAudioTrackCharacterization() {
@@ -1024,16 +1180,65 @@ function checkEditorDelegatedBindings() {
   const consumers = [
     {
       file: "scripts/apps/editors/crew-editor.js",
-      actionMap: "CREW_EDITOR_ACTIONS"
+      className: "SkyholdCrewEditor",
+      actionMap: "CREW_EDITOR_ACTIONS",
+      changeBindings: [
+        { selector: "[data-field]", handler: "_onFieldChange" },
+        { selector: "[data-crew-slot]", handler: "_onCrewSlotChange" },
+        { selector: "[data-suitable-type-add-field]", handler: "_onSuitableTypeAddChange" }
+      ]
     }
   ];
 
   for (const consumer of consumers) {
     const source = readFileSync(path.join(root, consumer.file), "utf8");
+    const ast = parseModuleAst(source, consumer.file);
+    const onRender = findClassMethodAst(ast, consumer.className, "_onRender", `${consumer.className}._onRender`);
+    const onClose = findClassMethodAst(ast, consumer.className, "_onClose", `${consumer.className}._onClose`);
+    const renderCalls = astCalls(onRender.value);
+
     assert.match(source, /from\s+["'][^"']*common\/delegated-events\.js["']/, `${consumer.file} must use the shared delegated event binder`);
-    assert.match(source, new RegExp(`bindDelegatedActions\\(this,\\s*root,\\s*${consumer.actionMap}\\)`), `${consumer.file} must bind ${consumer.actionMap}`);
-    assert.match(source, /unbindDelegatedActions\(this\)/, `${consumer.file} must abort delegated listeners on close`);
-    assert.doesNotMatch(source, /querySelectorAll\([^)]*data-action[^)]*\)[\s\S]{0,160}addEventListener\("click"/, `${consumer.file} must not bind per-element action clicks`);
+    assert.ok(
+      renderCalls.some(({ node }) => isCalleeNamed(node.callee, "bindDelegatedActions")
+        && node.arguments[2]?.type === "Identifier"
+        && node.arguments[2].name === consumer.actionMap),
+      `${consumer.file} must bind ${consumer.actionMap} in _onRender`
+    );
+    assert.ok(
+      astCalls(onClose.value).some(({ node }) => isCalleeNamed(node.callee, "unbindDelegatedActions")),
+      `${consumer.file} must abort delegated listeners on close`
+    );
+    assert.equal(
+      renderCalls.some(({ node, ancestors }) => isMemberProperty(node.callee, "addEventListener")
+        && node.arguments[0]?.value === "click"
+        && ancestors.some((ancestor) => ancestor.type === "CallExpression"
+          && isMemberProperty(ancestor.callee, "forEach")
+          && Boolean(findAstNode(ancestor.callee.object, (inner) => inner.type === "CallExpression"
+            && isMemberProperty(inner.callee, "querySelectorAll")
+            && String(inner.arguments[0]?.value ?? "").includes("data-action"))))),
+      false,
+      `${consumer.file} must not bind per-element action clicks`
+    );
+
+    for (const { selector, handler } of consumer.changeBindings) {
+      const bound = renderCalls.some(({ node, ancestors }) => {
+        if (!isMemberProperty(node.callee, "addEventListener") || node.arguments[0]?.value !== "change") return false;
+        const callback = node.arguments[1];
+        const callsHandler = Boolean(callback) && astCalls(callback).some(({ node: inner }) => (
+          isThisMethodCall(inner.callee, handler)
+          || (isCalleeNamed(inner.callee, "dispatchDelegatedAction") && inner.arguments.some((arg) => arg?.value === handler))
+        ));
+        if (!callsHandler) return false;
+        const matchedPerElement = ancestors.some((ancestor) => ancestor.type === "CallExpression"
+          && isMemberProperty(ancestor.callee, "forEach")
+          && Boolean(findAstNode(ancestor.callee.object, (inner) => inner.type === "CallExpression"
+            && isMemberProperty(inner.callee, "querySelectorAll")
+            && inner.arguments[0]?.value === selector)));
+        const matchedDelegated = Boolean(findAstNode(callback, (inner) => inner.type === "Literal" && inner.value === selector));
+        return matchedPerElement || matchedDelegated;
+      });
+      assert.ok(bound, `${consumer.file} must bind change listener for ${selector} -> ${handler}`);
+    }
   }
 }
 
@@ -1189,14 +1394,6 @@ function braceBody(text, openIndex, label) {
     }
   }
   throw new Error(`Unclosed object body for ${label}`);
-}
-
-function methodBody(source, signature, label, startOffset = 0) {
-  const signatureIndex = source.indexOf(signature, startOffset);
-  assert.ok(signatureIndex >= 0, `Missing ${label} (${signature})`);
-  const openIndex = source.indexOf("{", signatureIndex + signature.length);
-  assert.ok(openIndex >= 0, `Missing opening brace for ${label}`);
-  return braceBody(source, openIndex, label).body;
 }
 
 function stringMapEntries(file, declarationName, propertyName = "") {
@@ -2435,12 +2632,23 @@ export async function runRepositoryContracts() {
   assert.doesNotMatch(resourceCatalogTemplateSource, /data-resource-path=/, "the catalog list must not render the full resource form inline");
   assert.match(resourceRowTemplateSource, /data-resource-field="img"/, "the dedicated resource editor must own image editing");
   assert.match(resourceRowTemplateSource, /data-resource-field="shelfLifeQd"/, "the dedicated resource editor must expose canonical shelf life in QD");
-  assert.match(resourceCatalogEditorSource, /class SkyholdResourceRowEditor/, "resources must have a dedicated ApplicationV2 editor");
-  const resourceRowClassStart = resourceCatalogEditorSource.indexOf("class SkyholdResourceRowEditor");
-  const resourceRowFieldChangeBody = methodBody(resourceCatalogEditorSource, "async _onFieldChange(", "SkyholdResourceRowEditor._onFieldChange", resourceRowClassStart);
-  assert.ok(resourceRowFieldChangeBody.includes("resource-row-editor:field:"), "resource row editor field save must keep its transaction reason");
-  assert.doesNotMatch(resourceRowFieldChangeBody, /\bthis\.requestRender\s*\(/, "saving a resource field must not rerender and move its active editor window");
-  assert.ok(resourceRowFieldChangeBody.includes("requestSkyholdAppRender("), "saving a resource field must refresh the parent Skyhold window");
+  const resourceCatalogAst = parseModuleAst(resourceCatalogEditorSource, "scripts/apps/editors/resource-catalog-editor.js");
+  const resourceRowFieldChange = findClassMethodAst(resourceCatalogAst, "SkyholdResourceRowEditor", "_onFieldChange", "SkyholdResourceRowEditor._onFieldChange");
+  const resourceRowCalls = astCalls(resourceRowFieldChange.value);
+  assert.ok(
+    findAstNode(resourceRowFieldChange.value, (node) => node.type === "TemplateLiteral"
+      && String(node.quasis?.[0]?.value?.cooked ?? "").startsWith("resource-row-editor:field:")),
+    "resource row editor field save must keep its transaction reason"
+  );
+  assert.equal(
+    resourceRowCalls.some(({ node }) => isThisMethodCall(node.callee, "requestRender")),
+    false,
+    "saving a resource field must not rerender and move its active editor window"
+  );
+  assert.ok(
+    resourceRowCalls.some(({ node }) => isCalleeNamed(node.callee, "requestSkyholdAppRender")),
+    "saving a resource field must refresh the parent Skyhold window"
+  );
   assert.match(resourceCatalogTemplateSource, /data-fbls-image-fallback/, "resource catalog images must expose a Font Awesome fallback");
   const marketCatalogTemplateSource = readFileSync(path.join(root, "templates/market-catalog-editor.hbs"), "utf8");
   const eventRowTemplateSource = readFileSync(path.join(root, "templates/random-event-row-editor.hbs"), "utf8");
@@ -2466,10 +2674,22 @@ export async function runRepositoryContracts() {
   assert.match(regionCssSource, /\.fbls-region-transport\s*\{[^}]*grid-template-columns:\s*auto/, "logistics transport cards must keep reset checkboxes inside their grid layout");
   assert.match(regionCssSource, /\.fbls-country-hub-shell\s*\{[^}]*--fbls-surface-0[^}]*--fbls-surface-1/s, "region editor shell must establish an opaque shared surface canvas");
   assert.doesNotMatch(regionCssSource, /\.fbls-country-hub-shell\s*\{[^}]*linear-gradient\([^)]*--fbls-info(?!-soft)/s, "region editor shell must not use a solid status accent as its canvas");
-  const regionFieldChangeBody = methodBody(regionEditorSource, "async _onRegionCatalogFieldChange(", "SkyholdCountryHubApp._onRegionCatalogFieldChange");
-  assert.ok(regionFieldChangeBody.includes("this._syncEditedRegionUi("), "region field writes must patch the open editor DOM in place");
-  const regionRenderCalls = regionFieldChangeBody.split(/\r?\n/).filter((line) => /\bthis\.requestRender\s*\(/.test(line));
-  assert.ok(regionRenderCalls.every((line) => /\.includes\(\s*key\s*\)/.test(line)), "ordinary region field writes must not unconditionally rerender and reset editor scroll");
+  const regionEditorAst = parseModuleAst(regionEditorSource, "scripts/apps/editors/country-hub-app.js");
+  const regionFieldChange = findClassMethodAst(regionEditorAst, "SkyholdCountryHubApp", "_onRegionCatalogFieldChange", "SkyholdCountryHubApp._onRegionCatalogFieldChange");
+  const regionFieldCalls = astCalls(regionFieldChange.value);
+  assert.ok(
+    regionFieldCalls.some(({ node }) => isThisMethodCall(node.callee, "_syncEditedRegionUi")),
+    "region field writes must patch the open editor DOM in place"
+  );
+  const regionRenderCalls = regionFieldCalls.filter(({ node }) => isThisMethodCall(node.callee, "requestRender"));
+  assert.ok(
+    regionRenderCalls.every(({ ancestors }) => ancestors.some((ancestor) => ancestor.type === "IfStatement"
+      && Boolean(findAstNode(ancestor.test, (testNode) => testNode.type === "CallExpression"
+        && isMemberProperty(testNode.callee, "includes")
+        && testNode.arguments[0]?.type === "Identifier"
+        && testNode.arguments[0].name === "key")))),
+    "ordinary region field writes must not unconditionally rerender and reset editor scroll"
+  );
   const contentPackImporterSource = readFileSync(path.join(root, "scripts/apps/editors/content-pack-importer.js"), "utf8");
   const contentPackTemplateSource = readFileSync(path.join(root, "templates/content-pack-importer.hbs"), "utf8");
   const contentPackCssSource = readFileSync(path.join(root, "styles/parts/skyhold-content-pack.css"), "utf8");
