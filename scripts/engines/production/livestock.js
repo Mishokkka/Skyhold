@@ -24,7 +24,9 @@ export function stepLivestockOperation(holding, building, op, {
     .flatMap((row) => availableResourceBatchInventory(row, holding, { compact: false })
       .filter((lot) => !excluded.has(lot.id) && storageExpiresInQd(holding, row, lot.ageQd) > 0))
     .reduce((sum, lot) => sum + lot.qty, 0);
-  const plan = livestockPlan(op, { seasonId, seasonKey, availableFeedUnits, availableWorkQd: workQd, availableCareQd: careQd, elapsedQd: 4 });
+  const periodicCare = (op.profile.careWorkQdPerTenday ?? (op.profile.careWorkQdPerDay * 10)) < 10;
+  const effectiveCareQd = periodicCare ? workQd : careQd;
+  const plan = livestockPlan(op, { seasonId, seasonKey, availableFeedUnits, availableWorkQd: workQd, availableCareQd: effectiveCareQd, elapsedQd: 4 });
   if (plan.feeding.feedConsumed) {
     const payment = reserveProductionInputs(holding, { inputs: [{ resourceId, qty: plan.feeding.feedConsumed }], fuel: [] }, excluded);
     if (!payment) throw new Error("Livestock feed plan no longer matches FIFO stock");
@@ -55,10 +57,14 @@ function applyLivestockTick(op, plan) {
   op.herd = plan.stateAfter;
   op.orders.slaughterQty -= plan.slaughter.appliedQty;
   op.orders.slaughterBreedingMales = Math.min(op.orders.slaughterQty, op.orders.slaughterBreedingMales - plan.slaughter.breedingMales);
+  if (op.orders.slaughterQty <= 0) delete op.orders.allowZeroYieldSlaughter;
   op.orders.shearQty -= plan.wool.shearedHeads;
 }
 
 export function unusedLivestockExtraWork(op, workQd, careQd, result) {
+  if ((op.profile.careWorkQdPerTenday ?? (op.profile.careWorkQdPerDay * 10)) < 10) {
+    return Math.max(0, workQd - result.workQdUsed);
+  }
   return Math.max(0, workQd - result.workQdUsed - Math.max(0, Math.min(careQd, op.profile.careWorkQdPerDay) - (result.care?.workQd ?? 0)));
 }
 
@@ -75,7 +81,8 @@ export function forecastLivestockTenday(raw, { seasonId, seasonKey = seasonId, a
     if (!livestockHeadcount(op.herd)) break;
     if (!op.enabled || !operational) { warnings.add("Уход за стадом остановлен."); break; }
     const total = careQd + extraWorkQd;
-    const plan = livestockPlan(op, { seasonId, seasonKey, availableFeedUnits, availableWorkQd: total, availableCareQd: careQd, elapsedQd: 4 });
+    const periodicCare = (op.profile.careWorkQdPerTenday ?? (op.profile.careWorkQdPerDay * 10)) < 10;
+    const plan = livestockPlan(op, { seasonId, seasonKey, availableFeedUnits, availableWorkQd: total, availableCareQd: periodicCare ? total : careQd, elapsedQd: 4 });
     applyLivestockTick(op, plan);
     availableFeedUnits -= plan.feeding.feedConsumed;
     extraWorkQd = unusedLivestockExtraWork(op, total, careQd, plan);

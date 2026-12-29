@@ -8,6 +8,7 @@ import { assertAvailableEntityId } from "../../data/entity-identity.js";
 import { makeId } from "../../data/utils.js";
 import { BUILTIN_RESOURCE_DEFS } from "../../data/resources/builtin-resources.js";
 import { prepareResourceCatalogEditor } from "../../data/resources/resource-editor.js";
+import { HEAT_TIER_GROUP_IDS, materialGroup } from "../../core/material-groups.js";
 import { normalizeResourceCatalogRow } from "../../core/resources.js";
 import { fieldValue } from "../../core/helpers.js";
 import { requestSkyholdAppRender } from "../registry.js";
@@ -241,6 +242,7 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
     let value = fieldValue(field);
     if (field instanceof HTMLTextAreaElement) value = sanitizeTextBlock(value);
     const oldId = this.resourceId;
+    let heatTierConflict = false;
     const updated = await SkyholdData.transaction((data) => {
       const rows = Array.isArray(data?.catalog?.resources) ? data.catalog.resources : [];
       const index = rows.findIndex((row) => String(row?.id ?? "") === oldId);
@@ -250,7 +252,19 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
         value = assertAvailableEntityId([...rows, ...BUILTIN_RESOURCE_DEFS], value, { current: rows[index] });
         if (value !== oldId) assertResourceCatalogUnused(data, oldId);
       }
+      if (key === "materialGroups") {
+        const parsed = String(value ?? "").split(/[,;\n]/).map((item) => materialGroup(item.trim())?.id ?? item.trim()).filter(Boolean);
+        const tiers = new Set(parsed.filter((item) => HEAT_TIER_GROUP_IDS.includes(item)));
+        const currentTag = normalizeResourceCatalogRow(rows[index]).categoryTag;
+        if (HEAT_TIER_GROUP_IDS.includes(currentTag)) tiers.add(currentTag);
+        heatTierConflict = tiers.size > 1;
+        rows[index].materialGroups = normalizeResourceCatalogRow({ ...rows[index], materialGroups: value }).materialGroups;
+        return true;
+      }
       rows[index][key] = value;
+      if (key === "categoryTag") {
+        rows[index].materialGroups = normalizeResourceCatalogRow(rows[index]).materialGroups;
+      }
       return true;
     }, { reason: `resource-row-editor:field:${key}`, scope: "catalog" }).catch((error) => {
       if (error.code !== "conflict") throw error;
@@ -259,6 +273,9 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
       return false;
     });
     if (!updated) return;
+    if (heatTierConflict) {
+      ui.notifications?.warn?.("Ресурс может иметь только один уровень топлива (heat.wood, heat.coal или heat.liquid); лишние уровни пропущены.");
+    }
     if (key === "id") this.resourceId = String(value ?? "");
     requestSkyholdAppRender();
   }

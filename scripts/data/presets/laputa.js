@@ -11,7 +11,7 @@ export const LAPUTA_IMPORT = {
       status: "Стабильно",
       period: "Дождеход 881 г.П.П.",
       description: "Остров-летяга с поселением игроков. Постройки подтягиваются из актуального каталога шаблонов v22.",
-      publicNotes: "Стартовый состав Лапуты: 12 живых жителей, 9 погибших на кладбище, стройбригада, 15 построенных и 2 строящихся объекта, пастбище с 5 коровами и 1 быком, стартовые запасы и приписанный корабль «Магнифик».",
+      publicNotes: "Стартовый состав Лапуты: 12 живых жителей, 9 погибших на кладбище, стройбригада, 15 построенных и 2 строящихся объекта, пастбище с 5 коровами и 1 быком, стартовые запасы (включая 120 ед. долговечной пищи и 12 ед. корма) и приписанный корабль «Магнифик».",
       population: 12,
       morale: 0,
       moraleBase: 0,
@@ -489,7 +489,10 @@ export const LAPUTA_IMPORT = {
       notes: "",
       resources: [
         { id: "laputa-res-wood", resourceId: "wood", name: "Древесина", qty: 100, unit: "ед.", roomId: "outdoors" },
-        { id: "laputa-res-stone", resourceId: "stone", name: "Камень", qty: 80, unit: "ед.", roomId: "outdoors" }
+        { id: "laputa-res-stone", resourceId: "stone", name: "Камень", qty: 80, unit: "ед.", roomId: "outdoors" },
+        { id: "laputa-res-preserved-meat", resourceId: "preserved-meat", name: "Белковые заготовки", qty: 60, unit: "ед.", roomId: "outdoors" },
+        { id: "laputa-res-dried-fruit", resourceId: "dried-fruit", name: "Сухофрукты", qty: 60, unit: "ед.", roomId: "outdoors" },
+        { id: "laputa-res-animal-feed", resourceId: "animal-feed", name: "Корм для животных", qty: 12, unit: "ед.", roomId: "outdoors" }
       ]
     },
     gm: {

@@ -1,6 +1,7 @@
 import { controlTier } from "../engines/settlement/control.js";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { materialGroup } from "../core/material-groups.js";
 import { resourceLabel } from "../core/resources.js";
 import { DEFAULT_BUILDING_TEMPLATES, TEMPLATE_CATALOG_VERSION } from "../data/building-templates.js";
 
@@ -101,7 +102,12 @@ function formatStorage(storage) {
 }
 
 function formatIngredients(rows = [], sep = ", ") {
-  return rows.map(({ resourceId, name, qty }) => `${qty} ${safe(resourceId === "custom" ? name : resourceLabel(resourceId))}`).join(sep);
+  return rows.map(({ resourceId, resourceGroup, name, qty }) => {
+    const groupId = resourceGroup || resourceId?.match(/^group:(.+)$/)?.[1];
+    const label = groupId ? (materialGroup(groupId)?.label ?? resourceId)
+      : (resourceId === "custom" ? name : resourceLabel(resourceId));
+    return `${qty} ${safe(label)}`;
+  }).join(sep);
 }
 
 function formatCraft({ recipe }) {
@@ -140,6 +146,7 @@ function formatLivestock(livestock) {
   const details = [];
   if (profile.capacity) details.push(`вмест. ${profile.capacity}`);
   if (profile.headsPerFeedUnit) details.push(`корм 1 ед./${profile.headsPerFeedUnit} гол.`);
+  if (profile.careWorkQdPerTenday && profile.careWorkQdPerTenday !== 10) details.push(`уход ${profile.careWorkQdPerTenday} QD/дес.`);
   if (profile.maturityQd) details.push(`рост ${profile.maturityQd} QD`);
   if (profile.woolPerHead) details.push(`шерсть ${profile.woolPerHead}/гол.`);
   return `вид: ${safe(profile.label || livestock.speciesId)}${details.length ? `; ${details.join(", ")}` : ""}`;

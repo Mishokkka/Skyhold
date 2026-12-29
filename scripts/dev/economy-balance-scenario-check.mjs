@@ -14,7 +14,7 @@ import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { APPROVED_BUILDING_TEMPLATE_ID_BY_NAME } from "../data/building-template-ids.js";
 import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
 import { livestockProfileForSpecies } from "../data/livestock.js";
-import { allResourceDefs, parseResourceCosts } from "../core/resources.js";
+import { allResourceDefs, cheapestResourceForGroup, parseResourceCosts } from "../core/resources.js";
 import { foodRationTarget } from "../engines/economy/food-rations.js";
 import { buildInternalDemandPools, planInternalDemand } from "../engines/economy/internal-demand.js";
 import { planLivestockTenday } from "../engines/economy/livestock.js";
@@ -96,12 +96,9 @@ function price(resourceId) {
 }
 
 function costPrice(cost = {}) {
-  if (!cost.resourceGroup) return price(cost.resourceId);
-  const candidates = calibratedResources
-    .filter((resource) => resource.categoryTag === cost.resourceGroup && !resource.noAutoConsume)
-    .map((resource) => whole(resource.basePriceCopper))
-    .filter((value) => value > 0);
-  return candidates.length ? Math.min(...candidates) : 0;
+  if (!cost.resourceGroup && !String(cost.resourceId ?? "").startsWith("group:")) return price(cost.resourceId);
+  const resolved = cheapestResourceForGroup(cost.resourceGroup || cost.resourceId, { definitions: calibratedResources });
+  return resolved ? whole(resolved.basePriceCopper) : 0;
 }
 
 function loadPoints(resourceId) {
@@ -951,7 +948,7 @@ function exploitFindings({ financeGaps, margins, conflicts, loadStats, survival 
   const localPlantFood = v74ProductionLines(templatesById.get("inn")).some((row) => (
     row.resourceId === "food-vegetables" && row.outputQty > 0
     && parseResourceCosts(row.expenses).some((cost) => cost.resourceId === "vegetables" && cost.qty > 0)
-    && parseResourceCosts(row.expenses).some((cost) => cost.resourceId === "fuel-solid" && cost.qty > 0)
+    && parseResourceCosts(row.expenses).some((cost) => (cost.resourceId === "fuel-solid" || cost.resourceId === "group:heat.wood") && cost.qty > 0)
   ));
   if (!localPlantFood) findings.push({
       severity: "high",
@@ -1124,12 +1121,12 @@ export function checkEconomyBalanceScenario() {
   assert.deepEqual(report.runtimeProductionContract.innPlantFood, {
     outputResourceId: "food-vegetables",
     outputQty: 12,
-    expenses: "vegetables 12, fuel-solid 1"
+    expenses: "vegetables 12, group:heat.wood 2"
   });
   assert.deepEqual(report.runtimeProductionContract.forge, {
     outputResourceId: "iron",
     outputQty: 4,
-    expenses: "iron-ore 4, fuel-solid 1"
+    expenses: "iron-ore 4, group:heat.coal 1"
   });
   const seasonal = report.scenarios.find((row) => row.id === "runtime-seasonal-agriculture");
   assert.equal(seasonal?.field?.personYearsAtNormalRations, 4, "one Field must supply roughly four person-years at 10 food units/tenday");

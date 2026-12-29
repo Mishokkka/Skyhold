@@ -82,7 +82,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
   const targets = buildWorkAllocationTargets(working).filter(visibleAllocation);
   const tasks = targets.map((target) => {
     const building = buildingMap.get(target.buildingId);
-    const state = workforceTaskState(working, target, building);
+    const state = workforceTaskState(working, target, building, { isGM });
     const debt = oldBlockers.buildings[target.sourceId];
     const blocked = debt?.mothballed || debt?.baseDebtCopper > 0 || debt?.operatingByFunction?.operation?.debtCopper > 0
       || debt?.operatingByFunction?.[target.functionId]?.debtCopper > 0;

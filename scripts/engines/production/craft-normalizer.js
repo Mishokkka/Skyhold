@@ -1,3 +1,4 @@
+import { materialGroup } from "../../core/material-groups.js";
 import { normalizedOperationCopy } from "./operation-fields.js";
 import { progressUnits, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
@@ -40,8 +41,10 @@ function bonusRemainder(value) {
 }
 
 function ingredient(row, field) {
+  if (Array.isArray(row?.alternatives) && row.alternatives.length) throw say(`${field}.alternatives`);
   const resourceId = text(row?.resourceId, `${field}.resourceId`);
-  if (field === "output" && reservedKeys.has(resourceId)) throw say("output.resourceId");
+  if (resourceId.startsWith("group:") && !materialGroup(resourceId.slice(6))) throw say(`${field}.resourceGroup`);
+  if (field === "output" && (reservedKeys.has(resourceId) || resourceId.startsWith("group:"))) throw say("output.resourceId");
   const qty = whole(row?.qty, `${field}.qty`, 1);
   const name = resourceId === "custom" ? text(row?.name, `${field}.name`)
     : (row.name ? text(row.name, `${field}.name`) : "");

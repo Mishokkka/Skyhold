@@ -2,6 +2,7 @@ import { resourceLabel } from "../../../core/resources.js";
 import { productionOperationFunctionId } from "../../../data/access-guard.js";
 import { COMMAND_ERROR } from "../../../data/command-result.js";
 import { appendStorageLogEntries } from "../../../data/storage-log.js";
+import { livestockHasSlaughterYield } from "../../../engines/economy/livestock.js";
 import { financeBuildingFunctionBlockState } from "../../../engines/economy/finance-obligations.js";
 import { productionSeasonAtQd, startAgricultureSowing } from "../../../engines/production/agriculture.js";
 import { buildingProductionStatus } from "../../../engines/production/building-queries.js";
@@ -52,13 +53,26 @@ export function applyOperationSettings({ holding, building, user }, operationId,
     if (Object.hasOwn(patch, "orders")) {
       exactFields(patch.orders, policy.livestockOrders);
       for (const [field, value] of Object.entries(patch.orders)) whole(value, field);
+      const requestedSlaughter = Object.hasOwn(patch.orders, "slaughterQty")
+        ? patch.orders.slaughterQty : (op.orders?.slaughterQty ?? 0);
+      const requestedMales = Object.hasOwn(patch.orders, "slaughterBreedingMales")
+        ? patch.orders.slaughterBreedingMales : (op.orders?.slaughterBreedingMales ?? 0);
+      if ((requestedSlaughter > 0 || requestedMales > 0) && !livestockHasSlaughterYield(op.profile) && !user.isGM) {
+        reject("Этот вид скота не даёт мяса, шкур или жира при забое. Продайте или выпустите животных вместо забоя.");
+      }
     }
     for (const [field, choices] of [["feedingMode", ["seasonal", "stored"]], ["feedPriority", ["adults", "young"]]]) {
       if (Object.hasOwn(patch, field)) choice(patch[field], choices, field);
     }
+    const mergedOrders = { ...op.orders, ...patch.orders };
+    if (user.isGM && !livestockHasSlaughterYield(op.profile) && (mergedOrders.slaughterQty ?? 0) > 0) {
+      mergedOrders.allowZeroYieldSlaughter = true;
+    } else if ((mergedOrders.slaughterQty ?? 0) <= 0) {
+      delete mergedOrders.allowZeroYieldSlaughter;
+    }
     let normalized;
     try {
-      normalized = normalizeLivestockOperation({ ...op, ...patch, orders: { ...op.orders, ...patch.orders } });
+      normalized = normalizeLivestockOperation({ ...op, ...patch, orders: mergedOrders });
     } catch (error) {
       if (error instanceof TypeError) reject("Недопустимые параметры заказа скота.");
       throw error;
@@ -77,6 +91,20 @@ export function productionCommand(context) {
   const fields = ["operationId"];
   if (command.action === "configure") {
     exactFields(args, [...fields, "patch"]);
+    const targetOp = building.production.operations.find((row) => row.id === args.operationId);
+    if (targetOp?.kind === "livestock" && user.isGM && !livestockHasSlaughterYield(targetOp.profile)) {
+      const nextSlaughter = Number(args.patch?.orders?.slaughterQty ?? 0);
+      if (Number.isSafeInteger(nextSlaughter) && nextSlaughter > (targetOp.orders?.slaughterQty ?? 0)) {
+        const prompt = confirmation(command, {
+          kind: "zero-yield-slaughter",
+          speciesId: targetOp.speciesId,
+          label: targetOp.profile.label,
+          slaughterQty: nextSlaughter,
+          warning: "Этот вид скота не даёт мяса, шкур или жира. Подтвердить выбраковку?"
+        });
+        if (prompt) return prompt;
+      }
+    }
     return { targets: applyOperationSettings(context, args.operationId, args.patch) };
   }
   const op = building.production.operations.find((row) => row.id === args?.operationId);

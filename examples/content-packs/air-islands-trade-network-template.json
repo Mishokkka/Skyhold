@@ -20982,7 +20982,11 @@
           "raw material Wood",
           "raw material: Wood"
         ],
-        "materialGroups": [],
+        "materialGroups": [
+          "timber",
+          "heat.wood",
+          "fuel.hearth"
+        ],
         "categoryTag": "",
         "marketTags": [
           "construction",
@@ -21264,7 +21268,9 @@
           "редкая древесина",
           "железная древесина"
         ],
-        "materialGroups": [],
+        "materialGroups": [
+          "timber"
+        ],
         "categoryTag": "",
         "marketTags": [
           "construction",
@@ -22896,7 +22902,7 @@
         "itemUuid": "",
         "itemId": "",
         "itemType": "",
-        "basePriceCopper": 9,
+        "basePriceCopper": 7,
         "loadPoints": 1,
         "noAutoConsume": false,
         "shelfLifeQd": 20,
@@ -23994,7 +24000,11 @@
           "raw material Black Coal",
           "raw material: Black Coal"
         ],
-        "materialGroups": [],
+        "materialGroups": [
+          "fuel",
+          "heat.coal",
+          "fuel.hearth"
+        ],
         "categoryTag": "fuel",
         "marketTags": [
           "fuel",
@@ -24036,7 +24046,10 @@
           "китовый жир",
           "рыбий жир"
         ],
-        "materialGroups": [],
+        "materialGroups": [
+          "fuel",
+          "heat.liquid"
+        ],
         "categoryTag": "fuel",
         "marketTags": [
           "fuel",

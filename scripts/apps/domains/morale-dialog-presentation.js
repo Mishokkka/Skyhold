@@ -33,7 +33,7 @@ function renderThreshold(row = {}) {
       ${row.current ? "<span>Сейчас</span>" : ""}
     </div>
     <b>${escapeHtml(row.range || "—")}</b>
-    <p>${escapeHtml(row.notes || "—")} Выпуск: ${signed(row.yieldPercent)}%.</p>
+    <p>${escapeHtml(row.notes || "—")} Скорость ремесла и выпуск урожая/надоев: ${signed(row.yieldPercent)}%.</p>
   </article>`;
 }
 
@@ -90,12 +90,12 @@ export function renderMoraleDialog(context = {}) {
   }
   const forecast = signed(sources.population ? state.yieldPercent : 0);
   const yieldText = context.isGm
-    ? `<span>Выпуск по прошлому десятнику (применится в расчёте)</span>
+    ? `<span>Выпуск по прошлому десятнику (скорость ремесла, урожай и надои)</span>
        <strong>${signed(sources.population ? context.yieldPercent : 0)}%</strong>
        <span>При текущем уровне (прогноз): ${forecast}%</span>`
     : `<span>Выпуск при текущем уровне (прогноз)</span>
        <strong>${forecast}%</strong>
-       <span>В расчёте десятника применяется итог прошлого десятника</span>`;
+       <span>В расчёте десятника применяется итог прошлого десятника (скорость ремесла, урожай и надои)</span>`;
   const unrest = rawMorale >= 0 ? "<p>Беспорядки не ожидаются</p>" : `
       <div class="fbls-morale-control__facts">
         <span>Довольство <b>${rawMorale}</b></span> → <span>Защита <b>+${number(control.institutionalProtection)}</b></span> →

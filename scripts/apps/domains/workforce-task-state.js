@@ -1,5 +1,5 @@
 import { workFunctionMatches, workFunctionScope } from "../../data/work-allocations.js";
-import { buildingProductionOperations, productionOperationFunctionId } from "../../data/access-guard.js";
+import { buildingProductionOperations, canReadStorageRow, hiddenStorageRoomIds, productionOperationFunctionId } from "../../data/access-guard.js";
 import { buildingServiceFunctionId } from "../../engines/economy/building-service.js";
 import { buildingAcceptsWorkers, buildingMinOperationalQd } from "../../data/labor-model.js";
 import { reserveProductionInputs } from "../../engines/production/craft.js";
@@ -66,7 +66,7 @@ export function workforceOperationalMinimum(building, tasks, targetFunctionId = 
 }
 
 /** Describe present work, not a promise that all inputs or future daily events will cooperate. */
-export function workforceTaskState(holding, target, building) {
+export function workforceTaskState(holding, target, building, user = null) {
   const state = {
     category: "optional",
     need: 0,
@@ -126,9 +126,16 @@ export function workforceTaskState(holding, target, building) {
       const heads = adults + young;
       if (!heads) { state.note = "Стадо пусто: обязательного ухода нет."; return state; }
       state.category = "required";
-      state.dailyNeed = Math.max(1, Number(v74Op.profile?.careWorkQdPerDay) || 1);
-      state.effectiveNeed = state.dailyNeed * 10;
-      state.note = `${heads} животных; уход ежедневно по ${state.dailyNeed} QD (включая день тени). Нужны корм и исправное здание.`;
+      const dailyCare = Math.max(1, Number(v74Op.profile?.careWorkQdPerDay) || 1);
+      const tendayCare = Math.max(1, Number(v74Op.profile?.careWorkQdPerTenday) || (dailyCare * 10));
+      state.effectiveNeed = tendayCare;
+      if (tendayCare < 10) {
+        state.dailyNeed = 0;
+        state.note = `${heads} животных; периодический уход ${tendayCare} QD за десятник. Нужны корм и исправное здание.`;
+      } else {
+        state.dailyNeed = dailyCare;
+        state.note = `${heads} животных; уход ежедневно по ${state.dailyNeed} QD (включая день тени). Нужны корм и исправное здание.`;
+      }
       return state;
     }
     if (v74Op.kind === "craft") {
@@ -147,13 +154,17 @@ export function workforceTaskState(holding, target, building) {
         return state;
       }
       state.note = `Рецепт: ${Number(v74Op.recipe?.workQdTotal) || 1} QD за партию.`;
-      if (holding?.storage?.resources && v74Op.recipe && !reserveProductionInputs(holding, {
-        inputs: v74Op.recipe.inputs ?? [],
-        fuel: v74Op.recipe.fuel ?? [],
-        ...(v74Op.recipe.fuelMode === "or" ? { fuelMode: "or" } : {})
-      })) {
-        state.inputBlocked = true;
-        state.note += " Сейчас на складе не хватает сырья / топлива для старта.";
+      if (holding?.storage?.resources && v74Op.recipe) {
+        const hiddenRooms = user && !user.isGM ? hiddenStorageRoomIds(holding) : null;
+        const canUseRow = user ? (row) => canReadStorageRow(holding, row, user, hiddenRooms) : null;
+        if (!reserveProductionInputs(holding, {
+          inputs: v74Op.recipe.inputs ?? [],
+          fuel: v74Op.recipe.fuel ?? [],
+          ...(v74Op.recipe.fuelMode === "or" ? { fuelMode: "or" } : {})
+        }, undefined, undefined, { canUseRow })) {
+          state.inputBlocked = true;
+          state.note += " Сейчас на складе не хватает сырья / топлива для старта.";
+        }
       }
       return state;
     }

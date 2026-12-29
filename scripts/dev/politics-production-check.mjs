@@ -66,50 +66,57 @@ function step(holding, currentQd, workQd = 1, random = noRoll) {
 }
 
 function checkCraftSettlement() {
+  // Politics productionPercent modifies craft labor speed in workBudget:
+  // negative politics slows work without destroying completed output or burning raw materials;
+  // positive politics speeds work and pays real inputs for every additional batch.
   const holding = craftFixture({ workQdTotal: 1 });
   const recipe = line(holding).recipe;
-  recipe.inputs[0].qty = 41;
-  recipe.fuel = [{ resourceId: "wood", qty: 20 }];
+  recipe.inputs[0].qty = 2;
+  recipe.fuel = [{ resourceId: "wood", qty: 1 }];
   recipe.outputs = [{ resourceId: "stone", qty: 20 }];
   recipe.agingQd = 3;
   step(holding, 1);
-  assert.equal(quantity(holding, "wood"), 39);
+  assert.equal(quantity(holding, "wood"), 97);
   assert.equal(quantity(holding, "stone"), 0);
   setPoliticsRuntimeEffects(holding, { productionPercent: -5 });
-  const { losses: [loss] } = step(holding, 4, 0);
-  assert.equal(quantity(holding, "stone"), 19);
-  assert.equal(quantity(holding, "wood"), 41, "only refundable inputs return, rounded down, never fuel");
-  assert.equal(loss.probabilistic, false);
-  assert.deepEqual(loss.refunds.map(({ qty, ageQd, lotId }) => [qty, ageQd, lotId]), [[2, 14, "old-wood"]]);
-  assert.ok(holding.storage.resources.some((row) => row.batches.some((lot) => lot.qty === 2 && lot.ageQd === 14)));
+  const aged = step(holding, 4, 0);
+  assert.equal(quantity(holding, "stone"), 20, "already-completed aging batch settles with full exact output under negative politics");
+  assert.equal(aged.losses.length, 0, "negative politics must not trigger RNG destruction on craft settlement");
 
-  const multi = craftFixture({ workQdTotal: 1 });
-  line(multi).recipe.outputs = [...line(multi).recipe.outputs, { resourceId: "iron", qty: 20 }];
-  line(multi).recipe.inputs[0].qty = 42;
-  setPoliticsRuntimeEffects(multi, { productionPercent: -5 });
-  const mixed = step(multi, 1, 1, () => 0).losses[0];
-  assert.deepEqual([mixed.totalBase, mixed.totalLost, mixed.probabilistic], [21, 2, true]);
-  assert.deepEqual(mixed.outcomes.map((row) => row.total), [0, 19]);
-  assert.deepEqual([quantity(multi, "stone"), quantity(multi, "iron"), quantity(multi, "wood")], [0, 19, 62]);
+  // Negative politics (-5%): 20 QD of work yields 20 * 9,500 = 190,000 workUnits = 19 exact batches, zero raw waste.
+  const slow = craftFixture({ workQdTotal: 1 });
+  setPoliticsRuntimeEffects(slow, { productionPercent: -5 });
+  for (let currentQd = 1; currentQd <= 20; currentQd++) {
+    const res = step(slow, currentQd, 1);
+    assert.equal(res.losses.length, 0);
+    assert.equal(res.workUnitsUsed, 9500);
+  }
+  assert.equal(quantity(slow, "stone"), 19, "-5% craft speed over 20 QD completes 19 exact batches");
+  assert.equal(quantity(slow, "wood"), 62, "19 batches consume exact 38 wood (no phantom loss or wasted inputs)");
+  assert.equal(line(slow).activeBatches.length, 0);
 
-  const bonus = craftFixture({ workQdTotal: 1 });
-  const normalized = normalizeCraftOperation(line(bonus));
+  // Positive politics (+5%): 20 QD of work yields 20 * 10,500 = 210,000 workUnits = 21 exact batches paid with real inputs.
+  const fast = craftFixture({ workQdTotal: 1 });
+  const normalized = normalizeCraftOperation(line(fast));
   assert.ok(!Object.hasOwn(normalized, "productionBonusRemainder"));
   assert.deepEqual(normalizeCraftOperation(normalized), normalized);
-  assert.deepEqual(normalizeCraftOperation({ ...normalized, productionBonusRemainder: {
-    ["__proto__"]: 30, constructor: 50, prototype: 80, stone: 0, iron: 10_000, wood: 1.5, "": 500
-  } }), normalized);
-  line(bonus).recipe.outputs = [...line(bonus).recipe.outputs, { resourceId: "custom", name: "  Amber  ", qty: 2 }];
-  setPoliticsRuntimeEffects(bonus, { productionPercent: 5 });
-  for (let currentQd = 1; currentQd <= 19; currentQd++) {
-    const result = step(bonus, currentQd);
-    bonus.buildings.list[0].production.operations[0] = normalizeCraftOperation(structuredClone(result.operation));
+  setPoliticsRuntimeEffects(fast, { productionPercent: 5 });
+  for (let currentQd = 1; currentQd <= 20; currentQd++) {
+    const res = step(fast, currentQd, 1);
+    fast.buildings.list[0].production.operations[0] = normalizeCraftOperation(structuredClone(res.operation));
   }
-  assert.deepEqual(line(bonus).productionBonusRemainder, { stone: 9500, "custom:amber": 9000 });
-  assert.deepEqual([quantity(bonus, "stone"), quantity(bonus, "custom")], [19, 39]);
-  step(bonus, 20);
-  assert.deepEqual([quantity(bonus, "stone"), quantity(bonus, "custom")], [21, 42]);
-  assert.ok(!Object.hasOwn(line(bonus), "productionBonusRemainder"));
+  assert.equal(quantity(fast, "stone"), 21, "+5% craft speed over 20 QD completes 21 exact batches");
+  assert.equal(quantity(fast, "wood"), 58, "21 batches consume exact 42 wood (no printing out of thin air)");
+  assert.equal(line(fast).activeBatches.length, 0);
+
+  // Combined morale (-30%) + politics (-70%) = -100% speed halts craft without consuming inputs.
+  const halted = craftFixture({ workQdTotal: 1 });
+  halted.gm.moraleSnapshot = { rawMorale: -30 };
+  setPoliticsRuntimeEffects(halted, { productionPercent: -70 });
+  const haltedRes = step(halted, 1, 1);
+  assert.equal(haltedRes.workUnitsAvailable, 0);
+  assert.equal(haltedRes.workQdUsed, 0);
+  assert.equal(quantity(halted, "wood"), 100, "zero effective craft speed must not start batches or consume inputs");
 }
 
 function assign(holding, functionId, normalQd) {
@@ -119,7 +126,7 @@ function assign(holding, functionId, normalQd) {
   ] });
 }
 
-async function checkPoliticalTenday(percent, visibility = "public", vaultCapacity = null) {
+async function checkPoliticalTenday(percent, visibility = "public") {
   const holding = craftFixture({ workQdTotal: 1 });
   holding.visibility = "public";
   holding.buildings.list[0].labor = { capacityQd: 100 };
@@ -129,20 +136,8 @@ async function checkPoliticalTenday(percent, visibility = "public", vaultCapacit
   if (percent < 0) holding.politics.directives.labor = "labor-festivals";
   const operation = line(holding);
   operation.visibility = visibility;
-  operation.runLimit = 1;
-  if (percent < 0) {
-    operation.recipe.inputs.push({ resourceId: "custom", name: "Смола", qty: 1 });
-    holding.storage.resources.push({ id: "expired", resourceId: "custom", name: "Смола", qty: 1, roomId: "outdoors", shelfLifeQd: 11,
-      batches: [{ id: "expired-resin", ageQd: 10, qty: 1 }] });
-  } else operation.recipe.outputs = [{ resourceId: "stone", qty: 20 }];
-  if (vaultCapacity !== null) {
-    holding.buildings.list.push({ id: "vault", visibility: "gm", lifecycle: "active", condition: "intact",
-      production: { version: 2, operations: [] }, constructionStatus: "built", functions: { storage: true }, storage: { capacity: vaultCapacity } });
-    for (const row of holding.storage.resources) Object.assign(row, { roomId: "vault", notes: "Secret" });
-    const wood = holding.storage.resources[0];
-    wood.qty = wood.batches[0].qty = 2;
-  }
-  assign(holding, "craft:line", 1);
+  operation.recipe.outputs = [{ resourceId: "stone", qty: 1 }];
+  assign(holding, "craft:line", 18);
   holding.buildings.list[0].production.operations.push(
     { id: "field", kind: "agriculture", phase: "ready", harvestTotalQty: 20, crops: [{
       id: "rye", resourceId: "grain", outputQty: 20, seeds: [{ resourceId: "grain", qty: 1 }],
@@ -159,55 +154,15 @@ async function checkPoliticalTenday(percent, visibility = "public", vaultCapacit
   });
   assert.equal(ok, true);
   assert.equal(report.politics.effects.productionPercent, percent);
-  assert.equal(rolls, percent < 0 ? 1 : 0);
+  assert.equal(rolls, 0, "craft speed scaling must never roll RNG on craft batches");
   const produced = (id) => report.production.outputs.filter((row) => row.resourceId === id).reduce((sum, row) => sum + row.qty, 0);
   assert.equal(produced("grain"), 20);
   assert.equal(produced("milk"), 20);
-  assert.equal(produced("stone"), percent < 0 ? 0 : 21);
-  assert.equal(produced("wood"), 0, "refund is not a second output");
-  if (percent > 0) return;
-  if (vaultCapacity !== null) {
-    const expected = vaultCapacity === 1 ? [["vault", 1], ["outdoors", 1]] : [["vault", 2]];
-    const placement = ({ roomId, qty }) => [roomId, qty];
-    const wood = holding.storage.resources.filter((row) => row.resourceId === "wood");
-    assert.deepEqual(wood.map(placement), expected);
-    for (const row of wood) {
-      assert.equal(row.notes, "Secret");
-      assert.deepEqual(row.batches.map((lot) => lot.ageQd), [50]);
-    }
-    const [loss] = report.production.losses;
-    assert.equal(loss.visibility, "public");
-    assert.deepEqual(loss.refunds.map(placement), expected);
-    assert.equal(loss.spoiledRefunds.length, 1);
-    for (const row of [...loss.refunds, ...loss.spoiledRefunds]) {
-      assert.equal(row.sourceRoomId, "vault");
-      assert.equal(row.visibility, "gm");
-    }
-    const refunds = report.ledger.filter((row) => row.note === "Возврат сырья неудавшегося выпуска");
-    assert.deepEqual(refunds.map(placement), expected);
-    assert.ok(refunds.every((row) => row.visibility === "gm"));
-    assert.ok(report.ledger.some((row) => row.status === "expired" && row.name === "Смола" && row.visibility === "gm"));
-    const player = projectTendayReportV74(holding, report, { isGM: false });
-    assert.doesNotMatch(JSON.stringify([report.work, report.skipped, player]), /vault|Secret|возврат|Смола/iu);
-    return;
-  }
-  assert.equal(quantity(holding, "wood"), 100);
-  assert.equal(quantity(holding, "custom"), 0);
-  assert.ok(holding.storage.resources.filter((row) => row.resourceId === "wood").every((row) => row.batches.every((lot) => lot.ageQd === 50)));
-  const entries = report.ledger.filter((row) => row.functionId === "craft:line" && row.domain === "production");
-  assert.ok(entries.every((row) => row.visibility === visibility && row.sourceId === "mill"));
-  assert.ok(entries.some((row) => row.kind === "notice" && row.status === "loss" && row.meta.probabilistic));
-  assert.ok(entries.some((row) => row.kind === "notice" && row.status === "expired" && row.name === "Смола" && row.meta.spoiledQty === 1));
-  assert.equal(entries.filter((row) => row.kind === "resource" && row.qty > 0).length, 1);
-  assert.ok(entries.some((row) => row.resourceId === "wood" && row.qty === 2 && row.roomId === "outdoors"
-    && row.note === "Возврат сырья неудавшегося выпуска"));
-  assert.equal(report.work.some((text) => text.includes("потеряно")), visibility === "public");
-  assert.equal(report.work.some((text) => text.includes("возврат сырья")), visibility === "public");
-  assert.equal(report.skipped.some((text) => text.includes("испорчено сырьё")), visibility === "public");
+  // 18 QD at -5% = 171,000 units = 17 batches + 1,000 carried; at +5% = 189,000 units = 18 batches + 9,000 carried.
+  assert.equal(produced("stone"), percent < 0 ? 17 : 18);
+  assert.equal(report.production.losses.length, 0);
   const player = projectTendayReportV74(holding, report, { isGM: false });
-  assert.equal(player.ledger.some((row) => row.status === "loss"), visibility === "public");
-  if (visibility === "gm") assert.doesNotMatch(JSON.stringify(player), /craft:line|Камень|неудавшегося выпуска|Смола/);
-  assert.equal(projectTendayReportV74(holding, report, { isGM: true }).production.losses.length, 1);
+  if (visibility === "gm") assert.doesNotMatch(JSON.stringify(player), /craft:line|Камень/);
 }
 
 export async function checkPoliticsProduction() {
@@ -224,25 +179,24 @@ export async function checkPoliticsProduction() {
   checkCraftSettlement();
   await checkPoliticalTenday(-5);
   await checkPoliticalTenday(-5, "gm");
-  await checkPoliticalTenday(-5, "public", 100);
-  await checkPoliticalTenday(-5, "public", 1);
   await checkPoliticalTenday(5);
-  for (const [roll, stone, wood] of [[0, 0, 100], [0.05, 1, 98]]) {
+  {
     const sourceSnapshot = craftFixture({ workQdTotal: 1 });
     const prepared = clone(sourceSnapshot);
     setPoliticsRuntimeEffects(prepared, { productionPercent: -5 });
-    const stepped = step(prepared, 1, 1, () => roll);
+    const stepped = step(prepared, 1, 1);
     assert.equal(stepped.workQdUsed, 1);
-    assert.equal(stepped.completed.length, 1);
-    assert.equal(stepped.losses.length, 1 - stone);
+    assert.equal(stepped.workUnitsUsed, 9500);
+    assert.equal(stepped.completed.length, 0);
+    assert.equal(stepped.losses.length, 0);
     const target = clone(sourceSnapshot);
     const originalRandom = Math.random;
     try {
       Math.random = () => { throw new Error("Apply must not reroll production."); };
       const applied = applyPreparedTenday(target, clone(prepared), stableDataHash(sourceSnapshot), { hash: stableDataHash, clone });
       assert.equal(applied.ok, true);
-      assert.equal(quantity(target, "stone"), stone);
-      assert.equal(quantity(target, "wood"), wood);
+      assert.equal(quantity(target, "stone"), 0);
+      assert.equal(quantity(target, "wood"), 98);
     } finally { Math.random = originalRandom; }
   }
 
@@ -330,24 +284,9 @@ export async function checkPoliticsProduction() {
     SkyholdData.transaction = oldTransaction;
   }
 
-  // Split-lot proportional refund aggregates by resource across receipt lots (1+1 wood at 50% loss refunds 1 wood, not 0).
+  // Cancellation refund preserves custom food metadata and merges catalog perishables cleanly.
   {
-    const splitHolding = craftFixture({ workQdTotal: 1 });
-    splitHolding.storage.resources[0].qty = 2;
-    splitHolding.storage.resources[0].batches = [{ id: "lot-a", qty: 1, ageQd: 4 }, { id: "lot-b", qty: 1, ageQd: 2 }];
-    splitHolding.buildings.list[0].production.operations[0].recipe.outputs = [{ resourceId: "stone", qty: 2 }];
-    setPoliticsRuntimeEffects(splitHolding, { productionPercent: -50 });
-    const res = stepCraftOperation(splitHolding, splitHolding.buildings.list[0], splitHolding.buildings.list[0].production.operations[0], {
-      currentQd: 1, workQd: 1, funded: true, reservationQd: 0
-    }, { storeOutput: storeProductionOutput });
-    assert.equal(quantity(splitHolding, "stone"), 1, "-50% on 2 outputs produces 1");
-    assert.equal(quantity(splitHolding, "wood"), 1, "split 1+1 input lots must refund 1 unit at 50% loss");
-    assert.equal(res.losses[0]?.refunds.reduce((sum, row) => sum + row.qty, 0), 1);
-  }
-
-  // Refunded custom edible resource preserves foodEdible, foodType and notes in its original storage stack.
-  {
-    const customHolding = craftFixture({ workQdTotal: 1 });
+    const customHolding = craftFixture({ workQdTotal: 2 });
     customHolding.storage.resources = [{
       id: "custom-honey", resourceId: "custom", name: "Лесной мёд", roomId: "outdoors", qty: 4,
       foodEdible: true, foodType: "raw", notes: "из пасеки",
@@ -357,23 +296,24 @@ export async function checkPoliticsProduction() {
       inputs: [{ resourceId: "custom", name: "Лесной мёд", qty: 2 }],
       fuel: [],
       outputs: [{ resourceId: "stone", qty: 2 }],
-      workQdTotal: 1, agingQd: 0, shelfLifeQd: null
+      workQdTotal: 2, agingQd: 0, shelfLifeQd: null
     };
-    setPoliticsRuntimeEffects(customHolding, { productionPercent: -50 });
-    stepCraftOperation(customHolding, customHolding.buildings.list[0], customHolding.buildings.list[0].production.operations[0], {
+    const started = stepCraftOperation(customHolding, customHolding.buildings.list[0], customHolding.buildings.list[0].production.operations[0], {
       currentQd: 1, workQd: 1, funded: true, reservationQd: 0
     }, { storeOutput: storeProductionOutput });
-    const honeyRows = customHolding.storage.resources.filter((row) => row.resourceId === "custom" && row.name === "Лесной мёд");
+    const cancelled = cancelCraftBatch(customHolding, started.operation, started.operation.activeBatches[0].batchId, {
+      currentQd: 1
+    }, { storeOutput: storeProductionOutput });
+    const honeyRows = cancelled.holding.storage.resources.filter((row) => row.resourceId === "custom" && row.name === "Лесной мёд");
     assert.equal(honeyRows.length, 1, "refunded custom food must merge back into its original stack");
-    assert.equal(honeyRows[0].qty, 3);
+    assert.equal(honeyRows[0].qty, 4);
     assert.equal(honeyRows[0].foodEdible, true, "refunded custom food must retain foodEdible: true");
     assert.equal(honeyRows[0].foodType, "raw");
     assert.equal(honeyRows[0].notes, "из пасеки");
   }
 
-  // Refunded perishable catalog resource (milk with row shelfLifeQd=0) merges back into its single original stack.
   {
-    const milkHolding = craftFixture({ workQdTotal: 1 });
+    const milkHolding = craftFixture({ workQdTotal: 2 });
     milkHolding.storage.resources = [{
       id: "milk-row", resourceId: "milk", name: "Milk", roomId: "outdoors", qty: 10, shelfLifeQd: 0,
       batches: [{ id: "milk-lot", qty: 10, ageQd: 1 }]
@@ -382,15 +322,17 @@ export async function checkPoliticsProduction() {
       inputs: [{ resourceId: "milk", qty: 2 }],
       fuel: [],
       outputs: [{ resourceId: "cheese", qty: 2 }],
-      workQdTotal: 1, agingQd: 0, shelfLifeQd: null
+      workQdTotal: 2, agingQd: 0, shelfLifeQd: null
     };
-    setPoliticsRuntimeEffects(milkHolding, { productionPercent: -50 });
-    stepCraftOperation(milkHolding, milkHolding.buildings.list[0], milkHolding.buildings.list[0].production.operations[0], {
+    const started = stepCraftOperation(milkHolding, milkHolding.buildings.list[0], milkHolding.buildings.list[0].production.operations[0], {
       currentQd: 1, workQd: 1, funded: true, reservationQd: 0
     }, { storeOutput: storeProductionOutput });
-    const milkRows = milkHolding.storage.resources.filter((row) => row.resourceId === "milk");
+    const cancelled = cancelCraftBatch(milkHolding, started.operation, started.operation.activeBatches[0].batchId, {
+      currentQd: 1
+    }, { storeOutput: storeProductionOutput });
+    const milkRows = cancelled.holding.storage.resources.filter((row) => row.resourceId === "milk");
     assert.equal(milkRows.length, 1, "refunded perishable catalog resource must merge back into its single original row");
-    assert.equal(milkRows[0].qty, 9);
+    assert.equal(milkRows[0].qty, 10);
     assert.equal(milkRows[0].shelfLifeQd, 0, "catalog shelf life default must not become a hardcoded row override");
   }
 }

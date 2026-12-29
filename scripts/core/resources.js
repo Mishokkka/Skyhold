@@ -2,7 +2,7 @@ import { makeId as makeGeneratedId } from "../utils/id.js";
 import { BUILTIN_RESOURCE_DEFS, normalizeWorldResourceImage, RESOURCE_DEFS } from "../data/resources/builtin-resources.js";
 import { readWorldResourceCatalogRows, worldResourceCatalogCacheKey } from "../data/resources/resource-catalog-settings.js";
 import { parseCurrencyCopper } from "./currency.js";
-import { materialGroup } from "./material-groups.js";
+import { HEAT_TIER_GROUP_IDS, materialGroup, resourceMatchesMaterialGroup } from "./material-groups.js";
 import { syncResourceRowBatches } from "./resource-batch-data.js";
 
 export { BUILTIN_RESOURCE_DEFS, RESOURCE_DEFS };
@@ -144,15 +144,28 @@ export function normalizeResourceCatalogRow(row = {}) {
   const aliases = Array.isArray(row.aliases)
     ? row.aliases.map((item) => String(item ?? "").trim()).filter(Boolean)
     : String(row.aliases ?? "").split(/[,;\n]/).map((item) => item.trim()).filter(Boolean);
-  const materialGroups = (Array.isArray(row.materialGroups ?? row.groups) ? (row.materialGroups ?? row.groups) : String(row.materialGroups ?? row.groups ?? "").split(/[,;\n]/))
+  const rawMaterialGroups = (Array.isArray(row.materialGroups ?? row.groups) ? (row.materialGroups ?? row.groups) : String(row.materialGroups ?? row.groups ?? "").split(/[,;\n]/))
     .map((item) => materialGroup(String(item ?? "").trim())?.id ?? String(item ?? "").trim())
     .filter(Boolean);
+  const heatTierSet = new Set(HEAT_TIER_GROUP_IDS);
+  const isMoney = id === "money" || normalizedBoolean(row.isMoney, false);
+  const categoryTagSource = hasOwn(row, "categoryTag") ? row.categoryTag : rawMaterialGroups[0];
+  const categoryTag = normalizeCategoryTagValue(categoryTagSource);
+  // A resource may own at most one heat-tier group (heat.wood / heat.coal / heat.liquid)
+  // so OR fuel alternatives like [2x heat.wood | 1x heat.coal] can never double-burn a higher tier.
+  let seenHeatTier = heatTierSet.has(categoryTag) ? categoryTag : "";
+  const materialGroups = [];
+  for (const groupId of rawMaterialGroups) {
+    if (materialGroups.includes(groupId)) continue;
+    if (heatTierSet.has(groupId)) {
+      if (seenHeatTier && seenHeatTier !== groupId) continue;
+      seenHeatTier = groupId;
+    }
+    materialGroups.push(groupId);
+  }
   const marketTags = (Array.isArray(row.marketTags) ? row.marketTags : String(row.marketTags ?? "").split(/[,;\n]/))
     .map((item) => String(item ?? "").trim())
     .filter(Boolean);
-  const isMoney = id === "money" || normalizedBoolean(row.isMoney, false);
-  const categoryTagSource = hasOwn(row, "categoryTag") ? row.categoryTag : materialGroups[0];
-  const categoryTag = normalizeCategoryTagValue(categoryTagSource);
   const canonicalPrice = finiteNumber(row.basePriceCopper);
   const basePriceCopper = canonicalPrice === null
     ? parseCurrencyCopper(row.cost, 0)
@@ -365,7 +378,7 @@ export function parseResourceCosts(text = "") {
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) => {
-      const choices = part.split(/\s+ИЛИ\s+/i);
+      const choices = part.split(/\s+ИЛИ\s+|\s*\|\s*/i);
       if (choices.length > 1) {
         const alternatives = choices.flatMap((choice) => parseResourceCosts(choice));
         return { resourceId: "custom", name: part, qty: 1, alternatives };
@@ -383,10 +396,18 @@ export function parseResourceCosts(text = "") {
       }
       if (!Number.isFinite(qty)) qty = 1;
       qty = ceilNonNegativeQuantity(qty, 1);
+      const explicitGroup = name.match(/^group:(.+)$/i);
+      if (explicitGroup) {
+        const resolved = materialGroup(explicitGroup[1].trim());
+        if (resolved) return { resourceGroup: resolved.id, resourceId: `group:${resolved.id}`, name: resolved.label, qty };
+        return { resourceId: `group:${explicitGroup[1].trim()}`, name: name.trim(), qty };
+      }
+      const index = createResourceIndex();
+      if (index.byId.has(name)) return { resourceId: name, name: index.byId.get(name).label, qty };
       const group = materialGroup(name);
       if (group) return { resourceGroup: group.id, resourceId: `group:${group.id}`, name: group.label, qty };
-      const resourceId = normalizeResourceId(name);
-      return { resourceId, name: resourceId === "custom" ? name : resourceLabel(resourceId), qty };
+      const resourceId = normalizeResourceIdFromIndex(index, [name]);
+      return { resourceId, name: resourceId === "custom" ? name : (index.byId.get(resourceId)?.label ?? name), qty };
     })
     .filter((item) => item.name && item.qty > 0);
 }
@@ -395,6 +416,23 @@ export function resourceDef(...candidates) {
   const index = createResourceIndex();
   const key = normalizeResourceIdFromIndex(index, candidates);
   return index.byId.get(key) ?? null;
+}
+
+/** Resolve the cheapest auto-consumable catalog resource matching a material group. */
+export function cheapestResourceForGroup(groupValue = "", { definitions = null } = {}) {
+  const groupId = String(groupValue ?? "").replace(/^group:/i, "").trim();
+  const group = materialGroup(groupId);
+  if (!group) return null;
+  const defs = Array.isArray(definitions) ? definitions : createResourceIndex().definitions;
+  const matches = defs.filter((def) => def && !def.isMoney && def.noAutoConsume !== true
+    && resourceMatchesMaterialGroup(def, group.id, def));
+  if (!matches.length) return null;
+  matches.sort((a, b) => {
+    const pa = a.basePriceCopper > 0 ? a.basePriceCopper : Number.MAX_SAFE_INTEGER;
+    const pb = b.basePriceCopper > 0 ? b.basePriceCopper : Number.MAX_SAFE_INTEGER;
+    return pa - pb || a.id.localeCompare(b.id);
+  });
+  return matches[0];
 }
 
 function resourceCandidateValues(candidates = []) {

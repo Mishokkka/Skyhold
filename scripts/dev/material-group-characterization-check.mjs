@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { checkProductionExpenses } from "./production-expenses-check.mjs";
 checkProductionExpenses();
 import { FinanceDomain } from "../apps/domains/finance-domain.js";
-import { materialGroup, resourceMatchesMaterialGroup } from "../core/material-groups.js";
+import { HEAT_TIER_GROUP_IDS, MATERIAL_GROUPS, materialGroup, resourceMatchesMaterialGroup } from "../core/material-groups.js";
 import { parseCurrencyCopper } from "../core/currency.js";
 import {
+  BUILTIN_RESOURCE_DEFS,
+  cheapestResourceForGroup,
   normalizeResourceCatalogRow,
   parseResourceCosts,
   resourceBasePriceCopper,
@@ -12,6 +14,7 @@ import {
   resourceLoadPoints,
   resourceUnitLoad
 } from "../core/resources.js";
+import { normalizeCraftOperation, previewNextCraftConsumption, reserveProductionInputs } from "../engines/production/craft.js";
 import { planStorageCosts } from "../engines/storage/group-payment.js";
 
 const parsed = parseResourceCosts("Кладочные материалы 2; Белковое сырьё 1");
@@ -36,12 +39,17 @@ assert.equal(resourceMatchesMaterialGroup(
 assert.equal(resourceMatchesMaterialGroup(
   { resourceId: "copper", categoryTag: " nonferrous ", materialGroups: ["ingredient.protein"] },
   "ingredient.protein"
-), false, "a non-empty canonical category tag must disable legacy group and resource-ID fallbacks");
+), true, "explicit materialGroups must participate alongside categoryTag for multi-functional resources");
 assert.equal(resourceMatchesMaterialGroup(
   { resourceId: "honey" },
   "nonferrous",
-  { id: "honey", label: "Metal Honey", categoryTag: "ingredient.sweet", materialGroups: ["nonferrous"] }
-), false, "canonical substitution tags must not fall back to misleading labels or legacy groups");
+  { id: "honey", label: "Metal Honey", categoryTag: "ingredient.sweet", materialGroups: [] }
+), false, "canonical substitution tags must not fall back to misleading labels or unrelated groups");
+assert.equal(resourceMatchesMaterialGroup(
+  { resourceId: "wood" },
+  "heat.wood",
+  { id: "wood", categoryTag: "", materialGroups: [] }
+), false, "explicitly clearing materialGroups on a normalized definition removes its group membership");
 assert.equal(FinanceDomain._storageResourceMatchesGroup({ resourceId: "fuel-solid", noAutoConsume: true }, "fuel"), false, "row-level noAutoConsume must exclude stock from group auto-selection");
 
 {
@@ -197,12 +205,112 @@ const fractionalCostPlan = planStorageCosts({
 assert.equal(fractionalCostPlan.ok, true);
 assert.equal(fractionalCostPlan.costs[0]?.qty, 2, "a positive fractional runtime cost must round up");
 
-// PR #68: fuel.hearth lets Wood belong to both timber and hearth fuel while keeping industrial fuel strict.
+// PR #68 + 3-tier heat architecture: multi-group membership, mutual heat-tier exclusion, collision safety, cheapest-first, visibility-safe preview.
 assert.equal(materialGroup("Печное топливо")?.id, "fuel.hearth");
 assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "timber"), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "heat.wood"), true);
 assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "fuel.hearth"), true);
 assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "fuel"), false);
-assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-solid", name: "Твёрдое топливо" }, "fuel.hearth", { id: "fuel-solid", categoryTag: "fuel" }), true);
-assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-liquid", name: "Жидкое топливо" }, "fuel.hearth", { id: "fuel-liquid", categoryTag: "fuel" }), false);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "wood", name: "Древесина" }, "heat.coal"), false);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-solid", name: "Твёрдое топливо" }, "fuel.hearth", { id: "fuel-solid", categoryTag: "fuel", materialGroups: ["fuel", "heat.coal", "fuel.hearth"] }), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-solid", name: "Твёрдое топливо" }, "heat.coal", { id: "fuel-solid", categoryTag: "fuel", materialGroups: ["fuel", "heat.coal", "fuel.hearth"] }), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-solid", name: "Твёрдое топливо" }, "heat.wood", { id: "fuel-solid", categoryTag: "fuel", materialGroups: ["fuel", "heat.coal", "fuel.hearth"] }), false);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-liquid", name: "Жидкое топливо" }, "heat.liquid", { id: "fuel-liquid", categoryTag: "fuel", materialGroups: ["fuel", "heat.liquid"] }), true);
+assert.equal(resourceMatchesMaterialGroup({ resourceId: "fuel-liquid", name: "Жидкое топливо" }, "fuel.hearth", { id: "fuel-liquid", categoryTag: "fuel", materialGroups: ["fuel", "heat.liquid"] }), false);
+for (const foodId of ["food-vegetables", "canned-protein", "canned-fruit", "canned-vegetables"]) {
+  assert.equal(resourceMatchesMaterialGroup({ resourceId: foodId }, "food.prepared"), true, `${foodId} must match food.prepared`);
+}
 
-console.log("FBL Skyhold material groups: parsing, catalog tags, selection, splitting and overlap safety passed.");
+// Heat-tier mutual exclusion in normalization: at most one of heat.wood / heat.coal / heat.liquid.
+assert.deepEqual(
+  normalizeResourceCatalogRow({ id: "dual-fuel", label: "Смесь", materialGroups: ["fuel", "heat.wood", "heat.coal", "heat.liquid"] }).materialGroups,
+  ["fuel", "heat.wood"],
+  "normalizeResourceCatalogRow must retain at most one heat-tier group"
+);
+assert.deepEqual(
+  normalizeResourceCatalogRow({ id: "coal-tag", label: "Уголь+", categoryTag: "heat.coal", materialGroups: ["fuel", "heat.wood", "heat.coal"] }).materialGroups,
+  ["fuel", "heat.coal"],
+  "categoryTag heat tier must exclude conflicting heat tiers in materialGroups"
+);
+
+// C1 contract: no heat-tier group id/label/alias may collide after normalization with any built-in resource id/label/alias,
+// and exact canonical resource IDs in parseResourceCosts always resolve to the resource itself.
+{
+  const norm = (value = "") => String(value ?? "").trim().toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[._-]+/g, " ").replace(/\s+/g, " ");
+  const resourceKeys = new Set();
+  for (const res of BUILTIN_RESOURCE_DEFS) {
+    for (const alias of [res.id, res.label, ...(res.aliases ?? [])]) resourceKeys.add(norm(alias));
+  }
+  for (const group of MATERIAL_GROUPS.filter((g) => HEAT_TIER_GROUP_IDS.includes(g.id))) {
+    for (const alias of [group.id, group.label, ...(group.aliases ?? [])]) {
+      assert.equal(resourceKeys.has(norm(alias)), false, `heat-tier group ${group.id} alias "${alias}" must not collide with any built-in resource`);
+    }
+  }
+  assert.deepEqual(parseResourceCosts("group:heat.wood 2")[0], { resourceGroup: "heat.wood", resourceId: "group:heat.wood", name: "Печное древесное топливо", qty: 2 });
+  assert.equal(parseResourceCosts("fuel-solid 1")[0]?.resourceId, "fuel-solid", "exact resource ID fuel-solid must never be hijacked by a group");
+  assert.equal(parseResourceCosts("fuel-liquid 1")[0]?.resourceId, "fuel-liquid", "exact resource ID fuel-liquid must never be hijacked by a group");
+  assert.equal(parseResourceCosts("animal-feed 1")[0]?.resourceId, "animal-feed", "exact resource ID animal-feed must resolve to animal-feed");
+  assert.equal(parseResourceCosts("wood 2 | stone 1")[0]?.alternatives?.length, 2, "pipe | must split OR alternatives");
+  assert.equal(cheapestResourceForGroup("group:heat.wood")?.id, "wood");
+  assert.equal(cheapestResourceForGroup("group:heat.coal")?.id, "fuel-solid");
+  assert.equal(cheapestResourceForGroup("group:heat.liquid")?.id, "fuel-liquid");
+  assert.equal(cheapestResourceForGroup("group:masonry")?.id, "stone");
+}
+
+// Craft normalizer rejects unknown group:* and unresolved alternatives instead of silently making dead custom costs.
+assert.throws(() => normalizeCraftOperation({
+  id: "bad-group", kind: "craft",
+  recipe: { inputs: [{ resourceId: "group:nonexistent", qty: 1 }], fuel: [], outputs: [{ resourceId: "wood", qty: 1 }], workQdTotal: 1 }
+}), TypeError);
+assert.throws(() => normalizeCraftOperation({
+  id: "bad-alt", kind: "craft",
+  recipe: { inputs: [{ resourceId: "custom", name: "wood 1 ИЛИ stone 1", qty: 1, alternatives: [{ resourceId: "wood", qty: 1 }] }], fuel: [], outputs: [{ resourceId: "bricks", qty: 1 }], workQdTotal: 1 }
+}), TypeError);
+
+// Cheapest-first inside craft groups + noAutoConsume protection + player-safe visibility filtering in fuel preview.
+{
+  const masonryHolding = {
+    storage: {
+      resources: [
+        { id: "r-bricks", resourceId: "bricks", name: "Кирпич", roomId: "outdoors", qty: 5, batches: [{ id: "b1", qty: 5, ageQd: 20 }] },
+        { id: "r-stone", resourceId: "stone", name: "Камень", roomId: "outdoors", qty: 5, batches: [{ id: "s1", qty: 5, ageQd: 0 }] }
+      ]
+    }
+  };
+  const cheapPick = reserveProductionInputs(masonryHolding, { inputs: [{ resourceId: "group:masonry", qty: 2 }], fuel: [] });
+  assert.equal(cheapPick?.receipt?.refundableInputs?.[0]?.resourceId, "stone", "craft group reservation prefers cheaper stone (4 MM) over bricks (8 MM)");
+
+  const protectedWoodHolding = {
+    storage: {
+      resources: [
+        { id: "r-wood", resourceId: "wood", name: "Древесина", roomId: "outdoors", qty: 10, noAutoConsume: true, batches: [{ id: "w1", qty: 10, ageQd: 0 }] },
+        { id: "r-coal", resourceId: "fuel-solid", name: "Твёрдое топливо", roomId: "outdoors", qty: 2, batches: [{ id: "c1", qty: 2, ageQd: 0 }] }
+      ]
+    }
+  };
+  const hearthRecipe = {
+    inputs: [],
+    fuel: [{ resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }],
+    fuelMode: "or"
+  };
+  const protectedHearth = reserveProductionInputs(protectedWoodHolding, hearthRecipe);
+  assert.equal(protectedHearth?.receipt?.fuelConsumedOnStart?.[0]?.resourceId, "fuel-solid",
+    "noAutoConsume wood must not be burned by group:heat.wood, falling back to coal");
+  const exactWoodUse = reserveProductionInputs(protectedWoodHolding, { inputs: [{ resourceId: "wood", qty: 4 }], fuel: [] });
+  assert.equal(exactWoodUse?.receipt?.refundableInputs?.[0]?.resourceId, "wood",
+    "noAutoConsume must still allow explicit exact-resource wood carpentry/construction");
+
+  const secretRoomHolding = {
+    buildings: { list: [{ id: "gm-vault", name: "Тайник ГМа", visibility: "gm", functions: { storage: true } }] },
+    storage: {
+      resources: [
+        { id: "r-secret-wood", resourceId: "wood", name: "Древесина", roomId: "gm-vault", qty: 10, batches: [{ id: "sw1", qty: 10, ageQd: 0 }] }
+      ]
+    }
+  };
+  const op = { recipe: hearthRecipe };
+  assert.equal(previewNextCraftConsumption(secretRoomHolding, op, { user: { isGM: true } }).ok, true, "GM preview sees GM-only room stock");
+  assert.equal(previewNextCraftConsumption(secretRoomHolding, op, { user: { isGM: false } }).ok, false, "player preview must never leak GM-only room stock");
+}
+
+console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

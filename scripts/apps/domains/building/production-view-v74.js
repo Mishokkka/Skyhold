@@ -2,6 +2,7 @@ import { materialGroup } from "../../../core/material-groups.js";
 import { resourceLabel } from "../../../core/resources.js";
 import { canReadWorkTarget } from "../../../data/access-guard.js";
 import { isAvailableProductionStorageRoom } from "../../../engines/production/building-queries.js";
+import { previewNextCraftConsumption } from "../../../engines/production/craft.js";
 
 const season = { spring: "Зарость I", summer: "Зарость II", autumn: "Ухудно I", winter: "Ухудно II" };
 const seasons = (values = []) => values.map((key) => season[key]).join(", ");
@@ -67,11 +68,34 @@ function herdReport({ holding, user, lastReport }, buildingId, target) {
   }));
 }
 
+function craftConsumptionHint(snapshot, op) {
+  const recipe = op?.recipe;
+  if (!snapshot?.holding || !recipe || !op.enabled || op.drainOnly || op.runLimit === 0) return "";
+  const hasFuel = (recipe.fuel?.length ?? 0) > 0;
+  const hasGroupedInput = (recipe.inputs ?? []).some((row) => row.resourceId?.startsWith("group:"));
+  if (!hasFuel && !hasGroupedInput) return "";
+  const preview = previewNextCraftConsumption(snapshot.holding, op, { user: snapshot.user });
+  if (!preview.ok) return "На складе не хватает сырья или топлива для запуска новой партии.";
+  const parts = [];
+  if (hasFuel && preview.fuel.length) {
+    parts.push(`Топливо следующей партии: ${preview.fuel.map((row) => `${row.qty} ${resourceLabel(row)}`).join(" + ")}`);
+  }
+  if (hasGroupedInput && preview.inputs.length) {
+    parts.push(`Сырьё: ${preview.inputs.map((row) => `${row.qty} ${resourceLabel(row)}`).join(" + ")}`);
+  }
+  const usesHeatWood = (recipe.fuel ?? []).some((row) => row.resourceId === "group:heat.wood")
+    && preview.fuel.some((row) => row.resourceId === "wood");
+  if (usesHeatWood) parts.push("чтобы зарезервировать древесину под стройку, включите «Без автотрат» на строке склада");
+  return parts.length ? `${parts.join(" · ")}.` : "";
+}
+
 export function productionDetails(snapshot, building, op, target) {
   if (op.kind === "craft") {
     const recipe = op.recipe;
+    const consumptionHint = craftConsumptionHint(snapshot, op);
     return { recipe: [formatRecipeFlow(recipe), "Партия — " + recipe.workQdTotal + " QD",
-      recipe.agingQd && "Выдержка: " + days(recipe.agingQd) + " дн."].filter(Boolean).join(" · "), draining: op.drainOnly };
+      recipe.agingQd && "Выдержка: " + days(recipe.agingQd) + " дн."].filter(Boolean).join(" · "),
+      ...(consumptionHint ? { consumptionHint } : {}), draining: op.drainOnly };
   }
   if (op.kind === "agriculture") {
     const crop = op.crops.find((row) => row.id === op.cropId) ?? op.crops[0];
@@ -85,7 +109,9 @@ export function productionDetails(snapshot, building, op, target) {
   }
   if (op.kind === "livestock") {
     const pasture = op.feedingMode !== "stored" && seasons(op.profile.grazingSeasons);
-    return { feeding: pasture ? "Бесплатный выпас: " + pasture + " · иначе стойловый корм" : "Стойловый корм",
+    const tendayCare = Number(op.profile.careWorkQdPerTenday) || ((Number(op.profile.careWorkQdPerDay) || 1) * 10);
+    const careText = tendayCare < 10 ? ` · уход: ${tendayCare} QD/дес.` : "";
+    return { feeding: (pasture ? "Бесплатный выпас: " + pasture + " · иначе стойловый корм" : "Стойловый корм") + careText,
       milk: op.milk !== false && Boolean(op.profile.milkPerHeadDay || op.profile.milkPerFullFlockDay),
       eggs: op.eggs !== false && Boolean(op.profile.eggPerHeadDay || op.profile.eggPerFullFlockDay), results: herdReport(snapshot, building.id, target) };
   }

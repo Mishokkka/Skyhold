@@ -2,7 +2,7 @@ import { canReadStorageRow, buildingProductionOperations, canReadWorkTarget, pro
 import { buildingProductionStatus, isAvailableProductionStorageRoom } from "../../../engines/production/building-queries.js";
 import { availableResourceBatchInventory } from "../../../core/resource-batches.js";
 import { liveLivestockResourceId, resourceLabel, storageResourceId } from "../../../core/resources.js";
-import { livestockHeadcount } from "../../../engines/economy/livestock.js";
+import { livestockHasSlaughterYield, livestockHeadcount } from "../../../engines/economy/livestock.js";
 import { livestockProfileForSpecies } from "../../../data/livestock.js";
 import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
@@ -37,7 +37,16 @@ export function describeProductionSections(operations, map) {
 function productionFields(holding, operation, user, policy) {
   return (policy?.operation[operation.kind] ?? []).flatMap((key) => {
     if (operation.kind === "craft" && ["enabled", "runLimit", "drainOnly"].includes(key)) return [];
-    if (key === "orders") return policy.livestockOrders.map((order) => buildingField(`orders.${order}`, operation.orders[order]));
+    if (key === "orders") {
+      const yieldsOnSlaughter = livestockHasSlaughterYield(operation.profile);
+      return policy.livestockOrders
+        .filter((order) => yieldsOnSlaughter || user?.isGM || !["slaughterQty", "slaughterBreedingMales"].includes(order))
+        .map((order) => buildingField(`orders.${order}`, operation.orders[order], {
+          hint: !yieldsOnSlaughter && order === "slaughterQty"
+            ? "Этот вид не даёт мяса, шкур и жира (выбраковка требует подтверждения ГМа; для продажи используйте выпуск на склад)."
+            : ""
+        }));
+    }
     if (key === "preferredRoomId") return [buildingField(key, operation.preferredRoomId, { options: choices([
       ["auto", "Автовыбор"],
       ["outdoors", "Под открытым небом"],

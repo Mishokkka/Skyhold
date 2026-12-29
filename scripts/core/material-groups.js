@@ -7,6 +7,8 @@ function normalized(value = "") {
     .replace(/\s+/g, " ");
 }
 
+export const HEAT_TIER_GROUP_IDS = Object.freeze(["heat.wood", "heat.coal", "heat.liquid"]);
+
 export const MATERIAL_GROUPS = [
   {
     id: "masonry",
@@ -72,7 +74,10 @@ export const MATERIAL_GROUPS = [
     id: "food.prepared",
     label: "Готовая пища",
     aliases: ["рацион", "готовая еда", "prepared food"],
-    resourceIds: ["bread", "food-grain", "food-protein", "food-dairy", "food-fruit", "preserved-meat", "aged-cheese", "dried-fruit"]
+    resourceIds: [
+      "bread", "food-grain", "food-protein", "food-dairy", "food-fruit", "food-vegetables",
+      "preserved-meat", "aged-cheese", "dried-fruit", "canned-protein", "canned-fruit", "canned-vegetables"
+    ]
   },
   {
     id: "alcohol",
@@ -103,11 +108,28 @@ export const MATERIAL_GROUPS = [
     resourceIds: ["fuel-solid", "fuel-liquid"]
   },
   {
+    id: "heat.wood",
+    label: "Печное древесное топливо",
+    aliases: ["древесное топливо", "дрова для печи", "heat wood"],
+    resourceIds: ["wood"]
+  },
+  {
+    id: "heat.coal",
+    label: "Угольное топливо",
+    aliases: ["угольное топливо", "heat coal"],
+    resourceIds: ["fuel-solid"]
+  },
+  {
+    id: "heat.liquid",
+    label: "Высококалорийное жидкое топливо",
+    aliases: ["высококалорийное жидкое топливо", "heat liquid"],
+    resourceIds: ["fuel-liquid"]
+  },
+  {
     id: "fuel.hearth",
     label: "Печное топливо (уголь или дрова)",
     aliases: ["печное топливо", "бытовое топливо", "дрова или уголь", "hearth fuel"],
-    resourceIds: ["fuel-solid", "wood"],
-    canonicalResourceIds: ["fuel-solid", "wood"]
+    resourceIds: ["wood", "fuel-solid"]
   },
   {
     id: "chemical",
@@ -181,10 +203,19 @@ export function resourceMatchesMaterialGroup(resource = {}, groupValue = "", def
   const group = materialGroup(groupValue);
   if (!group) return false;
   const id = String(resource?.resourceId ?? resource?.id ?? definition?.id ?? "");
-  if (group.canonicalResourceIds?.includes(id) && !normalized(resource?.categoryTag)) return true;
-  const effective = { ...(definition ?? {}), ...(resource ?? {}) };
-  const categoryTag = normalized(effective.categoryTag);
-  if (categoryTag) return categoryTag === normalized(group.id);
-  if (explicitGroups(effective).includes(group.id)) return true;
+  const rowTag = normalized(resource?.categoryTag);
+  const defTag = normalized(definition?.categoryTag);
+  const rowGroups = explicitGroups(resource);
+  const defGroups = explicitGroups(definition ?? {});
+  const hasExplicitTaxonomy = Boolean(
+    rowTag || defTag || rowGroups.length || defGroups.length
+    || (definition && Array.isArray(definition.materialGroups))
+  );
+  if (hasExplicitTaxonomy) {
+    const effectiveTag = rowTag || defTag;
+    if (effectiveTag && effectiveTag === normalized(group.id)) return true;
+    const effectiveGroups = rowGroups.length ? rowGroups : defGroups;
+    return effectiveGroups.includes(group.id);
+  }
   return (group.resourceIds ?? []).includes(id);
 }

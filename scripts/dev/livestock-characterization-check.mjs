@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { applyLivestockPlan, livestockHeadcount, normalizeLivestockState, planLivestockTenday } from "../engines/economy/livestock.js";
+import { applyLivestockPlan, livestockHasSlaughterYield, livestockHeadcount, normalizeLivestockState, planLivestockTenday } from "../engines/economy/livestock.js";
 import { LIVESTOCK_MARKET_PRICES_COPPER, livestockProfileForSpecies, normalizeLivestockBuilding } from "../data/livestock.js";
+import { forecastLivestockTenday } from "../engines/production/livestock.js";
 
 const cattle = {
   speciesId: "cattle",
@@ -259,6 +260,56 @@ export function checkLivestockCharacterization() {
   });
   assert.equal(stale.ok, false);
   assert.equal(stale.stale, true);
+
+  // Species sync (sheep/pigs), periodic care for rabbits (2 QD/tenday), and horse zero-yield slaughter protection.
+  const syncedSheep = livestockProfileForSpecies("sheep");
+  assert.deepEqual([syncedSheep.capacity, syncedSheep.headsPerFeedUnit, syncedSheep.maturityQd, syncedSheep.woolPerHead], [24, 2, 720, 6]);
+  const syncedPigs = livestockProfileForSpecies("pigs");
+  assert.deepEqual([syncedPigs.headsPerFeedUnit, syncedPigs.maturityQd], [2, 720]);
+
+  const rabbits = livestockProfileForSpecies("rabbits");
+  assert.deepEqual([rabbits.careWorkQdPerTenday, rabbits.headsPerFeedUnit, rabbits.maturityQd, rabbits.slaughterHeadsPerQd], [2, 18, 120, 6]);
+  const rabbitTenday = planLivestockTenday({
+    state: { speciesId: "rabbits", capacity: 24, adults: 6, breedingMales: 1 },
+    profile: rabbits,
+    elapsedQd: 40,
+    seasonId: "winter",
+    seasonKey: "10:winter",
+    availableFeedUnits: 10,
+    availableWorkQd: 2
+  });
+  assert.equal(rabbitTenday.care.caredDays, 10, "rabbits receive full 10-day care from 2 QD per tenday");
+  assert.equal(rabbitTenday.care.workQd, 2);
+  assert.equal(rabbitTenday.born, 18, "fed and tended rabbits breed up to 24-head pen capacity in all seasons");
+  const rabbitDaily = forecastLivestockTenday(
+    { id: "herd", kind: "livestock", speciesId: "rabbits", herd: { adults: 6, breedingMales: 1 } },
+    { seasonId: "winter", seasonKey: "10:winter", availableFeedUnits: 10, dailyWorkQd: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0] }
+  );
+  assert.equal(rabbitDaily.care.caredDays, 10, "10 daily 4-QD ticks with 2 QD total match a full 40-QD tenday for periodic rabbit care");
+  assert.equal(rabbitDaily.workQdUsed, 2);
+
+  const horses = livestockProfileForSpecies("horses");
+  assert.equal(livestockHasSlaughterYield(horses), false);
+  assert.equal(livestockHasSlaughterYield(rabbits), true);
+  const blockedHorses = planLivestockTenday({
+    state: { speciesId: "horses", capacity: 12, adults: 3, breedingMales: 1 },
+    profile: horses,
+    seasonId: "spring",
+    availableWorkQd: 12,
+    operations: { slaughterQty: 1 }
+  });
+  assert.equal(blockedHorses.slaughter.appliedQty, 0, "zero-yield horse slaughter must be blocked without explicit allowZeroYieldSlaughter");
+  assert.equal(blockedHorses.stateAfter.adults, 3);
+  assert.equal(blockedHorses.slaughter.blockedZeroYield, true);
+  const gmCulledHorses = planLivestockTenday({
+    state: { speciesId: "horses", capacity: 12, adults: 3, breedingMales: 1 },
+    profile: horses,
+    seasonId: "spring",
+    availableWorkQd: 12,
+    operations: { slaughterQty: 1, allowZeroYieldSlaughter: true }
+  });
+  assert.equal(gmCulledHorses.slaughter.appliedQty, 1, "explicit GM-confirmed culling may still remove horses when allowed");
+  assert.equal(gmCulledHorses.stateAfter.adults, 2);
 
   return true;
 }

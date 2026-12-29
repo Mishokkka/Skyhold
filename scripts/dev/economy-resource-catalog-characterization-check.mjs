@@ -15,6 +15,7 @@ import {
   isCanonicalResourceId,
   resourceMigrationTarget
 } from "./market-pack-resource-ids.mjs";
+import { HEAT_TIER_GROUP_IDS, materialGroup } from "../core/material-groups.js";
 import { allResourceDefs, normalizeResourceCatalogRow, normalizeResourceRow } from "../core/resources.js";
 import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 import { normalizeMarketOffer } from "../data/market/market-catalog.js";
@@ -71,9 +72,17 @@ export function checkEconomyResourceCatalogCharacterization() {
   assert.ok(rows.every((row) => row.basePriceCopper === ECONOMY_RESOURCE_PRICE_COPPER[row.id]), "built-in rows must use the single approved wholesale price list");
   assert.equal(byId.get("wood").basePriceCopper, 4);
   assert.equal(byId.get("stone").basePriceCopper, 4);
+  assert.equal(byId.get("food-grain").basePriceCopper, 7);
   assert.equal(byId.get("copper").basePriceCopper, 60);
   assert.equal(byId.get("armament-simple").basePriceCopper, 1200);
   assert.equal(byId.get("crystal-core").basePriceCopper, 100000);
+  for (const row of rows) {
+    const heatTiers = (row.materialGroups ?? []).filter((id) => HEAT_TIER_GROUP_IDS.includes(id));
+    assert.ok(heatTiers.length <= 1, `${row.id} must carry at most one heat-tier group`);
+  }
+  assert.deepEqual(byId.get("wood").materialGroups, ["timber", "heat.wood", "fuel.hearth"]);
+  assert.deepEqual(byId.get("fuel-solid").materialGroups, ["fuel", "heat.coal", "fuel.hearth"]);
+  assert.deepEqual(byId.get("fuel-liquid").materialGroups, ["fuel", "heat.liquid"]);
   assert.ok(rows.every((row) => Number.isInteger(row.basePriceCopper) && row.basePriceCopper >= 0));
   assert.ok(rows.every((row) => Number.isInteger(row.loadPoints) && row.loadPoints >= 0));
   assert.ok(rows.every((row) => Number.isInteger(row.shelfLifeQd) && row.shelfLifeQd >= 0));
@@ -131,7 +140,8 @@ export function checkEconomyResourceCatalogCharacterization() {
 
   const buildingIds = collectResourceIds(DEFAULT_BUILDING_TEMPLATES);
   for (const resourceId of buildingIds) {
-    assert.ok(isCanonicalResourceId(resourceId), `building templates must use canonical resource ${resourceId} directly`);
+    const validGroup = resourceId.startsWith("group:") && Boolean(materialGroup(resourceId.slice(6)));
+    assert.ok(isCanonicalResourceId(resourceId) || validGroup, `building templates must use canonical resource or material group ${resourceId} directly`);
   }
   const inn = DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === "inn");
   const recipes = inn.production.operations.filter((row) => row.kind === "craft");
@@ -142,16 +152,16 @@ export function checkEconomyResourceCatalogCharacterization() {
   assert.deepEqual(
     proteinLines.map(costs),
     [
-      [{ resourceId: "meat", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }],
-      [{ resourceId: "fish", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }],
-      [{ resourceId: "eggs", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }]
+      [{ resourceId: "meat", qty: 12 }, { resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }],
+      [{ resourceId: "fish", qty: 12 }, { resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }],
+      [{ resourceId: "eggs", qty: 12 }, { resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }]
     ],
-    "the Inn must expose three explicit and mutually exclusive protein recipes with fuel-solid OR wood hearth fuel"
+    "the Inn must expose three explicit and mutually exclusive protein recipes with wood-first heat.wood OR heat.coal fuel"
   );
   for (const line of [...proteinLines, flourGrainLine, grainLine]) assert.equal(line.recipe.fuelMode, "or");
   // P08 explicitly replaces egg-and-flour meals with two simpler alternatives.
-  assert.deepEqual(costs(flourGrainLine), [{ resourceId: "flour", qty: 8 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }]);
-  assert.deepEqual(costs(grainLine), [{ resourceId: "grain", qty: 12 }, { resourceId: "fuel-solid", qty: 1 }, { resourceId: "wood", qty: 2 }]);
+  assert.deepEqual(costs(flourGrainLine), [{ resourceId: "flour", qty: 8 }, { resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }]);
+  assert.deepEqual(costs(grainLine), [{ resourceId: "grain", qty: 12 }, { resourceId: "group:heat.wood", qty: 2 }, { resourceId: "group:heat.coal", qty: 1 }]);
   for (const line of [flourGrainLine, grainLine]) assert.deepEqual([line.recipe.outputs[0].resourceId, line.recipe.outputs[0].qty, line.recipe.workQdTotal], ["food-grain", 10, 2]);
 
   for (const relativePath of PACK_PATHS) {

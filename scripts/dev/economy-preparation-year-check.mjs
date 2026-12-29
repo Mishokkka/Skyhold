@@ -6,7 +6,7 @@ import { buildingDevelopmentRoute as preparationRoute } from "./building-develop
 // These fixed economic scenarios characterize worlds before the explicit labor transition.
 // Hybrid staffing and actual tenday execution are covered by the hybrid-labor suite.
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
-import { allResourceDefs } from "../core/resources.js";
+import { allResourceDefs, cheapestResourceForGroup } from "../core/resources.js";
 import { addResourceBatches, beginResourceBatchPeriod, finishResourceBatchPeriod, takeResourceBatches } from "../core/resource-batches.js";
 import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
@@ -22,12 +22,17 @@ import { planMarketOutboundSale } from "../engines/market/outbound.js";
 // A funded planning scenario, not a replacement for the application tenday
 // coordinator. Its scope and assumptions are reported alongside every result.
 const pack = JSON.parse(readFileSync(new URL("../../examples/content-packs/air-islands-materials-and-country-markets.json", import.meta.url), "utf8"));
-const resources = new Map(allResourceDefs({ catalogRows: pack.content.resources }).map((row) => [row.id, row]));
+const resourceList = allResourceDefs({ catalogRows: pack.content.resources });
+const resources = new Map(resourceList.map((row) => [row.id, row]));
 const templates = structuredClone(DEFAULT_BUILDING_TEMPLATES.filter((row) => !["fasti-shop", "laputa-excavated-crypt"].includes(row.id)));
 const byId = new Map(templates.map((row) => [row.id, row]));
+const resolveResourceId = (id) => String(id ?? "").startsWith("group:")
+  ? (cheapestResourceForGroup(id, { definitions: resourceList })?.id ?? id)
+  : id;
 const price = (id) => {
-  assert.ok(resources.has(id), `Unknown resource ${id}`);
-  return resources.get(id).basePriceCopper;
+  const concreteId = resolveResourceId(id);
+  assert.ok(resources.has(concreteId), `Unknown resource ${id}`);
+  return resources.get(concreteId).basePriceCopper;
 };
 const round = (value) => Math.round(value * 100) / 100;
 const craftOps = (building) => (building?.production?.operations ?? []).filter((op) => op?.kind === "craft");
@@ -270,14 +275,17 @@ export function preparationProductionTradePlan({ distanceKm, imported, buildingI
   const quoteShipment = (entries, direction) => {
     if (!entries.length) return { ok: true, freightCopper: 0, insuranceCopper: 0, deliveryCopper: 0, totalCopper: 0, deliveryQd: 0 };
     const service = serviceFor(direction);
-    const cargo = entries.map((entry, index) => ({
-      lotId: `${direction}:${entry.resourceId}:${index}`,
-      resourceId: entry.resourceId,
-      qty: entry.qty,
-      unitLoad: transportLoad(resources.get(entry.resourceId).loadPoints / 4),
-      unitCopper: price(entry.resourceId),
-      ageQd: 0
-    }));
+    const cargo = entries.map((entry, index) => {
+      const concreteId = resolveResourceId(entry.resourceId);
+      return {
+        lotId: `${direction}:${concreteId}:${index}`,
+        resourceId: concreteId,
+        qty: entry.qty,
+        unitLoad: transportLoad(resources.get(concreteId).loadPoints / 4),
+        unitCopper: price(concreteId),
+        ageQd: 0
+      };
+    });
     const subtotalCopper = entries.reduce((sum, entry) => sum + entry.qty * price(entry.resourceId), 0);
     const transportPlan = planTransportChain({ cargo, services: [service] });
     const insuranceCopper = transportInsuranceCopper(transportPlan, { insuranceBps: 0, insuranceCoverageBps: 8400 });
@@ -331,10 +339,10 @@ export function checkPreparationYear() {
       .filter((assignment) => assignment.source === source).reduce((sum, assignment) => sum + assignment.qd, 0);
     assert.equal(workFor("mill"), 800, "4,800 flour requires 800 current six-unit milling cycles");
     assert.equal(workFor("bakery"), 600, "4,800 bread requires 200 current 24-unit baking cycles at three QD each");
-    assert.equal(row.periods.reduce((sum, period) => sum + period.foodInputsCopper, 0), 2000, "200 baking cycles must pay for 200 fuel at ten copper each");
+    assert.equal(row.periods.reduce((sum, period) => sum + period.foodInputsCopper, 0), 1600, "200 baking cycles must pay for 400 hearth wood (2x per cycle at 4 copper each)");
   }
-  // Each plan saves the former recurring mill inspection: 24 QD at 9 copper per QD.
-  assert.deepEqual(annual.map((row) => row.cashNet), [-44798, -37454, -37886], "Current recipes, paid heating inputs and manual fields retain the exact funding contract");
+  // Hearth wood-first saves 2 MM per baking cycle (400 MM/year across 200 cycles) compared to burning industrial coal.
+  assert.deepEqual(annual.map((row) => row.cashNet), [-44398, -37054, -37486], "Current recipes, paid wood-first heating inputs and manual fields retain the exact funding contract");
   assert.equal(annual[0].periods.reduce((sum, row) => sum + row.sold, 0), annual[1].periods.reduce((sum, row) => sum + row.sold, 0));
   assert.ok(annual[1].cashNet > annual[0].cashNet, "Matching production to demand must avoid unsold inventory costs");
   assert.equal(annual[1].finalTools, 0);

@@ -691,6 +691,27 @@ const runTenday = (owner, deps) => prepareTendaysV74({ data: { holdings: [owner]
     { code: COMMAND_ERROR.INVALID, message: "Недопустимые параметры заказа скота." }
   );
   assert.equal(operation(penTest, pen.id, "goats").orders.slaughterQty, 2);
+
+  // 4. Zero-yield horse slaughter is rejected for players and requires GM confirmation for culling.
+  const stables = building("stables-guard", [{ id: "horses", kind: "livestock", speciesId: "horses",
+    herd: { adults: 3, breedingMales: 0 }, orders: { slaughterQty: 0, slaughterBreedingMales: 0, shearQty: 0 } }]);
+  const horseTest = fixture(holding([stables]));
+  await assert.rejects(
+    horseTest.run(horseTest.command("production", "configure", stables.id, { operationId: "horses", patch: { orders: { slaughterQty: 1 } } }), "player"),
+    { code: COMMAND_ERROR.INVALID, message: /не даёт мяса/ }
+  );
+  assert.equal(operation(horseTest, stables.id, "horses").orders.slaughterQty, 0);
+  const gmHorsePreview = await horseTest.run(horseTest.command("production", "configure", stables.id, { operationId: "horses", patch: { orders: { slaughterQty: 1 } } }), "gm");
+  assert.equal(gmHorsePreview.requiresConfirmation, true, "GM zero-yield horse culling requires explicit confirmation");
+  assert.equal(gmHorsePreview.preview?.kind, "zero-yield-slaughter");
+  assert.equal(operation(horseTest, stables.id, "horses").orders.slaughterQty, 0);
+  const gmHorseConfirmed = await horseTest.run({
+    ...horseTest.command("production", "configure", stables.id, { operationId: "horses", patch: { orders: { slaughterQty: 1 } } }),
+    confirmed: true, token: gmHorsePreview.token
+  }, "gm");
+  assert.equal(gmHorseConfirmed.ok, true);
+  assert.equal(operation(horseTest, stables.id, "horses").orders.slaughterQty, 1);
+  assert.equal(operation(horseTest, stables.id, "horses").orders.allowZeroYieldSlaughter, true);
 }
 
 const profile = (minimum) => ({ source: "custom", admission: { hard: true, clauses: [[{ attribute: "strength", minimum }]] } });

@@ -99,7 +99,7 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
           losses.push({ ...source, ...loss, label: target.label, currentQd,
             refunds: loss.refunds.map(located), spoiledRefunds: loss.spoiledRefunds.map(located) });
         }
-        if (target.available && workQd && isFunded && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
+        if (target.available && workQd && isFunded && (result.workUnitsAvailable ?? 1) > 0 && !result.workQdUsed && !op.drainOnly && op.runLimit !== 0) state.warnings.add("inputs");
       } else if (op.kind === "agriculture") {
         const result = stepAgricultureOperation(holding, building, op, options, operationDeps);
         creditProductionWork(state, result.usedWorkerIds, result.workQdUsed);
@@ -113,10 +113,14 @@ export function runProductionCycleV74(holding, { startQd, periodKey, targets, wo
         const available = careQd + state.extraWorkers.length;
         const result = stepLivestockOperation(holding, building, op, { ...options, workQd: available, careQd }, operationDeps);
         const carry = result.care ? unusedLivestockExtraWork(op, available, careQd, result) : 0;
+        const periodicCare = (op.profile.careWorkQdPerTenday ?? (op.profile.careWorkQdPerDay * 10)) < 10;
         const careUsed = result.care?.workQd ?? 0;
-        creditProductionWork(state, state.dayWorkers, careUsed);
-        state.extraWorkers.push(...state.dayWorkers.slice(careUsed));
-        const extraUsed = result.workQdUsed - careUsed;
+        const dayCareUsed = Math.min(state.dayWorkers.length, careUsed);
+        creditProductionWork(state, state.dayWorkers, dayCareUsed);
+        const unusedDayCare = periodicCare ? 0 : Math.max(0, Math.min(careQd, op.profile.careWorkQdPerDay) - careUsed);
+        const carriedFromDay = state.dayWorkers.slice(Math.min(state.dayWorkers.length, dayCareUsed + unusedDayCare));
+        state.extraWorkers.push(...carriedFromDay);
+        const extraUsed = Math.max(0, result.workQdUsed - dayCareUsed);
         creditProductionWork(state, state.extraWorkers, extraUsed);
         state.extraWorkers = state.extraWorkers.slice(extraUsed, extraUsed + carry);
         state.dayWorkers.length = 0;

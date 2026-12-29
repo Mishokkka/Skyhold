@@ -20,7 +20,6 @@ function editorPresentation(row = {}) {
   const builtin = BUILTIN_RESOURCE_DEFS.find((resource) => resource.id === row.id);
   const unitExplanation = builtin ? String(builtin.notes ?? "").match(/Смысл 1 ЕД\.:.*$/u)?.[0] ?? "" : "";
   const legacyFields = [
-    row.materialGroups?.length ? `materialGroups: ${row.materialGroups.join(", ")}` : "",
     row.cost ? `cost: ${row.cost}` : "",
     row.shelfLife ? `shelfLife: ${row.shelfLife}` : ""
   ].filter(Boolean);

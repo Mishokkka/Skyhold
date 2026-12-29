@@ -1,11 +1,10 @@
-import { applyMoraleYield } from "./morale-yield.js";
-import { workBudget, WORK_UNITS_PER_QD } from "./effective-work.js";
+import { craftSpeedPercent, workBudget, WORK_UNITS_PER_QD } from "./effective-work.js";
 import { availableResourceBatchInventory, resourceBatchAgeDelayQd, resourceBatchInventory, resourceBatchTotal } from "../../core/resource-batches.js";
 import { fifoSort } from "../../core/resource-batch-data.js";
-import { resourceDef, storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
+import { resourceBasePriceCopper, resourceDef, storageResourceId, storageShelfLifeForRow } from "../../core/resources.js";
 import { resourceMatchesMaterialGroup } from "../../core/material-groups.js";
+import { canReadStorageRow, hiddenStorageRoomIds } from "../../data/access-guard.js";
 import { storageExpiresInQd } from "../economy/perishable-storage.js";
-import { politicsRuntimeEffects, politicsProductionOutcome, politicsProductionBonus } from "../politics/runtime-effects.js";
 import { normalizeStorageRoomId } from "../storage/capacity.js";
 import { buildingProductionStatus, isAvailableProductionStorageRoom } from "./building-queries.js";
 
@@ -27,28 +26,34 @@ function captureRowMeta(row) {
   return Object.keys(meta).length ? meta : undefined;
 }
 
-export function reserveProductionInputs(holding, recipe, excludedLotIds = new Set(), expiresIn = storageExpiresInQd) {
+export function reserveProductionInputs(holding, recipe, excludedLotIds = new Set(), expiresIn = storageExpiresInQd, { canUseRow = null } = {}) {
   excludedLotIds = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
   const required = new Set([...recipe.inputs, ...recipe.fuel].map((row) => row.resourceId));
   const grouped = (demand) => demand.resourceId.startsWith("group:");
   const groups = [...required].filter((id) => id.startsWith("group:"));
   const candidates = (holding.storage?.resources ?? []).flatMap((row) => {
+    if (canUseRow && !canUseRow(row)) return [];
     const resourceId = storageResourceId(row);
     const definition = resourceDef(resourceId);
     const matches = row.noAutoConsume !== true && definition?.noAutoConsume !== true
       ? groups.filter((id) => resourceMatchesMaterialGroup(row, id.slice(6), definition)) : [];
     if (!required.has(resourceId) && !matches.length) return [];
+    const basePrice = resourceBasePriceCopper(resourceId);
+    const sortPrice = basePrice > 0 ? basePrice : Number.MAX_SAFE_INTEGER;
     return availableResourceBatchInventory(row, holding, { compact: false })
       .filter((lot) => !excludedLotIds.has(lot.id))
       .filter((lot) => expiresIn(holding, row, lot.ageQd) > 0)
-      .map((lot) => ({ row, lot, resourceId, matches, available: lot.qty }));
+      .map((lot) => ({ row, lot, resourceId, sortPrice, matches, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
   const reserve = (demands, targetDebits = debits, pool = candidates) => {
     const receipt = [];
     for (const demand of demands) {
       let remaining = demand.qty;
-      for (const candidate of pool) {
+      const orderedPool = grouped(demand)
+        ? [...pool].sort((left, right) => left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot))
+        : pool;
+      for (const candidate of orderedPool) {
         if (!candidate.available || (candidate.resourceId !== demand.resourceId && !candidate.matches.includes(demand.resourceId))) continue;
         if (demand.resourceId === "custom" && customResourceName(candidate.row.name) !== customResourceName(demand.name)) continue;
         const qty = Math.min(remaining, candidate.available);
@@ -104,6 +109,36 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
   return { receipt: inputReceipt(reserved), debits };
 }
 
+function summarizeReceiptRows(rows = []) {
+  const byKey = new Map();
+  for (const row of rows) {
+    const key = row.resourceId === "custom" ? `custom:${customResourceName(row.name)}` : row.resourceId;
+    const existing = byKey.get(key);
+    if (existing) existing.qty += row.qty;
+    else byKey.set(key, { resourceId: row.resourceId, ...(row.name ? { name: row.name } : {}), qty: row.qty });
+  }
+  return [...byKey.values()];
+}
+
+/** Read-only consumption preview filtered by the viewer's storage-room visibility. */
+export function previewNextCraftConsumption(holding, operation, { user = null, excludedLotIds = new Set(), expiresIn = storageExpiresInQd } = {}) {
+  const recipe = operation?.recipe;
+  if (!holding || !recipe) return { ok: false, inputs: [], fuel: [] };
+  const hiddenRooms = user && !user.isGM ? hiddenStorageRoomIds(holding) : null;
+  const canUseRow = user ? (row) => canReadStorageRow(holding, row, user, hiddenRooms) : null;
+  const reservation = reserveProductionInputs(holding, {
+    inputs: recipe.inputs ?? [],
+    fuel: recipe.fuel ?? [],
+    ...(recipe.fuelMode === "or" ? { fuelMode: "or" } : {})
+  }, excludedLotIds, expiresIn, { canUseRow });
+  if (!reservation) return { ok: false, inputs: [], fuel: [] };
+  return {
+    ok: true,
+    inputs: summarizeReceiptRows(reservation.receipt.refundableInputs),
+    fuel: summarizeReceiptRows(reservation.receipt.fuelConsumedOnStart)
+  };
+}
+
 export function debitProductionInputs(debits) {
   for (const [row, amounts] of debits) {
     row.batches = resourceBatchInventory(row, { compact: false })
@@ -124,22 +159,6 @@ function store(holding, resource, ageQd, roomId, deps, lotId) {
   if (typeof place !== "function") throw say("storeOutput dependency");
   const batch = { qty: resource.qty, ageQd, ...(lotId ? { id: lotId } : {}) };
   return place(holding, { ...resource, roomId, batches: [batch] }, resource.qty);
-}
-
-function outputKey(row) {
-  return row.resourceId === "custom" ? `custom:${customResourceName(row.name)}` : row.resourceId;
-}
-
-function bonusOutput(operation, row, percent) {
-  const key = outputKey(row);
-  const remainder = operation.productionBonusRemainder ??= {};
-  const bonus = politicsProductionBonus(row.qty, percent, remainder[key]);
-  if (bonus.remainderUnits) remainder[key] = bonus.remainderUnits;
-  else {
-    delete remainder[key];
-    if (!Object.keys(remainder).length) delete operation.productionBonusRemainder;
-  }
-  return bonus.total;
 }
 
 function refundInputs(draft, batch, currentQd, deps, lost = 1, base = 1) {
@@ -189,8 +208,10 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
   whole(workQd, "workQd");
   const operation = normalizeCraftOperation(raw);
   const excluded = excludedLotIds instanceof Set ? excludedLotIds : new Set(excludedLotIds);
-  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], losses: [] };
-  const budget = workBudget(operation, workSlots, workQd, results);
+  const speedPercent = craftSpeedPercent(draft);
+  const results = { holding: draft, operation, started: [], completed: [], spoiled: [], losses: [], speedPercent };
+  const budget = workBudget(operation, workSlots, workQd, results, { speedPercent });
+  results.workUnitsAvailable = budget.remaining;
   const working = funded && operation.enabled && buildingProductionStatus(draft, building).operational;
   const usedIds = new Set(operation.activeBatches.map((batch) => batch.batchId));
   const expiresIn = deps.expiresIn ?? storageExpiresInQd;
@@ -204,25 +225,9 @@ export function stepCraftOperation(draft, building, raw, { currentQd, reservatio
     else {
       const user = deps.user ?? { isGM: building.visibility === "gm" || operation.visibility === "gm" };
       const roomId = productionOutputRoom(draft, operation.preferredRoomId, { ...deps, user });
-      const percent = politicsRuntimeEffects(draft)?.productionPercent ?? 0;
-      const outcomes = [];
-      let totalBase = 0, totalLost = 0;
       for (const row of outputs) {
-        let qty = row.qty;
-        if (percent > 0) qty = bonusOutput(operation, row, percent);
-        else if (percent < 0) {
-          const outcome = politicsProductionOutcome(row.qty, percent, deps.random ?? Math.random);
-          outcomes.push({ ...row, ...outcome });
-          totalBase += row.qty;
-          totalLost += outcome.lost;
-          qty = outcome.total;
-        }
-        qty = applyMoraleYield(draft, operation, outputKey(row), qty);
-        if (qty > 0) store(draft, { ...row, qty, shelfLifeQd }, ageQd, roomId, deps);
+        if (row.qty > 0) store(draft, { ...row, shelfLifeQd }, ageQd, roomId, deps);
       }
-      if (totalLost) results.losses.push({ batchId: batch.batchId, percent, totalLost, totalBase, outcomes,
-        probabilistic: outcomes.some((row) => row.probabilistic),
-        ...refundInputs(draft, batch, currentQd, { ...deps, user: { isGM: true } }, totalLost, totalBase) });
       results.completed.push(batch.batchId);
     }
     return true;

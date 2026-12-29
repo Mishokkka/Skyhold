@@ -9,9 +9,11 @@ import { resourceBasePriceCopper } from "../core/resources.js";
 /** 720 days; preserve the breeder kernel, sell only recurring output and surplus adults.
  * Values assume base prices and timely use/sale; exclude rations, transport and capital.
  */
-function simulate(building, breeders) {
+function simulate(building, breeders, speciesOverride = "") {
   const v74Op = (building.production?.operations ?? []).find((op) => op.kind === "livestock");
-  const profile = v74Op?.profile ?? normalizeLivestockBuilding(building.livestock, { building }).profile;
+  const profile = speciesOverride
+    ? normalizeLivestockBuilding({ speciesId: speciesOverride }, { building }).profile
+    : (v74Op?.profile ?? normalizeLivestockBuilding(building.livestock, { building }).profile);
   let state = normalizeLivestockState({ capacity: profile.capacity, adults: breeders, breedingMales: 1 }, profile);
   const years = [];
   for (let year = 0; year < 3; year += 1) {
@@ -39,17 +41,17 @@ function simulate(building, breeders) {
     row.adults = state.adults;
     years.push(row);
   }
-  return { id: building.id, breeders, capacity: profile.capacity, years };
+  return { id: speciesOverride ? `${building.id}:${speciesOverride}` : building.id, breeders, capacity: profile.capacity, years };
 }
 
 export function checkProductionHerdBalance() {
-  const cases = [["pigsty", 3], ["sheepfold", 12], ["pasture", 8]];
-  const current = cases.map(([id, breeders]) => simulate(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id), breeders));
+  const cases = [["pigsty", 3, ""], ["sheepfold", 12, ""], ["pasture", 8, ""], ["animal-pen", 6, "rabbits"]];
+  const current = cases.map(([id, breeders, species]) => simulate(DEFAULT_BUILDING_TEMPLATES.find((row) => row.id === id), breeders, species));
   assert.equal(current[1].capacity, 24, "The actual normalized sheepfold has room for breeding lambs");
-  for (const herd of current.slice(0, 2)) for (const year of herd.years) {
-    assert.equal(year.born, year.slaughter, "Renewable output in every 240-day year");
+  for (const herd of [current[0], current[1], current[3]]) for (const year of herd.years) {
+    assert.equal(year.born, year.slaughter, `${herd.id}: renewable output in every 240-day year`);
     assert.equal(year.adults, herd.breeders);
-    assert.ok(year.balance > 0, `${herd.id}: recurring output covers feed, actual care/culling work and upkeep`);
+    assert.ok(year.balance > 0, `${herd.id}: recurring output covers feed, actual care/culling work and upkeep (got ${year.balance})`);
   }
   assert.ok(current[2].years.every((year, index) => year.balance > current[1].years[index].balance), "Milk retains its approved economic advantage");
   return { current };

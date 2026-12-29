@@ -5846,13 +5846,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 24,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "flour 24, fuel-solid 1",
-        "costsText": "flour 24, fuel-solid 1",
+        "expenses": "flour 24",
+        "costsText": "flour 24",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -6031,13 +6042,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "meat 12, fuel-solid 1",
-        "costsText": "meat 12, fuel-solid 1",
+        "expenses": "meat 12",
+        "costsText": "meat 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-food-protein",
@@ -6052,13 +6074,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "fish 12, fuel-solid 1",
-        "costsText": "fish 12, fuel-solid 1",
+        "expenses": "fish 12",
+        "costsText": "fish 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-3-food-protein",
@@ -6073,13 +6106,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "eggs 12, fuel-solid 1",
-        "costsText": "eggs 12, fuel-solid 1",
+        "expenses": "eggs 12",
+        "costsText": "eggs 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2",
@@ -6094,13 +6138,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "vegetables 12, fuel-solid 1",
-        "costsText": "vegetables 12, fuel-solid 1",
+        "expenses": "vegetables 12",
+        "costsText": "vegetables 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-5-food-fruit",
@@ -6115,13 +6170,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "fruits 12, fuel-solid 1",
-        "costsText": "fruits 12, fuel-solid 1",
+        "expenses": "fruits 12",
+        "costsText": "fruits 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-3",
@@ -6136,13 +6202,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "milk 12, fuel-solid 1",
-        "costsText": "milk 12, fuel-solid 1",
+        "expenses": "milk 12",
+        "costsText": "milk 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-4",
@@ -6157,13 +6234,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 10,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "flour 8, fuel-solid 1",
-        "costsText": "flour 8, fuel-solid 1",
+        "expenses": "flour 8",
+        "costsText": "flour 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-grain-porridge",
@@ -6178,13 +6266,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 10,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "grain 12, fuel-solid 1",
-        "costsText": "grain 12, fuel-solid 1",
+        "expenses": "grain 12",
+        "costsText": "grain 12",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-vegetables-oil",
@@ -6199,13 +6298,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 14,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "vegetables 12, cooking-oil 1, fuel-solid 1",
-        "costsText": "vegetables 12, cooking-oil 1, fuel-solid 1",
+        "expenses": "vegetables 12, cooking-oil 1",
+        "costsText": "vegetables 12, cooking-oil 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -6615,13 +6725,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 16,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "milk 16, fuel-solid 1",
-        "costsText": "milk 16, fuel-solid 1",
+        "expenses": "milk 16",
+        "costsText": "milk 16",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-aged-cheese",
@@ -6636,8 +6757,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 48,
         "workQd": 18,
         "expenseMode": "cycle",
-        "expenses": "milk 96, fuel-solid 6",
-        "costsText": "milk 96, fuel-solid 6",
+        "expenses": "milk 96",
+        "costsText": "milk 96",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
@@ -6645,7 +6766,18 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "autoCollect": "none",
         "waitDays": 30,
         "batchCapacity": 240,
-        "batchStartQty": 8
+        "batchStartQty": 8,
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 12
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 6
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -6823,13 +6955,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "meat 16, salt 4, fuel-solid 1",
-        "costsText": "meat 16, salt 4, fuel-solid 1",
+        "expenses": "meat 16, salt 4",
+        "costsText": "meat 16, salt 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-preserved-meat",
@@ -6844,13 +6987,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "fish 16, salt 4, fuel-solid 1",
-        "costsText": "fish 16, salt 4, fuel-solid 1",
+        "expenses": "fish 16, salt 4",
+        "costsText": "fish 16, salt 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-3-preserved-meat",
@@ -6865,13 +7019,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 12,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "eggs 16, salt 4, fuel-solid 1",
-        "costsText": "eggs 16, salt 4, fuel-solid 1",
+        "expenses": "eggs 16, salt 4",
+        "costsText": "eggs 16, salt 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-4-dried-fruit",
@@ -6886,8 +7051,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 24,
         "workQd": 6,
         "expenseMode": "cycle",
-        "expenses": "fruits 32, fuel-solid 2",
-        "costsText": "fruits 32, fuel-solid 2",
+        "expenses": "fruits 32",
+        "costsText": "fruits 32",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
@@ -6895,7 +7060,18 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "autoCollect": "none",
         "waitDays": 1,
         "batchCapacity": 48,
-        "batchStartQty": 12
+        "batchStartQty": 12,
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 4
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 2
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -7079,8 +7255,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 24,
         "workQd": 9,
         "expenseMode": "cycle",
-        "expenses": "grain 72, hops 24, fuel-solid 3",
-        "costsText": "grain 72, hops 24, fuel-solid 3",
+        "expenses": "grain 72, hops 24",
+        "costsText": "grain 72, hops 24",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
@@ -7088,7 +7264,18 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "autoCollect": "none",
         "waitDays": 10,
         "batchCapacity": 160,
-        "batchStartQty": 8
+        "batchStartQty": 8,
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 6
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 3
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-alcohol-brewed-fine-weak",
@@ -7103,8 +7290,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 32,
         "workQd": 28,
         "expenseMode": "cycle",
-        "expenses": "grain 128, hops 64, sugar 32, spices 16, fuel-solid 4",
-        "costsText": "grain 128, hops 64, sugar 32, spices 16, fuel-solid 4",
+        "expenses": "grain 128, hops 64, sugar 32, spices 16",
+        "costsText": "grain 128, hops 64, sugar 32, spices 16",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
@@ -7112,6 +7299,52 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "autoCollect": "none",
         "waitDays": 20,
         "batchCapacity": 128,
+        "batchStartQty": 8,
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 8
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 4
+          }
+        ],
+        "fuelMode": "or"
+      },
+      {
+        "id": "line-3-mead",
+        "active": true,
+        "requiresGmConfirmation": false,
+        "name": "Медовуха",
+        "mode": "Медовуха",
+        "source": "workers",
+        "period": "qd",
+        "resourceId": "alcohol-general-cheap-weak",
+        "resource": "Общий алкоголь (дешёвый слабый)",
+        "outputQty": 8,
+        "workQd": 8,
+        "expenseMode": "cycle",
+        "expenses": "honey 8",
+        "costsText": "honey 8",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or",
+        "requiresCollection": false,
+        "collectQd": 0,
+        "pendingQty": 0,
+        "storageRoomId": "auto",
+        "autoCollect": "none",
+        "waitDays": 10,
+        "batchCapacity": 120,
         "batchStartQty": 8
       }
     ],
@@ -7143,7 +7376,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "moraleDelta": 0,
     "workerMoraleDelta": 0,
     "upkeep": 0,
-    "effect": "Слабый зерновой и хмельной алкоголь",
+    "effect": "Слабый зерновой, хмельной алкоголь и медовуха",
     "notes": "Тепловая обработка расходует твёрдое топливо на полную партию; обычная эксплуатация оплачивается отдельно один раз на здание. Внешнее или сюжетное сырьё: сахар, специи. Стандартное дерево поселения не производит эти входы. Дешёвый слабый алкоголь: до 32 ЕД. в партии, запуск от 8 ЕД., общая вместимость 160 ЕД. Сырьё и труд пропорциональны загрузке; после подготовки — 10 дн. ожидания без труда. Партии выдерживаются независимо. Дорогой слабый алкоголь: до 32 ЕД. в партии, запуск от 8 ЕД., общая вместимость 128 ЕД. Сырьё и труд пропорциональны загрузке; после подготовки — 20 дн. ожидания без труда. Партии выдерживаются независимо.",
     "visibility": "public",
     "developmentStage": 2,
@@ -7520,13 +7753,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "alcohol-brewed-cheap-weak 8, fuel-solid 1",
-        "costsText": "alcohol-brewed-cheap-weak 8, fuel-solid 1",
+        "expenses": "alcohol-brewed-cheap-weak 8",
+        "costsText": "alcohol-brewed-cheap-weak 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-alcohol-brewed-fine-strong",
@@ -7541,13 +7785,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "alcohol-brewed-fine-weak 8, fuel-solid 1",
-        "costsText": "alcohol-brewed-fine-weak 8, fuel-solid 1",
+        "expenses": "alcohol-brewed-fine-weak 8",
+        "costsText": "alcohol-brewed-fine-weak 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-3-alcohol-wine-cheap-strong",
@@ -7562,13 +7817,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 7,
         "expenseMode": "cycle",
-        "expenses": "alcohol-wine-cheap-weak 8, fuel-solid 1",
-        "costsText": "alcohol-wine-cheap-weak 8, fuel-solid 1",
+        "expenses": "alcohol-wine-cheap-weak 8",
+        "costsText": "alcohol-wine-cheap-weak 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-4-alcohol-wine-fine-strong",
@@ -7583,13 +7849,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 11,
         "expenseMode": "cycle",
-        "expenses": "alcohol-wine-fine-weak 8, fuel-solid 1",
-        "costsText": "alcohol-wine-fine-weak 8, fuel-solid 1",
+        "expenses": "alcohol-wine-fine-weak 8",
+        "costsText": "alcohol-wine-fine-weak 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-5-alcohol-general-cheap-strong",
@@ -7604,13 +7881,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 7,
         "expenseMode": "cycle",
-        "expenses": "alcohol-general-cheap-weak 8, fuel-solid 1",
-        "costsText": "alcohol-general-cheap-weak 8, fuel-solid 1",
+        "expenses": "alcohol-general-cheap-weak 8",
+        "costsText": "alcohol-general-cheap-weak 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-6-alcohol-general-fine-strong",
@@ -7625,13 +7913,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 15,
         "expenseMode": "cycle",
-        "expenses": "alcohol-general-fine-weak 8, fuel-solid 1",
-        "costsText": "alcohol-general-fine-weak 8, fuel-solid 1",
+        "expenses": "alcohol-general-fine-weak 8",
+        "costsText": "alcohol-general-fine-weak 8",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -8205,25 +8504,36 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     },
     "productionLines": [
       {
-        "id": "line-1-chemicals-simple",
+        "id": "line-1-soap",
         "active": true,
         "requiresGmConfirmation": false,
-        "name": "Простая химия",
+        "name": "Мыло и средства ухода",
         "mode": "Мыло и средства ухода",
         "source": "workers",
         "period": "qd",
         "resourceId": "household-goods-simple",
-        "resource": "Бытовые изделия (простые)",
+        "resource": "Мыло и средства ухода",
         "outputQty": 1,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "tallow 8, chemicals-simple 1, fuel-solid 1",
-        "costsText": "tallow 8, chemicals-simple 1, fuel-solid 1",
+        "expenses": "tallow 8, chemicals-simple 1",
+        "costsText": "tallow 8, chemicals-simple 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-household-goods-simple",
@@ -8238,13 +8548,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 1,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "tallow 6, chemicals-simple 1, fuel-solid 1",
-        "costsText": "tallow 6, chemicals-simple 1, fuel-solid 1",
+        "expenses": "tallow 6, chemicals-simple 1",
+        "costsText": "tallow 6, chemicals-simple 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -8275,7 +8596,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "moraleDelta": -1,
     "workerMoraleDelta": -1,
     "upkeep": 0,
-    "effect": "Простая химия и бытовые товары из жира",
+    "effect": "Бытовые изделия и мыло из жира",
     "notes": "Мыловарня выпускает бытовые изделия, а не взаимозаменяемые промышленные реактивы. Простая химия во входе означает подходящий щелочной/технологический состав.",
     "visibility": "public",
     "developmentStage": 2,
@@ -8641,6 +8962,27 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "pendingQty": 0,
         "storageRoomId": "auto",
         "autoCollect": "none"
+      },
+      {
+        "id": "line-3-leather-goods",
+        "active": true,
+        "requiresGmConfirmation": false,
+        "name": "Кожаная одежда и обувь",
+        "mode": "Кожаная одежда и обувь",
+        "source": "workers",
+        "period": "qd",
+        "resourceId": "household-goods-simple",
+        "resource": "Простые бытовые товары",
+        "outputQty": 1,
+        "workQd": 2,
+        "expenseMode": "cycle",
+        "expenses": "leather 3, cloth 2",
+        "costsText": "leather 3, cloth 2",
+        "requiresCollection": false,
+        "collectQd": 0,
+        "pendingQty": 0,
+        "storageRoomId": "auto",
+        "autoCollect": "none"
       }
     ],
     "income": {
@@ -8679,7 +9021,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "moraleDelta": 0,
     "workerMoraleDelta": 1,
     "upkeep": 0,
-    "effect": "Простая и дорогая одежда",
+    "effect": "Простая, кожаная и дорогая одежда",
     "notes": "Шерсть перерабатывает ткацкая мастерская. Бонус к изготовлению одежды. Для дорогой одежды нужен шёлк из внешнего или сюжетного источника.",
     "visibility": "public",
     "templateVersion": 19,
@@ -11097,8 +11439,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 36,
         "workQd": 18,
         "expenseMode": "cycle",
-        "expenses": "fuel-solid 9",
-        "costsText": "fuel-solid 9",
+        "expenses": "",
+        "costsText": "",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
@@ -11106,7 +11448,18 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "autoCollect": "none",
         "waitDays": 5,
         "batchCapacity": 120,
-        "batchStartQty": 4
+        "batchStartQty": 4,
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 18
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 9
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -11138,7 +11491,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "workerMoraleDelta": -1,
     "upkeep": 0,
     "effect": "Серийное производство Bricks при наличии местной глины",
-    "notes": "Доступность местного минерального сырья подтверждает ГМ при выборе участка. Его добыча включена в труд рецепта; отдельная складская строка не требуется. Кирпич; местное сырьё: глина: до 40 ЕД. в партии, запуск от 4 ЕД., общая вместимость 120 ЕД. Сырьё и труд пропорциональны загрузке; после подготовки — 5 дн. ожидания без труда. Партии выдерживаются независимо.",
+    "notes": "Доступность местного минерального сырья подтверждает ГМ при выборе участка. Его добыча включена в труд рецепта; отдельная складская строка не требуется. Кирпич; местное сырьё: глина: партия 36 ЕД. за 18 QD, после подготовки — 5 дн. выдержки без труда. Партии выдерживаются независимо.",
     "visibility": "public",
     "developmentStage": 3,
     "requiresConstructionCenter": false,
@@ -11299,7 +11652,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       },
       {
         "id": "mine-solid-fuel",
-        "active": true,
+        "active": false,
         "requiresGmConfirmation": false,
         "name": "Твёрдое топливо",
         "mode": "Твёрдое топливо",
@@ -11307,8 +11660,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "period": "qd",
         "resourceId": "fuel-solid",
         "resource": "Твёрдое топливо",
-        "outputQty": 1,
-        "workQd": 1,
+        "outputQty": 5,
+        "workQd": 4,
         "expenseMode": "cycle",
         "expenses": "",
         "costsText": "",
@@ -11320,7 +11673,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       },
       {
         "id": "mine-salt",
-        "active": true,
+        "active": false,
         "requiresGmConfirmation": false,
         "name": "Соль",
         "mode": "Соль",
@@ -11328,7 +11681,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "period": "qd",
         "resourceId": "salt",
         "resource": "Соль",
-        "outputQty": 5,
+        "outputQty": 6,
         "workQd": 1,
         "expenseMode": "cycle",
         "expenses": "",
@@ -11341,7 +11694,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       },
       {
         "id": "mine-copper",
-        "active": true,
+        "active": false,
         "requiresGmConfirmation": false,
         "name": "Медь",
         "mode": "Медь",
@@ -11362,7 +11715,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
       },
       {
         "id": "mine-nonferrous",
-        "active": true,
+        "active": false,
         "requiresGmConfirmation": false,
         "name": "Цветные металлы",
         "mode": "Цветные металлы",
@@ -11419,7 +11772,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "workerMoraleDelta": -2,
     "upkeep": 2,
     "effect": "Одно выбранное и подтверждённое GM месторождение",
-    "notes": "Каждый шахтер производит железную руду за четверть суток.",
+    "notes": "По умолчанию открыта жила железной руды; другие месторождения включает ГМ в зависимости от участка.",
     "visibility": "public",
     "templateVersion": 19,
     "productionSelection": {
@@ -11580,13 +11933,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 1,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "fuel-solid 2, chemicals-simple 1",
-        "costsText": "fuel-solid 2, chemicals-simple 1",
+        "expenses": "chemicals-simple 1",
+        "costsText": "chemicals-simple 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.liquid",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -12300,13 +12664,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "iron-ore 4, fuel-solid 1",
-        "costsText": "iron-ore 4, fuel-solid 1",
+        "expenses": "iron-ore 4",
+        "costsText": "iron-ore 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          },
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 3
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-2-armament-simple",
@@ -12321,13 +12696,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 1,
         "workQd": 10,
         "expenseMode": "cycle",
-        "expenses": "wood 20, iron 20, steel 10, components-simple 5, fuel-solid 2",
-        "costsText": "wood 20, iron 20, steel 10, components-simple 5, fuel-solid 2",
+        "expenses": "wood 20, iron 20, steel 10, components-simple 5",
+        "costsText": "wood 20, iron 20, steel 10, components-simple 5",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 2
+          }
+        ]
       },
       {
         "id": "line-3-military-supplies-simple",
@@ -12342,13 +12723,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 2,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "wood 4, iron 2, chemicals-simple 1, fuel-solid 1",
-        "costsText": "wood 4, iron 2, chemicals-simple 1, fuel-solid 1",
+        "expenses": "wood 4, iron 2, chemicals-simple 1",
+        "costsText": "wood 4, iron 2, chemicals-simple 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ]
       }
     ],
     "income": {
@@ -15846,7 +16233,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     },
     "productionLines": [
       {
-        "id": "line-1-preserved-meat",
+        "id": "line-1-canned-meat",
         "active": true,
         "requiresGmConfirmation": false,
         "name": "Мясные консервы",
@@ -15856,18 +16243,29 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "resourceId": "canned-protein",
         "resource": "Белковые консервы",
         "outputQty": 20,
-        "workQd": 2,
+        "workQd": 4,
         "expenseMode": "cycle",
-        "expenses": "meat 24, salt 4, iron 1, fuel-solid 1",
-        "costsText": "meat 24, salt 4, iron 1, fuel-solid 1",
+        "expenses": "meat 24, salt 4, iron 1",
+        "costsText": "meat 24, salt 4, iron 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
-        "id": "line-2-preserved-meat",
+        "id": "line-2-canned-fish",
         "active": true,
         "requiresGmConfirmation": false,
         "name": "Рыбные консервы",
@@ -15877,18 +16275,29 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "resourceId": "canned-protein",
         "resource": "Белковые консервы",
         "outputQty": 20,
-        "workQd": 2,
+        "workQd": 4,
         "expenseMode": "cycle",
-        "expenses": "fish 24, salt 4, iron 1, fuel-solid 1",
-        "costsText": "fish 24, salt 4, iron 1, fuel-solid 1",
+        "expenses": "fish 24, salt 4, iron 1",
+        "costsText": "fish 24, salt 4, iron 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
-        "id": "line-3-dried-fruit",
+        "id": "line-3-canned-fruit",
         "active": true,
         "requiresGmConfirmation": false,
         "name": "Фруктовые консервы",
@@ -15900,16 +16309,27 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 20,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "fruits 24, sugar 4, iron 1, fuel-solid 1",
-        "costsText": "fruits 24, sugar 4, iron 1, fuel-solid 1",
+        "expenses": "fruits 24, sugar 4, iron 1",
+        "costsText": "fruits 24, sugar 4, iron 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
-        "id": "line-4-dried-fruit",
+        "id": "line-4-canned-vegetables",
         "active": true,
         "requiresGmConfirmation": false,
         "name": "Овощные консервы",
@@ -15919,15 +16339,26 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "resourceId": "canned-vegetables",
         "resource": "Овощные консервы",
         "outputQty": 20,
-        "workQd": 2,
+        "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "vegetables 24, salt 4, iron 1, fuel-solid 1",
-        "costsText": "vegetables 24, salt 4, iron 1, fuel-solid 1",
+        "expenses": "vegetables 24, salt 4, iron 1",
+        "costsText": "vegetables 24, salt 4, iron 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.wood",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -17453,13 +17884,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 2,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "tallow 3, salt 4, fuel-solid 1",
-        "costsText": "tallow 3, salt 4, fuel-solid 1",
+        "expenses": "tallow 3, salt 4",
+        "costsText": "tallow 3, salt 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ]
       },
       {
         "id": "line-2-chemicals-complex",
@@ -17474,13 +17911,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 2,
         "workQd": 6,
         "expenseMode": "cycle",
-        "expenses": "chemicals-simple 3, salt 4, fuel-solid 2",
-        "costsText": "chemicals-simple 3, salt 4, fuel-solid 2",
+        "expenses": "chemicals-simple 3, salt 4",
+        "costsText": "chemicals-simple 3, salt 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.liquid",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       },
       {
         "id": "line-3-explosives",
@@ -17495,13 +17943,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 2,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "chemicals-complex 1, fuel-solid 1, salt 2",
-        "costsText": "chemicals-complex 1, fuel-solid 1, salt 2",
+        "expenses": "chemicals-complex 1, salt 2",
+        "costsText": "chemicals-complex 1, salt 2",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ]
       },
       {
         "id": "line-4-fuel-liquid",
@@ -17516,13 +17970,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 5,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "tallow 4, chemicals-simple 1, fuel-solid 1",
-        "costsText": "tallow 4, chemicals-simple 1, fuel-solid 1",
+        "expenses": "tallow 4, chemicals-simple 1",
+        "costsText": "tallow 4, chemicals-simple 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ]
       }
     ],
     "income": {
@@ -17734,13 +18194,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 4,
         "workQd": 2,
         "expenseMode": "cycle",
-        "expenses": "iron 4, fuel-solid 1",
-        "costsText": "iron 4, fuel-solid 1",
+        "expenses": "iron 4",
+        "costsText": "iron 4",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ]
       },
       {
         "id": "line-2-light-alloys",
@@ -17755,13 +18221,19 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 2,
         "workQd": 3,
         "expenseMode": "cycle",
-        "expenses": "copper 1, nonferrous-metals 1, fuel-solid 1",
-        "costsText": "copper 1, nonferrous-metals 1, fuel-solid 1",
+        "expenses": "copper 1, nonferrous-metals 1",
+        "costsText": "copper 1, nonferrous-metals 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 1
+          }
+        ]
       },
       {
         "id": "line-3-complex-alloys",
@@ -17776,13 +18248,24 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "outputQty": 2,
         "workQd": 6,
         "expenseMode": "cycle",
-        "expenses": "steel 2, nonferrous-metals 1, light-alloys 1, chemicals-simple 1, fuel-solid 2",
-        "costsText": "steel 2, nonferrous-metals 1, light-alloys 1, chemicals-simple 1, fuel-solid 2",
+        "expenses": "steel 2, nonferrous-metals 1, light-alloys 1, chemicals-simple 1",
+        "costsText": "steel 2, nonferrous-metals 1, light-alloys 1, chemicals-simple 1",
         "requiresCollection": false,
         "collectQd": 0,
         "pendingQty": 0,
         "storageRoomId": "auto",
-        "autoCollect": "none"
+        "autoCollect": "none",
+        "fuel": [
+          {
+            "resourceId": "group:heat.coal",
+            "qty": 2
+          },
+          {
+            "resourceId": "group:heat.liquid",
+            "qty": 1
+          }
+        ],
+        "fuelMode": "or"
       }
     ],
     "income": {
@@ -19306,7 +19789,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     ],
     "requiredAnyBuildingIds": [],
     "workersMin": 0,
-    "workersMax": 20,
+    "workersMax": 6,
     "workerRole": "",
     "functions": {
       "production": true,
@@ -19327,8 +19810,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "period": "qd",
         "resourceId": "vegetables",
         "resource": "Секция овощей",
-        "outputQty": 18,
-        "workQd": 18,
+        "outputQty": 30,
+        "workQd": 9,
         "expenseMode": "cycle",
         "expenses": "",
         "costsText": "",
@@ -19348,8 +19831,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "period": "qd",
         "resourceId": "fruits",
         "resource": "Секция фруктов",
-        "outputQty": 14,
-        "workQd": 18,
+        "outputQty": 27,
+        "workQd": 9,
         "expenseMode": "cycle",
         "expenses": "",
         "costsText": "",
@@ -19369,8 +19852,8 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "period": "qd",
         "resourceId": "herbs",
         "resource": "Секция трав",
-        "outputQty": 5,
-        "workQd": 18,
+        "outputQty": 8,
+        "workQd": 9,
         "expenseMode": "cycle",
         "expenses": "",
         "costsText": "",
@@ -19425,7 +19908,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "blockReasons": [],
     "wageDailyCopper": 18,
     "baseUpkeepMonthlyCopper": 126,
-    "operatingUpkeepMonthlyCopper": 180,
+    "operatingUpkeepMonthlyCopper": 108,
     "service": {
       "capacity": 100,
       "coverageKind": "population",
@@ -20460,7 +20943,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "resourceId": "military-supplies-complex",
         "resource": "Сложные припасы",
         "outputQty": 2,
-        "workQd": 3,
+        "workQd": 2,
         "expenseMode": "cycle",
         "expenses": "iron 2, copper 1, chemicals-simple 2, explosives 1",
         "costsText": "iron 2, copper 1, chemicals-simple 2, explosives 1",
@@ -20481,7 +20964,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "resourceId": "armament-complex",
         "resource": "Сложное вооружение",
         "outputQty": 1,
-        "workQd": 20,
+        "workQd": 17,
         "expenseMode": "cycle",
         "expenses": "wood 40, steel 20, components-complex 6, military-supplies-complex 3",
         "costsText": "wood 40, steel 20, components-complex 6, military-supplies-complex 3",
@@ -20502,7 +20985,7 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
         "resourceId": "armament-elite",
         "resource": "Элитное вооружение",
         "outputQty": 1,
-        "workQd": 40,
+        "workQd": 32,
         "expenseMode": "cycle",
         "expenses": "armament-complex 1, complex-alloys 8, components-high-tech 4, military-supplies-complex 6",
         "costsText": "armament-complex 1, complex-alloys 8, components-high-tech 4, military-supplies-complex 6",
@@ -21691,7 +22174,6 @@ export const APPROVED_BUILDING_TEMPLATE_MANIFEST = Object.freeze([
     "workersMin": 0,
     "workersMax": 2,
     "workerRole": "Староста, писарь",
-
     "wageDailyCopper": 18,
     "baseUpkeepMonthlyCopper": 36,
     "operatingUpkeepMonthlyCopper": 18,

@@ -24,7 +24,28 @@ export function checkBuildingCatalogCharacterization() {
   assert.deepEqual([dorm.housing.staffedComfort, dorm.activation.minOperationalQd], [0, 10]);
   assert.deepEqual(byId.get("greenhouse-complex").production.operations.filter((op) => op.kind === "craft")
     .map(({ recipe }) => [recipe.outputs[0].resourceId, recipe.outputs[0].qty, recipe.workQdTotal]),
-  [["vegetables", 18, 18], ["fruits", 14, 18], ["herbs", 5, 18]]);
+  [["vegetables", 30, 9], ["fruits", 27, 9], ["herbs", 8, 9]]);
+  assert.equal(byId.get("greenhouse-complex").workersMax, 6);
+  assert.equal(byId.get("greenhouse-complex").operatingUpkeepMonthlyCopper, 108);
+  assert.equal(byId.get("soapworks").production.operations[0].id, "line-1-soap");
+  assert.equal(byId.get("soapworks").production.operations[0].label, "Мыло и средства ухода");
+  assert.deepEqual(byId.get("cannery").production.operations.filter((op) => op.kind === "craft")
+    .map((op) => [op.id, op.recipe.workQdTotal]),
+  [["line-1-canned-meat", 4], ["line-2-canned-fish", 4], ["line-3-canned-fruit", 2], ["line-4-canned-vegetables", 3]]);
+  assert.deepEqual(byId.get("military-factory").production.operations.filter((op) => op.kind === "craft")
+    .map((op) => [op.recipe.outputs[0].resourceId, op.recipe.workQdTotal]),
+  [["military-supplies-complex", 2], ["armament-complex", 17], ["armament-elite", 32]]);
+  assert.deepEqual(byId.get("mine").production.operations.filter((op) => op.kind === "craft")
+    .map((op) => [op.id, op.enabled, op.recipe.outputs[0].qty, op.recipe.workQdTotal]),
+  [["line", true, 2, 1], ["mine-solid-fuel", false, 5, 4], ["mine-salt", false, 6, 1], ["mine-copper", false, 1, 5], ["mine-nonferrous", false, 1, 4]]);
+  assert.deepEqual(byId.get("forge").production.operations[0].recipe.fuel.map(({ resourceId, qty }) => [resourceId, qty]),
+    [["group:heat.coal", 1], ["group:heat.wood", 3]]);
+  assert.equal(byId.get("forge").production.operations[0].recipe.fuelMode, "or");
+  assert.deepEqual(byId.get("glassworks").production.operations[0].recipe.fuel.map(({ resourceId, qty }) => [resourceId, qty]),
+    [["group:heat.coal", 2], ["group:heat.liquid", 1]]);
+  assert.equal(byId.get("glassworks").production.operations[0].recipe.fuelMode, "or");
+  assert.ok(byId.get("brewery").production.operations.some((op) => op.id === "line-3-mead" && op.recipe.outputs[0].resourceId === "alcohol-general-cheap-weak"));
+  assert.ok(byId.get("tailor-shop").production.operations.some((op) => op.id === "line-3-leather-goods" && op.recipe.inputs.some((row) => row.resourceId === "leather")));
   for (const template of APPROVED_BUILDING_TEMPLATE_MANIFEST) {
     for (const line of template.productionLines ?? []) {
       assert.equal(line.costsText, line.expenses, `${template.id}:${line.id}`);
