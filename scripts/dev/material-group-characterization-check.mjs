@@ -337,6 +337,25 @@ assert.throws(() => normalizeCraftOperation({
   assert.ok(overlapGroupedRes, "feasible overlapping grouped input (fuel.hearth) + grouped fuel (heat.wood) must succeed");
   assert.equal(overlapGroupedRes.receipt.refundableInputs[0].resourceId, "fuel-solid");
   assert.equal(overlapGroupedRes.receipt.fuelConsumedOnStart[0].resourceId, "wood");
+
+  // 3. Same resourceId with different row-level heat tags must allocate feasible group:timber + group:heat.wood regardless of lot ages.
+  for (const [woodAge, coalAge] of [[20, 0], [0, 20]]) {
+    const sameIdDiffTags = {
+      storage: {
+        resources: [
+          { id: "wood-hearth", resourceId: "wood", name: "Древесина", categoryTag: "heat.wood", roomId: "outdoors", qty: 1, batches: [{ id: "lot-hw", qty: 1, ageQd: woodAge }] },
+          { id: "wood-coal", resourceId: "wood", name: "Древесина", categoryTag: "heat.coal", roomId: "outdoors", qty: 1, batches: [{ id: "lot-hc", qty: 1, ageQd: coalAge }] }
+        ]
+      }
+    };
+    const sameIdRes = reserveProductionInputs(sameIdDiffTags, {
+      inputs: [{ resourceId: "group:timber", qty: 1 }],
+      fuel: [{ resourceId: "group:heat.wood", qty: 1 }]
+    });
+    assert.ok(sameIdRes, `same-ID different-tier lots (ages ${woodAge}/${coalAge}) must satisfy group:timber + group:heat.wood`);
+    assert.equal(sameIdRes.receipt.refundableInputs[0].lotId, "lot-hc", "timber takes the heat.coal-tagged wood lot");
+    assert.equal(sameIdRes.receipt.fuelConsumedOnStart[0].lotId, "lot-hw", "heat.wood takes the heat.wood-tagged wood lot");
+  }
 }
 
 console.log("FBL Skyhold material groups: parsing, multi-group catalog tags, 3-tier fuel, collision safety, cheapest-first and visibility preview passed.");

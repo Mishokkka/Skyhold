@@ -40,21 +40,22 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     if (!required.has(resourceId) && !matches.length) return [];
     const basePrice = resourceBasePriceCopper(resourceId);
     const sortPrice = basePrice > 0 ? basePrice : Number.MAX_SAFE_INTEGER;
+    const eligibilityKey = `${resourceId}\0${[...matches].sort().join("|")}`;
     return availableResourceBatchInventory(row, holding, { compact: false })
       .filter((lot) => !excludedLotIds.has(lot.id))
       .filter((lot) => expiresIn(holding, row, lot.ageQd) > 0)
-      .map((lot) => ({ row, lot, resourceId, sortPrice, matches, available: lot.qty }));
+      .map((lot) => ({ row, lot, resourceId, sortPrice, matches, eligibilityKey, available: lot.qty }));
   }).sort((left, right) => fifoSort(left.lot, right.lot));
   const debits = new Map();
-  const reserve = (demands, targetDebits = debits, pool = candidates, preferResourceId = "") => {
+  const reserve = (demands, targetDebits = debits, pool = candidates, preferEligibilityKey = "") => {
     const receipt = [];
     for (const demand of demands) {
       let remaining = demand.qty;
       const orderedPool = grouped(demand)
         ? [...pool].sort((left, right) => {
-          if (preferResourceId) {
-            const lp = left.resourceId === preferResourceId ? 0 : 1;
-            const rp = right.resourceId === preferResourceId ? 0 : 1;
+          if (preferEligibilityKey) {
+            const lp = left.eligibilityKey === preferEligibilityKey ? 0 : 1;
+            const rp = right.eligibilityKey === preferEligibilityKey ? 0 : 1;
             if (lp !== rp) return lp - rp;
           }
           return left.sortPrice - right.sortPrice || fifoSort(left.lot, right.lot);
@@ -86,10 +87,10 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
   const reserveGroupedTagged = (taggedDemands, targetDebits, pool) => {
     if (!taggedDemands.length) return { refundableInputs: [], fuelConsumedOnStart: [] };
     const distinctCount = (demand) => new Set(
-      pool.filter((c) => c.available > 0 && c.matches.includes(demand.resourceId)).map((c) => c.resourceId)
+      pool.filter((c) => c.available > 0 && c.matches.includes(demand.resourceId)).map((c) => c.eligibilityKey)
     ).size;
-    // Order most-constrained grouped demands first (fewest matching available resourceIds),
-    // falling back to bounded order backtracking only when overlapping groups tie and conflict.
+    // Order most-constrained grouped demands first (fewest matching available eligibility buckets),
+    // falling back to bounded backtracking by eligibility bucket when overlapping groups tie and conflict.
     const ordered = [...taggedDemands].sort((a, b) => distinctCount(a.demand) - distinctCount(b.demand));
     const tryOrder = (sequence) => {
       const trialPool = pool.map((candidate) => ({ ...candidate }));
@@ -112,22 +113,22 @@ export function reserveProductionInputs(holding, recipe, excludedLotIds = new Se
     };
     const direct = tryOrder(ordered);
     if (direct || ordered.length < 2) return direct;
-    // Bounded backtracking over distinct resource choices when overlapping groups have equal constraint counts.
+    // Bounded backtracking over distinct eligibility buckets when overlapping groups tie on constraint count.
     let states = 0;
     const MAX_STATES = 64;
     const backtrack = (index, curPool, curDebits, curRef, curFuel) => {
       if (index === ordered.length) return { pool: curPool, debits: curDebits, refundableInputs: curRef, fuelConsumedOnStart: curFuel };
       if (++states > MAX_STATES) return null;
       const entry = ordered[index];
-      const matchingIds = [...new Set(
+      const matchingKeys = [...new Set(
         curPool.filter((c) => c.available > 0 && c.matches.includes(entry.demand.resourceId))
           .sort((a, b) => a.sortPrice - b.sortPrice || fifoSort(a.lot, b.lot))
-          .map((c) => c.resourceId)
+          .map((c) => c.eligibilityKey)
       )];
-      for (const preferredId of matchingIds) {
+      for (const preferredKey of matchingKeys) {
         const nextPool = curPool.map((c) => ({ ...c }));
         const nextDebits = new Map([...curDebits].map(([row, lots]) => [row, new Map(lots)]));
-        const rows = reserve([entry.demand], nextDebits, nextPool, preferredId);
+        const rows = reserve([entry.demand], nextDebits, nextPool, preferredKey);
         if (!rows) continue;
         const nextRef = entry.bucket === "input" ? [...curRef, ...rows] : curRef;
         const nextFuel = entry.bucket === "fuel" ? [...curFuel, ...rows] : curFuel;
