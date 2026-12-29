@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
+import { shouldRetainPendingOperation } from "../data/command-result.js";
 import { SkyholdData, requestMarketOperation } from "../data/store.js";
 import { addCalendariaQd, formatCalendariaDateTime } from "../integrations/calendaria-bridge.js";
 import { foundryDialogV2 } from "../integrations/foundry-runtime.js";
@@ -541,7 +542,7 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
         console.error("FBL Skyhold | Transport action failed:", error);
         globalThis.ui.notifications.error?.(this._error);
       }
-      if (!["timeout", "authority-offline", "socket-unavailable"].includes(error?.code) && !error?.retryable) {
+      if (!shouldRetainPendingOperation(error)) {
         this._pending = null;
         this.constructor.sessions.delete(this.holdingId);
       }

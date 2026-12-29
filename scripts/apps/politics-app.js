@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
+import { shouldRetainPendingOperation } from "../data/command-result.js";
 import { SkyholdData, requestPoliticsOperation, requestWorkforceOperation } from "../data/store.js";
 import { findReadableHoldingEntry } from "../data/access-guard.js";
 import { droppedLocksForAllocationChange } from "../data/labor-mutations.js";
@@ -367,7 +368,7 @@ export class SkyholdPoliticsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
         this.requestRender({ focus: false });
       } catch (error) {
         console.error("FBL Skyhold | Politics operation failed", error);
-        if (!error.retryable) this._politicsRetries.delete(retryKey);
+        if (!shouldRetainPendingOperation(error)) this._politicsRetries.delete(retryKey);
         globalThis.ui?.notifications?.error?.(error.message || "Не удалось сохранить политический акт.");
         if (error.code === "conflict") this.requestRender({ focus: false });
       } finally {

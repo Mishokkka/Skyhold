@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
+import { shouldRetainPendingOperation } from "../data/command-result.js";
 import { SkyholdData, requestMarketOperation } from "../data/store.js";
 import { makeId } from "../data/utils.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
@@ -791,7 +792,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       if (active) { active.prepared = null; await active.prepare(); }
     } catch (error) {
       this.error = error.message;
-      if (!["timeout", "authority-offline", "socket-unavailable"].includes(error.code) && !error.retryable) this.constructor.transportSessions.delete(this.holdingId);
+      if (!shouldRetainPendingOperation(error)) this.constructor.transportSessions.delete(this.holdingId);
     } finally {
       this.constructor.transportInFlight.delete(op.operationId); this._transportBusy = false;
       const active = this._activeTransportWindow();

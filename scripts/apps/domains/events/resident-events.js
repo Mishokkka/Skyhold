@@ -1,5 +1,5 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
-import { COMMAND_ERROR } from "../../../data/command-result.js";
+import { COMMAND_ERROR, shouldRetainPendingOperation } from "../../../data/command-result.js";
 import { SkyholdData, requestShipOperation, requestWorkforceOperation } from "../../../data/store.js";
 import { shipLaborWithdrawalResidents } from "../../../engines/ships/crew.js";
 import { reviewCrewLaborWithdrawal } from "../../common/crew-labor-confirmation.js";
@@ -207,7 +207,7 @@ async _onCrewShoreDuty(event, type = "shore-duty") {
       : "Моряк переведён в жители. Назначьте ему работу и жильё обычным способом.");
     this.requestRender();
   } catch (error) {
-    if (!error.retryable || error.code === "conflict") this._shoreDutyRetries.delete(key);
+    if (!shouldRetainPendingOperation(error)) this._shoreDutyRetries.delete(key);
     ui.notifications.error(error.message || "Не удалось изменить размещение моряка.");
     this.requestRender();
   } finally {

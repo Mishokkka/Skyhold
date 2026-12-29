@@ -2,7 +2,7 @@ import { activeSkyholdGm } from "./authority.js";
 import { acceptsGmSocketResponse, acceptsPlayerSocketRequest } from "./socket-auth.js";
 import { MODULE_ID } from "./constants.js";
 import { makeId } from "./utils.js";
-import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess } from "./command-result.js";
+import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess, transportOutcomeError } from "./command-result.js";
 
 export function createShipSocketApi({ executeShipOperation, getData, writeTimeoutMs = 8000 }) {
   const pending = new Map();
@@ -17,15 +17,23 @@ export function createShipSocketApi({ executeShipOperation, getData, writeTimeou
     if (pending.has(operation.operationId)) return Promise.reject(failure(operation.operationId, COMMAND_ERROR.CONFLICT, "Операция уже ожидает ответа."));
     return new Promise((resolve, reject) => {
       const entry = { resolve, reject, attempts: 0, timeout: null, authorities: new Set() };
+      const unknown = () => transportOutcomeError({
+        operationId: operation.operationId,
+        dispatched: true,
+        unknownMessage: "Исход операции корабля неизвестен. Проверьте состояние корабля и казну перед повтором."
+      });
       function stop(error) { pending.delete(operation.operationId); clearTimeout(entry.timeout); reject(error); }
       function emit() {
         const gm = activeSkyholdGm();
-        if (!gm) return stop(failure(operation.operationId, COMMAND_ERROR.AUTHORITY_OFFLINE, "Нет активного ГМ."));
+        const dispatched = entry.attempts > 0;
+        if (!gm) return stop(dispatched ? unknown() : transportOutcomeError({
+          operationId: operation.operationId, dispatched: false, reason: "offline", offlineMessage: "Нет активного ГМ."
+        }));
         entry.attempts++;
         entry.authorities.add(gm.id);
         entry.timeout = setTimeout(() => {
           if (entry.attempts < 2) emit();
-          else stop(failure(operation.operationId, COMMAND_ERROR.TIMEOUT, "ГМ не ответил на операцию корабля."));
+          else stop(unknown());
         }, writeTimeoutMs);
         try {
           game.socket.emit(`module.${MODULE_ID}`, {
@@ -33,7 +41,11 @@ export function createShipSocketApi({ executeShipOperation, getData, writeTimeou
             operationId: operation.operationId, expectedRevision: operation.expectedRevision,
             userId: game.user.id, targetGmId: gm.id, operation
           });
-        } catch (error) { stop(error); }
+        } catch (error) {
+          stop(dispatched ? unknown() : transportOutcomeError({
+            operationId: operation.operationId, dispatched: false, reason: "socket", socketMessage: error?.message || "Socket недоступен."
+          }));
+        }
       }
       pending.set(operation.operationId, entry);
       emit();

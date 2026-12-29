@@ -97,8 +97,10 @@ export async function checkUiOwnership() {
       const disconnected = createGmWriteAuthority({ user: () => second, authority: () => gm,
         socket: () => ({ emit() { if (++attempts === failAttempt) throw new Error("GM transport disconnected"); } }), timeoutMs: 5 });
       await assert.rejects(disconnected.requestCommit(draft, { baseRevision: 8, scope: "holdings" }),
-        (error) => error?.code === "socket-unavailable" && /disconnected/.test(error.message),
-        "GM commits must reject the caller when the initial send or timed retry loses its transport");
+        (error) => failAttempt === 1
+          ? error?.code === "socket-unavailable" && /disconnected/.test(error.message)
+          : error?.code === "outcome-unknown" && error?.retryable === false,
+        "GM commits report socket-unavailable before first emit and outcome-unknown if a timed retry loses transport");
       assert.equal(attempts, failAttempt);
     }
 

@@ -1,7 +1,7 @@
 import { activeSkyholdGm } from "./authority.js";
 import { socketSender } from "./socket-auth.js";
 import { MODULE_ID } from "./constants.js";
-import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess } from "./command-result.js";
+import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess, transportOutcomeError } from "./command-result.js";
 import { normalizeCommitScope } from "./commit-preparation.js";
 import { stableDataHash } from "./storage-commit.js";
 import { makeId } from "./utils.js";
@@ -86,12 +86,19 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
     }
     return new Promise((resolve, reject) => {
       const state = { resolve, reject, request, attempts: 0, authorities: new Set(), timeout: null };
-      /** Send the existing commit ID, releasing pending state if authority or transport is lost. */
+      const unknown = () => transportOutcomeError({
+        operationId: request.operationId,
+        dispatched: true,
+        retryable: false,
+        unknownMessage: "Нет подтверждения GM-коммита: исход неизвестен. Обновите данные перед повторным действием."
+      });
+      /** Send the existing commit ID, classifying pre-dispatch vs post-dispatch transport failures. */
       const send = () => {
         const target = authority();
+        const dispatched = state.attempts > 0;
         if (!target?.isGM) {
           pending.delete(request.operationId);
-          reject(failure(COMMAND_ERROR.AUTHORITY_OFFLINE, "ГМ, отвечающий за запись, недоступен."));
+          reject(dispatched ? unknown() : failure(COMMAND_ERROR.AUTHORITY_OFFLINE, "ГМ, отвечающий за запись, недоступен."));
           return;
         }
         state.authorities.add(target.id);
@@ -102,7 +109,7 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
         } catch (error) {
           pending.delete(request.operationId);
           clearTimeout(state.timeout);
-          reject(failure(COMMAND_ERROR.SOCKET_UNAVAILABLE, error?.message || "Нет связи с ГМом, отвечающим за запись."));
+          reject(dispatched ? unknown() : failure(COMMAND_ERROR.SOCKET_UNAVAILABLE, error?.message || "Нет связи с ГМом, отвечающим за запись."));
           return;
         }
         /** Retry once only at the same authority; a lost reply may already represent a completed write. */
@@ -110,7 +117,7 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
           // A timeout may mean a completed write. Retry the same ID only at the same authority.
           if (state.attempts < 2 && authority()?.id === target.id) return send();
           pending.delete(request.operationId);
-          reject(failure(COMMAND_ERROR.TIMEOUT, "Нет подтверждения GM-коммита. Обновите данные перед повторным действием."));
+          reject(unknown());
         }, timeoutMs);
       };
       pending.set(request.operationId, state);

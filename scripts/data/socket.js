@@ -1,6 +1,6 @@
 import { isActorStorageTransfer, MODULE_ID } from "./constants.js";
 import { activeSkyholdGm } from "./authority.js";
-import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess } from "./command-result.js";
+import { COMMAND_ERROR, commandError, commandFailure, commandResultFromPayload, commandSuccess, transportOutcomeError } from "./command-result.js";
 import { prepareSkyholdCommit } from "./commit-preparation.js";
 import { applyPlayerPatch, buildPlayerPatch, validatePlayerPatch } from "./player-write-guard.js";
 import { makeId, toNumber } from "./utils.js";
@@ -66,7 +66,7 @@ export function createSkyholdSocketApi({
    * Emit one pending request, rejecting its caller and releasing its ID on transport failure.
    * @returns {boolean} Whether emit completed without a synchronous error, not a GM acknowledgement.
    */
-  function emitRequest(pendingRequests, requestId, payload, unconfirmed = null) {
+  function emitRequest(pendingRequests, requestId, payload, onEmitError = null) {
     try {
       game.socket.emit(`module.${MODULE_ID}`, payload);
       return true;
@@ -74,15 +74,18 @@ export function createSkyholdSocketApi({
       const pending = pendingRequests.get(requestId);
       pendingRequests.delete(requestId);
       clearTimeout(pending?.timeout);
-      pending?.reject(unconfirmed ?? commandError(commandFailure({ operationId: pending?.operationId ?? requestId,
-        code: COMMAND_ERROR.SOCKET_UNAVAILABLE, message: error?.message, retryable: true })));
+      const rejection = typeof onEmitError === "function"
+        ? onEmitError(error)
+        : (onEmitError ?? commandError(commandFailure({ operationId: pending?.operationId ?? requestId,
+          code: COMMAND_ERROR.SOCKET_UNAVAILABLE, message: error?.message, retryable: true })));
+      pending?.reject(rejection);
       return false;
     }
   }
 
   /** Wait for one player operation, retaining its ID and accepting either tried authority. */
-  function requestPlayerOperation(operation, { requests, payload, offlineError, timeoutError, pinAuthority = false,
-    requestId = operation.operationId, maxAttempts = 2 }) {
+  function requestPlayerOperation(operation, { requests, payload, offlineError, timeoutError, unknownError = timeoutError,
+    pinAuthority = false, requestId = operation.operationId, maxAttempts = 2 }) {
     const { operationId } = operation;
     if (requests.has(requestId) || [...requests.values()].some((entry) => entry.operationId === operationId)) {
       return Promise.reject(commandError(commandFailure({ operationId, code: COMMAND_ERROR.CONFLICT,
@@ -97,19 +100,19 @@ export function createSkyholdSocketApi({
       };
       const emitAttempt = () => {
         const targetGm = activeSkyholdGm();
-        const unconfirmed = pinAuthority && pending.attempts > 0;
-        if (!targetGm) return rejectPending(unconfirmed ? timeoutError() : offlineError());
+        const dispatched = pending.attempts > 0;
+        if (!targetGm) return rejectPending(dispatched ? unknownError() : offlineError());
         pending.attempts += 1;
         pending.authorities.add(targetGm.id);
         if (!emitRequest(requests, requestId, {
           ...payload, requestId, userId: game.user?.id ?? null, targetGmId: targetGm.id, operation
-        }, unconfirmed ? timeoutError() : null)) return;
+        }, dispatched ? () => unknownError() : null)) return;
         pending.timeout = setTimeout(() => {
           if (pending.attempts >= maxAttempts) return rejectPending(timeoutError());
           if (!pinAuthority || activeSkyholdGm()?.id === targetGm.id) return emitAttempt();
           // The first GM may still be applying or compensating the Actor edit.
           // Keep listening for that result without starting a second transfer.
-          pending.timeout = setTimeout(() => rejectPending(timeoutError()), writeTimeoutMs);
+          pending.timeout = setTimeout(() => rejectPending(unknownError()), writeTimeoutMs);
         }, writeTimeoutMs);
       };
       requests.set(requestId, pending);
@@ -137,7 +140,7 @@ export function createSkyholdSocketApi({
     const patch = buildPlayerPatch(base, data);
     if (!patch.changes.length) return Promise.resolve(getData());
     if (!game.socket) {
-      ui.notifications?.warn?.("Не удалось отправить изменение: socket Foundry недоступен.");
+      globalThis.ui?.notifications?.warn?.("Не удалось отправить изменение: socket Foundry недоступен.");
       return Promise.reject(commandError(commandFailure({
         code: COMMAND_ERROR.SOCKET_UNAVAILABLE,
         message: "FBL Skyhold | Socket is not available for player write request.",
@@ -147,7 +150,7 @@ export function createSkyholdSocketApi({
 
     const targetGm = activeSkyholdGm();
     if (!targetGm) {
-      ui.notifications?.warn?.("Изменения игроков сохраняет активный ГМ. Сейчас в мире нет активного ГМа.");
+      globalThis.ui?.notifications?.warn?.("Изменения игроков сохраняет активный ГМ. Сейчас в мире нет активного ГМа.");
       return Promise.reject(commandError(commandFailure({
         code: COMMAND_ERROR.AUTHORITY_OFFLINE,
         message: "FBL Skyhold | No active GM is available for player write request.",
@@ -158,18 +161,24 @@ export function createSkyholdSocketApi({
     const operationId = makeId("data-op", 20);
     const requestId = operationId;
     return new Promise((resolve, reject) => {
-      const pending = { resolve, reject, timeout: null, attempts: 0, authorities: new Set(), proposed: data };
+      const pending = { operationId, resolve, reject, timeout: null, attempts: 0, authorities: new Set(), proposed: data };
+      const unknown = () => transportOutcomeError({
+        operationId,
+        dispatched: true,
+        unknownMessage: "Исход сохранения изменений неизвестен. Проверьте данные поселения перед повтором."
+      });
       /** Send the same patch ID to the current authority and arm its bounded retry timeout. */
       const emitAttempt = () => {
         const authorityGm = activeSkyholdGm();
+        const dispatched = pending.attempts > 0;
         if (!authorityGm) {
           PENDING_PLAYER_WRITES.delete(requestId);
-          reject(commandError(commandFailure({
+          reject(dispatched ? unknown() : transportOutcomeError({
             operationId,
-            code: COMMAND_ERROR.AUTHORITY_OFFLINE,
-            message: "FBL Skyhold | No active GM is available for player write request retry.",
-            retryable: true
-          })));
+            dispatched: false,
+            reason: "offline",
+            offlineMessage: "FBL Skyhold | No active GM is available for player write request."
+          }));
           return;
         }
         pending.attempts += 1;
@@ -182,20 +191,15 @@ export function createSkyholdSocketApi({
           userId: game.user?.id ?? null,
           targetGmId: authorityGm.id,
           patch
-        })) return;
-        /** Retry once after a missed acknowledgement, then reject and release the pending ID. */
+        }, dispatched ? () => unknown() : null)) return;
+        /** Retry once after a missed acknowledgement, then reject as OUTCOME_UNKNOWN and release the pending ID. */
         pending.timeout = setTimeout(() => {
           if (pending.attempts < 2) {
             emitAttempt();
             return;
           }
           PENDING_PLAYER_WRITES.delete(requestId);
-          reject(commandError(commandFailure({
-            operationId,
-            code: COMMAND_ERROR.TIMEOUT,
-            message: "FBL Skyhold | GM write request timed out.",
-            retryable: true
-          })));
+          reject(unknown());
         }, writeTimeoutMs);
       };
 
@@ -223,24 +227,45 @@ export function createSkyholdSocketApi({
       return executeStorageOperation(operation, { userId: game.user?.id ?? null });
     }
     if (!game.socket) {
-      ui.notifications?.warn?.("Не удалось отправить операцию: socket Foundry недоступен.");
-      return Promise.reject(new Error("FBL Skyhold | Socket is not available for storage operation."));
+      globalThis.ui?.notifications?.warn?.("Не удалось отправить операцию: socket Foundry недоступен.");
+      return Promise.reject(transportOutcomeError({
+        operationId: operation.operationId,
+        dispatched: false,
+        reason: "socket",
+        socketMessage: "FBL Skyhold | Socket is not available for storage operation."
+      }));
     }
     if (!authority) {
-      ui.notifications?.warn?.("Операции с хранилищем выполняет активный ГМ. Сейчас в мире нет активного ГМа.");
-      return Promise.reject(new Error("FBL Skyhold | No active GM is available for storage operation."));
+      globalThis.ui?.notifications?.warn?.("Операции с хранилищем выполняет активный ГМ. Сейчас в мире нет активного ГМа.");
+      return Promise.reject(transportOutcomeError({
+        operationId: operation.operationId,
+        dispatched: false,
+        reason: "offline",
+        offlineMessage: "FBL Skyhold | No active GM is available for storage operation."
+      }));
     }
 
     const actorTransfer = isActorStorageTransfer(operation.type);
+    const unknown = () => transportOutcomeError({
+      operationId: operation.operationId,
+      dispatched: true,
+      retryable: !actorTransfer,
+      unknownMessage: actorTransfer
+        ? "Нет подтверждения обмена. Сверьте склад и инвентарь персонажа перед повтором."
+        : "Исход операции со складом неизвестен. Проверьте склад перед повтором с тем же идентификатором."
+    });
     return requestPlayerOperation(operation, {
       requests: PENDING_STORAGE_OPERATIONS,
       payload: { type: "playerStorageOperationRequest" },
       pinAuthority: actorTransfer,
-      offlineError: () => new Error("FBL Skyhold | No active GM is available for storage operation retry."),
-      timeoutError: () => actorTransfer ? commandError(commandFailure({ operationId: operation.operationId,
-        code: COMMAND_ERROR.TIMEOUT,
-        message: "Нет подтверждения обмена. Сверьте склад и инвентарь персонажа перед повтором." }))
-        : new Error("FBL Skyhold | GM storage operation timed out.")
+      offlineError: () => transportOutcomeError({
+        operationId: operation.operationId,
+        dispatched: false,
+        reason: "offline",
+        offlineMessage: "FBL Skyhold | No active GM is available for storage operation."
+      }),
+      timeoutError: unknown,
+      unknownError: unknown
     });
   }
 
@@ -266,7 +291,7 @@ export function createSkyholdSocketApi({
       return executeMarketOperation(operation, { userId: game.user?.id ?? null });
     }
     if (!game.socket) {
-      ui.notifications?.warn?.("Не удалось отправить рыночную операцию: socket Foundry недоступен.");
+      globalThis.ui?.notifications?.warn?.("Не удалось отправить рыночную операцию: socket Foundry недоступен.");
       return Promise.reject(commandError(commandFailure({
         operationId: operation.operationId,
         code: COMMAND_ERROR.SOCKET_UNAVAILABLE,
@@ -275,7 +300,7 @@ export function createSkyholdSocketApi({
       })));
     }
     if (!activeSkyholdGm()) {
-      ui.notifications?.warn?.("Рыночные операции подтверждает активный ГМ. Сейчас в мире нет активного ГМа.");
+      globalThis.ui?.notifications?.warn?.("Рыночные операции подтверждает активный ГМ. Сейчас в мире нет активного ГМа.");
       return Promise.reject(commandError(commandFailure({
         operationId: operation.operationId,
         code: COMMAND_ERROR.AUTHORITY_OFFLINE,
@@ -284,14 +309,23 @@ export function createSkyholdSocketApi({
       })));
     }
 
+    const unknown = () => transportOutcomeError({
+      operationId: operation.operationId,
+      dispatched: true,
+      unknownMessage: "Исход рыночной операции неизвестен. Проверьте казну и заказы перед повтором с тем же идентификатором."
+    });
     return requestPlayerOperation(operation, {
       requests: PENDING_MARKET_OPERATIONS,
       payload: { type: "playerMarketOperationRequest", operationId: operation.operationId,
         expectedRevision: operation.expectedRevision, sourceToken: operation.sourceToken },
-      offlineError: () => commandError(commandFailure({ operationId: operation.operationId, code: COMMAND_ERROR.AUTHORITY_OFFLINE,
-        message: "FBL Skyhold | No active GM is available for market operation retry.", retryable: true })),
-      timeoutError: () => commandError(commandFailure({ operationId: operation.operationId, code: COMMAND_ERROR.TIMEOUT,
-        message: "FBL Skyhold | GM market operation timed out.", retryable: true }))
+      offlineError: () => transportOutcomeError({
+        operationId: operation.operationId,
+        dispatched: false,
+        reason: "offline",
+        offlineMessage: "FBL Skyhold | No active GM is available for market operation."
+      }),
+      timeoutError: unknown,
+      unknownError: unknown
     });
   }
 
@@ -323,7 +357,7 @@ export function createSkyholdSocketApi({
       return executeConstructionOperation(operation, { userId: game.user?.id ?? null });
     }
     if (!game.socket) {
-      ui.notifications?.warn?.("Не удалось отправить действие со зданием: socket Foundry недоступен.");
+      globalThis.ui?.notifications?.warn?.("Не удалось отправить действие со зданием: socket Foundry недоступен.");
       return Promise.reject(commandError(commandFailure({
         operationId: operation.operationId,
         code: COMMAND_ERROR.SOCKET_UNAVAILABLE,
@@ -332,7 +366,7 @@ export function createSkyholdSocketApi({
       })));
     }
     if (!activeSkyholdGm()) {
-      ui.notifications?.warn?.("Действия со зданиями подтверждает активный ГМ. Сейчас в мире нет активного ГМа.");
+      globalThis.ui?.notifications?.warn?.("Действия со зданиями подтверждает активный ГМ. Сейчас в мире нет активного ГМа.");
       return Promise.reject(commandError(commandFailure({
         operationId: operation.operationId,
         code: COMMAND_ERROR.AUTHORITY_OFFLINE,
