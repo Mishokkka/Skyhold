@@ -59,7 +59,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
     SkyholdResidentEditor.instances.add(this);
   }
 
-  _discardDeniedDraft() {
+  _discardDeniedDraft({ preserveActiveSave = true, preserveError = false } = {}) {
     if (game.user?.isGM || !this.holdingId || !this.personId) return false;
     try {
       if (!residentEditorAccess(this).denied) return false;
@@ -68,10 +68,12 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
       return false;
     }
     this._residentEditorAbortController?.abort();
-    this._pendingDraftSave = null;
     this._renderAfterDraftSave = false;
     this._fieldFocusSelector = "";
-    this._saveStatus = new SaveStatus({ onChange: () => syncSaveStatus(this.element, this._saveStatus) });
+    if ((!preserveActiveSave || !this._activeDraftSave) && (!preserveError || !this._lastDraftSaveError)) {
+      this._pendingDraftSave = null;
+      this._saveStatus = new SaveStatus({ onChange: () => syncSaveStatus(this.element, this._saveStatus) });
+    }
     return true;
   }
 
@@ -266,6 +268,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
     const previous = this._pendingDraftSave;
     this._renderAfterDraftSave ||= render;
     const status = this._saveStatus;
+    this._lastDraftSaveError = null;
     const pending = status.track(async () => {
       // Read the resident revision only after the previous edit has committed.
       if (previous && !await previous) return false;
@@ -273,29 +276,52 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
       const manager = this._manager({ warn: true });
       return manager ? save(manager) : false;
     }).catch((error) => {
+      this._lastDraftSaveError = error;
       console.error("FBL Skyhold | Failed to save resident editor", error);
       ui.notifications?.error?.("Не удалось сохранить жителя. Подробности в консоли.");
       return false;
     }).finally(() => {
+      if (this._activeDraftSave === pending) this._activeDraftSave = null;
       if (this._pendingDraftSave !== pending) return;
       this._pendingDraftSave = null;
+      if (this._discardDeniedDraft({ preserveActiveSave: false, preserveError: true })) return;
       if (this._saveStatus.context.state !== "saved") return;
       if (this._renderAfterDraftSave) this.requestRender({ focus: false });
       else if (this._deferredFocusRender) requestFocusAwareRender(this, { skipFocused: true });
     });
-    if (status === this._saveStatus) this._pendingDraftSave = pending;
+    if (status === this._saveStatus) {
+      this._pendingDraftSave = pending;
+      this._activeDraftSave = pending;
+    }
     return pending;
   }
 
   async _preClose(options) {
     await super._preClose(options);
-    if (this._discardDeniedDraft()) return;
     const unsaved = () => Object.assign(new Error("Черновик жителя не сохранён. Редактор остаётся открытым."), { code: "resident-draft-unsaved" });
-    while (this._pendingDraftSave) {
-      if (!await this._pendingDraftSave && !this._discardDeniedDraft()) throw unsaved();
+    while (this._pendingDraftSave || this._activeDraftSave) {
+      const active = this._pendingDraftSave ?? this._activeDraftSave;
+      const ok = await active;
+      if (!ok) {
+        if (this._discardDeniedDraft({ preserveActiveSave: false })) {
+          if (this._lastDraftSaveError) {
+            this._lastDraftSaveError = null;
+            ui.notifications?.warn?.("Исход отправленного сохранения жителя не подтверждён; право редактирования уже отозвано. Проверьте карточку после обновления.");
+          }
+          return;
+        }
+        throw unsaved();
+      }
+    }
+    if (this._discardDeniedDraft({ preserveActiveSave: false })) {
+      if (this._lastDraftSaveError) {
+        this._lastDraftSaveError = null;
+        ui.notifications?.warn?.("Исход отправленного сохранения жителя не подтверждён; право редактирования уже отозвано. Проверьте карточку после обновления.");
+      }
+      return;
     }
     if (this.element?.querySelector?.(".fbls-person-editor.v2") && this._saveStatus.context.state !== "saved") {
-      if ((!await this._saveDraft() || this._saveStatus.context.state !== "saved") && !this._discardDeniedDraft()) throw unsaved();
+      if ((!await this._saveDraft() || this._saveStatus.context.state !== "saved") && !this._discardDeniedDraft({ preserveActiveSave: false })) throw unsaved();
     }
   }
 

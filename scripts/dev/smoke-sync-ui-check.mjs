@@ -45,6 +45,27 @@ assert.equal(SkyholdContentPackImporter.open({ holdingId: "home" }), importer);
 await new Promise(resolve => setImmediate(resolve));
 assert.deepEqual(importer.rect, { width: 930, height: 650, left: 20, top: 20 });
 
+const { getUniqueBuildingRegistration, registerUniqueBuilding, unregisterUniqueBuilding, openUniqueBuilding } = await import("../apps/unique-buildings/registry.js");
+let thirdPartyRenderArgs = null;
+class ThirdPartyBuildingApp {
+  constructor(config) { this.config = config; }
+  render(options) { thirdPartyRenderArgs = options; return this; }
+}
+const externalHolding = { id: "ext-home", visibility: "public", buildings: { list: [{ id: "b-ext", specialKind: "medical", visibility: "public" }] } };
+const prevView = SkyholdData.view;
+const prevMedical = getUniqueBuildingRegistration("medical");
+SkyholdData.view = () => ({ holdings: [externalHolding] });
+registerUniqueBuilding("medical", ThirdPartyBuildingApp);
+try {
+  const opened = openUniqueBuilding({ holdingId: "ext-home", buildingId: "b-ext" });
+  assert.ok(opened instanceof ThirdPartyBuildingApp);
+  assert.deepEqual(thirdPartyRenderArgs, { force: true, focus: true });
+} finally {
+  if (prevMedical) registerUniqueBuilding("medical", prevMedical);
+  else unregisterUniqueBuilding("medical", ThirdPartyBuildingApp);
+  SkyholdData.view = prevView;
+}
+
 const { SkyholdResidentEditor } = await import("../apps/editors/resident-editor.js");
 const { captureResidentEditorDraft, ResidentEventDomain, RESIDENT_EDIT_DENIED } = await import("../apps/domains/events/resident-events.js");
 const person = { id: "person" };
@@ -72,11 +93,39 @@ for (const state of ["clean", "focused", "dirty", "saving"]) {
   SkyholdResidentEditor.rerenderOpen();
   assert.equal(renders, before + 1, state);
   assert.equal((await editor._prepareContext()).error, RESIDENT_EDIT_DENIED);
-  if (save) { finish(false); await save; }
+  if (save) {
+    assert.equal(editor._saveStatus.context.state, "saving");
+    let closeDone = false;
+    const closing = editor._preClose().then(() => { closeDone = true; });
+    await Promise.resolve();
+    assert.equal(closeDone, false);
+    finish(false);
+    await save;
+    await closing;
+    assert.equal(closeDone, true);
+  } else {
+    await editor._preClose();
+  }
   assert.equal(editor._saveStatus.context.state, "saved");
-  await editor._preClose();
 }
 assert.deepEqual(warnings, []);
+holding.gm.playersCanEditResidents = true;
+const originalConsoleError = console.error;
+const inFlightErrors = [];
+console.error = (...args) => inFlightErrors.push(args);
+let rejectInFlight;
+const unknownSave = editor._queueDraftSave(() => new Promise((_, reject) => { rejectInFlight = reject; }));
+holding.gm.playersCanEditResidents = false;
+SkyholdResidentEditor.rerenderOpen();
+assert.equal(editor._saveStatus.context.state, "saving");
+rejectInFlight(new Error("OUTCOME_UNKNOWN"));
+await unknownSave;
+assert.equal(editor._saveStatus.context.state, "error");
+await editor._preClose();
+assert.equal(warnings.length, 1);
+assert.match(warnings.pop(), /не подтверждён/u);
+assert.match(inFlightErrors.pop()[1].message, /OUTCOME_UNKNOWN/);
+console.error = originalConsoleError;
 captureResidentEditorDraft(profile, person, () => SkyholdResidentEditor.rerenderOpen());
 const beforeRace = renders;
 await editor._saveDraft();
@@ -167,6 +216,13 @@ remote();
 await frames.shift()();
 assert.equal(hooks, 3);
 assert.equal(errors.pop()[1].message, "neighbor");
+let forwardHooks = 0;
+const forwardRemote = createRemoteRevisionController(
+  () => ({ mode: "recovered-forward", effectiveRevision: 21 }),
+  () => { forwardHooks++; }
+);
+forwardRemote(21);
+assert.equal(forwardHooks, 1);
 registerSettings(() => { throw new Error("callback"); });
 settings.get("skyholdMeta").onChange();
 await tick(60);

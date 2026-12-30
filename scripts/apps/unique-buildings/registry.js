@@ -51,6 +51,7 @@ export function openUniqueBuilding({ holdingId, buildingId, returnTo } = {}) {
   const registration = resolveUniqueBuilding(building);
   if (!registration) return null;
   const app = new registration.appClass({ holdingId: holding.id, buildingId: building.id, returnTo });
-  app._renderInitialFrame();
+  if (typeof app._renderInitialFrame === "function") app._renderInitialFrame();
+  else app.render({ force: true, focus: true });
   return app;
 }

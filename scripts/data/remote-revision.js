@@ -15,7 +15,7 @@ export function createRemoteRevisionController(readStatus, notify) {
     let status;
     try { status = readStatus(); }
     catch (error) { console.error("FBL Skyhold | Remote storage status failed", error); }
-    if (status?.mode === "healthy" && status.effectiveRevision >= targetRevision) {
+    if ((status?.mode === "healthy" || status?.mode === "recovered-forward") && status.effectiveRevision >= targetRevision) {
       lastNotifiedRevision = status.effectiveRevision;
       safeNotify();
     } else if (attempt < RETRY_MS.length) {
