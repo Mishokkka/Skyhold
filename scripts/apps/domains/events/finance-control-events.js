@@ -2,8 +2,6 @@ import { SkyholdData } from "../../../data/store.js";
 import { makeId } from "../../../data/utils.js";
 import { escapeHtml } from "../../../core/helpers.js";
 import { foundryDialogV2 } from "../../../integrations/foundry-runtime.js";
-import { buildingLaborWithdrawalLines } from "../../../data/building-demolition.js";
-import { planBuildingLaborWithdrawal } from "../../../data/labor-mutations.js";
 import {
   applyFinanceBuildingMothballControl,
   applyFinanceOrphanControl
@@ -243,54 +241,5 @@ async _onResolveFinanceOrphan(event) {
   globalThis.ui?.notifications?.info?.(result.replay
     ? "Это финансовое решение уже было применено."
     : action === "transfer" ? "Долг передан новому получателю." : "Долг списан с указанной причиной.");
-},
-
-async _onSetFinanceBuildingMothball({ holdingId = "", buildingId = "", mothballed = true } = {}) {
-  if (!globalThis.game?.user?.isGM) {
-    globalThis.ui?.notifications?.warn?.(controlErrorMessage("gm-only"));
-    return { ok: false, replay: false, code: "gm-only" };
-  }
-  const data = SkyholdData.get();
-  const holding = activeHolding(data, holdingId);
-  const building = (holding?.buildings?.list ?? []).find((row) => text(row?.id) === text(buildingId));
-  if (!holding || !building) {
-    const result = { ok: false, replay: false, code: !holding ? "holding" : "building-not-found" };
-    globalThis.ui?.notifications?.warn?.(controlErrorMessage(result.code));
-    return result;
-  }
-  const desired = Boolean(mothballed);
-  const labor = desired ? planBuildingLaborWithdrawal(holding, buildingId) : null;
-  const reason = await this._promptFinanceReason({
-    title: desired ? "Законсервировать здание" : "Снять консервацию",
-    message: desired
-      ? `Законсервировать «${text(building.name) || text(building.id)}» и снять рабочие назначения (${labor.personIds.length} жителей)? Новые начисления содержания остановятся. Старые долги сохранятся.`
-      : `Вернуть здание «${text(building.name) || text(building.id)}» в экономический цикл? Неоплаченные обязательства продолжат блокировать его функции.`,
-    exactId: text(building.id),
-    details: labor ? buildingLaborWithdrawalLines(holding, labor) : [],
-    submitLabel: desired ? "Законсервировать" : "Снять консервацию"
-  });
-  if (!reason) {
-    globalThis.ui?.notifications?.warn?.(controlErrorMessage("reason"));
-    return { ok: false, replay: false, code: "reason" };
-  }
-  const operationId = makeId(desired ? "finance-mothball" : "finance-unmothball", 20);
-  const result = await this._executeFinanceBuildingMothball({
-    holdingId: text(holding.id),
-    buildingId: text(building.id),
-    mothballed: desired,
-    laborToken: labor?.token,
-    reason,
-    operationId,
-    changedAt: new Date().toISOString()
-  });
-  if (!result?.ok) {
-    globalThis.ui?.notifications?.warn?.(controlErrorMessage(result?.code));
-    return result;
-  }
-  this.requestRender?.();
-  globalThis.ui?.notifications?.info?.(result.replay
-    ? "Это изменение консервации уже было применено."
-    : desired ? "Здание законсервировано." : "Консервация снята.");
-  return result;
 }
 };

@@ -66,7 +66,7 @@ Skyhold — клиентский модуль Foundry VTT без собстве�
 ### Зона Б — Обычный UI и отображение (лёгкий контроль)
 Ошибка здесь портит удобство или вёрстку, но не искажает данные мира.
 
-* **Файлы:** `scripts/apps/{skyhold-app,lazy-apps,lazy-styles,template-preload,ui-review-app,ships-view-state}.js`, вторичные `*-app.js`, `scripts/apps/editors/**`, `scripts/apps/common/**`, `scripts/apps/events/**`, `scripts/apps/buildings/**`, `scripts/apps/building-routes.js`, `scripts/apps/domains/{ui-domain,building/rows-domain}.js`, `scripts/generators/**`, `templates/**`, `styles/**`.
+* **Файлы:** `scripts/apps/{skyhold-app,lazy-apps,lazy-styles,template-preload,ships-view-state}.js`, вторичные `*-app.js`, `scripts/apps/editors/**`, `scripts/apps/common/**`, `scripts/apps/events/**`, `scripts/apps/buildings/**`, `scripts/apps/building-routes.js`, `scripts/apps/domains/{ui-domain,building/rows-domain}.js`, `scripts/generators/**`, `templates/**`, `styles/**`.
 * **Правила зоны:**
   * Бизнес-расчёты и мутации данных не пишутся прямо в render/DOM-хендлерах — вызываются функции из `engines/`, `workflows/` или `*-operation-executor.js`.
   * Сохраняем границы ленивой загрузки (`lazy-apps.js`): тяжёлые вторичные окна (рынок, десятник, массовый бой, редактор графа маршрутов) не должны попадать в стартовый граф импортов.

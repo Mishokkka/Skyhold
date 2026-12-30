@@ -11,7 +11,8 @@ import { addResourceBatches, beginResourceBatchPeriod, finishResourceBatchPeriod
 import { normalizeAgricultureOperation, stepAgricultureOperation } from "../engines/production/agriculture.js";
 import { resolveFoodRation } from "../engines/economy/food-rations.js";
 import { buildInternalDemandPools, planInternalDemand } from "../engines/economy/internal-demand.js";
-import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
+import { internalDemandTradeDefaults } from "./internal-demand-fixtures.mjs";
+import { DEFAULT_INTERNAL_DEMAND_CONFIG } from "../data/economy/internal-demand.js";
 import { findCandidateHiredRoutes } from "../engines/transport/router.js";
 import { transportServicesFromRoutes } from "../engines/transport/services.js";
 import { planTransportChain } from "../engines/transport/planner.js";

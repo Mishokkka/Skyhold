@@ -1,8 +1,6 @@
 /* FBL Skyhold mass-combat reference windows: counter graph and weather catalog. */
 .fbl-skyhold-mass-reference {
   --fbls-reference-bg: var(--fbls-surface-0);
-  --fbls-reference-panel: var(--fbls-surface-1);
-  --fbls-reference-panel-strong: var(--fbls-surface-2);
   --fbls-reference-border: var(--fbls-accent-border);
   --fbls-reference-text: var(--fbls-text);
   --fbls-reference-muted: var(--fbls-muted);

@@ -3,7 +3,7 @@ import { buildWorkforceModel, createWorkforceDraft } from "../apps/domains/workf
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 import { pathToFileURL } from "node:url";
 import { isResidentAway, isResidentPresent } from "../data/resident-presence.js";
-import { buildingStaffingWorkerIds, explicitWorkerIdsForBuilding, validateHoldingWorkAllocations } from "../data/work-allocations.js";
+import { buildingWorkerIds, validateHoldingWorkAllocations } from "../data/work-allocations.js";
 import { runFoodConsumption } from "../engines/economy/food-consumption.js";
 import { normalizeFoodRationUnits, resolveFoodRation } from "../engines/economy/food-rations.js";
 import { embarkShipCrew, disembarkShipCrew } from "../engines/ships/crew.js";
@@ -133,8 +133,7 @@ export function checkShipCrewPresenceCharacterization() {
   assert.deepEqual(holding.constructionCrewIds, ["clara"]);
   assert.equal(holding.gm.defense.squads[0].sergeantId, "");
   assert.deepEqual(holding.gm.defense.squads[0].memberIds, ["", "", "", ""]);
-  assert.deepEqual(buildingStaffingWorkerIds(holding, "workshop"), []);
-  assert.deepEqual(explicitWorkerIdsForBuilding(holding, "workshop"), []);
+  assert.deepEqual(buildingWorkerIds(holding, "workshop"), []);
   assert.equal(validateHoldingWorkAllocations(holding).ok, true);
   assert.ok(residentLaborUnavailableReason(holding, alice), "away crew must be unavailable for settlement labor");
   const planner = buildWorkforceModel(holding, createWorkforceDraft(holding), getSkyholdWorkflowService(), { isGM: true });

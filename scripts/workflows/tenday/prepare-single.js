@@ -4,11 +4,9 @@ import { stableDataHash } from "../../data/storage-commit.js";
 import { normalizeLastEventRoll } from "../../data/event-automation.js";
 import { financePeriodIdentity } from "../../engines/economy/finance-period.js";
 import { buildTendayChangeSet } from "../../engines/tenday/change-set.js";
-import { advanceTendayClock, dueTendaySchedule, normalizeTendayQd, TENDAY_QD } from "../../engines/tenday/clock.js";
+import { dueTendaySchedule, normalizeTendayQd, TENDAY_QD } from "../../engines/tenday/clock.js";
 import { prepareSequentialTendays } from "../../engines/tenday/sequential.js";
 import { recoverMarketStock } from "../../engines/market/stock.js";
-import { appendEconomyLedger } from "../../engines/economy/ledger.js";
-import { beginPerishableStoragePeriod, cancelPerishableStoragePeriod, finishPerishableStoragePeriod } from "../../engines/economy/perishable-storage.js";
 import { normalizeFoodRationUnits } from "../../engines/economy/food-rations.js";
 
 function checkTendayStart({ holdingId, data, pendingEventsCollected }, periodQd, deps) {
@@ -65,27 +63,9 @@ export async function prepareSingleTenday(input, deps) {
       message: "Перед расчётом хозяйства обработайте зависимые рейсы и разберите происшествия этого десятника. Решения сохраняются; груз и деньги будут проведены вместе с десятником." };
   }
 
-  let rawReport, clock;
-  if (typeof deps.runCycle === "function") {
-    const simulated = await deps.runCycle(executionData, previewHolding, { operationId, preparedAt });
-    if (!simulated.ok) return simulated;
-    ({ report: rawReport, clock } = simulated);
-  } else {
-    beginPerishableStoragePeriod(previewHolding, sharedTransportDraft);
-    try {
-      rawReport = await deps.runEconomy(previewHolding, periodQd, { operationId, createdAt: preparedAt, data: executionData });
-      finishPerishableStoragePeriod({
-        holding: previewHolding,
-        elapsedQd: periodQd,
-        report: rawReport,
-        appendLedger: appendEconomyLedger,
-        formatNumber: (value) => deps.formatNumber(value)
-      });
-    } catch (error) {
-      cancelPerishableStoragePeriod(previewHolding);
-      throw error;
-    }
-  }
+  const simulated = await deps.runCycle(executionData, previewHolding, { operationId, preparedAt });
+  if (!simulated.ok) return simulated;
+  const { report: rawReport, clock } = simulated;
   const foodAvailable = Number(rawReport?.food?.availableBeforeConsumption);
   const readiness = await deps.readiness(sourceSnapshot, {
     foodProjection: Number.isFinite(foodAvailable) ? { available: foodAvailable, needed: rawReport?.food?.needed } : null
@@ -104,7 +84,6 @@ export async function prepareSingleTenday(input, deps) {
   const aging = calendarAdvance?.aging ?? localAging;
   if (aging?.changed) rawReport.work.push(`Возрастные категории изменились: ${aging.changed}.`);
   if (aging?.educated) rawReport.work.unshift(...aging.education);
-  clock ??= advanceTendayClock(previewHolding, periodQd);
   advanceSharedMarketClock(previewHolding);
   const marketStockRecovery = recoverMarketStock({
     holding: previewHolding,

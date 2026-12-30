@@ -55,17 +55,6 @@ _gmEfficiencyModifiers(holding) {
   };
 },
 
-_buildingEfficiencyModifier(holding, building) {
-  const gm = this._gmEfficiencyModifiers(holding);
-  let value = gm.all;
-  const reasons = [];
-  if (gm.all) reasons.push(`ГМ все здания ${gm.all > 0 ? "+" : ""}${gm.all}`);
-  if (this._buildingFunctions(building).production) {
-    if (gm.production) { value += gm.production; reasons.push(`ГМ производство ${gm.production > 0 ? "+" : ""}${gm.production}`); }
-  }
-  return { value, reasons };
-},
-
 _buildingFunctions(building) {
   const specialKind = inferBuildingSpecialKind(building);
   if (specialKind === "medical") return { production: false, income: false, defense: false, housing: false, storage: false, culture: false };

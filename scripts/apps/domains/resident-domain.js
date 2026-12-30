@@ -796,12 +796,6 @@ _peopleWorkDetails(holding, workContext = null) {
   return details;
 },
 
-_peopleWorkAssignments(holding, workContext = null) {
-  const map = new Map();
-  for (const [id, info] of this._peopleWorkDetails(holding, workContext)) map.set(id, info.label);
-  return map;
-},
-
 _raceLine(person) {
   const race = String(person?.race ?? "").trim();
   const subrace = String(person?.subrace ?? "").trim();

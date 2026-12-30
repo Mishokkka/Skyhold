@@ -296,8 +296,6 @@
 .fbl-skyhold .fbls-callout.is-error { --fbls-callout-color: var(--fbls-danger); --fbls-callout-background: var(--fbls-danger-soft); --fbls-callout-border: var(--fbls-danger-border); }
 .fbl-skyhold .fbls-callout > i { flex: 0 0 auto; line-height: inherit; }
 .fbl-skyhold .fbls-callout small { color: var(--fbls-muted); }
-.fbl-skyhold .fbls-density-regular { padding: var(--fbls-padding-regular); border-radius: var(--fbls-radius-sm); }
-.fbl-skyhold .fbls-density-dense { padding: var(--fbls-padding-dense); border-radius: var(--fbls-radius-sm); }
 .fbl-skyhold .fbls-choice-card { padding: var(--fbls-padding-regular); border: 1px solid var(--fbls-border); border-radius: var(--fbls-radius-sm); background: var(--fbls-surface-soft); color: var(--fbls-text); }
 .fbl-skyhold .fbls-choice-card.is-dense { padding: var(--fbls-padding-dense); }
 .fbl-skyhold .fbls-choice-card:is(.is-selected, :has(input:checked)),

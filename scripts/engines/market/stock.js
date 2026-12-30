@@ -36,20 +36,6 @@ function stockGroups(lines = [], marketId = "") {
   return [...groups.values()];
 }
 
-export function marketStockPlanToken(lines = []) {
-  const rows = new Map();
-  for (const line of lines ?? []) {
-    const key = String(line?.stockKey ?? "").trim();
-    if (!key) continue;
-    rows.set(key, {
-      key,
-      revision: integer(line.stockStateRevision, 0, 0, Number.MAX_SAFE_INTEGER),
-      baseStock: integer(line.stockBaseStock)
-    });
-  }
-  return JSON.stringify([...rows.values()].sort((left, right) => left.key.localeCompare(right.key)));
-}
-
 export function overlayMarketQuoteStock({ holding = {}, quote = {} } = {}) {
   const stock = normalizeMarketStockState(marketStateFor(holding, "stock"));
   const marketId = String(quote.marketId ?? "external-market");

@@ -101,7 +101,7 @@ reviews:
         2. Мягкая деградация calendaria-bridge.js, когда модуль Calendaria не установлен или отключён (фолбэк на внутренний счётчик gm.calendaria.lastQd).
 
     # === ЗОНА Б: ОБЫЧНЫЙ UI, ШАБЛОНЫ И СТИЛИ ===
-    - path: "scripts/apps/{skyhold-app,lazy-apps,lazy-styles,template-preload,ui-review-app,ships-view-state,*-app}.js"
+    - path: "scripts/apps/{skyhold-app,lazy-apps,lazy-styles,template-preload,ships-view-state,*-app}.js"
       instructions: |
         ОБЫЧНЫЙ UI (лёгкий режим). Игнорируй мелкую стилистику и JSDoc.
         Отмечай только реальные проблемы:

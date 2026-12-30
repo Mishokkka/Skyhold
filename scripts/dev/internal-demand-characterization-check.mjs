@@ -11,7 +11,9 @@ import {
   planInternalDemand
 } from "../engines/economy/internal-demand.js";
 import { settleProductionDemand } from "../engines/production/demand.js";
-import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
+import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
+import { internalDemandTradeDefaults } from "./internal-demand-fixtures.mjs";
+import { DEFAULT_INTERNAL_DEMAND_CONFIG } from "../data/economy/internal-demand.js";
 import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 
 function candidate(id, overrides = {}) {
@@ -53,6 +55,14 @@ export function checkInternalDemandCharacterization() {
   });
   assert.equal(internalDemandTradeDefaults({ templateId: "market" }).demandBudgetBaseCopper, 480);
   assert.equal(internalDemandTradeDefaults({ templateId: "market" }).demandBudgetPerWorkerCopper, 90);
+  for (const templateId of ["inn", "market"]) {
+    const template = DEFAULT_BUILDING_TEMPLATES.find((building) => building.id === templateId);
+    const profile = template?.production.operations.find((operation) => operation.demandProfile)?.demandProfile;
+    assert.ok(profile, `${templateId} must define a demand profile`);
+    for (const [key, value] of Object.entries(internalDemandTradeDefaults({ templateId }))) {
+      assert.deepEqual(value, profile[key], `${templateId} fixture differs from catalog: ${key}`);
+    }
+  }
   assert.equal(internalDemandSellerPriceFactor(0), 0.5);
   assert.equal(internalDemandSellerPriceFactor(1), 0.5);
   assert.equal(internalDemandSellerPriceFactor(2), 1);

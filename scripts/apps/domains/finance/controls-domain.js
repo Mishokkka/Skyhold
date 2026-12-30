@@ -19,11 +19,6 @@ function recipientRows(holding, kind) {
 }
 
 export const FinanceControlsDomain = {
-_financeBuildingMothballed(holding, buildingId = "") {
-  const id = text(buildingId);
-  return Boolean(id && holding?.finance?.buildingStates?.[id]?.mothballed);
-},
-
 _financeControlsContext(holding) {
   const canManage = Boolean(globalThis.game?.user?.isGM);
   const obligations = Array.isArray(holding?.finance?.obligations) ? holding.finance.obligations : [];

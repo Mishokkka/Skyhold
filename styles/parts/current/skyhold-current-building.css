@@ -1,71 +1,8 @@
-/* FBL Skyhold: current owner for construction actions and the resident context menu. */
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(9.4rem, auto);
-  gap: 0.32rem;
-  align-items: center;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line:has(.icon-only-build) {
-  grid-template-columns: minmax(0, 1fr) 52px;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line:has(.icon-only-materials) {
-  grid-template-columns: 38px minmax(0, 1fr) minmax(9.4rem, auto);
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line:has(.icon-only-materials):has(.icon-only-build) {
-  grid-template-columns: 38px minmax(0, 1fr) 52px;
-}
+/* FBL Skyhold: secondary buttons and building context menu. */
 
 .fbl-skyhold .fbls-button.secondary {
   border-color: var(--fbls-info);
   background: var(--fbls-info-soft);
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line .icon-only-materials {
-  width: 38px;
-  min-width: 38px;
-  padding-inline: 0;
-  justify-self: start;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line .fbls-compact-select {
-  min-width: 0;
-  width: 100%;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line select,
-.fbl-skyhold .fbls-construction-card-actions.compact-line .fbls-button {
-  height: var(--fbls-control-height);
-  min-width: 0;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line .fbls-button {
-  padding-inline: 0.55rem;
-  justify-self: end;
-  max-width: 10.25rem;
-  width: 100%;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line .fbls-button.icon-only-materials {
-  max-width: 38px;
-}
-
-.fbl-skyhold .fbls-construction-card-actions.compact-line .fbls-button.icon-only-build {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: end;
-  width: 52px;
-  min-width: 52px;
-  max-width: 52px;
-  gap: 4px;
-  padding-inline: 0;
 }
 
 .fbl-skyhold .fbls-building-context-menu,

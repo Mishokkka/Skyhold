@@ -22,13 +22,18 @@ import { planProductionLabor } from "../engines/production/labor.js";
 import {
   buildingBaseUpkeepMonthlyCopper,
   creditPersonnelOfficeV74,
-  financeProductionPeriod
+  buildProductionFinanceInputs, financeProductionPeriod
 } from "../engines/production/finance.js";
 import { normalizeBuildingProduction } from "../engines/production/operations.js";
 import { stepServiceOperation } from "../engines/production/service.js";
 import { runTendayCycleV74 } from "../engines/production/tenday-v74.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+function financeInputs(holding) {
+  const identity = financePeriodIdentity(holding, 40);
+  return buildProductionFinanceInputs(holding, planProductionLabor(holding, identity), identity);
+}
 
 function builtMill({
   wageDailyCopper = 3,
@@ -226,14 +231,13 @@ export async function checkFinanceRuntimeCharacterization() {
   assert.deepEqual(plannedWorkerQd(40, { overtime: true, normalQdPerDay: 1, overtimeQdPerDay: 0 }), { normalQd: 9, overtimeQd: 0, totalQd: 9 });
 
   {
-    const { harness } = runtimeHarness();
     const holding = runtimeHolding({ moneyCopper: 100, wageDailyCopper: 3 });
     holding.buildings.list[0].production.operations[0].overtimeAllowed = true;
     Object.assign(holding.people.list[0], {
       age: 12, race: "Человек", injuredDays: 0,
       workAllocations: [{ id: "child-mill", sourceId: "mill", functionId: "craft:grind", normalQd: 9, overtimeQd: 0 }]
     });
-    const inputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
+    const inputs = financeInputs(holding);
     assert.equal(inputs.workers.length, 1, "an older working child must enter the immutable finance plan");
     assert.deepEqual({
       normalQd: inputs.workers[0].assignments[0].normalQd,
@@ -241,17 +245,16 @@ export async function checkFinanceRuntimeCharacterization() {
     }, { normalQd: 9, overtimeQd: 0 }, "child labor must stay at one QD per working day and never acquire building overtime");
 
     holding.people.list[0].workAllocations[0].overtimeQd = 4;
-    assert.equal(harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40)).workers.length, 0,
+    assert.equal(financeInputs(holding).workers.length, 0,
       "an over-budget child plan with overtime must pause until corrected");
     holding.people.list[0].workAllocations[0].overtimeQd = 0;
 
     holding.people.list[0].age = 11;
-    const underageInputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
+    const underageInputs = financeInputs(holding);
     assert.equal(underageInputs.workers.length, 0, "an underage child with a stale assignment must stay outside the finance plan");
   }
 
   {
-    const { harness } = runtimeHarness();
     const holding = runtimeHolding({ moneyCopper: 1_000, wageDailyCopper: 12 });
     const quarry = builtMill({ wageDailyCopper: 18 });
     quarry.id = "quarry";
@@ -270,7 +273,7 @@ export async function checkFinanceRuntimeCharacterization() {
       volunteerReason: ""
     });
     holding.buildings.list.push(quarry);
-    const inputs = harness._financePlanInputs(holding, 40, financePeriodIdentity(holding, 40));
+    const inputs = financeInputs(holding);
     assert.equal(inputs.workers.length, 1);
     assert.deepEqual(inputs.workers[0].assignments.map((assignment) => ({
       sourceId: assignment.sourceId,

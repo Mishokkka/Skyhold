@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import "./ship-ui-review-check.mjs";
 import { readFileSync } from "node:fs";
-import { UI_AUDIT_PROPOSALS, UI_ROW_CARD_PROPOSALS, UI_BUILDING_EDITOR_PROPOSALS, createUiReviewDraft, countUiReviewDecisions, formatUiReviewSummary } from "../apps/domains/ui-review-proposals.js";
 import { ShipOrderPlanner } from "../apps/ship-order-planner.js";
 import { selectionSummary, syncSelectionSummary } from "../apps/common/selection-summary.js";
 import { DisclosureState } from "../apps/common/disclosure-state.js";
@@ -56,40 +54,15 @@ oldSelectedField.dispatchEvent(new Event("toggle"));
 assert.equal(selectionDisclosures.states.get("resident-traits-person-1"), true, "stale render listeners are removed");
 selectionDisclosures.close();
 
-const draft = createUiReviewDraft();
-assert.equal(countUiReviewDecisions(draft), 13, "explicit approval of every editor tab is recorded");
-assert.ok(UI_ROW_CARD_PROPOSALS.every(({ id }) => draft.decisions[id].choice === (id.startsWith("cards-") ? "keep" : "agree")));
-assert.match(draft.decisions["rows-chips"].note, /контрастном фоне/);
-assert.match(draft.decisions["behavior-save"].note, /правом верхнем углу.*без отдельной строки/);
-assert.equal(UI_AUDIT_PROPOSALS.length, 10);
-assert.equal(draft.decisions["audit-type"].choice, "custom", "previous user decisions must survive the new batch");
-assert.match(draft.decisions["audit-type"].note, /Светлый/);
-assert.equal(draft.decisions["behavior-save"].choice, "agree", "approved saving feedback remains in the archive");
-assert.match(formatUiReviewSummary(draft), /Карточки зданий: прежний вид сохранён/);
-assert.doesNotMatch(formatUiReviewSummary(draft), /отложены|Состояние сохранения:/);
-draft.decisions[UI_BUILDING_EDITOR_PROPOSALS[0].id] = { choice: "custom", note: "Ряды\nкомпактнее" };
-assert.equal(countUiReviewDecisions(draft), 13);
-assert.match(formatUiReviewSummary(draft), /Свой вариант — Ряды компактнее/);
-assert.doesNotMatch(formatUiReviewSummary(draft), /Поля остальных редакторов:/, "copied decisions must belong to the current batch");
-assert.doesNotMatch(formatUiReviewSummary(draft), /Списки чипов рядом с вводом:/, "archived approvals cannot leak into the new approval text");
-assert.equal(UI_BUILDING_EDITOR_PROPOSALS.length, 13);
-assert.equal(new Set(UI_BUILDING_EDITOR_PROPOSALS.map(row => row.id)).size, 13);
 const buildingsTemplate = readFileSync(new URL("../../templates/parts/skyhold-tab-buildings.hbs", import.meta.url), "utf8");
 assert.match(buildingsTemplate, /buildings\/tab-cards\.hbs/);
-const reviewSource = readFileSync(new URL("../apps/ui-review-app.js", import.meta.url), "utf8");
-assert.doesNotMatch(reviewSource, /ui-review-(?:editor|building)-|ensureSkyholdTemplateGroup\("buildingEditor"\)/);
 
-const previous = { foundry: globalThis.foundry, game: globalThis.game, Handlebars: globalThis.Handlebars,
-  setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, ui: globalThis.ui };
+const previous = { foundry: globalThis.foundry, game: globalThis.game, Handlebars: globalThis.Handlebars, ui: globalThis.ui };
 try {
   globalThis.game = { user: { isGM: false } };
   class Base { async _prepareContext() { return {}; } }
   globalThis.Handlebars = { partials: {}, registerHelper() {} };
-  globalThis.foundry = { applications: { api: { ApplicationV2: Base, HandlebarsApplicationMixin: Parent => Parent }, handlebars: {
-    loadTemplates: async paths => { for (const path of paths) globalThis.Handlebars.partials[path] = () => '<label>Пример<input data-field="demo.value"></label>'; }
-  } } };
-  globalThis.game = { user: { isGM: false } };
-  const { SkyholdUiReviewApp } = await import("../apps/ui-review-app.js");
+  globalThis.foundry = { applications: { api: { ApplicationV2: Base, HandlebarsApplicationMixin: Parent => Parent } } };
   const { SkyholdResourceCatalogEditor } = await import("../apps/editors/resource-catalog-editor.js");
   const resourceEditor = new SkyholdResourceCatalogEditor();
   const resourceListeners = new Map();
@@ -122,50 +95,6 @@ try {
     globalThis.ui = previous.ui;
     resourceEditor._resourceAbortController?.abort();
   }
-  assert.equal(SkyholdUiReviewApp.open(), null, "player clients must not open the GM review window");
-  globalThis.game.user.isGM = true;
-  const app = new SkyholdUiReviewApp();
-  const context = await app._prepareContext({});
-  const reviewTemplate = readFileSync(new URL("../../templates/ui-review-app.hbs", import.meta.url), "utf8");
-  assert.match(reviewTemplate, /\{\{history\.length\}\} пунктов/, "the archive count is derived from the displayed history");
-  assert.equal(context.history.length, 7, "the archive contains the remaining typography and palette decisions");
-  assert.equal(context.proposalCount, 13);
-  assert.equal(context.approvedAudits.length, 10);
-  assert.equal(context.approvedBehaviors.length, 2);
-  assert.ok(context.approvedBehaviors.every(row => row.status === "Внесено"));
-  assert.equal(context.proposals, undefined);
-  assert.deepEqual(context.approvedRows.map(row => row.id), UI_ROW_CARD_PROPOSALS.filter(row => row.id.startsWith("rows-")).map(row => row.id));
-  assert.ok(context.approvedRows.every(row => row.status === (row.id.startsWith("cards-") ? "Оставлено" : "Внесено")));
-  assert.ok(context.approvedRows.every(row => row.choices.filter(choice => choice.selected).length === 1));
-  const rowSamples = readFileSync(new URL("../../templates/parts/ui-review-row-card-samples.hbs", import.meta.url), "utf8");
-  assert.doesNotMatch(rowSamples, /fbl-skyhold-building-editor|fbls-worker-profile-/);
-  for (const key of ["rows-composition-before", "rows-composition"]) {
-    assert.ok(rowSamples.includes(`data-review-disclosure-key="${key}"`), `independent archived disclosure: ${key}`);
-  }
-
-  const timers = new Map();
-  let nextTimer = 0;
-  globalThis.setTimeout = callback => { timers.set(++nextTimer, callback); return nextTimer; };
-  globalThis.clearTimeout = id => timers.delete(id);
-  const status = { dataset: {}, setAttribute(name, value) { this[name] = value; } };
-  const save = {};
-  const sample = { dataset: { reviewSaveMode: "auto" }, isConnected: true, querySelector: selector => selector.includes("status") ? status : save };
-  app._setSaveDemoState(sample, "dirty");
-  assert.equal(save.disabled, false);
-  app._runSaveDemo(sample);
-  assert.equal(save.disabled, true);
-  assert.equal(status.textContent, "Авто · Сохраняется…");
-  const complete = timers.get(nextTimer);
-  timers.delete(nextTimer);
-  complete();
-  assert.equal(status.textContent, "Авто · Сохранено");
-  app._runSaveDemo(sample);
-  app._setSaveDemoState(sample, "error");
-  assert.equal(timers.size, 0, "an earlier success must not overwrite a displayed failure");
-  assert.equal(save.disabled, false, "the example must permit retry after a failure");
-  app._runSaveDemo(sample);
-  app._clearSaveDemoTimers();
-  assert.equal(timers.size, 0, "closing/rerendering the review must cancel simulations");
 
   const output = { querySelectorAll: () => [], contains: () => false };
   const root = { querySelector: selector => selector === "[data-ship-planner-preview]" ? output : null, querySelectorAll: () => [] };
@@ -196,7 +125,7 @@ try {
   assert.equal(mapPanel.hidden, true);
   assert.equal(mapButton["aria-expanded"], "false");
   planner.close();
-  console.log("UI behavior: 13 approved building-editor proposals, GM-only review archive, preserved row/card decisions, selection/disclosure lifecycle, GM gate, save cleanup and dynamic ship tooltip rebinding passed.");
+  console.log("UI behavior: resident traits, selection/disclosure lifecycle, catalog errors and dynamic ship previews passed.");
 } finally {
   Object.assign(globalThis, previous);
 }

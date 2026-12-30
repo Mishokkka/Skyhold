@@ -12,7 +12,8 @@ import { transportLoad } from "../engines/transport/quantities.js";
 // changing labor modes is covered by the explicit hybrid transition/runtime checks.
 import { DEFAULT_BUILDING_TEMPLATES } from "../data/building-templates.js";
 import { APPROVED_BUILDING_TEMPLATE_ID_BY_NAME } from "../data/building-template-ids.js";
-import { DEFAULT_INTERNAL_DEMAND_CONFIG, internalDemandTradeDefaults } from "../data/economy/internal-demand.js";
+import { internalDemandTradeDefaults } from "./internal-demand-fixtures.mjs";
+import { DEFAULT_INTERNAL_DEMAND_CONFIG } from "../data/economy/internal-demand.js";
 import { livestockProfileForSpecies } from "../data/livestock.js";
 import { allResourceDefs, cheapestResourceForGroup, parseResourceCosts } from "../core/resources.js";
 import { foodRationTarget } from "../engines/economy/food-rations.js";
@@ -935,7 +936,7 @@ function exploitFindings({ financeGaps, margins, conflicts, loadStats, survival 
       severity: "blocker",
       id: "special-production-unpaid-function",
       evidence: `${unpaidSpecialFunctions.join(", ")} have agriculture/livestock production without positive building-level wage and operating upkeep.`,
-      owner: "scripts/apps/domains/finance/economy-domain.js::_financePlanInputs",
+      owner: "scripts/engines/production/finance.js::buildProductionFinanceInputs",
       recommendation: "Represent agriculture/livestock as a paid building-level function using the same assigned QD as the seasonal engine."
     });
   if (v74ProductionLines(templatesById.get("grain-field")).some((row) => row.active !== false && row.source !== "workers")) findings.push({

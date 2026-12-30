@@ -17,9 +17,6 @@
 .application.fbl-skyhold > .window-content,
 .window-app.fbl-skyhold > .window-content { color: var(--fbls-text); background: var(--fbls-surface-0); }
 
-.application.fbl-skyhold-ui-review > .window-content,
-.window-app.fbl-skyhold-ui-review > .window-content { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0; gap: 0; }
-
 .application.fbl-skyhold-ship > .window-content,
 .window-app.fbl-skyhold-ship > .window-content {
   display: flex;
@@ -567,10 +564,6 @@
   font-family: inherit; font-size: var(--fbls-heading-size); font-weight: 700;
   line-height: 1.25; margin: 0; border: 0; text-shadow: none;
 }
-.application.fbl-skyhold-ui-review h1, .window-app.fbl-skyhold-ui-review h1,
-.application.fbl-skyhold-ui-review h2, .window-app.fbl-skyhold-ui-review h2,
-.application.fbl-skyhold-ui-review h3, .window-app.fbl-skyhold-ui-review h3,
-.application.fbl-skyhold-ui-review h4, .window-app.fbl-skyhold-ui-review h4 { color: var(--fbls-text-strong); -webkit-text-fill-color: var(--fbls-text-strong); }
 .application.fbls-workforce-window,
 .window-app.fbls-workforce-window {
   min-width: min(900px, calc(100vw - 24px));

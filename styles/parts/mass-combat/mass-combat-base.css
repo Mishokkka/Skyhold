@@ -2,10 +2,8 @@
 .fbl-skyhold-mass-combat {
   --fbls-battle-bg: var(--fbls-surface-0);
   --fbls-battle-scroll-track: var(--fbls-surface-0);
-  --fbls-battle-control-option-bg: var(--fbls-surface-1);
   --fbls-battle-scroll-thumb: var(--fbls-danger-strong);
   --fbls-battle-text: var(--fbls-text);
-  --fbls-battle-text-soft: var(--fbls-text);
   --fbls-battle-title: var(--fbls-accent);
   --fbls-battle-muted: var(--fbls-muted);
   --fbls-battle-panel: var(--fbls-surface-0);

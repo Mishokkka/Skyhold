@@ -248,7 +248,6 @@ function checkEconomyEngineBoundaries() {
 
 function checkStorageEngineBoundaries() {
   const capacityEngineFile = path.join(root, "scripts/engines/storage/capacity.js");
-  const moveEngineFile = path.join(root, "scripts/engines/storage/move.js");
   const paymentEngineFile = path.join(root, "scripts/engines/storage/payment.js");
   const groupPaymentEngineFile = path.join(root, "scripts/engines/storage/group-payment.js");
   const placementEngineFile = path.join(root, "scripts/engines/storage/placement.js");
@@ -263,7 +262,6 @@ function checkStorageEngineBoundaries() {
   const storageTabsTemplateFile = path.join(root, "templates/parts/storage/tabs.hbs");
   const storageSearchCssFile = path.join(root, "styles/parts/storage/storage-tools-compact.css");
   const capacityEngine = readFileSync(capacityEngineFile, "utf8");
-  const moveEngine = readFileSync(moveEngineFile, "utf8");
   const paymentEngine = readFileSync(paymentEngineFile, "utf8");
   const groupPaymentEngine = readFileSync(groupPaymentEngineFile, "utf8");
   const placementEngine = readFileSync(placementEngineFile, "utf8");
@@ -281,7 +279,6 @@ function checkStorageEngineBoundaries() {
   for (const [name, engine] of [
     ["capacity", capacityEngine],
     ["placement", placementEngine],
-    ["move", moveEngine],
     ["payment", paymentEngine],
     ["group payment", groupPaymentEngine],
     ["search", searchEngine],
@@ -290,11 +287,11 @@ function checkStorageEngineBoundaries() {
   ]) {
     assertNoEngineGlobals(engine, `storage ${name} engine must not access application or UI globals`);
     // Placing an aged batch uses the same simulation clock and material deadline as storage close.
-    const livestockMove = name === "move" || name === "batch move";
-    if (livestockMove) assert.match(engine, /^import \{ isLiveLivestockResource \} from "\.\.\/\.\.\/core\/resources\.js";$/m);
+    const batchMove = name === "batch move";
+    if (batchMove) assert.match(engine, /^import \{ isLiveLivestockResource, isStorageMoneyResource \} from "\.\.\/\.\.\/core\/resources\.js";$/m);
     const expectedImports = name === "placement"
       ? ["../../core/resource-batches.js", "../../core/resources.js", "./specialization.js"]
-      : livestockMove ? ["../../core/resources.js"] : [];
+      : batchMove ? ["../../core/resources.js"] : [];
     const imports = [...engine.matchAll(/^\s*import\s+[^;]+?from\s+["']([^"']+)["']/gm)].map((match) => match[1]);
     assert.deepEqual(imports, expectedImports, `storage ${name} engine may only import its declared domain helpers`);
     assert.doesNotMatch(engine, /\bimport\s*\(/, `storage ${name} engine must not hide dynamic runtime dependencies`);
@@ -328,18 +325,12 @@ function checkStorageEngineBoundaries() {
   assert.match(domain, /_storagePlacementDependencies\(\)/, "FinanceStorageDomain must pass explicit storage placement dependencies");
   assert.match(domain, /return addStorageWithOverflow\(\{/, "FinanceStorageDomain must preserve an add-with-overflow adapter");
   assert.doesNotMatch(domain, /_storageAddWithOverflow[\s\S]{0,700}fitAmount/, "FinanceStorageDomain must not regain add-with-overflow orchestration");
-  assert.match(moveEngine, /export function moveStorageResource\b/, "storage move engine must export moveStorageResource");
-  assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/storage\/move\.js"/, "FinanceStorageDomain must consume the pure storage move engine");
-  assert.match(domain, /_storageMoveDependencies\(\)/, "FinanceStorageDomain must pass explicit storage move dependencies");
-  assert.match(domain, /return moveStorageResource\(\{/, "FinanceStorageDomain must preserve a storage move adapter");
-  assert.doesNotMatch(domain, /_applyStorageMove[\s\S]{0,900}move-out/, "FinanceStorageDomain must not regain storage move orchestration");
-  assert.match(paymentEngine, /export function canPayStorageCosts\b/, "storage payment engine must export canPayStorageCosts");
   assert.match(paymentEngine, /export function payStorageCosts\b/, "storage payment engine must export payStorageCosts");
   assert.match(groupPaymentEngine, /export function planStorageCosts\b/, "storage group payment engine must expose a concrete inventory plan");
   assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/storage\/payment\.js"/, "FinanceStorageDomain must consume the pure storage payment engine");
   assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/storage\/group-payment\.js"/, "FinanceStorageDomain must consume the pure group payment planner");
   assert.match(domain, /_storagePaymentDependencies\(\)/, "FinanceStorageDomain must pass explicit storage payment dependencies");
-  assert.match(domain, /return planStorageCosts\(\{/, "FinanceStorageDomain must plan exact and semantic-group storage costs through one adapter");
+  assert.match(domain, /_storagePay\([\s\S]{0,250}planStorageCosts\(\{/, "FinanceStorageDomain must plan exact and semantic-group storage costs through one adapter");
   assert.doesNotMatch(
     economyDomain,
     /_(?:prepareStorageRows|prepareStorageItemRows|removeQuantityFromActorItem|withdrawResourceToActor|giveStoredItemToActor)\b/,
@@ -361,6 +352,9 @@ function checkStorageEngineBoundaries() {
   assert.match(batchEngine, /export function planStorageBatchMove\b/, "storage batch engine must expose a preview plan");
   assert.match(batchEngine, /export function applyStorageBatchMove\b/, "storage batch engine must expose deterministic apply");
   assert.match(domain, /from "\.\.\/\.\.\/\.\.\/engines\/storage\/batch-move\.js"/, "FinanceStorageDomain must consume the pure batch engine");
+  assert.match(domain, /dependencies: this\._storageBatchMoveDependencies\(/, "FinanceStorageDomain must pass explicit batch move dependencies");
+  assert.match(domain, /return applyStorageBatchMove\(\{/, "FinanceStorageDomain must preserve the batch move adapter");
+  assert.doesNotMatch(domain, /_applyStorageBatchMove[\s\S]{0,900}move-out/, "FinanceStorageDomain must not regain storage move orchestration");
 }
 
 function checkMarketBoundaries() {

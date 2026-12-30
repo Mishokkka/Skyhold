@@ -1,4 +1,6 @@
-import { isLiveLivestockResource } from "../../core/resources.js";
+import { isLiveLivestockResource, isStorageMoneyResource } from "../../core/resources.js";
+
+const MONEY_MOVE_MESSAGE = "Деньги перемещаются через казну, не через склады.";
 
 export function availableStorageMoveDestinations({
   rooms = [],
@@ -9,8 +11,11 @@ export function availableStorageMoveDestinations({
 } = {}) {
   const normalizedFrom = String(fromRoomId ?? "outdoors") || "outdoors";
   const normalizedType = normalizedRowType(rowType);
-  const includesLiveLivestock = normalizedType === "resources"
-    && (Array.isArray(rows) ? rows : []).some((row) => isLiveLivestockResource(row));
+  const resources = normalizedType === "resources" && Array.isArray(rows) ? rows : [];
+  const includesLiveLivestock = resources.some((row) => isLiveLivestockResource(row));
+  if (resources.some((row) => isStorageMoneyResource(row))) {
+    return { includesLiveLivestock, targetRooms: [], emptyMessage: MONEY_MOVE_MESSAGE };
+  }
   const hidden = hiddenRooms instanceof Set ? hiddenRooms : new Set(hiddenRooms ?? []);
   const targetRooms = (Array.isArray(rooms) ? rooms : []).filter((room) => room?.available
     && String(room.id ?? "") !== normalizedFrom
@@ -181,6 +186,9 @@ function planSelectedRows({
     return { ok: false, message: selection.message ?? "Выбери хотя бы одну позицию в текущем помещении.", rowType: type, rows: [] };
   }
   const { rows } = selection;
+  if (type === "resources" && rows.some(isStorageMoneyResource)) {
+    return { ok: false, message: MONEY_MOVE_MESSAGE, rowType: type, rows: [] };
+  }
   if (type === "resources" && toRoom !== "outdoors" && rows.some(isLiveLivestockResource)) {
     return { ok: false, message: "Живой скот можно держать только под открытым небом.", rowType: type, rows: [] };
   }
