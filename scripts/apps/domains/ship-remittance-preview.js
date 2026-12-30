@@ -1,4 +1,6 @@
 import { formatShipMoney, parseShipGoldInput, shipGoldInput } from "../../core/ship-gold.js";
+import { shipMoneySummary } from "../../engines/ships/summary.js";
+import { worldShipPortDebtCopper, worldShipTimelineQd } from "../../engines/ships/world-voyage.js";
 import {
   SHIP_REMITTANCE_CHANNELS,
   maxWorldShipRemittanceCopper,
@@ -34,6 +36,20 @@ export function shipRemittanceUnavailableReason({
   return "Из этого порта нет маршрута пересылки денег в поселение.";
 }
 
+export function shipRemittanceFinances(holding, ship, returnOffer) {
+  const shipQd = worldShipTimelineQd(holding, ship);
+  const clockQd = Math.max(shipQd, Number(holding.gm?.calendaria?.lastQd ?? 0));
+  const moneySummary = shipMoneySummary(holding, ship, { returnOffer, clockQd });
+  const immediateDebtCopper = worldShipPortDebtCopper(ship, shipQd);
+  const projectedDebtCopper = Math.max(immediateDebtCopper, moneySummary.portDebtCopper);
+  return { moneySummary, immediateDebtCopper, projectedDebtCopper, futureDebtCopper: projectedDebtCopper - immediateDebtCopper };
+}
+
+export function remittanceBalance(afterOnboardCopper, futureDebtCopper) {
+  const balance = afterOnboardCopper - futureDebtCopper;
+  return { availableAfterBills: Math.max(0, balance), deficitCopper: Math.max(0, -balance) };
+}
+
 /** Enrich remittance channels and form budget metadata for the ship finance template. */
 export function buildShipRemittanceFormState({ channels = [], moneySummary = null, portDebtCopper: explicitPortDebtCopper = null, onboardCopper = 0 } = {}) {
   const calculationValid = moneySummary?.calculationValid !== false;
@@ -41,7 +57,8 @@ export function buildShipRemittanceFormState({ channels = [], moneySummary = nul
   const portDebtCopper = calculationValid ? Math.max(0, Math.floor(Number(explicitPortDebtCopper ?? moneySummary?.portDebtCopper ?? 0))) : 0;
   const reserveKnown = Boolean(calculationValid && moneySummary?.reserveKnown);
   const reserveCopper = reserveKnown ? Math.max(0, Math.floor(Number(moneySummary?.reserveCopper ?? 0))) : 0;
-  const maxBudgetCopper = Math.max(0, walletCopper - portDebtCopper);
+  const projectedDebtCopper = Math.max(portDebtCopper, moneySummary?.portDebtCopper ?? 0);
+  const maxBudgetCopper = Math.max(0, walletCopper - projectedDebtCopper);
   const aboveReserveBudgetCopper = reserveKnown ? Math.max(0, maxBudgetCopper - reserveCopper) : 0;
 
   const enrichedChannels = (Array.isArray(channels) ? channels : []).map((row) => {
@@ -71,6 +88,7 @@ export function buildShipRemittanceFormState({ channels = [], moneySummary = nul
       rawAmount: "",
       walletCopper,
       portDebtCopper,
+      projectedDebtCopper,
       reserveCopper,
       reserveKnown,
       calculationValid
@@ -81,6 +99,7 @@ export function buildShipRemittanceFormState({ channels = [], moneySummary = nul
     calculationValid,
     walletCopper,
     portDebtCopper,
+    projectedDebtCopper,
     reserveCopper,
     reserveKnown,
     maxBudgetCopper,
@@ -99,6 +118,7 @@ export function evaluateShipRemittanceDraft({
   rawAmount = "",
   walletCopper = 0,
   portDebtCopper = 0,
+  projectedDebtCopper = portDebtCopper,
   reserveCopper = 0,
   reserveKnown = false,
   calculationValid = true
@@ -107,7 +127,10 @@ export function evaluateShipRemittanceDraft({
   const wallet = Math.max(0, Math.floor(Number(walletCopper) || 0));
   const portDebt = Math.max(0, Math.floor(Number(portDebtCopper) || 0));
   const reserve = reserveKnown ? Math.max(0, Math.floor(Number(reserveCopper) || 0)) : 0;
-  const maxBudgetCopper = calculationValid ? Math.max(0, wallet - portDebt) : 0;
+  const futureDebtCopper = Math.max(0, projectedDebtCopper - portDebt);
+  const physicalBudget = calculationValid ? Math.max(0, wallet - portDebt) : 0;
+  const physicalMax = maxWorldShipRemittanceCopper(physicalBudget, spec);
+  const maxBudgetCopper = Math.max(0, physicalBudget - futureDebtCopper);
   const aboveReserveBudgetCopper = calculationValid && reserveKnown ? Math.max(0, maxBudgetCopper - reserve) : 0;
   const maxAmountCopper = available ? maxWorldShipRemittanceCopper(maxBudgetCopper, spec) : 0;
   const aboveReserveAmountCopper = available && reserveKnown ? maxWorldShipRemittanceCopper(aboveReserveBudgetCopper, spec) : 0;
@@ -128,7 +151,7 @@ export function evaluateShipRemittanceDraft({
     amountCopper: 0,
     feeCopper: 0,
     totalDebitCopper: 0,
-    afterOnboardCopper: maxBudgetCopper,
+    afterOnboardCopper: physicalBudget,
     belowReserve: false
   };
 
@@ -148,7 +171,7 @@ export function evaluateShipRemittanceDraft({
       message: disabledReason || "Этот способ пересылки сейчас недоступен."
     };
   }
-  if (maxAmountCopper < spec.minAmountCopper) {
+  if (physicalMax < spec.minAmountCopper) {
     const minFeeForMin = worldShipRemittanceFeeCopper(spec.minAmountCopper, spec);
     const minNeeded = spec.minAmountCopper + minFeeForMin + portDebt;
     const debtSuffix = portDebt > 0 ? ` (включая стоянку ${formatShipMoney(portDebt)})` : "";
@@ -166,7 +189,7 @@ export function evaluateShipRemittanceDraft({
       ...base,
       valid: false,
       tone: "muted",
-      message: `Мин. ${formatShipMoney(spec.minAmountCopper)} · комиссия ${spec.feePercent}% (мин. ${formatShipMoney(spec.minFeeCopper)}) · доступно до ${formatShipMoney(maxAmountCopper)}.`
+      message: `Мин. ${formatShipMoney(spec.minAmountCopper)} · комиссия ${spec.feePercent}% (мин. ${formatShipMoney(spec.minFeeCopper)}) · доступно до ${formatShipMoney(physicalMax)}.`
     };
   }
 
@@ -210,12 +233,15 @@ export function evaluateShipRemittanceDraft({
       totalDebitCopper,
       valid: false,
       tone: "error",
-      message: `Недостаточно средств на борту: нужно ${formatShipMoney(totalNeededCopper)}${debtSuffix}, на борту ${formatShipMoney(wallet)}. Макс.: ${formatShipMoney(maxAmountCopper)}.`
+      message: `Недостаточно средств на борту: нужно ${formatShipMoney(totalNeededCopper)}${debtSuffix}, на борту ${formatShipMoney(wallet)}. Макс.: ${formatShipMoney(physicalMax)}.`
     };
   }
 
   const afterOnboardCopper = wallet - totalNeededCopper;
-  const belowReserve = Boolean(reserveKnown && afterOnboardCopper < reserve);
+  const { availableAfterBills, deficitCopper } = remittanceBalance(afterOnboardCopper, futureDebtCopper);
+  const belowReserve = Boolean(reserveKnown && availableAfterBills < reserve);
+  const billsNote = futureDebtCopper ? ` · после счетов стоянки доступно ${formatShipMoney(availableAfterBills)}` : "";
+  const deficitNote = deficitCopper ? ` · дефицит на начисленные счета стоянки: ${formatShipMoney(deficitCopper)}` : "";
   const debtNote = portDebt > 0 ? ` + стоянка ${formatShipMoney(portDebt)}` : "";
   const reserveNote = belowReserve ? ` · ниже запаса (${formatShipMoney(reserve)})` : "";
   return {
@@ -224,9 +250,11 @@ export function evaluateShipRemittanceDraft({
     feeCopper,
     totalDebitCopper,
     afterOnboardCopper,
+    availableAfterBills,
+    deficitCopper,
     belowReserve,
     valid: true,
-    tone: belowReserve ? "warning" : "ok",
-    message: `В казну: ${formatShipMoney(amountCopper)} · комиссия ${formatShipMoney(feeCopper)} · с борта ${formatShipMoney(totalDebitCopper)}${debtNote} · останется ${formatShipMoney(afterOnboardCopper)}${reserveNote}.`
+    tone: belowReserve || deficitCopper ? "warning" : "ok",
+    message: `В казну: ${formatShipMoney(amountCopper)} · комиссия ${formatShipMoney(feeCopper)} · с борта ${formatShipMoney(totalDebitCopper)}${debtNote} · останется ${formatShipMoney(afterOnboardCopper)}${billsNote}${deficitNote}${reserveNote}.`
   };
 }

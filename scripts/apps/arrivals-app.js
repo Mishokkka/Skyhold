@@ -20,7 +20,7 @@ export class SkyholdArrivalsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
     }
     const app = new this({ holdingId: key });
     this.instances.set(key, app);
-    Promise.resolve(app.render({ force: true, focus: true })).catch((error) => {
+    app._renderInitialFrame().catch((error) => {
       this.instances.delete(key);
       console.error("FBL Skyhold | Failed to open arrivals window", error);
       globalThis.ui?.notifications?.error?.("Не удалось открыть окно прибывших.");
@@ -87,7 +87,7 @@ export class SkyholdArrivalsApp extends WindowFrameMixin(RenderSchedulerMixin(Ha
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
-    this._bindWindowFrameSync(root);
+    if (!options?.isFirstRender) this._bindWindowFrameSync(root);
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();
     this._delegatedAbortController = controller;

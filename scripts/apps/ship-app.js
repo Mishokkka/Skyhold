@@ -285,6 +285,7 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
       rawAmount: String(amountInput?.value ?? ""),
       walletCopper: Number(form.dataset.shipRemitWallet ?? 0),
       portDebtCopper: Number(form.dataset.shipRemitDebt ?? 0),
+      projectedDebtCopper: Number(form.dataset.shipRemitProjectedDebt ?? form.dataset.shipRemitDebt ?? 0),
       reserveCopper: Number(form.dataset.shipRemitReserve ?? 0),
       reserveKnown: form.dataset.shipRemitReserveKnown === "1",
       calculationValid: form.dataset.shipRemitValid !== "0"

@@ -2,16 +2,14 @@ import { MODULE_ID } from "../../data/constants.js";
 import { DisclosureState } from "../common/disclosure-state.js";
 import { SkyholdData } from "../../data/store.js";
 import { SaveStatus, syncSaveStatus } from "../common/save-status.js";
-import { canReadResident, findReadableHoldingEntry } from "../../data/access-guard.js";
-import { holdingPermissionContext } from "../../data/holding-permissions.js";
 import { bindGlobalInputGuard, bindInputGuards, unbindGlobalInputGuard } from "../../utils/input-guards.js";
 import { getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
 import { bindFloatingTooltips, hideFloatingTooltip } from "../common/floating-tooltip.js";
 import { WindowFrameMixin } from "../common/window-frame.js";
 import { focusApplicationContent, restoreApplicationFocus } from "../common/window-focus-keeper.js";
-import { RenderSchedulerMixin, requestFocusAwareRender, rerenderOpenApplications } from "../common/render-scheduler.js";
+import { RenderSchedulerMixin, requestFocusAwareRender } from "../common/render-scheduler.js";
 import { delegatedEvent } from "../common/delegated-events.js";
-import { canWriteResidentEditorField, captureResidentEditorDraft } from "../domains/events/resident-events.js";
+import { canWriteResidentEditorField, captureResidentEditorDraft, residentEditorAccess, RESIDENT_EDIT_DENIED } from "../domains/events/resident-events.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -45,10 +43,12 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
   }
 
   static rerenderOpen({ skipFocused = true } = {}) {
-    rerenderOpenApplications(this.instances, {
-      skipFocused,
-      shouldDefer: (app) => Boolean(app._pendingDraftSave || app._saveStatus?.context?.state !== "saved")
-    });
+    for (const app of this.instances) {
+      requestFocusAwareRender(app, {
+        skipFocused: !app._discardDeniedDraft() && skipFocused,
+        shouldDefer: () => Boolean(app._pendingDraftSave || app._saveStatus.context.state !== "saved")
+      });
+    }
   }
 
   constructor({ holdingId = "", personId = "" } = {}, options = {}) {
@@ -59,8 +59,24 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
     SkyholdResidentEditor.instances.add(this);
   }
 
+  _discardDeniedDraft() {
+    if (game.user?.isGM || !this.holdingId || !this.personId) return false;
+    try {
+      if (!residentEditorAccess(this).denied) return false;
+    } catch (error) {
+      console.error("FBL Skyhold | Cannot verify resident permissions", error);
+      return false;
+    }
+    this._residentEditorAbortController?.abort();
+    this._pendingDraftSave = null;
+    this._renderAfterDraftSave = false;
+    this._fieldFocusSelector = "";
+    this._saveStatus = new SaveStatus({ onChange: () => syncSaveStatus(this.element, this._saveStatus) });
+    return true;
+  }
+
   async render(...args) {
-    if (this.element && args[0]?.focus === false && this._saveStatus.context.state !== "saved") {
+    if (this.element && this._saveStatus.context.state !== "saved" && !this._discardDeniedDraft() && args[0]?.focus === false) {
       this._renderAfterDraftSave = true;
       return this;
     }
@@ -81,12 +97,8 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     const data = SkyholdData.view();
-    const { holding, index: holdingIndex } = findReadableHoldingEntry(data, this.holdingId, { fallback: false });
+    const { holding, holdingIndex, person, permissions, denied } = residentEditorAccess(this, data);
     const manager = this._manager();
-    const people = holding?.people?.list ?? [];
-    const matching = people.filter((row) => canReadResident(row) && String(row?.id ?? "") === this.personId);
-    const person = matching.length === 1 ? matching[0] : null;
-    const permissions = holdingPermissionContext(holding);
     const canEdit = Boolean(person && manager && permissions.canEditResidents);
     let prepared = null;
     if (canEdit) {
@@ -104,7 +116,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
       person: prepared ? { ...prepared, beliefSuggestions: manager._beliefSuggestions(data, holding, Boolean(game.user?.isGM)) } : null,
       draftPerson: canEdit ? person : null,
       canWriteField: canEdit ? (path) => canWriteResidentEditorField(data, {
-        holdingIndex, personIndex: people.indexOf(person), person
+        holdingIndex, personIndex: holding.people.list.indexOf(person), person
       }, permissions, path) : () => false,
       hasPerson: Boolean(person),
       canEdit,
@@ -115,11 +127,11 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
         ? "Владение недоступно."
         : !person
           ? "Житель больше не найден."
-          : !manager
-            ? "Открой менеджер поселения и выбери нужное владение."
-            : !canEdit
-              ? "Нет права редактировать жителей этого владения."
-              : ""
+          : denied
+            ? RESIDENT_EDIT_DENIED
+            : !manager
+              ? "Открой менеджер поселения и выбери нужное владение."
+              : !canEdit ? "Для записи нужен активный ГМ." : ""
     };
   }
 
@@ -146,7 +158,9 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
         const allocationPath = workAllocationTarget === undefined ? "" : workAllocationsPath;
         if (!context.canWriteField(path || workAssignmentField || allocationPath || traitAddField || traitsField)) field.disabled = true;
       }
-      captureResidentEditorDraft(editor, context.draftPerson);
+      captureResidentEditorDraft(editor, context.draftPerson, () => {
+        if (this._discardDeniedDraft()) requestFocusAwareRender(this, { skipFocused: false });
+      });
     }
     this._bindEditorEvents(root);
     const selector = this._fieldFocusSelector;
@@ -251,9 +265,11 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
   _queueDraftSave(save, { render = false } = {}) {
     const previous = this._pendingDraftSave;
     this._renderAfterDraftSave ||= render;
-    const pending = this._saveStatus.track(async () => {
+    const status = this._saveStatus;
+    const pending = status.track(async () => {
       // Read the resident revision only after the previous edit has committed.
       if (previous && !await previous) return false;
+      if (status !== this._saveStatus) return false;
       const manager = this._manager({ warn: true });
       return manager ? save(manager) : false;
     }).catch((error) => {
@@ -267,18 +283,19 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
       if (this._renderAfterDraftSave) this.requestRender({ focus: false });
       else if (this._deferredFocusRender) requestFocusAwareRender(this, { skipFocused: true });
     });
-    this._pendingDraftSave = pending;
+    if (status === this._saveStatus) this._pendingDraftSave = pending;
     return pending;
   }
 
   async _preClose(options) {
     await super._preClose(options);
+    if (this._discardDeniedDraft()) return;
     const unsaved = () => Object.assign(new Error("Черновик жителя не сохранён. Редактор остаётся открытым."), { code: "resident-draft-unsaved" });
     while (this._pendingDraftSave) {
-      if (!await this._pendingDraftSave) throw unsaved();
+      if (!await this._pendingDraftSave && !this._discardDeniedDraft()) throw unsaved();
     }
     if (this.element?.querySelector?.(".fbls-person-editor.v2") && this._saveStatus.context.state !== "saved") {
-      if (!await this._saveDraft() || this._saveStatus.context.state !== "saved") throw unsaved();
+      if ((!await this._saveDraft() || this._saveStatus.context.state !== "saved") && !this._discardDeniedDraft()) throw unsaved();
     }
   }
 

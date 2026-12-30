@@ -683,7 +683,7 @@ export function createSkyholdSocketApi({
             title: "Изменение игрока", summary: validation.action,
             payload: { kind: "player-patch", signature, userId: senderId } });
           await persistData(next, { normalized: true, scope: prepared.scope });
-          notifyChanged();
+          notifyChanged(next.meta.revision);
           const success = commandSuccess({ operationId, revision: next.meta.revision });
           rememberPlayerOperation(operationKey, { ok: true, signature, result: success });
           return success;

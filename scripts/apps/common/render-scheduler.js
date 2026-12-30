@@ -124,8 +124,15 @@ export function requestApplicationRender(app, options = {}) {
       }
     };
 
-    if (globalThis.requestAnimationFrame) globalThis.requestAnimationFrame(flush);
-    else globalThis.setTimeout(flush, 0);
+    let started = false;
+    const run = () => {
+      if (started) return;
+      started = true;
+      globalThis.clearTimeout(timer);
+      return flush();
+    };
+    const timer = globalThis.setTimeout(run, globalThis.requestAnimationFrame ? 150 : 0);
+    globalThis.requestAnimationFrame?.(run);
   });
 
   return app._queuedRenderPromise;

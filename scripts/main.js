@@ -2,6 +2,7 @@ import { MODULE_ID } from "./data/constants.js";
 import { UNSUPPORTED_WORLD_DATA } from "./data/storage-format.js";
 import { debugSkyholdLog } from "./data/debug.js";
 import { canCurrentUserOpenSkyhold, registerSettings } from "./data/settings.js";
+import { createRemoteRevisionController } from "./data/remote-revision.js";
 import {
   getSkyholdDataPerformanceMetrics,
   handleSkyholdSocketPayload,
@@ -203,14 +204,16 @@ function installApi(phase = "manual") {
   return api;
 }
 
+const onRemoteCommit = createRemoteRevisionController(
+  () => SkyholdData.getStorageStatus(),
+  () => Hooks.callAll("fblSkyholdDataChanged")
+);
+
 Hooks.once("init", async () => {
   try {
     registerBuiltinUniqueBuildings();
     installApi("init");
-    registerSettings((revision) => {
-      const status = SkyholdData.getStorageStatus();
-      if (status.mode === "healthy" && status.effectiveRevision === revision) Hooks.callAll("fblSkyholdDataChanged");
-    });
+    registerSettings(onRemoteCommit);
     await preloadSkyholdTemplates();
   } catch (error) {
     console.error("FBL Skyhold Manager | Failed to initialize", error);
@@ -242,7 +245,7 @@ Hooks.once("ready", () => {
         if (payload?.type !== "dataChanged") return;
         if (payload.userId !== senderId || !game.users?.get?.(senderId)?.isGM) return;
         if (payload.userId === game.user?.id) return;
-        Hooks.callAll("fblSkyholdDataChanged");
+        onRemoteCommit(payload.revision);
       } catch (error) {
         console.error("FBL Skyhold | Socket payload failed", error);
       }
