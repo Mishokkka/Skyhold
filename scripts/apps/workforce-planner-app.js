@@ -11,7 +11,7 @@ import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service
 import { createWorkforceDraft, buildWorkforceModel, workforceCandidate, setWorkforceAllocation, reviseWorkforceAssignment, workforceDraftError, proposeWorkforceAssignments, proposeWorkforceIdleReview } from "./domains/workforce-planner.js";
 import { workforceBuildingRequirement, workforceTaskGroups } from "./domains/workforce-planner-view.js";
 import { buildWorkforceCommand, workforceCommandProblem } from "../data/workforce-socket.js";
-import { RenderSchedulerMixin } from "./common/render-scheduler.js";
+import { RenderSchedulerMixin, requestFocusAwareRender } from "./common/render-scheduler.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
 import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { DisclosureState } from "./common/disclosure-state.js";
@@ -24,7 +24,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const textMatch = (text, query) => String(text).toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru"));
 const editUnavailableMessage = "Редактирование общего плана работ недоступно.";
 const inaccessiblePendingWarning = "Статус предыдущего сохранения неизвестен. Закрытие окна не отменит запрос. Попросите ГМа проверить сохранённый план.";
-const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "save", "retry", "refresh", "clear-pending", "close-inaccessible", "resident-card", "tenday"];
+const actions = ["view", "page", "candidate-page", "candidates-all", "task", "person", "person-assign", "person-transfer", "close-rail", "select-all", "clear-selection", "production-goal", "assign", "all-free", "remove", "lock", "preview-bulk", "suggest", "fill", "idle", "accept-preview", "cancel-preview", "undo", "discard", "discard-inputs", "save", "retry", "refresh", "clear-pending", "close-inaccessible", "resident-card", "tenday"];
 
 export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
   static instances = new Map();
@@ -48,7 +48,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     });
     return app;
   }
-  static rerenderOpen() { for (const app of this.instances.values()) app.requestRender({ focus: false }); }
+  static rerenderOpen({ skipFocused = false } = {}) {
+    for (const app of this.instances.values()) requestFocusAwareRender(app, { skipFocused });
+  }
   constructor({ holdingId, returnTo = null } = {}, options = {}) {
     super({ ...options, id: `fbls-workforce-${holdingId}` });
     Object.assign(this, { holdingId, returnTo, view: "tasks", query: "", filter: "all", sort: "name", page: 0, candidatePage: 0,
@@ -69,6 +71,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     this.initial = copy(this.draft); this.history = []; this.preview = null; this.inputValues.clear();
   }
   get unapplied() { return this.inputValues.size > 0; }
+  _hasRowInput(id, key) {
+    return this.inputValues.has(`qd:${id}:${key}`) || this.inputValues.has(`ot:${id}:${key}`);
+  }
   get dirty() { return this.draft && (this.unapplied || !same(this.initial, this.draft)); }
   _change(callback) {
     if (!this.permissions?.canEditBuildings || this._busy || this.pending) return;
@@ -254,10 +259,12 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       candidatePrev: this.candidatePage > 0, candidateNext: this.candidatePage + 1 < candidatePages,
       candidateFilters: [["free", "Свободные и подходящие"], ["all", "Все жители"], ["selected", "Выбранные"]].map(([value, label]) => ({ value, label, selected: value === this.candidateFilter })),
       productionGoalValue: task ? this.inputValues.get(`production-goal:${task.key}`) ?? task.preparedUnits ?? 0 : 0,
-      preview: this.preview, canAcceptPreview: canEdit && this.preview && (this.preview.base || this.preview.discard || !same(this.preview.draft, this.draft)), dirty: this.dirty, pending: Boolean(this.pending), busy: this._busy, stale: this.stale,
+      preview: this.preview, canAcceptPreview: canEdit && this.preview && (this.preview.discard || (!this.unapplied && (this.preview.base || !same(this.preview.draft, this.draft)))),
+      dirty: this.dirty, pending: Boolean(this.pending), busy: this._busy, stale: this.stale,
       unapplied: this.unapplied, canSave: canEdit && this.dirty && !this.unapplied && !error && !this.stale && !this.preview,
       canPropose: canEdit && !this.stale,
-      canUndo: canEdit && this.history.length > 0, error, message: this.message,
+      canDiscard: canEdit && (this.dirty || this.stale),
+      canUndo: canEdit && !this.unapplied && this.history.length > 0, error, message: this.message,
       ...this._draftChangesContext(model, visibleIds, holding) };
   }
   _draftChangesContext(model, visibleIds, liveHolding = model.holding) {
@@ -340,7 +347,17 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       if (kind === "selected") {
         if (field.checked) this.selected.add(field.dataset.personId); else this.selected.delete(field.dataset.personId);
       } else if (["qd", "ot", "production-goal"].includes(kind)) {
-        if (kind === "production-goal") this.inputValues.set(`${kind}:${this.targetKey}`, Number(field.value));
+        if (this.preview?.discard) {
+          this.preview = null;
+          const panel = this.element.querySelector(".fbls-workforce-preview");
+          if (panel) panel.hidden = true;
+        }
+        if (kind === "production-goal") {
+          const goal = this._model.tasks.find((row) => row.key === this.targetKey);
+          const inputKey = `${kind}:${this.targetKey}`;
+          if (Number(field.value) === (goal?.preparedUnits ?? 0)) this.inputValues.delete(inputKey);
+          else this.inputValues.set(inputKey, Number(field.value));
+        }
         else {
           const id = field.dataset.personId, key = field.dataset.key || this.targetKey;
           const row = this.draft.allocations[id]?.find((entry) => workforceKey(entry) === key);
@@ -415,6 +432,12 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       }
       else {
         if (!this.permissions.canEditBuildings || this.pending) return;
+        const replacesRow = (action === "remove" && this._hasRowInput(id, key))
+          || (action === "all-free" && this._hasRowInput(id, task?.key))
+          || (action === "person-assign" && [this.personSource, this.personTargetKey].some((rowKey) => this._hasRowInput(this.personId, rowKey)));
+        if (replacesRow || (this.unapplied && (action === "undo" || (action === "accept-preview" && !this.preview?.discard)))) {
+          throw new Error("Сначала примените или сбросьте неприменённые значения.");
+        }
         if (action === "production-goal" && task?.hasProductionGoal) this._change((draft) => {
           const visibilityScope = {
             buildings: this._model?.holding?.buildings?.list ?? this.base.buildings?.list,
@@ -494,17 +517,20 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
             wageBefore: model.wage, wageAfter: proposal.model.wage };
         } else if (action === "accept-preview" && this.preview) {
           const preview = this.preview;
-          if (preview.discard) {
+          if (preview.inputsOnly) {
+            this.inputValues.clear(); this.preview = null; this.message = "";
+          } else if (preview.discard) {
             this._reset(this.latest.holding, this.latest.revision);
             if (preview.closeAfterDiscard) { await this.close({}); return; }
           }
           else {
             if (preview.base) { this.base = preview.base; this.revision = preview.revision; this.initial = createWorkforceDraft(this.base, this.service); this.history = []; }
             this._change((draft) => Object.assign(draft, copy(preview.draft)));
-            this.preview = null; this.inputValues.clear();
+            this.preview = null;
           }
-        } else if (action === "undo") { if (this.history.length) this.draft = this.history.pop(); this.preview = null; this.inputValues.clear(); }
-        else if (action === "discard") this.preview = { title: "Сбросить несохранённый черновик?", discard: true, changes: [], skipped: ["Будет загружен текущий общий план. Данные мира не изменятся."] };
+        } else if (action === "undo") { if (this.history.length) this.draft = this.history.pop(); this.preview = null; }
+        else if (action === "discard-inputs" && this.unapplied) this.preview = { title: "Сбросить весь неприменённый ввод?", discard: true, inputsOnly: true };
+        else if (action === "discard" && (this.dirty || this.stale)) this.preview = { title: "Вернуться к общему плану?", discard: true };
         else if (action === "refresh") this._previewRefresh();
         else if (action === "save") await this._save(false);
       }
@@ -633,7 +659,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       } else if (this.pending || this._busy) {
         globalThis.ui?.notifications?.warn?.("Дождитесь подтверждения сохранения или повторите запрос в этом окне."); return this;
       } else {
-        this.preview = { title: "Закрыть окно с несохранённым черновиком?", discard: true, closeAfterDiscard: true, skipped: ["«Принять» сбросит черновик и неприменённые значения и закроет окно. «Отмена» вернёт к редактированию."], changes: [] };
+        this.preview = { title: "Закрыть окно без сохранения?", discard: true, closeAfterDiscard: true };
         this.requestRender({ focus: false }); return this;
       }
     }
