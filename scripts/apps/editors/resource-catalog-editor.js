@@ -146,24 +146,11 @@ export class SkyholdResourceCatalogEditor extends FloatingTooltipsMixin(PendingF
     if (count) count.textContent = String(visible);
   }
 
-  async _ensureEditableResource(id) {
-    if (!game.user?.isGM) return;
-    const builtin = BUILTIN_RESOURCE_DEFS.find((row) => row.id === id);
-    if (!builtin) return true;
-    return SkyholdData.transaction((data) => {
-      if (!data.catalog || typeof data.catalog !== "object") data.catalog = {};
-      if (!Array.isArray(data.catalog.resources)) data.catalog.resources = [];
-      if (data.catalog.resources.some((row) => String(row?.id ?? "") === id)) return SkyholdData.skipTransaction(true);
-      data.catalog.resources.push(normalizeResourceCatalogRow({ ...builtin, aliases: [...(builtin.aliases ?? [])] }));
-      return true;
-    }, { reason: "resource-editor:customize", scope: "catalog" });
-  }
-
   async _onEdit(event, element) {
     event.preventDefault();
     if (!game.user?.isGM) return;
     const id = String(element.dataset.resourceId ?? "");
-    if (!id || !await this._ensureEditableResource(id)) return;
+    if (!id) return;
     await new SkyholdResourceRowEditor({ resourceId: id, owner: this }).render({ force: true, focus: true });
   }
 
@@ -241,53 +228,59 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(key) || (key === "id" && BUILTIN_RESOURCE_DEFS.some((row) => row.id === this.resourceId))) return;
     let value = fieldValue(field);
     if (field instanceof HTMLTextAreaElement) value = sanitizeTextBlock(value);
+    if (key === "aliases" && field.dataset.aliasesByLine === "true") value = String(value).split("\n");
     const oldId = this.resourceId;
     let heatTierConflict = false;
     let syncedMaterialGroups = null;
     const updated = await SkyholdData.transaction((data) => {
       const rows = Array.isArray(data?.catalog?.resources) ? data.catalog.resources : [];
-      const index = rows.findIndex((row) => String(row?.id ?? "") === oldId);
-      if (index < 0) return SkyholdData.skipTransaction(false);
+      const existing = rows.find((row) => String(row?.id ?? "") === oldId);
+      const source = existing ?? BUILTIN_RESOURCE_DEFS.find((row) => row.id === oldId);
+      if (!source) return SkyholdData.skipTransaction(false);
+      const before = normalizeResourceCatalogRow(source);
+      const row = existing ?? { ...before };
       if (key === "id") {
-        value = normalizeResourceCatalogRow({ ...rows[index], id: value }).id;
-        value = assertAvailableEntityId([...rows, ...BUILTIN_RESOURCE_DEFS], value, { current: rows[index] });
+        value = normalizeResourceCatalogRow({ ...row, id: value }).id;
+        value = assertAvailableEntityId([...rows, ...BUILTIN_RESOURCE_DEFS], value, { current: row });
         if (value !== oldId) assertResourceCatalogUnused(data, oldId);
       }
+      const after = normalizeResourceCatalogRow({ ...row, [key]: value });
       if (key === "materialGroups") {
         const parsed = String(value ?? "").split(/[,;\n]/).map((item) => materialGroup(item.trim())?.id ?? item.trim()).filter(Boolean);
         const tiers = new Set(parsed.filter((item) => HEAT_TIER_GROUP_IDS.includes(item)));
-        const currentTag = normalizeResourceCatalogRow(rows[index]).categoryTag;
+        const currentTag = before.categoryTag;
         if (HEAT_TIER_GROUP_IDS.includes(currentTag)) tiers.add(currentTag);
         heatTierConflict = tiers.size > 1;
-        syncedMaterialGroups = normalizeResourceCatalogRow({ ...rows[index], materialGroups: value }).materialGroups;
-        rows[index].materialGroups = syncedMaterialGroups;
-        return true;
-      }
-      if (key === "categoryTag") {
-        const priorGroups = normalizeResourceCatalogRow(rows[index]).materialGroups;
-        rows[index][key] = value;
-        const normalizedRow = normalizeResourceCatalogRow(rows[index]);
-        if (HEAT_TIER_GROUP_IDS.includes(normalizedRow.categoryTag)) {
-          heatTierConflict = priorGroups.some((item) => HEAT_TIER_GROUP_IDS.includes(item) && item !== normalizedRow.categoryTag);
+        syncedMaterialGroups = after.materialGroups;
+      } else if (key === "categoryTag") {
+        if (HEAT_TIER_GROUP_IDS.includes(after.categoryTag)) {
+          heatTierConflict = before.materialGroups.some((item) => HEAT_TIER_GROUP_IDS.includes(item) && item !== after.categoryTag);
         }
-        syncedMaterialGroups = normalizedRow.materialGroups;
-        rows[index].materialGroups = syncedMaterialGroups;
-        return true;
+        syncedMaterialGroups = after.materialGroups;
       }
-      rows[index][key] = value;
+      if (JSON.stringify(before) === JSON.stringify(after)) return SkyholdData.skipTransaction(false);
+      if (existing) {
+        row[key] = value;
+        if (syncedMaterialGroups) row.materialGroups = syncedMaterialGroups;
+      } else {
+        data.catalog ??= {};
+        rows.push(after);
+        data.catalog.resources = rows;
+      }
       return true;
     }, { reason: `resource-row-editor:field:${key}`, scope: "catalog" }).catch((error) => {
       if (error.code !== "conflict") throw error;
       if (key === "id") field.value = oldId;
       ui.notifications?.warn?.(error.message);
-      return false;
+      return null;
     });
-    if (!updated) return;
+    if (updated === null) return;
     const groupsField = this.element?.querySelector?.("[data-resource-field='materialGroups']");
     if (groupsField && syncedMaterialGroups) groupsField.value = syncedMaterialGroups.join(", ");
     if (heatTierConflict) {
       ui.notifications?.warn?.("Ресурс может иметь только один уровень топлива (heat.wood, heat.coal или heat.liquid); лишние уровни пропущены.");
     }
+    if (!updated) return;
     if (key === "id") this.resourceId = String(value ?? "");
     requestSkyholdAppRender();
   }
@@ -331,13 +324,15 @@ export class SkyholdResourceRowEditor extends FloatingTooltipsMixin(PendingField
   }
 
   async _removeOverride(reason) {
-    await SkyholdData.transaction((data) => {
+    const removed = await SkyholdData.transaction((data) => {
       if (!BUILTIN_RESOURCE_DEFS.some((row) => row.id === this.resourceId)) assertResourceCatalogUnused(data, this.resourceId);
       const rows = Array.isArray(data?.catalog?.resources) ? data.catalog.resources : [];
-      data.catalog.resources = rows.filter((row) => String(row?.id ?? "") !== this.resourceId);
+      const remaining = rows.filter((row) => String(row?.id ?? "") !== this.resourceId);
+      if (remaining.length === rows.length) return SkyholdData.skipTransaction(false);
+      data.catalog.resources = remaining;
       return true;
     }, { reason, scope: "catalog" });
-    requestSkyholdAppRender();
+    if (removed) requestSkyholdAppRender();
   }
 
   async _confirm(content) {

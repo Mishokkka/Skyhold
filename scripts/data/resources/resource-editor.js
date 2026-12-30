@@ -35,6 +35,11 @@ function editorPresentation(row = {}) {
   };
 }
 
+function aliasFields(aliases) {
+  const aliasesByLine = aliases.some(alias => /[,;]/.test(alias));
+  return { aliasesByLine, aliasesText: aliases.join(aliasesByLine ? "\n" : ", ") };
+}
+
 export function prepareResourceCatalogEditor(catalogRows = [], { canEdit = false } = {}) {
   const rows = Array.isArray(catalogRows) ? catalogRows : [];
   const overrides = rows.map((row, index) => {
@@ -43,7 +48,7 @@ export function prepareResourceCatalogEditor(catalogRows = [], { canEdit = false
       ...normalized,
       _index: index,
       basePath: `catalog.resources.${index}`,
-      aliasesText: Array.isArray(row.aliases) ? row.aliases.join(", ") : String(row.aliases ?? normalized.aliases.join(", ")),
+      ...aliasFields(normalized.aliases),
       materialGroupsText: normalized.materialGroups.join(", "),
       marketTagsText: normalized.marketTags.join(", "),
       ...editorPresentation(normalized),
@@ -62,7 +67,7 @@ export function prepareResourceCatalogEditor(catalogRows = [], { canEdit = false
       id: builtin.id,
       isBuiltin: true,
       isOverride: Boolean(override),
-      aliasesText: (override?.aliases ?? effective.aliases ?? []).join(", "),
+      ...aliasFields(override?.aliases ?? effective.aliases),
       materialGroupsText: (override?.materialGroups ?? effective.materialGroups ?? []).join(", "),
       marketTagsText: (override?.marketTags ?? effective.marketTags ?? []).join(", "),
       ...editorPresentation({ ...effective, ...(override ?? {}) }),

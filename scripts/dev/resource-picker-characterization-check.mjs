@@ -5,10 +5,11 @@ import { normalizeResourceRow } from "../core/resources.js";
 import { FinanceStorageDomain } from "../apps/domains/finance/storage-domain.js";
 import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
 
-const previous = Object.fromEntries(["foundry", "game", "ui"].map(key => [key, globalThis[key]]));
+const previous = Object.fromEntries(["foundry", "game", "ui", "HTMLTextAreaElement"].map(key => [key, globalThis[key]]));
 const original = { get: SkyholdData.get, transaction: SkyholdData.transaction, updateHolding: SkyholdData.updateHolding };
 const originalError = console.error;
 let restorePicker;
+let restoreRender;
 try {
   globalThis.foundry = { applications: { api: { ApplicationV2: class { async _onClose() {} }, HandlebarsApplicationMixin: Base => Base } } };
   globalThis.game = { user: { isGM: true } };
@@ -168,7 +169,88 @@ try {
   const template = readFileSync(new URL("../../templates/resource-row-editor.hbs", import.meta.url), "utf8");
   const fields = [...template.matchAll(/data-resource-field="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(fields).size, fields.length, "each resource property must have one editable control, avoiding conflicting stale values");
+
+  const { SkyholdResourceRowEditor } = await import("../apps/editors/resource-catalog-editor.js");
+  const { BUILTIN_RESOURCE_DEFS } = await import("../data/resources/builtin-resources.js");
+  const money = BUILTIN_RESOURCE_DEFS.find(row => row.id === "money");
+  globalThis.HTMLTextAreaElement = class {};
+  globalThis.game.user.isGM = true;
+  const testCatalog = { resources: [{ id: "custom", label: "Custom" }] };
+  let revisions = 0;
+  SkyholdData.transaction = async (update, options) => {
+    assert.equal(options.scope, "catalog");
+    const draft = structuredClone(testCatalog);
+    const result = await update({ catalog: draft });
+    if (result !== true) {
+      assert.deepEqual(result, SkyholdData.skipTransaction(false));
+      return false;
+    }
+    revisions++;
+    Object.assign(testCatalog, draft);
+    return true;
+  };
+  const editors = [];
+  const originalRender = Object.getOwnPropertyDescriptor(SkyholdResourceRowEditor.prototype, "render");
+  restoreRender = () => {
+    if (originalRender) Object.defineProperty(SkyholdResourceRowEditor.prototype, "render", originalRender);
+    else delete SkyholdResourceRowEditor.prototype.render;
+  };
+  SkyholdResourceRowEditor.prototype.render = function () { editors.push(this); };
+  const browser = new SkyholdResourceCatalogEditor();
+  const open = () => browser._onEdit(event({}), { dataset: { resourceId: "money" } });
+  await open();
+  assert.equal(revisions, 0, "first open must not customize the built-in resource");
+  await open();
+  assert.equal(editors.length, 2);
+  assert.equal(revisions, 0, "opening built-in resources must not write an override");
+  const edit = (editor, resourceField, value) => editor._onFieldChange(event({}), { dataset: { resourceField }, value });
+  await edit(editors[0], "label", ` ${money.label} `);
+  assert.equal(revisions, 0, "equivalent input must not create an override");
+  await edit(editors[0], "label", "Coins");
+  await edit(editors[1], "notes", "Second window");
+  assert.equal(revisions, 2);
+  assert.equal(testCatalog.resources.length, 2);
+  assert.equal(testCatalog.resources[1].label, "Coins");
+  assert.equal(testCatalog.resources[1].notes, "Second window");
+  assert.equal(testCatalog.resources[1].isMoney, true);
+  await editors[0]._removeOverride("resource-row-editor:restore");
+  await editors[1]._removeOverride("resource-row-editor:restore");
+  assert.equal(revisions, 3);
+  assert.deepEqual(testCatalog.resources, [{ id: "custom", label: "Custom" }]);
+  editors[0]._confirm = async () => false;
+  await editors[0]._onRestore(event({}));
+  assert.equal(revisions, 3);
+  globalThis.game.user.isGM = false;
+  await open();
+  await edit(editors[0], "notes", "Denied");
+  assert.equal(editors.length, 2);
+  assert.equal(revisions, 3);
+  globalThis.game.user.isGM = true;
+  const { prepareResourceCatalogEditor } = await import("../data/resources/resource-editor.js");
+  for (const resource of prepareResourceCatalogEditor([]).rows.filter(row => ["cloth", "silk"].includes(row.id))) {
+    const editor = new SkyholdResourceRowEditor({ resourceId: resource.id });
+    assert.equal(resource.aliasesByLine, true);
+    const aliases = { dataset: { resourceField: "aliases", aliasesByLine: "true" }, value: ` ${resource.aliasesText}` };
+    const prior = revisions;
+    await editor._onFieldChange(event({}), aliases);
+    assert.equal(revisions, prior);
+    aliases.value += "\nAnother name";
+    await editor._onFieldChange(event({}), aliases);
+    assert.deepEqual(testCatalog.resources.at(-1).aliases, [...resource.aliases, "Another name"]);
+  }
+  const groups = { value: "timber, heat.wood" };
+  const wood = new SkyholdResourceRowEditor({ resourceId: "wood" });
+  wood.element = { querySelector: () => groups };
+  const warningCount = warnings.length;
+  SkyholdData.transaction = async update => {
+    await update({ catalog: { resources: [{ id: "wood", materialGroups: ["timber", "heat.wood"] }] } });
+    throw Object.assign(new Error("Revision conflict"), { code: "conflict" });
+  };
+  await edit(wood, "categoryTag", "heat.coal");
+  assert.equal(groups.value, "timber, heat.wood");
+  assert.deepEqual(warnings.slice(warningCount), ["Revision conflict"]);
 } finally {
+  restoreRender?.();
   restorePicker?.();
   Object.assign(SkyholdData, original);
   Object.assign(globalThis, previous);
