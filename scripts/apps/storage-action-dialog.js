@@ -18,7 +18,7 @@ export class SkyholdStorageActionDialog extends WindowFrameMixin(HandlebarsAppli
         app._resultResolver = null;
         resolve(null);
       };
-      try { Promise.resolve(app.render({ force: true, focus: true })).catch(failed); }
+      try { app._renderInitialFrame({ afterPosition: () => app._centerOnAnchor() }).catch(failed); }
       catch (error) { failed(error); }
     });
   }
@@ -61,8 +61,7 @@ export class SkyholdStorageActionDialog extends WindowFrameMixin(HandlebarsAppli
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
-    this._centerOnAnchor();
-    this._bindWindowFrameSync(root);
+    if (!options?.isFirstRender) this._bindWindowFrameSync(root);
     const form = root.querySelector("[data-storage-action-form]");
     form?.addEventListener("submit", (event) => this._onSubmit(event));
     root.querySelector("[data-action='storage-dialog-cancel']")?.addEventListener("click", (event) => {

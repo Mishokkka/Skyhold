@@ -120,7 +120,7 @@ export class SkyholdUniqueBuildingApp extends WindowFrameMixin(RenderSchedulerMi
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
-    this._bindWindowFrameSync(root);
+    if (!options?.isFirstRender) this._bindWindowFrameSync(root);
     syncBuildingAudioTrackPlayback(this, context?.building);
     syncBuildingAudioTrackHeader(this, root, {
       building: context?.building,

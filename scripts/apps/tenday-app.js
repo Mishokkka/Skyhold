@@ -197,7 +197,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     }
     const app = new this({ workflow, holdingId: id, qd, instanceKey });
     this.instances.set(instanceKey, app);
-    const rendered = app.render({ force: true, focus: true });
+    const rendered = app._renderInitialFrame();
     Promise.resolve(rendered).then(() => app._tendayClosed ? undefined : app.prepare()).catch((error) => app._setError(error));
     return app;
   }
@@ -221,7 +221,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     app.result = { ok: true, operationId };
     app.phase = "history";
     this.instances.set(instanceKey, app);
-    app.render({ force: true, focus: true });
+    app._renderInitialFrame();
     return app;
   }
 
@@ -670,7 +670,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
-    this._bindWindowFrameSync(root);
+    if (!options?.isFirstRender) this._bindWindowFrameSync(root);
     this._getWindowFrameElement?.(root)?.classList?.toggle?.("is-fullscreen", Boolean(this.fullscreen));
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();

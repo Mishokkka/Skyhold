@@ -9,7 +9,10 @@ export function rememberAppClass(cls) {
 }
 
 export function rerenderLoadedSkyholdApps(options = {}) {
-  for (const cls of loadedAppClasses) cls?.rerenderOpen?.(options);
+  for (const cls of loadedAppClasses) {
+    try { cls?.rerenderOpen?.(options); }
+    catch (error) { console.error(`FBL Skyhold | ${cls.name} refresh failed`, error); }
+  }
 }
 
 export async function openBuildingWindow(options) {

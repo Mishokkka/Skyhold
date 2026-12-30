@@ -62,7 +62,7 @@ export function createGmWriteAuthority({ getData, enqueueWrite, persistData, not
     completed.set(request.operationId, { signature, receipt });
     if (completed.size > 256) completed.delete(completed.keys().next().value);
     if (result.changed) {
-      try { notifyChanged(); }
+      try { notifyChanged(receipt.meta.revision); }
       catch (error) { console.warn("FBL Skyhold | Saved GM commit could not notify open windows.", error); }
     }
     return receipt;

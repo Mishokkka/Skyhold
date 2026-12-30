@@ -82,6 +82,6 @@ async _onOpenContentPackImporter(event) {
   if (!holdingId) return;
   await ensureSkyholdStylesheet("secondary");
   const { SkyholdContentPackImporter } = await import("../editors/content-pack-importer.js");
-  new SkyholdContentPackImporter({ holdingId, owner: this }).render({ force: true, focus: true });
+  return SkyholdContentPackImporter.open({ holdingId, owner: this });
 }
 };

@@ -23,6 +23,19 @@ function shouldPreserveMovingSize(app, position, frame, key) {
 
 export function WindowFrameMixin(Base) {
   return class WindowFrameApplication extends Base {
+    async _renderInitialFrame({ position, afterPosition } = {}) {
+      this._initialFramePending = true;
+      try {
+        await this.render({ force: true, focus: true });
+        if (!this.element || this._renderSchedulerClosed) return;
+        if (position) this.setPosition({ ...position });
+        afterPosition?.();
+        this._bindWindowFrameSync(this.element);
+      } finally {
+        this._initialFramePending = false;
+      }
+    }
+
     async _onClose(options) {
       const frame = this._getWindowFrameElement();
       try {
@@ -38,7 +51,7 @@ export function WindowFrameMixin(Base) {
       const hasPositionKey = (key) => Object.prototype.hasOwnProperty.call(nextPosition, key);
       const moving = this.rendered && this.element && (hasPositionKey("left") || hasPositionKey("top"));
 
-      if (moving && !this.fullscreen) {
+      if (moving && !this._initialFramePending && !this.fullscreen) {
         const liveFrame = this._captureWindowFrame();
         const rememberedFrame = this._lastWindowFrame ?? {};
         const frame = liveFrame ? {

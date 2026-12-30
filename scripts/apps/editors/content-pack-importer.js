@@ -45,6 +45,25 @@ function importError(error) {
 }
 
 export class SkyholdContentPackImporter extends WindowFrameMixin(RenderSchedulerMixin(HandlebarsApplicationMixin(ApplicationV2))) {
+  static instances = new Set();
+
+  static open({ holdingId = "", owner = null } = {}) {
+    const existing = [...this.instances].find((app) => app.holdingId === holdingId);
+    if (existing) {
+      existing.owner = owner;
+      if (!existing._initialFramePending) existing.render({ force: true, focus: true });
+      return existing;
+    }
+    const app = new this({ holdingId, owner });
+    this.instances.add(app);
+    app._renderInitialFrame({ position: this.DEFAULT_OPTIONS.position }).catch((error) => {
+      this.instances.delete(app);
+      console.error("FBL Skyhold | Content packs", error);
+      ui.notifications?.error?.("Не удалось открыть окно Content packs.");
+    });
+    return app;
+  }
+
   constructor({ holdingId = "", owner = null } = {}, options = {}) {
     super(options);
     this.holdingId = String(holdingId ?? "");
@@ -90,7 +109,7 @@ export class SkyholdContentPackImporter extends WindowFrameMixin(RenderScheduler
     await super._onRender(context, options);
     const root = this.element;
     if (!root) return;
-    this._bindWindowFrameSync(root);
+    if (!options?.isFirstRender) this._bindWindowFrameSync(root);
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();
     this._delegatedAbortController = controller;
@@ -273,6 +292,7 @@ export class SkyholdContentPackImporter extends WindowFrameMixin(RenderScheduler
   }
 
   async _onClose(options) {
+    this.constructor.instances.delete(this);
     this._previewGeneration += 1;
     await super._onClose(options);
     this._unbindWindowFrameSync();

@@ -12,12 +12,11 @@ import { shipCrewReadiness, shipWatchRiskReductionPercent } from "../engines/shi
 import { captainRiskTerms } from "../engines/ships/contract-economics.js";
 import { foreignPortRunway } from "./domains/ship-port-runway.js";
 import { shipMoneySummary, shipOutingSummary } from "../engines/ships/summary.js";
-import { worldShipPortDebtCopper } from "../engines/ships/world-voyage.js";
 import { gmShipClockBlockReason } from "../engines/ships/gm-override.js";
 import { prepareShipManagementState, shipTransportState } from "./domains/ship-management-state.js";
 import { prepareShipVoyagePresentation } from "./domains/ship-voyage-presentation.js";
 import { prepareShipFinancePresentation } from "./domains/ship-finance-presentation.js";
-import { buildShipRemittanceFormState, shipRemittanceUnavailableReason } from "./domains/ship-remittance-preview.js";
+import { buildShipRemittanceFormState, shipRemittanceFinances, shipRemittanceUnavailableReason } from "./domains/ship-remittance-preview.js";
 import { shipPresentationTimelineQd } from "./domains/ship-command-availability.js";
 import { shipRemovalBlocker } from "../engines/ships/removal.js";
 import { formatShipMoney, formatShipMoneyHtml, shipGoldInput } from "../core/ship-gold.js";
@@ -520,16 +519,16 @@ export function prepareShipWindowContext(holding, { revision = 0, data = null, s
     const rawRemittanceChannels = isWorld && data && !transport.busy && !management.commands.clockBlocked
       ? worldShipRemittanceChannels(data, holding, ship, { context: worldContext, isGM: permissions.isGM }) : [];
     const canRemitHome = Boolean(permissions.canManageShips && rawRemittanceChannels.some((row) => row.available));
-    let remittancePortDebtCopper = moneySummary?.portDebtCopper ?? 0;
+    let finances;
     if (canRemitHome && moneySummary?.calculationValid) {
-      try { remittancePortDebtCopper = worldShipPortDebtCopper(ship, shipQd); }
-      catch (_error) { /* Keep moneySummary fallback when persisted port billing is malformed. */ }
+      try { finances = shipRemittanceFinances(holding, ship, returnOffer); }
+      catch (_error) { finances = { moneySummary: { calculationValid: false } }; }
     }
     const remittanceForm = canRemitHome
       ? buildShipRemittanceFormState({
         channels: rawRemittanceChannels,
-        moneySummary,
-        portDebtCopper: remittancePortDebtCopper,
+        moneySummary: finances?.moneySummary ?? moneySummary,
+        portDebtCopper: finances?.immediateDebtCopper,
         onboardCopper: ship.onboardCopper ?? 0
       })
       : null;

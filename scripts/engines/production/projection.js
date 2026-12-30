@@ -37,6 +37,10 @@ function hasProgress(row) {
   return row.workQd > 0 || (row.completed?.length ?? row.completedCount) > 0 || row.harvestedQty > 0;
 }
 
+function reportReason(reason) {
+  return warningLabel(reason).trimEnd().replace(/\.+$/, "");
+}
+
 function partialWork(row, reason) {
   const batches = row.completed?.length ?? row.completedCount;
   const progress = [`${row.workQd ?? 0}${row.plannedQd ? "/" + row.plannedQd : ""} QD`];
@@ -98,9 +102,9 @@ export function tendayProductionReportRows(report = {}, { groupOutputs = false }
     income: ledger.filter((row) => row.domain === "income" && row.qty > 0).map((row) => describe(row, "+")),
     partial: operations.filter(hasProgress).flatMap((row) => {
       const reasons = row.warnings?.length ? row.warnings : [row.blockedReason].filter(Boolean);
-      return reasons.length ? [`${row.label}: ${partialWork(row, reasons.map(warningLabel).join("; "))}.`] : [];
+      return reasons.length ? [`${row.label}: ${partialWork(row, reasons.map(reportReason).join("; "))}.`] : [];
     }),
-    skipped: operations.filter((row) => !hasProgress(row)).flatMap((row) => (row.warnings ?? []).map((reason) => `${row.label}: ${warningLabel(reason)}.`))
+    skipped: operations.filter((row) => !hasProgress(row)).flatMap((row) => (row.warnings ?? []).map((reason) => `${row.label}: ${reportReason(reason)}.`))
   };
 }
 

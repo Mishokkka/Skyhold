@@ -7,7 +7,8 @@ import { escapeHtml } from "../../../core/helpers.js";
 import { openShipWindow } from "../../lazy-apps.js";
 import { buildShipWorldContext, quoteWorldShipBundle, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, repriceWorldShipOffer } from "../../../engines/ships/world-market.js";
 import { createMarketVisibility } from "../../../data/market/visibility.js";
-import { homeRelocationShortageCopper, worldShipPortDebtCopper, worldShipTimelineQd } from "../../../engines/ships/world-voyage.js";
+import { homeRelocationShortageCopper } from "../../../engines/ships/world-voyage.js";
+import { remittanceBalance, shipRemittanceFinances } from "../ship-remittance-preview.js";
 import { shipFundsShortage } from "../../../engines/ships/funds.js";
 import { formatShipMoney, formatShipMoneyHtml, parseShipGoldInput } from "../../../core/ship-gold.js";
 import { shipMoneySummary } from "../../../engines/ships/summary.js";
@@ -277,28 +278,25 @@ export const ShipEventDomain = {
           try { returnOffer = quoteWorldShipReturn(data, holding, ship, { context }); }
           catch (_error) { returnOffer = null; }
         }
-        const shipClockQd = worldShipTimelineQd(holding, ship);
-        const money = shipMoneySummary(holding, ship, { returnOffer, clockQd: shipClockQd });
-        const immediatePortDebt = worldShipPortDebtCopper(ship, shipClockQd);
-        const neededCopper = immediatePortDebt + quote.totalDebitCopper;
+        const { moneySummary: money, immediateDebtCopper, futureDebtCopper } = shipRemittanceFinances(holding, ship, returnOffer);
+        const neededCopper = immediateDebtCopper + quote.totalDebitCopper;
         if ((ship.onboardCopper ?? 0) < neededCopper) {
           throw reject(`Недостаточно средств на борту: нужно ${formatShipMoney(neededCopper)} (перевод, комиссия и стоянка), на борту ${formatShipMoney(ship.onboardCopper ?? 0)}.`);
         }
         const visibility = createMarketVisibility(data, { isGM });
         const fromLabel = visibility.pointLabel(quote.from, "Чужой порт");
         const afterOnboard = Math.max(0, (ship.onboardCopper ?? 0) - neededCopper);
-        const settlementPortDebt = shipMoneySummary(holding, ship, { returnOffer, clockQd: Math.max(shipClockQd, Number(holding.gm?.calendaria?.lastQd ?? 0)) }).portDebtCopper;
-        const futurePortDebt = Math.max(0, settlementPortDebt - immediatePortDebt);
-        const availableAfterBills = Math.max(0, afterOnboard - futurePortDebt);
-        const afterBillsNote = futurePortDebt > 0
+        const { availableAfterBills, deficitCopper } = remittanceBalance(afterOnboard, futureDebtCopper);
+        const afterBillsNote = futureDebtCopper > 0
           ? ` (доступно на следующий рейс после счетов стоянки: ${formatShipMoneyHtml(availableAfterBills)})` : "";
+        const deficitWarn = deficitCopper ? `<p class="fbls-ship-notice">Дефицит на начисленные счета стоянки: ${formatShipMoneyHtml(deficitCopper)}.</p>` : "";
         const reserveWarn = money.reserveKnown && availableAfterBills < money.reserveCopper
-          ? `<p class="fbls-ship-notice">После пересылки на борту останется меньше рекомендуемого запаса (${formatShipMoneyHtml(money.reserveCopper)}).</p>` : "";
+          ? `<p class="fbls-ship-notice">После пересылки доступно меньше рекомендуемого запаса (${formatShipMoneyHtml(money.reserveCopper)}).</p>` : "";
         if (!await foundryDialogV2().confirm({
           classes: ["fbl-skyhold"],
           window: { title: `Пересылка денег: ${ship.name}` }, modal: true,
           yes: { label: "Переслать" }, no: { label: "Отмена" },
-          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Комиссия (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. Всего спишется с борта: ${formatShipMoneyHtml(quote.totalDebitCopper)}.</p><p>На борту останется примерно ${formatShipMoneyHtml(afterOnboard)}${afterBillsNote}.</p>${reserveWarn}`
+          content: `<p><strong>${escapeHtml(quote.channelLabel)}:</strong> ${escapeHtml(fromLabel)} → ${escapeHtml(quote.to.label)} · ${quote.distanceKm} км · доставка через <strong>${quote.delayDays} дн.</strong></p><p>В казну поселения поступит: <strong>${formatShipMoneyHtml(quote.amountCopper)}</strong>. Комиссия (${quote.feePercent}%): ${formatShipMoneyHtml(quote.feeCopper)}. ${immediateDebtCopper ? `Стоянка: ${formatShipMoneyHtml(immediateDebtCopper)}. ` : ""}Всего спишется с борта: ${formatShipMoneyHtml(neededCopper)}.</p><p>На борту останется ${formatShipMoneyHtml(afterOnboard)}${afterBillsNote}.</p>${deficitWarn}${reserveWarn}`
         })) { this._shipRetries.delete(key); return; }
       }
       if (type === "depart-bundle" && !planned) {

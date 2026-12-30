@@ -16,10 +16,12 @@ export function registerSettings(onRemoteCommit) {
     if (!onRemoteCommit || globalThis.game?.user?.isGM !== false) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      try {
-        const meta = globalThis.game?.settings?.get?.(MODULE_ID, SETTING_META);
-        if (meta?.storageCommit?.writeComplete === true) onRemoteCommit(meta.revision);
-      } catch (_error) { /* Ignore teardown or transient setting reads. */ }
+      let meta;
+      try { meta = globalThis.game?.settings?.get?.(MODULE_ID, SETTING_META); }
+      catch (_error) { return; }
+      if (meta?.storageCommit?.writeComplete !== true) return;
+      try { onRemoteCommit(meta.revision); }
+      catch (error) { console.error("FBL Skyhold | Remote commit callback failed", error); }
     }, 60);
   };
   game.settings.register(MODULE_ID, SETTING_DATA, {

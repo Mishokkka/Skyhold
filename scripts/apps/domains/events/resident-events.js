@@ -4,7 +4,7 @@ import { SkyholdData, requestShipOperation, requestWorkforceOperation } from "..
 import { shipLaborWithdrawalResidents } from "../../../engines/ships/crew.js";
 import { reviewCrewLaborWithdrawal } from "../../common/crew-labor-confirmation.js";
 import { buildResidentAllocationRemovalCommand } from "../../../data/workforce-socket.js";
-import { findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../../data/access-guard.js";
+import { canReadResident, findReadableHoldingEntry, hiddenBuildingIds, residentHasHiddenWork } from "../../../data/access-guard.js";
 import { addCollectionRow, deleteCollectionRow } from "../../../data/collection-operations.js";
 import { holdingPermissionContext } from "../../../data/holding-permissions.js";
 import { isPlayerWritablePath } from "../../../data/player-write-guard.js";
@@ -69,12 +69,22 @@ export function canWriteResidentEditorField(data, scope, permissions, path) {
 
 const editorDraftSources = new WeakMap();
 
-export function captureResidentEditorDraft(editor, person) {
+export const RESIDENT_EDIT_DENIED = "Нет права редактировать жителей этого владения.";
+
+export function residentEditorAccess({ holdingId, personId }, data = SkyholdData.view()) {
+  const { holding, index: holdingIndex } = findReadableHoldingEntry(data, holdingId, { fallback: false });
+  const matching = (holding?.people?.list ?? []).filter((row) => canReadResident(row) && String(row?.id ?? "") === personId);
+  const person = matching.length === 1 ? matching[0] : null;
+  const permissions = holdingPermissionContext(holding);
+  return { holding, holdingIndex, person, permissions, denied: Boolean(person && !permissions.mayEditResidents) };
+}
+
+export function captureResidentEditorDraft(editor, person, onDenied) {
   if (!editor || !person) return;
   const fields = [...editor.querySelectorAll("[data-field]"), ...editor.querySelectorAll("[data-work-allocation-target]")];
   const work = editor.querySelector("[data-work-assignment-field]");
   if (work) fields.push(work);
-  editorDraftSources.set(editor, { person: structuredClone(person), fields: new Map(fields.map((field) => [field, fieldValue(field)])) });
+  editorDraftSources.set(editor, { onDenied, person: structuredClone(person), fields: new Map(fields.map((field) => [field, fieldValue(field)])) });
 }
 
 function residentDraftValue(person, path) {
@@ -932,7 +942,15 @@ async _savePersonEditorDraft(event) {
   const currentData = SkyholdData.get();
   const source = residentScope(currentData, address);
   const permissions = holdingPermissionContext(source.holding);
-  if (!source.person || !permissions.canEditResidents) return false;
+  if (!source.person) return false;
+  if (!permissions.canEditResidents) {
+    if (!permissions.mayEditResidents && canReadResident(source.person)) {
+      editorDraftSources.delete(editor);
+      ui.notifications?.warn?.(RESIDENT_EDIT_DENIED);
+      baseline.onDenied?.();
+    }
+    return false;
+  }
   const expected = stableDataHash(source.person);
   const canWrite = (path) => canWriteResidentEditorField(currentData, source, permissions, path);
 

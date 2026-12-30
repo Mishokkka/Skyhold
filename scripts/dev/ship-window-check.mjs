@@ -7,7 +7,7 @@ import { worldMarketFixture } from "./world-ship-market-characterization-check.m
 import { advanceWorldShips, departWorldShip, homeRelocationShortageCopper, remitWorldShipFunds, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
 import { SHIP_REMITTANCE_CHANNELS, maxWorldShipRemittanceCopper, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, worldShipRemittanceFeeCopper } from "../engines/ships/world-market.js";
-import { evaluateShipRemittanceDraft, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
+import { evaluateShipRemittanceDraft, shipRemittanceFinances, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
 import { shipMoneySummary } from "../engines/ships/summary.js";
 import { createShipOperationExecutor } from "../apps/ship-operation-executor.js";
 import { advanceTransportShipments } from "../workflows/transport/orders.js";
@@ -500,6 +500,14 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       fLag.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 20, carriedCopper: 0, chargedCopper: 0 };
       delete fLag.ship.currentOuting;
       delete fLag.ship.lastOuting;
+      const lagFinance = shipRemittanceFinances(fLag.holding, fLag.ship);
+      assert.deepEqual([lagFinance.immediateDebtCopper, lagFinance.projectedDebtCopper], [0, 200]);
+      const ahead = shipRemittanceFinances(fLag.holding, { ...fLag.ship, timelineQd: 48 });
+      assert.deepEqual([ahead.immediateDebtCopper, ahead.projectedDebtCopper], [240, 240]);
+      for (const pendingPortBillCopper of [0, 87]) {
+        const pending = shipRemittanceFinances(fLag.holding, { ...fLag.ship, portBilling: null, pendingPortBillCopper });
+        assert.deepEqual([pending.immediateDebtCopper, pending.projectedDebtCopper], [pendingPortBillCopper, pendingPortBillCopper]);
+      }
       let lagStored = structuredClone(fLag.data);
       const executeLag = createShipOperationExecutor({
         getUser: (id) => users[id],
@@ -556,6 +564,8 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       fAccrued.ship.timelineQd = 8;
       fAccrued.ship.onboardCopper = 5000;
       fAccrued.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 40, dailyCopper: 20, carriedCopper: 15, chargedCopper: 0 };
+      const accrued = shipRemittanceFinances(fAccrued.holding, fAccrued.ship);
+      assert.deepEqual([accrued.immediateDebtCopper, accrued.projectedDebtCopper, accrued.futureDebtCopper], [55, 215, 160]);
       const accruedQuote = quoteWorldShipRemittance(fAccrued.data, fAccrued.holding, fAccrued.ship, {
         channel: "courier", amountCopper: 1000, isGM: false
       });
@@ -636,6 +646,18 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
         "confirmation dialog for ordinary foreign port dock must warn when remittance dips below return+idle reserve");
       assert.match(capturedConfirm.content, /Комиссия \(5%\)/, "confirmation dialog uses unified 'Комиссия' terminology");
       assert.doesNotMatch(capturedConfirm.content, /Пошлина/i, "confirmation dialog must not call remittance fee 'Пошлина'");
+      fReserve.data.catalog.banks = [{ id: "public", name: "Банк", active: true, visibility: "public" }];
+      fReserve.ship.timelineQd = 0;
+      fReserve.holding.gm.calendaria = { lastQd: 4 };
+      fReserve.ship.portBilling.dailyCopper = 7221;
+      fReserve.ship.onboardCopper = 16128;
+      fakeCard.querySelector = selector => selector === "[data-ship-remit-channel]" ? { value: "bank" } : { value: "100" };
+      await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+      assert.match(capturedConfirm.content, /58 З 2 С 8 М.*после счетов стоянки.*Дефицит на начисленные счета стоянки: .*13 З 9 С 3 М/);
+      const bankQuote = quoteWorldShipRemittance(fReserve.data, fReserve.holding, fReserve.ship, { channel: "bank", amountCopper: 10000, isGM: false });
+      const result = remitWorldShipFunds(fReserve.holding, fReserve.ship, { operationId: "bank-deficit", quote: bankQuote, clockQd: 4 });
+      assert.equal(result.paidPortBillCopper, 0);
+      assert.equal(fReserve.ship.onboardCopper, 5828);
       const home = worldMarketFixture();
       home.holding.visibility = "public";
       home.holding.gm.playersCanManageShips = true;
@@ -914,6 +936,34 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
     assert.equal(allowedRow.remittanceChannels.find((c) => c.id === "courier").minAmountText, "1 З");
     assert.equal(allowedRow.remittanceChannels.find((c) => c.id === "bank").minAmountText, "100 З");
     assert.equal(allowedRow.remittanceChannels.find((c) => c.id === "courier").minFeeText, "1 С");
+    fUi.ship.timelineQd = 0;
+    fUi.holding.gm.calendaria = { lastQd: 4 };
+    fUi.ship.portBilling = { scope: "market", sinceQd: 0, lastCalculatedQd: 0, dailyCopper: 7221, carriedCopper: 0, chargedCopper: 0 };
+    const channel = { value: "courier" };
+    const query = form.querySelector;
+    form.querySelector = selector => selector === "[data-ship-remit-channel]" ? channel : query(selector);
+    for (const [wallet, above, max] of [[26538, 7962, 18397], [16128, 0, 8482]]) {
+      fUi.ship.onboardCopper = wallet;
+      const snapshot = prepareShipWindowContext(fUi.holding, { data: fUi.data, shipId: fUi.ship.id }).rows[0].remittanceForm;
+      assert.deepEqual([snapshot.portDebtCopper, snapshot.projectedDebtCopper], [0, 7221]);
+      assert.equal(snapshot.initialPreview.maxAmountCopper, max);
+      Object.assign(form.dataset, { shipRemitWallet: String(snapshot.walletCopper), shipRemitDebt: String(snapshot.portDebtCopper),
+        shipRemitProjectedDebt: String(snapshot.projectedDebtCopper), shipRemitReserve: "10956" });
+      const preview = windowApp._syncRemittanceForm();
+      assert.deepEqual([preview.aboveReserveAmountCopper, preview.maxAmountCopper], [above, max]);
+      assert.equal(presets[0].disabled, !above);
+      for (const [index, copper] of [above, max].entries()) {
+        if (!copper) continue;
+        windowApp._applyRemittancePreset(presets[index]);
+        assert.equal(Math.round(Number(amount.value) * 100), copper);
+      }
+    }
+    channel.value = "bank";
+    amount.value = "100";
+    const manual = windowApp._syncRemittanceForm();
+    assert.deepEqual([manual.valid, manual.canFillMax, manual.afterOnboardCopper, manual.availableAfterBills, manual.deficitCopper],
+      [true, false, 5828, 0, 1393]);
+    assert.match(manual.message, /дефицит на начисленные счета стоянки.*ниже запаса/);
 
     fUi.ship.activeVoyage = { id: "v-transit", awaitingOutcome: false, remainingQd: 4 };
     const transitRow = prepareShipWindowContext(fUi.holding, { data: fUi.data, shipId: fUi.ship.id }).rows[0];
