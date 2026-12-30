@@ -142,11 +142,15 @@ export async function checkProductionReview() {
     addResourceBatches(milk, { qty: 2 }, { holding: stock });
     setResourceBatchPeriodStep(stock, 7);
     addResourceBatches(milk, { qty: 3 }, { holding: stock });
+    setResourceBatchPeriodStep(stock, 20);
+    const reserveMilk = (qty) => reserveProductionInputs(stock, { inputs: [{ resourceId: "milk", qty }], fuel: [] });
+    assert.ok(reserveMilk(3), "day-two milk is available before period close");
+    assert.equal(reserveMilk(4), null, "day-one milk is already expired before period close");
+    assert.equal(milk.qty, 5, "reservation checks do not consume stock");
     const losses = finishPerishableStoragePeriod({ holding: stock, elapsedQd: 20, report: report() });
     assert.equal(losses.expiredQty, 2);
     assert.equal(milk.qty, 3, "Day-one milk expires before later shifts, day-two milk remains usable");
     assert.equal(milk.batches[0].ageQd, 12, "Daily output ages from its production day exactly once");
-    const reserveMilk = (qty) => reserveProductionInputs(stock, { inputs: [{ resourceId: "milk", qty }], fuel: [] });
     assert.ok(reserveMilk(3), "the next shift can reserve all day-two milk");
     assert.equal(reserveMilk(4), null, "the next shift cannot reserve expired day-one milk");
     milk.qty = 0;

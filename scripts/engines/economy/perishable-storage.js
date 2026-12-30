@@ -57,7 +57,6 @@ function expiredVisibility(holding, row, roomId) {
   return "public";
 }
 
-/** Raw ingredients may expire between the daily deliveries and processing shifts. */
 export function finishPerishableStoragePeriod({
   holding,
   elapsedQd = 0,

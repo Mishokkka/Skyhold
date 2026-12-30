@@ -83,7 +83,6 @@ export function createEconomyHarness() {
   return {
     ...FinanceDomain,
     _productionSeasonDefs: BuildingProductionDomain._productionSeasonDefs,
-    _normalizeProductionSeasons: BuildingProductionDomain._normalizeProductionSeasons,
     _currentProductionSeasonKey: BuildingProductionDomain._currentProductionSeasonKey,
     _lineSeasonAllowed: BuildingProductionDomain._lineSeasonAllowed,
 

@@ -293,7 +293,8 @@ export function checkStorageCharacterization() {
     const mothballedRoom = storage._storageRooms(holding).find((row) => row.id === "warehouse");
     assert.equal(mothballedRoom.available, true, "mothballing must preserve the building's physical storage capacity");
     assert.equal(mothballedRoom.profileEffectFactor, 0, "mothballing must disable specialized storage advantages");
-    assert.equal(storage._storageRoomOptionsFromRooms(storage._storageRooms(holding), "outdoors").some((option) => option.value === "warehouse"), true, "placement options must retain a mothballed physical store");
+    const rooms = storage._storageRooms(holding, { includeUnavailable: true });
+    assert.equal(storage._storageRoomOptionsFromRooms(rooms, "outdoors").some((option) => option.value === "warehouse"), true, "placement options must retain a mothballed physical store");
   }
 
   {
@@ -659,6 +660,12 @@ export function checkStorageCharacterization() {
       { id: "outdoors", label: "Под открытым небом", available: true },
       { id: "warehouse", label: "Крытый склад", available: true }
     ];
+    const purse = resource("purse", "custom", 1, "outdoors", { name: "coin purse" });
+    const money = availableStorageMoveDestinations({ rooms, rows: [purse, resource("coins", "money", 3)] });
+    assert.deepEqual(money.targetRooms, [], "money blocks the entire selection");
+    assert.equal(money.emptyMessage, "Деньги перемещаются через казну, не через склады.");
+    assert.deepEqual(availableStorageMoveDestinations({ rooms, rows: [purse] }).targetRooms, [rooms[1]]);
+
     const outdoorsLivestock = availableStorageMoveDestinations({
       rooms,
       fromRoomId: "outdoors",
