@@ -125,6 +125,20 @@ await editor._preClose();
 assert.equal(warnings.length, 1);
 assert.match(warnings.pop(), /не подтверждён/u);
 assert.match(inFlightErrors.pop()[1].message, /OUTCOME_UNKNOWN/);
+holding.gm.playersCanEditResidents = true;
+editor._saveStatus.markDirty();
+const prevManager = editor._manager;
+editor._manager = () => ({
+  _savePersonEditorDraft: async () => {
+    holding.gm.playersCanEditResidents = false;
+    throw new Error("OUTCOME_UNKNOWN");
+  }
+});
+await editor._preClose();
+editor._manager = prevManager;
+assert.equal(warnings.length, 1);
+assert.match(warnings.pop(), /не подтверждён/u);
+assert.match(inFlightErrors.pop()[1].message, /OUTCOME_UNKNOWN/);
 console.error = originalConsoleError;
 captureResidentEditorDraft(profile, person, () => SkyholdResidentEditor.rerenderOpen());
 const beforeRace = renders;

@@ -299,29 +299,24 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
   async _preClose(options) {
     await super._preClose(options);
     const unsaved = () => Object.assign(new Error("Черновик жителя не сохранён. Редактор остаётся открытым."), { code: "resident-draft-unsaved" });
-    while (this._pendingDraftSave || this._activeDraftSave) {
-      const active = this._pendingDraftSave ?? this._activeDraftSave;
-      const ok = await active;
-      if (!ok) {
-        if (this._discardDeniedDraft({ preserveActiveSave: false })) {
-          if (this._lastDraftSaveError) {
-            this._lastDraftSaveError = null;
-            ui.notifications?.warn?.("Исход отправленного сохранения жителя не подтверждён; право редактирования уже отозвано. Проверьте карточку после обновления.");
-          }
-          return;
-        }
-        throw unsaved();
-      }
-    }
-    if (this._discardDeniedDraft({ preserveActiveSave: false })) {
+    const allowDeniedClose = () => {
+      if (!this._discardDeniedDraft({ preserveActiveSave: false })) return false;
       if (this._lastDraftSaveError) {
         this._lastDraftSaveError = null;
         ui.notifications?.warn?.("Исход отправленного сохранения жителя не подтверждён; право редактирования уже отозвано. Проверьте карточку после обновления.");
       }
-      return;
+      return true;
+    };
+    while (this._pendingDraftSave || this._activeDraftSave) {
+      const active = this._pendingDraftSave ?? this._activeDraftSave;
+      if (!await active) {
+        if (allowDeniedClose()) return;
+        throw unsaved();
+      }
     }
+    if (allowDeniedClose()) return;
     if (this.element?.querySelector?.(".fbls-person-editor.v2") && this._saveStatus.context.state !== "saved") {
-      if ((!await this._saveDraft() || this._saveStatus.context.state !== "saved") && !this._discardDeniedDraft({ preserveActiveSave: false })) throw unsaved();
+      if ((!await this._saveDraft() || this._saveStatus.context.state !== "saved") && !allowDeniedClose()) throw unsaved();
     }
   }
 
