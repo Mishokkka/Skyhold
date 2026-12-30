@@ -57,7 +57,7 @@ export function buildShipRemittanceFormState({ channels = [], moneySummary = nul
   const portDebtCopper = calculationValid ? Math.max(0, Math.floor(Number(explicitPortDebtCopper ?? moneySummary?.portDebtCopper ?? 0))) : 0;
   const reserveKnown = Boolean(calculationValid && moneySummary?.reserveKnown);
   const reserveCopper = reserveKnown ? Math.max(0, Math.floor(Number(moneySummary?.reserveCopper ?? 0))) : 0;
-  const projectedDebtCopper = Math.max(portDebtCopper, moneySummary?.portDebtCopper ?? 0);
+  const projectedDebtCopper = calculationValid ? Math.max(portDebtCopper, Math.floor(Number(moneySummary?.portDebtCopper) || 0)) : 0;
   const maxBudgetCopper = Math.max(0, walletCopper - projectedDebtCopper);
   const aboveReserveBudgetCopper = reserveKnown ? Math.max(0, maxBudgetCopper - reserveCopper) : 0;
 
@@ -127,7 +127,8 @@ export function evaluateShipRemittanceDraft({
   const wallet = Math.max(0, Math.floor(Number(walletCopper) || 0));
   const portDebt = Math.max(0, Math.floor(Number(portDebtCopper) || 0));
   const reserve = reserveKnown ? Math.max(0, Math.floor(Number(reserveCopper) || 0)) : 0;
-  const futureDebtCopper = Math.max(0, projectedDebtCopper - portDebt);
+  const projectedDebt = Math.max(portDebt, Math.floor(Number(projectedDebtCopper) || 0));
+  const futureDebtCopper = Math.max(0, projectedDebt - portDebt);
   const physicalBudget = calculationValid ? Math.max(0, wallet - portDebt) : 0;
   const physicalMax = maxWorldShipRemittanceCopper(physicalBudget, spec);
   const maxBudgetCopper = Math.max(0, physicalBudget - futureDebtCopper);
