@@ -70,6 +70,14 @@ const previousGet = SkyholdData.get;
 let forwarded = null;
 try {
   SkyholdData.get = () => data;
+  const contextOpened = [];
+  const rowWithButton = { querySelector: selector => selector === '[data-action="open-resident-card"]' ? button : null };
+  await ui._executeResidentContextAction.call({
+    ...ui,
+    element: { querySelector: selector => selector === `.fbls-person-row[data-id="${sailor.id}"]` ? rowWithButton : null },
+    _openResidentEditor: (...args) => contextOpened.push(args)
+  }, sailor.id, "edit");
+  assert.deepEqual(contextOpened, [[sailor.id, button]]);
   ui._onCrewShoreDuty = async (event, type) => { forwarded = { ...event.currentTarget.dataset, type }; };
   await ui._executeResidentContextAction(sailor.id, "return-to-ship");
   assert.deepEqual(forwarded, { residentId: sailor.id, shipId: ship.id, holdingId: holding.id, revision: data.meta.revision, type: "return-to-ship" });

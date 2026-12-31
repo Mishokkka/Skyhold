@@ -856,7 +856,7 @@ async _executeResidentContextAction(personId = "", action = "", holdingId = this
 
   if (action === "edit") {
     const row = this.element?.querySelector?.(`.fbls-person-row[data-id="${String(personId).replace(/["\\]/g, "\\$&")}"]`);
-    await this._openResidentEditor(personId, row);
+    await this._openResidentEditor(personId, row?.querySelector?.('[data-action="open-resident-card"]') ?? row);
     return;
   }
 
