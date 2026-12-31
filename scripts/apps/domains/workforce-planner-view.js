@@ -78,7 +78,7 @@ export function workforceTaskGroups(model, matchingTasks = model.tasks) {
       assignmentsText,
       preparationText: group.allTasks.filter((task) => task.preparedUnits > 0).map((task) => `${task.functionName}: ${task.preparedUnits} ЕД.`).join(" · "),
       staff: people.length,
-      remaining: total(tasks, "remaining"),
+      remaining: Number(tasks.reduce((sum, task) => sum + (task.category === "required" ? task.careGap : task.effectiveRemaining), 0).toFixed(4)),
       attention: tasks.some((task) => task.attention),
       warningCount: warnings.length,
       warningsText: warnings.join("; "),
@@ -86,7 +86,7 @@ export function workforceTaskGroups(model, matchingTasks = model.tasks) {
       requiredText: group.allTasks
         .filter((task) => task.dailyNeed > 0 || (task.category === "required" && task.effectiveNeed > 0))
         .map((task) => task.dailyNeed > 0
-          ? `Уход: покрыто ${10 - task.missedDays} / 10 дней · ${task.dailyNeed} эфф. QD/день`
+          ? `Уход: покрыто ${10 - task.missedDays} / 10 дней · ${task.dailyNeed} QD/день`
           : `Уход: ${Math.min(task.effectiveNeed, task.totalQd)} / ${task.effectiveNeed} QD за десятник`)
         .join("; ")
     };

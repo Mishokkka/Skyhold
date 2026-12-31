@@ -322,6 +322,13 @@ try {
       app._reset(holding, 8);
       app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
       const cleanCtx = await app._prepareContext({});
+      const gapRows = app._rows.call({ view: "tasks", filter: "gap", query: "", sort: "free" }, {
+        ...cleanCtx.model, tasks: [
+          { ...cleanCtx.model.tasks[0], key: "care", buildingId: "care", name: "Ясли", category: "required", dailyNeed: 2, careGap: 4, missedDays: 4, effectiveRemaining: 0 },
+          { ...cleanCtx.model.tasks[0], key: "goal", buildingId: "goal", name: "Амбар", category: "chosen", effectiveRemaining: 2 }
+        ]
+      });
+      assert.deepEqual(gapRows.map(group => group.remaining), [4, 2], "missing daily care sorts before a smaller unfinished goal");
       assert.equal(cleanCtx.canDiscard, false, "clean up-to-date draft must disable discard");
       app._reset(holding, 8);
       app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
@@ -462,6 +469,44 @@ try {
       const tpl = Handlebars.compile(readFileSync(path.resolve("templates/workforce-planner.hbs"), "utf8"));
       const baseCtx = { hasHolding: true, holdingName: "Тест", canEdit: true, adultCapacity: { normalQd: 18, overtimeQd: 4 },
         model: { free: 18, normalQd: 0, overtimeQd: 0, requiredGap: 0, chosenGap: 0, wage: 0 }, rows: [], canAcceptPreview: true };
+      const { DEFAULT_BUILDING_TEMPLATES } = await import("../data/building-templates.js");
+      const pasture = structuredClone(DEFAULT_BUILDING_TEMPLATES.find(row => row.id === "pasture"));
+      pasture.production.operations[0].herd.adults = 2;
+      const previousHolding = activeHolding;
+      const previousUser = game.user;
+      activeHolding = mergeHoldingDefaults({ id: "care", visibility: "public", gm: { playersCanEditBuildings: true },
+        buildings: { list: [{ ...pasture, id: "cows", templateId: "pasture", lifecycle: "active", constructionStatus: "built", condition: "intact", visibility: "public" }] } });
+      let careContext;
+      try {
+        for (const user of [gmUser, playerUser]) {
+          game.user = user;
+          const careWindow = new SkyholdWorkforcePlanner({ holdingId: activeHolding.id });
+          careWindow.targetKey = "cows::livestock:herd";
+          careContext = await careWindow._prepareContext({});
+          assert.deepEqual(careContext.dailyPlan.map(row => row.day), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        }
+      } finally { activeHolding = previousHolding; game.user = previousUser; }
+      const dailyHtml = tpl({ ...baseCtx, rail: true, tasksView: true, task: careContext.task, dailyPlan: careContext.dailyPlan,
+        preview: { changes: [{ name: "Первый", free: 0 }, { name: "Второй" }] } });
+      assert.match(dailyHtml, /День 1: <b>0<\/b>/);
+      assert.match(dailyHtml, /День 10: <b>0<\/b>/);
+      assert.match(dailyHtml, /останется 0 QD/);
+      assert.equal(dailyHtml.match(/останется /g)?.length, 1, "missing free time is not a zero balance");
+      const multiRowsHtml = tpl({
+        ...baseCtx,
+        tasksView: true,
+        rows: [{
+          id: "farmstead", name: "Хоздвор", multiple: true, taskCount: 3, normalQd: 0, overtimeQd: 0,
+          tasks: [
+            { key: "farmstead::livestock:rabbits", name: "Хоздвор", functionName: "Кролики", categoryLabel: "Обязательный уход", dailyNeed: 0, periodicCare: true, careGap: 2, effectiveNeed: 2, effectiveRemaining: 2, normalQd: 0, overtimeQd: 0, assignable: true, warnings: [] },
+            { key: "farmstead::livestock:cows", name: "Хоздвор", functionName: "Коровы", categoryLabel: "Обязательный уход", dailyNeed: 1, periodicCare: false, careGap: 10, effectiveNeed: 10, effectiveRemaining: 10, normalQd: 0, overtimeQd: 0, assignable: true, warnings: [] },
+            { key: "farmstead::craft:cheese", name: "Хоздвор", functionName: "Сыр", categoryLabel: "Выбранная задача", dailyNeed: 0, periodicCare: false, careGap: 0, effectiveNeed: 4, effectiveRemaining: 4, normalQd: 0, overtimeQd: 0, assignable: true, warnings: [] }
+          ]
+        }]
+      });
+      assert.match(multiRowsHtml, /Кролики<\/strong><span>Обязательный уход · не хватает 2 QD<\/span>/, "periodic care row must show physical careGap in QD, not effective QD");
+      assert.match(multiRowsHtml, /Коровы<\/strong><span>Обязательный уход · не хватает 10 QD<\/span>/);
+      assert.match(multiRowsHtml, /Сыр<\/strong><span>Выбранная задача · осталось 4 эфф\. QD<\/span>/);
       const inputsHtml = tpl({ ...baseCtx, unapplied: true, preview: { title: "Сбросить весь неприменённый ввод?", discard: true, inputsOnly: true } });
       assert.match(inputsHtml, /Сбросить только ввод/);
       assert.match(inputsHtml, /Продолжить редактирование/);

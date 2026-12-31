@@ -208,6 +208,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     task.effectiveRemaining = Math.max(0, Number((task.effectiveNeed - task.effectiveQd).toFixed(4)));
     task.missedDays = task.dailyNeed ? task.effectiveDaily.filter((value) => Math.floor(value + 0.00001) < task.dailyNeed).length : 0;
     const periodicRequiredCare = task.category === "required" && !task.dailyNeed && task.effectiveNeed > 0;
+    task.periodicCare = periodicRequiredCare;
     task.careGap = task.dailyNeed
       ? task.effectiveDaily.reduce((sum, value) => sum + Math.max(0, task.dailyNeed - Math.floor(value + 0.00001)), 0)
       : (periodicRequiredCare ? Math.max(0, Math.ceil(task.effectiveRemaining - 0.00001)) : 0);
@@ -256,7 +257,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     free: sum(people, "free"), normalQd: sum(people.filter((row) => !row.unavailable), "normalQd"),
     overtimeQd: sum(people.filter((row) => !row.unavailable), "overtimeQd"), wage: sum(people.filter((row) => !row.unavailable), "wage"),
     requiredGap: sum(tasks.filter((row) => row.category === "required"), "careGap"),
-    chosenGap: sum(tasks.filter((row) => row.category === "chosen"), "remaining"),
+    chosenGap: Number(sum(tasks.filter((row) => row.category === "chosen"), "effectiveRemaining").toFixed(4)),
     warnings: tasks.filter((row) => row.attention).length, invalidWages: people.filter((row) => !row.unavailable && !row.wageValid).length };
 }
 
