@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import Handlebars from "handlebars";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -82,7 +83,14 @@ export async function checkConstructionDiceRules() {
   assert.equal(prepared.dice, 9, "morale applies after custom rules");
   assert.equal(manager._prepareConstructionCrew(holding, { ...crew, memberIds: ["one"] }).leaderBonus, 0, "custom coordination still requires two workers");
   const crewTemplate = readFileSync(new URL("../../templates/crew-editor.hbs", import.meta.url), "utf8");
-  assert.match(crewTemplate, /<b>Рабочих: \{\{count\}\}<\/b><small>без руководителя<\/small>/);
+  const handlebars = Handlebars.create();
+  handlebars.registerHelper("count", () => 0);
+  const renderCrew = handlebars.compile(crewTemplate);
+  for (const canEdit of [true, false]) {
+    const html = renderCrew({ hasHolding: true, hasCrews: true, canEdit, crews: [{ ...prepared, dice: 0 }] });
+    assert.match(html, /<b>Рабочих: 2<\/b><small>без руководителя<\/small>/,
+      "the worker count must survive a zero dice pool and a helper named count");
+  }
   assert.match(crewTemplate, /<strong>База: \{\{rawDice\}\}к6 → итог: \{\{dice\}\}к6<\/strong>/);
   const crewLayoutCss = readFileSync(new URL("../../styles/parts/economy/economy-layout-refinements.css", import.meta.url), "utf8");
   assert.match(crewLayoutCss, /@container crew-window \(max-width:\s*760px\)\s*\{[\s\S]*?\.fbls-crew-actions\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*margin-left:\s*0;[^}]*justify-content:\s*flex-start;/,
