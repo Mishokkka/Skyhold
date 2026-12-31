@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
+import { overviewAlerts } from "../apps/common/overview-links.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
@@ -189,6 +192,43 @@ export async function checkSkyholdContextCharacterization() {
       globalThis.requestAnimationFrame = previousRaf;
       globalThis.cancelAnimationFrame = previousCancel;
     }
+    const { NavigationEventDomain } = await import("../apps/domains/events/navigation-events.js");
+    const { HoldingDomain } = await import("../apps/domains/holding-domain.js");
+    const render = Handlebars.compile(readFileSync(new URL("../../templates/parts/skyhold-tab-overview.hbs", import.meta.url), "utf8"));
+    const readiness = { alerts: ["food", "projects", "damage", "injured", "unknown"].map((key) => ({ key, title: key })) };
+    for (const gm of [true, false]) {
+      const tabs = HoldingDomain._prepareTabs(gm, { type: gm ? "settlement" : "ship" });
+      const alerts = overviewAlerts(readiness, tabs);
+      const html = render({ active: { overview: true }, overviewAlerts: alerts, tendayReadiness: readiness });
+      assert.equal(html.match(/data-overview-alert=/g)?.length, 4);
+      assert.ok(html.includes(gm ? "Жители" : "Экипаж"));
+      assert.ok(html.includes(gm ? "Хранилище" : "Груз"));
+      assert.ok(html.includes(gm ? "Здания" : "Узлы"));
+      assert.equal(overviewAlerts(readiness, [])[0].target, undefined);
+      assert.deepEqual(alerts.map(({ target }) => target?.id), ["storage", "buildings", "buildings", "people", undefined]);
+      const session = { query: "old", filter: "active", client: {} };
+      const app = {
+        activeHoldingId: "home", activeTab: "overview", activePeopleTab: "ship-crew", activeStorageTab: "log",
+        storageSearchQuery: "old", residentFilters: { search: "old", type: "worker" },
+        _buildingSessions: new Map([["home", session]]), requestRender() { this.rendered = true; }
+      };
+      NavigationEventDomain._onTabClick.call(app, { preventDefault() {}, currentTarget: { dataset: { fblsTab: "people", overviewAlert: "food" } } });
+      assert.equal(app.activeTab, "overview");
+      assert.equal(app.rendered, undefined);
+      for (const { key, target } of alerts.filter((alert) => alert.target)) {
+        NavigationEventDomain._onTabClick.call(app, { preventDefault() {}, currentTarget: { dataset: { fblsTab: target.id, overviewAlert: key } } });
+        assert.equal(app.activeTab, target.id);
+        assert.equal(app._tabNavigationFocus.value, target.id);
+        if (target.id === "buildings") assert.equal(app._buildingSessions.get("home").filter, key === "projects" ? "projects" : "all");
+      }
+      assert.equal(app.activeStorageTab, "resources");
+      assert.equal(app.storageSearchQuery, "");
+      assert.equal(app._buildingSessions.get("home"), session);
+      assert.equal(session.query, "");
+      assert.equal(app.residentFilters.search, "");
+      assert.equal(app.residentFilters.type, "all");
+      assert.equal(app.activePeopleTab, "living");
+    }
     const calendarApp = new SkyholdApp();
     const internal = calendarApp._calendarHeaderContext({ gm: { calendaria: { lastQd: 17 } } });
     assert.match(internal.lastTitle, /17 QD/);
@@ -241,7 +281,9 @@ export async function checkSkyholdContextCharacterization() {
       countCalls(app, counts, "_prepareGeneratorContext", {});
       countCalls(app, counts, "_resourceCatalogContext", { rows: [] });
 
+      if (scenario.tab === "overview") app._tendayReadinessContext = async () => readiness;
       const context = await app._prepareContext({});
+      if (scenario.tab === "overview") assert.equal(context.overviewAlerts[0].target.id, "storage");
       assert.equal(context.baseContext, true, `${scenario.label} must preserve the parent application context`);
       assert.equal(app._contextData, data, `${scenario.label} must preserve the prepared data cache`);
       assert.equal(app._contextHoldingIndex, 0, `${scenario.label} must preserve the holding index cache`);

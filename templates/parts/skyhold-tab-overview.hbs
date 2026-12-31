@@ -2,9 +2,19 @@
       <section class="fbls-panel fbls-overview compact">
         <article class="fbls-card fbls-tenday-readiness {{#if tendayReadiness.ready}}is-ready{{else}}needs-attention{{/if}}">
           <header><div><h2><i class="fa-solid fa-calendar-days"></i> Готовность к десятнику</h2><p>{{tendayReadiness.statusLabel}}</p></div><strong>{{tendayReadiness.foodAvailable}} / {{tendayReadiness.foodNeeded}} пищи</strong></header>
-          {{#if tendayReadiness.alerts.length}}
+          {{#if overviewAlerts.length}}
             <div class="fbls-tenday-alerts">
-              {{#each tendayReadiness.alerts}}<div class="fbls-tenday-alert {{severity}}"><i class="{{icon}}"></i><span><strong>{{title}}</strong><small>{{text}}</small></span></div>{{/each}}
+              {{#each overviewAlerts}}
+                <div class="fbls-tenday-alert {{severity}}">
+                  <i class="{{icon}}" aria-hidden="true"></i>
+                  <span><strong>{{title}}</strong><small>{{text}}</small></span>
+                  {{#if target}}
+                    <button type="button" class="fbls-button" data-action="tab" data-fbls-tab="{{target.id}}" data-overview-alert="{{key}}" aria-label="{{title}}: открыть раздел «{{target.label}}»">
+                      {{target.label}} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                    </button>
+                  {{/if}}
+                </div>
+              {{/each}}
             </div>
           {{else}}
             <p class="fbls-tenday-ready-message"><i class="fa-solid fa-circle-check"></i> Критических препятствий перед следующим десятником не найдено.</p>

@@ -24,6 +24,15 @@
   margin-top: 0.65rem;
 }
 
+.fbl-skyhold .fbls-overview .fbls-tenday-alert {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  gap: 0.45rem;
+  overflow-wrap: anywhere;
+}
+
 .fbl-skyhold .fbls-tenday-alert {
   padding: 0.5rem 0.6rem;
   border: 1px solid var(--fbls-accent-border);
@@ -31,6 +40,7 @@
   background: var(--fbls-overlay-soft);
 }
 
+.fbl-skyhold .fbls-overview .fbls-tenday-alert > button { grid-column: 1 / -1; }
 .fbl-skyhold .fbls-tenday-alert.danger { border-color: var(--fbls-danger-border); }
 .fbl-skyhold .fbls-tenday-alert.warning { border-color: var(--fbls-accent-border); }
 .fbl-skyhold .fbls-tenday-alert.info { border-color: var(--fbls-info); }

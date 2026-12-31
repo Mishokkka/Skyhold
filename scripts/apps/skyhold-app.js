@@ -26,6 +26,7 @@ import { assignDomainGroup } from "./domains/compose-domain.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
 import { requestApplicationRender } from "./common/render-scheduler.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
+import { overviewAlerts } from "./common/overview-links.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { fitResidentTraitChips } from "./common/resident-trait-chips.js";
 import { hasActiveProtectedSkyholdWindow } from "./common/window-focus-keeper.js";
@@ -519,7 +520,8 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       cemeteryColspan: canManagePeople ? 6 : 5,
       cemeteryCount: (activeHolding?.people?.list ?? []).filter((person) => person?.dead).length,
       ...headerContext,
-      ...activeTabContext
+      ...activeTabContext,
+      overviewAlerts: overviewAlerts(activeTabContext.tendayReadiness, tabs)
     };
     });
   }
