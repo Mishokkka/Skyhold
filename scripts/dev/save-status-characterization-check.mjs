@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SaveStatus, syncSaveStatus } from "../apps/common/save-status.js";
+import { SaveStatus, saveStatusContext, syncSaveStatus } from "../apps/common/save-status.js";
 import { PendingFieldSavesMixin } from "../apps/common/pending-field-saves.js";
 import { DisclosureState } from "../apps/common/disclosure-state.js";
 import { SkyholdData } from "../data/store.js";
@@ -16,6 +16,8 @@ function deferred() {
 }
 
 const status = new SaveStatus();
+assert.match(saveStatusContext("manual", "dirty").label, /Нажмите «Сохранить»/);
+assert.doesNotMatch(saveStatusContext("auto", "dirty").label, /Нажмите/);
 assert.equal(status.context.state, "saved");
 status.markDirty("name");
 const gate = deferred();

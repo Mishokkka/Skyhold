@@ -189,6 +189,12 @@ export async function checkSkyholdContextCharacterization() {
       globalThis.requestAnimationFrame = previousRaf;
       globalThis.cancelAnimationFrame = previousCancel;
     }
+    const calendarApp = new SkyholdApp();
+    const internal = calendarApp._calendarHeaderContext({ gm: { calendaria: { lastQd: 17 } } });
+    assert.match(internal.lastTitle, /17 QD/);
+    assert.doesNotMatch(internal.currentTitle, /17 QD/);
+    const legacy = calendarApp._calendarHeaderContext({ gm: { calendaria: { lastDateText: "1000-01-01" } } });
+    assert.match(legacy.lastTitle, /1000-01-01/);
     for (const scenario of scenarios) {
       const app = new SkyholdApp();
       app.activeTab = scenario.tab;

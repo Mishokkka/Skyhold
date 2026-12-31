@@ -42,15 +42,17 @@
           {{/if}}
 
           <div class="fbls-header-calendar-box {{#unless calendarContext.available}}missing{{/unless}}" data-fbls-tooltip="{{calendarContext.currentTitle}}">
-            <i class="fa-solid fa-calendar-day"></i>
-            <strong>{{calendarContext.currentText}}{{#if calendarContext.seasonText}} · {{calendarContext.seasonText}}{{/if}}</strong>
+            <i class="fa-solid fa-calendar-day" aria-hidden="true"></i>
+            <span>Дата мира</span>
+            <strong>{{calendarContext.currentText}}</strong>
           </div>
 
           <label class="fbls-header-calendar-last" data-fbls-tooltip="{{calendarContext.lastTitle}}">
-            <i class="fa-solid fa-clock-rotate-left"></i>
+            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+            <span>Обновление{{#if calendarContext.seasonText}} · {{calendarContext.seasonText}}{{/if}}</span>
             {{#if canEdit}}
               {{#unless calendarContext.available}}{{#unless calendarContext.lastInput}}<span>{{calendarContext.lastText}}</span>{{/unless}}{{/unless}}
-              <input type="text" data-calendaria-last-field value="{{calendarContext.lastInput}}" placeholder="ГГГГ-ММ-ДД ЧЧ:ММ" />
+              <input type="text" data-calendaria-last-field aria-label="Последнее обновление поселения, ГГГГ-ММ-ДД ЧЧ:ММ" value="{{calendarContext.lastInput}}" placeholder="ГГГГ-ММ-ДД ЧЧ:ММ" />
             {{else}}
               <strong>{{calendarContext.lastText}}</strong>
             {{/if}}

@@ -4,7 +4,7 @@ import {
   storageResourceId,
   resourceBasePriceCopper
 } from "../../../core/resources.js";
-import { copperDenominations, formatCopperCurrency } from "../../../core/currency.js";
+import { copperDenominations, formatCopperCurrency, formatCopperCurrencyCompact } from "../../../core/currency.js";
 import { allocateFinanceObligations, calculatePlannedWorkerWage, financeObligationBlockers, financeObligationOutstandingCopper } from "../../../engines/economy/finance-obligations.js";
 import { financePeriodIdentity, prepareFinancePeriod } from "../../../engines/economy/finance-period.js";
 import { buildingProductionOperations, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "../../../data/access-guard.js";
@@ -297,24 +297,24 @@ _financeSummary(holding, totalsArg = null, workerContext = null, options = {}) {
     { label: "Содержание зданий", amount: -upkeepMonthCopper, class: "expense" },
     { label: "Пассивный доход", amount: incomeMonthCopper, class: "income" },
     { label: "Итоговый прогноз", amount: monthlyNetCopper, class: monthlyNetCopper >= 0 ? "income" : "expense" }
-  ].filter((row) => row.amount !== 0).map((row) => ({ ...row, text: `${row.amount > 0 ? "+" : row.amount < 0 ? "−" : ""}${this._formatCopperCurrency(Math.abs(row.amount))}` }));
+  ].filter((row) => row.amount !== 0).map((row) => ({ ...row, text: `${row.amount > 0 ? "+" : row.amount < 0 ? "−" : ""}${formatCopperCurrencyCompact(Math.abs(row.amount))}` }));
 
   return {
     ...totals,
-    salaryText: this._formatCopperCurrency(totals.salary),
-    salaryTenDayText: this._formatCopperCurrency(totals.salaryTenDay),
-    salaryMonthText: this._formatCopperCurrency(salaryMonthCopper),
-    upkeepMonthText: this._formatCopperCurrency(upkeepMonthCopper),
-    incomeTenDayText: this._formatCopperCurrency(totals.incomeTenDay),
-    incomeMonthText: this._formatCopperCurrency(incomeMonthCopper),
+    salaryText: formatCopperCurrencyCompact(totals.salary),
+    salaryTenDayText: formatCopperCurrencyCompact(totals.salaryTenDay),
+    salaryMonthText: formatCopperCurrencyCompact(salaryMonthCopper),
+    upkeepMonthText: formatCopperCurrencyCompact(upkeepMonthCopper),
+    incomeTenDayText: formatCopperCurrencyCompact(totals.incomeTenDay),
+    incomeMonthText: formatCopperCurrencyCompact(incomeMonthCopper),
     monthlyNetCopper,
-    monthlyNetText: `${monthlyNetCopper > 0 ? "+" : monthlyNetCopper < 0 ? "−" : ""}${this._formatCopperCurrency(Math.abs(monthlyNetCopper))}`,
+    monthlyNetText: `${monthlyNetCopper > 0 ? "+" : monthlyNetCopper < 0 ? "−" : ""}${formatCopperCurrencyCompact(Math.abs(monthlyNetCopper))}`,
     monthlyNetClass: monthlyNetCopper > 0 ? "positive" : (monthlyNetCopper < 0 ? "negative" : "neutral"),
     treasuryText: treasury.text,
     runwayDays: Number.isFinite(runwayDays) ? runwayDays : null,
     runwayText: Number.isFinite(runwayDays) ? `${runwayDays} дн.` : "∞",
     saleStockCopper,
-    saleStockText: this._formatCopperCurrency(saleStockCopper),
+    saleStockText: formatCopperCurrencyCompact(saleStockCopper),
     saleResourceLots,
     saleItemLots,
     paidPeopleCount,
@@ -357,7 +357,7 @@ _moneyContext(holding) {
     gold,
     silver,
     copper,
-    text: `${gold} ЗМ · ${silver} СМ · ${copper} ММ`,
+    text: formatCopperCurrencyCompact(totalCopper),
     compactText: `${gold}/${silver}/${copper}`
   };
 },
