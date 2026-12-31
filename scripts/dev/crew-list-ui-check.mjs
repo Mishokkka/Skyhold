@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
+import { focusReturnSelector, rememberApplicationFocusReturn, restoreApplicationFocus } from "../apps/common/window-focus-keeper.js";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { ResidentEventDomain } from "../apps/domains/events/resident-events.js";
 import { SkyholdData } from "../data/store.js";
@@ -17,6 +18,21 @@ const renderPeople = Handlebars.compile(readFileSync(new URL("../../templates/pa
 const context = { active: { people: true }, holding, rows: { people: [sailor] } };
 assert.match(renderPeople({ ...context, canManagePeople: true }), /data-action="open-resident-card"/);
 assert.doesNotMatch(renderPeople({ ...context, canManagePeople: false }), /data-action="open-resident-card"/);
+function nameButton(holdingId, id, name) {
+  const html = renderPeople({ ...context, canManagePeople: true, holding: { id: holdingId }, rows: { people: [{ id, name }] } });
+  const tag = html.match(/<button[^>]+data-action="open-resident-card"[^>]*>/)[0];
+  const attributes = Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]));
+  return { tagName: "BUTTON", getAttribute: key => attributes[key] ?? null };
+}
+const editor = {};
+rememberApplicationFocusReturn(editor, nameButton("home", "first", "Old"));
+const renamed = nameButton("home", "first", "New");
+const candidates = [nameButton("ship", "first", "New"), nameButton("home", "second", "New"), renamed];
+let focused;
+for (const candidate of candidates) candidate.focus = () => { focused = candidate; };
+const root = { querySelector: selector => candidates.find(candidate => focusReturnSelector(candidate) === selector) };
+assert.equal(restoreApplicationFocus(editor, { root }), true);
+assert.equal(focused, renamed);
 const row = { dataset: { id: sailor.id, holdingId: holding.id } };
 const button = { dataset: { action: "open-resident-card" }, closest: selector => selector === ".fbls-person-row" ? row : null };
 const opened = [];

@@ -63,7 +63,7 @@
                     <div class="fbls-person-name">
                       {{#if injured}}<span class="fbls-injury-mark {{injuredBadgeClass}}" title="{{injuredTitle}}"><b>{{injuredText}}</b><i class="fa-solid fa-plus"></i></span>{{/if}}
                       {{#if ../canManagePeople}}
-                        <button type="button" class="fbls-person-name-text" data-action="open-resident-card" title="Открыть карточку: {{name}}" aria-label="Открыть карточку: {{name}}">{{name}}</button>
+                        <button type="button" class="fbls-person-name-text" data-action="open-resident-card" data-focus-key="{{id}}" data-holding-id="{{../holding.id}}" title="Открыть карточку: {{name}}" aria-label="Открыть карточку: {{name}}">{{name}}</button>
                       {{else}}
                         <span class="fbls-person-name-text" title="{{name}}">{{name}}</span>
                       {{/if}}
