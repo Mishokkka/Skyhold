@@ -1,13 +1,14 @@
 const LABELS = Object.freeze({ saved: "Сохранено", dirty: "Есть изменения", saving: "Сохраняется…", error: "Ошибка сохранения" });
 
 export function saveStatusContext(mode, state) {
-  const prefix = mode === "auto" ? "Авто" : "По кнопке";
+  const prefix = mode === "auto" ? "Авто" : "Вручную";
   const help = mode === "auto" ? "Автосохранение после завершения правки поля." : "Изменения сохраняются кнопкой «Сохранить».";
-  const detail = state === "error" ? "Изменение не сохранено. Повторите правку или сохранение; подробности в уведомлении."
+  const detail = state === "error" ? "Подтверждение не получено: возможно, изменение не сохранено. Проверьте уведомление и данные перед повтором."
     : state === "dirty" ? "В окне есть изменения, ещё не подтверждённые сохранением."
     : state === "saving" ? "Ожидается подтверждение сохранения."
     : "Текущие изменения подтверждены сохранением.";
-  return { state, label: `${prefix} · ${LABELS[state]}`, tooltip: `${help} ${detail}` };
+  const label = mode !== "auto" && state === "dirty" ? "Есть изменения · Нажмите «Сохранить»" : `${prefix} · ${LABELS[state]}`;
+  return { state, label, tooltip: `${help} ${detail}` };
 }
 
 /** View state only: persistence, permissions and retries remain with the editor. */

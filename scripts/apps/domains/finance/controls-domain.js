@@ -1,3 +1,4 @@
+import { formatCopperCurrencyCompact } from "../../../core/currency.js";
 import { financeObligationOutstandingCopper } from "../../../engines/economy/finance-obligations.js";
 
 const OBLIGATION_KIND_LABELS = Object.freeze({
@@ -36,7 +37,7 @@ _financeControlsContext(holding) {
         recipientId: text(row.recipientId),
         recipientLabel: kind === "resident" ? "Удалённый житель" : kind === "building" ? "Удалённое здание" : "Удалённый получатель",
         outstandingCopper,
-        outstandingText: this._formatCopperCurrency?.(outstandingCopper) ?? `${outstandingCopper} ММ`,
+        outstandingText: formatCopperCurrencyCompact(outstandingCopper),
         canTransfer: canManage && transferTargets.length > 0,
         transferTargetCount: transferTargets.length
       };

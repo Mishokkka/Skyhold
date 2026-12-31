@@ -634,18 +634,14 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       : String(stored.lastDateText ?? stored.lastDateKey ?? "").trim();
     const settlementSnapshot = getCalendariaSeasonSnapshot(lastDateTime, lastText);
     const seasonText = this._calendarSeasonText(settlementSnapshot?.season);
-    const currentFullText = snapshot.available ? snapshot.text : "Calendaria не найдена";
-    const settlementSeasonText = seasonText
-      ? `Сезон поселения на ${lastText}: ${seasonText}.`
-      : "Сезон поселения не вычислен: дата последнего обновления не задана.";
     return {
       available: Boolean(snapshot.available),
       currentText: snapshot.available ? snapshot.text : "Calendaria не найдена",
       seasonText,
-      currentTitle: snapshot.available ? `Текущая дата Calendaria: ${currentFullText}. ${settlementSeasonText}` : "Calendaria не активна или не обнаружена.",
+      currentTitle: snapshot.available ? `Текущая дата Calendaria: ${snapshot.text}.` : "Calendaria не активна или не обнаружена.",
       lastText,
       lastInput,
-      lastTitle: lastDateTime ? `Последнее обновление поселения: ${lastText}` : "Дата последнего обновления поселения не задана.",
+      lastTitle: `Последнее обновление поселения: ${lastText}.${seasonText ? ` Сезон поселения: ${seasonText}.` : ""}`,
       canEdit,
       path: holdingIndex >= 0 ? `holdings.${holdingIndex}.gm.calendaria.lastDateText` : ""
     };

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -33,6 +35,17 @@ function restoreGlobal(name, value, existed) {
 
 /** Verifies public month numbering, calendar time bounds and settlement seasons with an isolated Calendaria fixture. */
 export async function checkCalendariaCharacterization() {
+  const header = Handlebars.compile(readFileSync(new URL("../../templates/parts/skyhold-header.hbs", import.meta.url), "utf8"));
+  for (const canEdit of [false, true]) {
+    const render = (calendarContext) => header({ hasHolding: true, isPlayer: !canEdit, canEdit, calendarContext });
+    const html = render({ available: true, currentText: "1 июня", seasonText: "Зима", lastText: "1 января", lastInput: "1000-01-01" });
+    assert.match(html, /1 июня<\/strong>/);
+    assert.match(html, /Обновление · Зима/);
+    assert.equal(html.includes("data-calendaria-last-field"), canEdit);
+    assert.ok(html.includes(canEdit ? 'value="1000-01-01"' : "1 января"));
+    assert.match(render({ available: false, lastText: "Внутренний календарь · 17 QD" }), /17 QD/);
+  }
+
   const calendar = {
     days: { hoursPerDay: 24 },
     monthsArray: MONTHS.map(([name], index) => ({

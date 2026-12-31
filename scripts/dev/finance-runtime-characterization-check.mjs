@@ -169,6 +169,9 @@ function flourTotal(holding) {
 }
 
 export async function checkFinanceRuntimeCharacterization() {
+  const treasury = FinanceDomain._moneyContext.call({ _moneyCopper: () => 112 }, {});
+  assert.equal(treasury.text, "1 З 1 С 2 М");
+  assert.equal(treasury.totalCopper, 112);
   {
     const holding = runtimeHolding({ moneyCopper: 1000, wageDailyCopper: 18 });
     const serviceBuilding = {
