@@ -69,7 +69,7 @@
 }
 @container crew-window (max-width: 760px) {
   .fbl-skyhold-crew-editor .fbls-crew-summary { grid-column: 1 / -1; }
-  .fbl-skyhold-crew-editor .fbls-crew-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .fbl-skyhold-crew-editor .fbls-crew-actions { grid-column: 1 / -1; margin-left: 0; justify-content: flex-start; }
   .fbl-skyhold-crew-editor .fbls-crew-editor-body { grid-template-columns: minmax(0, 1fr); }
 }
 

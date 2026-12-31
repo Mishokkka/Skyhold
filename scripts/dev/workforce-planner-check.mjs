@@ -665,16 +665,19 @@ try {
     const rabbitDraft = createWorkforceDraft(rabbitHolding, service);
     const before = buildWorkforceModel(rabbitHolding, rabbitDraft, service, { isGM: true });
     const rabbitTask = before.taskMap.get("rabbit-pen::livestock:herd");
+    assert.equal(rabbitTask.periodicCare, true, "periodic rabbit care must be marked separately from effective-QD goals");
     assert.equal(rabbitTask.careGap, 2, "unassigned periodic rabbit care must report careGap=2");
     assert.equal(before.requiredGap, 2, "model.requiredGap must include missing periodic rabbit care");
     assert.ok(rabbitTask.warnings.some((w) => w.includes("0 из 2 QD")), "unassigned periodic rabbit care must warn");
     const groupsBefore = workforceTaskGroups(before);
     assert.equal(groupsBefore[0].requiredGap, true);
+    assert.equal(groupsBefore[0].remaining, 2, "periodic rabbit care group remaining must use careGap");
     assert.match(groupsBefore[0].requiredText, /0 \/ 2 QD/);
     const filled = proposeWorkforceAssignments(rabbitHolding, rabbitDraft, service, { isGM: true });
     assert.equal(filled.model.normalQd, 2);
     assert.equal(filled.model.requiredGap, 0);
     assert.equal(filled.model.taskMap.get("rabbit-pen::livestock:herd").careGap, 0);
+    assert.equal(workforceTaskGroups(filled.model)[0].remaining, 0);
     assert.match(filled.changes[0].reason, /периодического ухода/);
   }
 } finally {

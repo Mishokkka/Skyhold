@@ -208,6 +208,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     task.effectiveRemaining = Math.max(0, Number((task.effectiveNeed - task.effectiveQd).toFixed(4)));
     task.missedDays = task.dailyNeed ? task.effectiveDaily.filter((value) => Math.floor(value + 0.00001) < task.dailyNeed).length : 0;
     const periodicRequiredCare = task.category === "required" && !task.dailyNeed && task.effectiveNeed > 0;
+    task.periodicCare = periodicRequiredCare;
     task.careGap = task.dailyNeed
       ? task.effectiveDaily.reduce((sum, value) => sum + Math.max(0, task.dailyNeed - Math.floor(value + 0.00001)), 0)
       : (periodicRequiredCare ? Math.max(0, Math.ceil(task.effectiveRemaining - 0.00001)) : 0);

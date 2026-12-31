@@ -56,7 +56,7 @@
         <details class="fbls-workforce-building {{#if active}}is-active{{/if}}" data-fbls-disclosure="workforce-building:{{id}}" {{#if @root.query}}open{{/if}}>
           <summary class="fbls-workforce-group-header">{{> workforceGroupHeader this}}</summary>
           {{#each tasks}}<article class="fbls-workforce-row fbls-workforce-line">
-            <div class="fbls-workforce-row-main"><strong>{{functionName}}</strong><span>{{categoryLabel}}{{#if preparedUnits}} · подготовить {{preparedUnits}} ЕД.{{/if}}{{#if dailyNeed}} · не хватает {{careGap}} QD{{else if effectiveNeed}} · осталось {{effectiveRemaining}} эфф. QD{{/if}}</span>{{#each warnings}}<span class="fbls-workforce-warning">{{this}}</span>{{/each}}</div>
+            <div class="fbls-workforce-row-main"><strong>{{functionName}}</strong><span>{{categoryLabel}}{{#if preparedUnits}} · подготовить {{preparedUnits}} ЕД.{{/if}}{{#if dailyNeed}} · не хватает {{careGap}} QD{{else if periodicCare}} · не хватает {{careGap}} QD{{else if effectiveNeed}} · осталось {{effectiveRemaining}} эфф. QD{{/if}}</span>{{#each warnings}}<span class="fbls-workforce-warning">{{this}}</span>{{/each}}</div>
             <div class="fbls-workforce-row-numbers"><b>{{normalQd}} + {{overtimeQd}} QD</b></div>
             <button type="button" class="fbls-button fbls-button-role" data-action="workforce-task" data-key="{{key}}" aria-label="Открыть {{name}}: {{functionName}}">{{#if assignable}}Назначить{{else}}Подробнее{{/if}}</button>
           </article>{{/each}}

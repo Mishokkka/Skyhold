@@ -81,6 +81,12 @@ export async function checkConstructionDiceRules() {
   assert.equal(prepared.rawDice, 17, "all labor, custom coordination and GM modifier feed the real pool");
   assert.equal(prepared.dice, 9, "morale applies after custom rules");
   assert.equal(manager._prepareConstructionCrew(holding, { ...crew, memberIds: ["one"] }).leaderBonus, 0, "custom coordination still requires two workers");
+  const crewTemplate = readFileSync(new URL("../../templates/crew-editor.hbs", import.meta.url), "utf8");
+  assert.match(crewTemplate, /<b>Рабочих: \{\{count\}\}<\/b><small>без руководителя<\/small>/);
+  assert.match(crewTemplate, /<strong>База: \{\{rawDice\}\}к6 → итог: \{\{dice\}\}к6<\/strong>/);
+  const crewLayoutCss = readFileSync(new URL("../../styles/parts/economy/economy-layout-refinements.css", import.meta.url), "utf8");
+  assert.match(crewLayoutCss, /@container crew-window \(max-width:\s*760px\)\s*\{[\s\S]*?\.fbls-crew-actions\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*margin-left:\s*0;[^}]*justify-content:\s*flex-start;/,
+    "narrow crew actions must reset .fbls-card-header > :last-child margin-left:auto so flex-start actually left-aligns");
 
   const data = { meta: { revision: 1 }, holdings: [holding] };
   for (const mutate of [

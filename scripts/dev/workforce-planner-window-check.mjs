@@ -492,6 +492,21 @@ try {
       assert.match(dailyHtml, /День 10: <b>0<\/b>/);
       assert.match(dailyHtml, /останется 0 QD/);
       assert.equal(dailyHtml.match(/останется /g)?.length, 1, "missing free time is not a zero balance");
+      const multiRowsHtml = tpl({
+        ...baseCtx,
+        tasksView: true,
+        rows: [{
+          id: "farmstead", name: "Хоздвор", multiple: true, taskCount: 3, normalQd: 0, overtimeQd: 0,
+          tasks: [
+            { key: "farmstead::livestock:rabbits", name: "Хоздвор", functionName: "Кролики", categoryLabel: "Обязательный уход", dailyNeed: 0, periodicCare: true, careGap: 2, effectiveNeed: 2, effectiveRemaining: 2, normalQd: 0, overtimeQd: 0, assignable: true, warnings: [] },
+            { key: "farmstead::livestock:cows", name: "Хоздвор", functionName: "Коровы", categoryLabel: "Обязательный уход", dailyNeed: 1, periodicCare: false, careGap: 10, effectiveNeed: 10, effectiveRemaining: 10, normalQd: 0, overtimeQd: 0, assignable: true, warnings: [] },
+            { key: "farmstead::craft:cheese", name: "Хоздвор", functionName: "Сыр", categoryLabel: "Выбранная задача", dailyNeed: 0, periodicCare: false, careGap: 0, effectiveNeed: 4, effectiveRemaining: 4, normalQd: 0, overtimeQd: 0, assignable: true, warnings: [] }
+          ]
+        }]
+      });
+      assert.match(multiRowsHtml, /Кролики<\/strong><span>Обязательный уход · не хватает 2 QD<\/span>/, "periodic care row must show physical careGap in QD, not effective QD");
+      assert.match(multiRowsHtml, /Коровы<\/strong><span>Обязательный уход · не хватает 10 QD<\/span>/);
+      assert.match(multiRowsHtml, /Сыр<\/strong><span>Выбранная задача · осталось 4 эфф\. QD<\/span>/);
       const inputsHtml = tpl({ ...baseCtx, unapplied: true, preview: { title: "Сбросить весь неприменённый ввод?", discard: true, inputsOnly: true } });
       assert.match(inputsHtml, /Сбросить только ввод/);
       assert.match(inputsHtml, /Продолжить редактирование/);
