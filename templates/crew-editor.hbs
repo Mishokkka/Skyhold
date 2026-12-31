@@ -90,7 +90,7 @@
         <header class="fbls-crew-headline fbls-card-header">
           <label class="fbls-crew-name"><span>Бригада</span>{{#if ../canEdit}}<input type="text" data-field="{{namePath}}" value="{{name}}" />{{else}}<strong>{{name}}</strong>{{/if}}</label>
           <div class="fbls-crew-summary" aria-label="Сводка бригады">
-            <span title="Доступные рабочие без руководителя. Для стройки нужно минимум двое."><i class="fa-solid fa-users" aria-hidden="true"></i><b>Рабочих: {{count}}</b><small>без руководителя</small></span>
+            <span title="Доступные рабочие без руководителя. Для стройки нужно минимум двое."><i class="fa-solid fa-users" aria-hidden="true"></i><b>Рабочих: {{this.count}}</b><small>без руководителя</small></span>
             <span><i class="fa-solid fa-dice-d6"></i><b>{{dice}}к6</b><small>пул</small></span>
             {{#if distributed}}<span class="distributed"><i class="fa-solid fa-building-circle-arrow-right" aria-hidden="true"></i><b>Распущена</b><small>временно</small></span>{{/if}}
           </div>
