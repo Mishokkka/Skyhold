@@ -33,6 +33,7 @@
 }
 
 .fbls-arrivals-hero-copy h1 {
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: var(--fbls-type-title);
   color: var(--fbls-text-strong);
@@ -59,6 +60,7 @@
 }
 
 .fbls-arrivals-summary {
+  flex-wrap: wrap;
   padding: 0.6rem 0.75rem;
   border-radius: var(--fbls-radius-md);
   background: var(--fbls-surface-2);
@@ -138,11 +140,13 @@
 
 .fbls-arrivals-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: var(--fbls-gap-lg);
 }
 
 .fbls-arrival-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0.8rem 0.9rem;
   border-radius: var(--fbls-radius-lg);
   background: var(--fbls-surface-2);

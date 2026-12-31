@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
 import { ResidentDomain } from "../apps/domains/resident-domain.js";
 import { ResidentEventDomain } from "../apps/domains/events/resident-events.js";
 import { SkyholdData } from "../data/store.js";
@@ -11,6 +13,26 @@ const tabs = () => ResidentDomain._preparePeopleTabs.call({ activePeopleTab: "sh
 assert.deepEqual(tabs().map(({ id, count }) => [id, count]), [["living", 1], ["ship-crew", 1]]);
 assert.equal(ResidentDomain._homeLabel(sailor, holding), ship.name);
 const ui = { ...ResidentEventDomain, _canManagePeople: () => true, activeHoldingId: holding.id };
+const renderPeople = Handlebars.compile(readFileSync(new URL("../../templates/parts/skyhold-tab-people.hbs", import.meta.url), "utf8"));
+const context = { active: { people: true }, holding, rows: { people: [sailor] } };
+assert.match(renderPeople({ ...context, canManagePeople: true }), /data-action="open-resident-card"/);
+assert.doesNotMatch(renderPeople({ ...context, canManagePeople: false }), /data-action="open-resident-card"/);
+const row = { dataset: { id: sailor.id, holdingId: holding.id } };
+const button = { dataset: { action: "open-resident-card" }, closest: selector => selector === ".fbls-person-row" ? row : null };
+const opened = [];
+const manager = { ...ui, _openResidentEditor: (...args) => opened.push(args) };
+manager._onOpenResidentCard({ currentTarget: button });
+manager.activeHoldingId = ship.id;
+manager._onOpenResidentCard({ currentTarget: button });
+assert.deepEqual(opened, [[sailor.id, button]]);
+assert.equal(await ui._onOpenResidentCard.call({ ...ui, _canManagePeople: () => false }, { currentTarget: button }), null);
+const menus = [];
+for (const control of [button, { dataset: { action: "crew-shore-duty" } }]) {
+  await ui._onResidentContextMenu.call({ ...ui, _showResidentActionMenu: id => menus.push(id) }, {
+    currentTarget: row, target: { closest: () => control }, preventDefault() {}, stopPropagation() {}
+  });
+}
+assert.deepEqual(menus, [sailor.id]);
 assert.equal(ui._canReturnResidentToShip(sailor, holding), false, "resting crew is already aboard");
 sailor.shipAssignment = { shipId: ship.id, away: false, shoreDuty: true };
 assert.deepEqual(tabs().map(({ id, count }) => [id, count]), [["living", 2]]);
