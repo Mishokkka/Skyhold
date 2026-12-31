@@ -1,5 +1,6 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { createHolding } from "../../../data/holding-factory.js";
+import { prepareOverviewJump } from "../../common/overview-links.js";
 import { SkyholdData } from "../../../data/store.js";
 import { daysOffConflictSummary } from "../../../data/labor-budget.js";
 import { findReadableHoldingEntry, readableHeaderHolding } from "../../../data/access-guard.js";
@@ -288,6 +289,7 @@ _onTabClick(event) {
   event.preventDefault();
   const tab = event.currentTarget?.dataset?.fblsTab;
   if (!tab) return;
+  if (event.currentTarget.dataset.overviewAlert && !prepareOverviewJump(this, event.currentTarget)) return;
 
   this.activeTab = tab;
   if (tab !== "people") {
