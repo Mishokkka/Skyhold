@@ -28,12 +28,18 @@ import { editHoldingTreasury } from "./domains/finance/treasury-edit.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
+function normalizedProviderLabel(value) {
+  return String(value ?? "").trim() || "Продавец";
+}
+
 function prepareLine(line, quantity = 0) {
   const qty = Math.max(0, Math.min(Math.floor(Number(quantity) || 0), line.stock));
   const movementPercent = Number(line.movementPercent) || 0;
   const movementDirection = movementPercent > 0 ? "выше" : movementPercent < 0 ? "ниже" : "равна";
+  const providerLabel = normalizedProviderLabel(line.providerLabel);
   return {
     ...line,
+    providerLabel,
     qty,
     selected: qty > 0,
     priceText: formatCopperCurrencyCompact(line.unitPriceCopper),
@@ -43,7 +49,7 @@ function prepareLine(line, quantity = 0) {
     movementText: movementPercent > 0 ? `+${movementPercent}%` : `${movementPercent}%`,
     movementTooltip: `Текущая цена ${movementDirection} базовой цены товара на ${Math.abs(movementPercent)}%. Котировка учитывает рынок, сезон и продавца.`,
     providerShareText: `${Math.round(Number(line.providerSharePct ?? 0))}%`,
-    searchText: [line.name, line.kindLabel, line.resourceId, line.itemUuid, line.origin, line.providerLabel, ...(line.tags ?? [])].filter(Boolean).join(" ").toLocaleLowerCase("ru")
+    searchText: [line.name, line.kindLabel, line.resourceId, line.itemUuid, line.origin, providerLabel, ...(line.tags ?? [])].filter(Boolean).join(" ").toLocaleLowerCase("ru")
   };
 }
 
@@ -221,7 +227,10 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       this.merchantSelections[group.sourceOfferId] = String(selectedOffer.providerId ?? "");
     }
 
-    const selectedCount = Object.values(this.quantities).reduce((sum, qty) => sum + Math.max(0, Number(qty) || 0), 0);
+    const cartLines = (quote?.offers ?? []).filter((offer) => this.quantities[offer.id] > 0)
+      .map((offer) => prepareLine(offer, this.quantities[offer.id]));
+    const selectedCount = cartLines.reduce((sum, line) => sum + line.qty, 0);
+    const goodsCopper = cartLines.reduce((sum, line) => sum + line.qty * Math.max(0, Math.floor(Number(line.unitPriceCopper) || 0)), 0);
     const livestockSelection = this._selectedInboundLivestockState(quote?.offers);
     const outdoorsRoomLabel = rooms.find((room) => room.id === "outdoors")?.label || "Под открытым небом";
 
@@ -271,7 +280,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
           groupStock: group.groupStock,
           providerChips: group.offers.map((offer) => {
             const quantity = Math.max(0, Math.min(Math.max(0, Number(offer.stock) || 0), Math.floor(Number(this.quantities[offer.id]) || 0)));
-            const providerLabel = String(offer.providerLabel ?? "Продавец");
+            const providerLabel = normalizedProviderLabel(offer.providerLabel);
             return {
               providerId: String(offer.providerId ?? ""),
               providerLabel,
@@ -301,6 +310,8 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       kindResource: this.kind === "resource",
       kindConsumable: this.kind === "consumable",
       selectedCount,
+      cartLines,
+      goodsTotal: formatCopperCurrencyCompact(goodsCopper),
       canConfirm: Boolean(permissions.canUseStorage && selectedCount > 0),
       outboundOffers,
       outboundHasOffers: outboundOffers.length > 0,

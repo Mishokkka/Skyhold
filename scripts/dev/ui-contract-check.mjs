@@ -140,9 +140,13 @@ export function checkUiContract({ root = DEFAULT_ROOT, hbsFiles = null } = {}) {
   if (!/root\.addEventListener\(eventName,\s*stop/.test(guardSource)) failures.push("scripts/utils/input-guards.js must contain input events at the application root");
 
   const marketTemplate = readFileSync(path.join(root, "templates/market-app.hbs"), "utf8");
+  const marketCss = readFileSync(path.join(root, "styles/parts/market/market.css"), "utf8");
   const renderScheduler = readFileSync(path.join(root, "scripts/apps/common/render-scheduler.js"), "utf8");
-  for (const key of ["market-offers", "market-cart"]) {
+  for (const key of ["market-shell", "market-offers", "market-cart", "market-purchases"]) {
     if (!marketTemplate.includes(`data-render-scroll-key="${key}"`)) failures.push(`templates/market-app.hbs must preserve ${key} scroll position`);
+  }
+  if (!/@container\s+market-window\s*\(max-width:\s*1160px\)[\s\S]*?\.fbls-market-offers\s*\{[^}]*height:\s*0;[^}]*min-height:\s*100%;/s.test(marketCss)) {
+    failures.push("styles/parts/market/market.css must bound stacked .fbls-market-offers height so min-height: min-content does not expand past the viewport");
   }
   if (!renderScheduler.includes("[data-render-scroll-key]")) failures.push("render scheduler must restore declared scroll regions after rerender");
 

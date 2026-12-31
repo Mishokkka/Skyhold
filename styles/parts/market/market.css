@@ -79,6 +79,10 @@
   background-color: var(--fbls-surface-0);
 }
 
+.fbls-market-shell > :not(.fbls-market-layout) {
+  flex-shrink: 0;
+}
+
 .fbls-market-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -220,6 +224,7 @@
 
 .fbls-market-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -228,6 +233,8 @@
 
 .fbls-market-toolbar label:not(.fbls-search) {
   display: flex;
+  white-space: nowrap;
+  min-width: 0;
   align-items: center;
   gap: 7px;
 }
@@ -236,16 +243,21 @@
   flex: 1 1 280px;
 }
 
+.fbls-market-toolbar select,
+.fbls-market-toolbar .fbls-search {
+  min-width: 0;
+}
+
 .fbls-market-layout {
   display: grid;
-  flex: 1 1 auto;
+  flex: 1 0 18rem;
   grid-template-columns: minmax(0, 1fr) 350px;
   min-height: 0;
   overflow: hidden;
 }
 
 .fbls-market-offers {
-  --fbls-market-columns: 30px minmax(8rem, 1fr) minmax(11rem, 1fr) 4.25rem 6.25rem calc(3 * var(--fbls-control-height)) 4.75rem;
+  --fbls-market-columns: 30px minmax(8rem, 1fr) minmax(11rem, 1fr) 4.25rem 6.25rem calc(2 * var(--fbls-control-height) + 4rem) 4.75rem;
   display: block;
   min-height: 0;
   overflow: auto;
@@ -258,7 +270,7 @@
   grid-template-columns: var(--fbls-market-columns);
   align-items: center;
   gap: 6px;
-  min-width: 47rem;
+  min-width: 48rem;
 }
 
 .fbls-market-offer-columns {
@@ -347,6 +359,13 @@
   flex-wrap: wrap;
   gap: 3px;
   min-width: 0;
+}
+
+.fbls-market-active-seller {
+  flex: 1 0 100%;
+  font-size: var(--fbls-type-compact-xs);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .fbl-skyhold-market button.fbls-market-merchant-chip {
@@ -446,6 +465,10 @@
   justify-content: end;
 }
 
+.fbls-market-offers .fbls-market-quantity {
+  grid-template-columns: var(--fbls-control-height) 4rem var(--fbls-control-height);
+}
+
 .fbls-market-quantity button,
 .fbls-market-quantity input {
   min-width: 22px;
@@ -484,16 +507,22 @@
   white-space: nowrap;
 }
 
-@container market-window (max-width: 1120px) {
+@container market-window (max-width: 1160px) {
   .fbls-market-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(12rem, 1fr) minmax(8rem, auto);
-    overflow: auto;
+    grid-template-rows: minmax(11rem, 1fr) auto;
+    flex-basis: 23rem;
+    min-height: min-content;
+    overflow: visible;
   }
+  .fbls-market-offers { height: 0; min-height: 100%; }
+  .fbls-market-header { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 6px 10px; }
+  .fbls-market-identity { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .fbls-market-treasury { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 3px 6px; }
+  .fbls-market-treasury > button:first-child { margin-right: auto; }
+  .fbls-market-toolbar.fbls-toolbar { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; }
 }
 
-@container market-window (max-width: 860px) {
-  .fbls-market-header { grid-template-columns: 1fr; }
-  .fbls-market-identity { grid-template-columns: 1fr; }
-  .fbls-market-treasury { justify-items: start; }
+@container market-window (max-width: 760px) {
+  .fbls-market-toolbar.fbls-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
