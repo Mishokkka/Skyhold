@@ -93,9 +93,10 @@ try {
   game.users = Object.assign(usersList, { get: (id) => usersMap.get(id) });
   let saves = 0, requests = 0, viewReads = 0;
   let activeHolding = null;
+  let worldRevision = 7;
   SkyholdData.view = () => {
     viewReads += 1;
-    return { meta: { revision: 7 }, holdings: activeHolding ? [activeHolding] : [] };
+    return { meta: { revision: worldRevision }, holdings: activeHolding ? [activeHolding] : [] };
   };
   SkyholdData.updateHolding = async (_id, updater) => {
     const draft = structuredClone(activeHolding);
@@ -164,6 +165,32 @@ try {
       assert.deepEqual(app.draft, draftBefore, "a proposal cannot silently change the editable draft");
       await assert.rejects(app._save(false), /проверку черновика/, "an unaccepted proposal must block saving even when the draft is already dirty");
       assert.equal(saves, savesBefore, "blocked preview saving must not reach persistence");
+      worldRevision++;
+      await action("accept-preview");
+      assert.deepEqual(app.draft, draftBefore, "an outdated proposal must not modify the draft before rerender");
+      await action("refresh");
+      assert.equal(app.preview.revision, worldRevision);
+      worldRevision++;
+      await action("accept-preview");
+      assert.equal(app.revision, 7, "stale reconciliation cannot replace the draft base");
+      worldRevision = 7;
+      if (!isGM) {
+        for (const reason of ["offline", "revoked", "hidden"]) {
+          await action("suggest");
+          assert.ok(app.preview);
+          gmUser.active = reason !== "offline";
+          holding.gm.playersCanEditBuildings = reason !== "revoked";
+          holding.visibility = reason === "hidden" ? "gm" : "public";
+          await action("accept-preview");
+          assert.deepEqual(app.draft, draftBefore, reason);
+          await action("discard");
+          assert.equal(app.preview, null, reason);
+          gmUser.active = true;
+          holding.gm.playersCanEditBuildings = true;
+          holding.visibility = "public";
+        }
+      }
+      await action("suggest");
       await action("accept-preview");
       assert.equal(app.preview, null);
       assert.ok(app.draft.edited.includes("worker"), "acceptance must apply the proposed assignments to the draft");
@@ -196,9 +223,8 @@ try {
       const fresh = structuredClone(holding);
       fresh.people.list[0].workAllocations.find((row) => row.id === "secret-row").normalQd = 7;
       if (!isGM) app.draft.allocations.worker = app.draft.allocations.worker.filter((row) => row.id !== "secret-row");
-      app.latest = { holding: fresh, revision: 8 };
       app._model = buildWorkforceModel(fresh, app.draft, app.service, { isGM });
-      app._previewRefresh();
+      app._previewRefresh(fresh, 8);
       assert.deepEqual(app.preview.changes.map(({ task, before, after }) => [task, before, after]), [[
         "Актуальные назначения → ваш черновик",
         `Зал · Общая служба: 2 + 0 QD${isGM ? "; Зал · Тайная служба: 7 + 0 QD" : ""}`,
@@ -221,7 +247,7 @@ try {
       activeHolding = holding;
       const app = new SkyholdWorkforcePlanner({ holdingId: holding.id });
       app.permissions = { isGM, canEditBuildings: true }; app.planningOptions = { isGM };
-      app.requestRender = () => {}; app._reset(holding, 8); app.latest = { holding, revision: 8 };
+      app.requestRender = () => {}; app._reset(holding, 8);
       {
         const saved = structuredClone(holding);
         saved.people.list[0].workAllocations[0].normalQd = 9;
@@ -336,20 +362,42 @@ try {
       await action("undo");
       assert.equal(app.history.length, 1);
       assert.equal(app.inputValues.get("qd:worker-0:wood::craft:logs"), 8, "Undo must not silently erase pending input");
-      app.latest = { holding, revision: 9 };
+      worldRevision = 9;
       await action("refresh");
       assert.equal(app.preview.revision, 9);
       await action("accept-preview");
       assert.equal(app.revision, 8);
       assert.equal(app.unapplied, true, "Reconciliation cannot silently discard typed values");
+      worldRevision = 7;
       await action("discard");
       assert.equal(app.preview.discard, true);
       app.handlers.get("input")({ target: field, type: "input" });
       assert.equal(app.preview, null, "Editing cancels a destructive confirmation");
       await action("discard");
-      app.seenRevision = 6;
+      worldRevision += 1;
       const updated = await app._prepareContext({});
       assert.equal(updated.preview, null, "Background updates invalidate old confirmations");
+      worldRevision += 1;
+      await action("suggest");
+      assert.match(app.message, /Общий план изменился/);
+      assert.equal(app.preview, null);
+      await action("discard-inputs");
+      worldRevision += 1;
+      await action("accept-preview");
+      assert.equal(app.unapplied, true, "a newer update blocks confirmation even before rendering");
+      for (const command of ["close", "discard", "discard-inputs"]) {
+        worldRevision += 1;
+        if (command === "close") await app.close({});
+        else await action(command);
+        const fresh = await app._prepareContext({});
+        assert.ok(fresh.preview?.discard, `${command}: a deferred update predating the click must not hide confirmation`);
+        assert.equal(Boolean(fresh.preview.inputsOnly), command === "discard-inputs");
+        assert.equal(Boolean(fresh.preview.closeAfterDiscard), command === "close");
+        await action("cancel-preview");
+        assert.equal(app.unapplied, true);
+      }
+      worldRevision = 7;
+      await app._prepareContext({});
       app.message = "";
       await action("accept-preview");
       assert.equal(app.message, "", "accept-preview with no active preview must be a clean no-op");

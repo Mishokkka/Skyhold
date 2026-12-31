@@ -137,6 +137,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const data = SkyholdData.view(), { holding } = findReadableHoldingEntry(data, this.holdingId);
     const awaitingSave = Boolean(this.pending || this._busy);
     if (!holding) {
+      this.preview = null;
       this._model = null;
       return { ...context, hasHolding: false, outcomeWarning: awaitingSave ? inaccessiblePendingWarning : "" };
     }
@@ -144,8 +145,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     const canEditNow = this.permissions.canEditBuildings;
     const revision = Number(data.meta?.revision ?? 0);
     if (!this.draft || !this.dirty && !this.pending && this.revision !== revision) this._reset(holding, revision);
-    this.latest = { holding, revision };
-    if (this.seenRevision !== revision || (!canEditNow && this.preview?.discard)) this.preview = null;
+    if (!canEditNow || this.preview?.revision !== revision) this.preview = null;
     this.seenRevision = revision;
     this.stale = revision !== this.revision;
     // Current visibility always wins, including while an older draft is kept for comparison.
@@ -432,6 +432,13 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       }
       else {
         if (!this.permissions.canEditBuildings || this.pending) return;
+        const data = SkyholdData.view();
+        const { holding } = findReadableHoldingEntry(data, this.holdingId);
+        const revision = Number(data.meta?.revision ?? 0);
+        if (!holding || !holdingPermissionContext(holding).canEditBuildings) {
+          this.preview = null;
+          throw new Error("Редактирование плана сейчас недоступно.");
+        }
         const replacesRow = (action === "remove" && this._hasRowInput(id, key))
           || (action === "all-free" && this._hasRowInput(id, task?.key))
           || (action === "person-assign" && [this.personSource, this.personTargetKey].some((rowKey) => this._hasRowInput(this.personId, rowKey)));
@@ -501,7 +508,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
           else draft.plan.locks.push(lock);
         });
         else if (["suggest", "preview-bulk", "fill", "idle"].includes(action)) {
-          if (this.stale) throw new Error("Общий план изменился. Сначала сверьте черновик с новыми данными.");
+          if (this.stale || (this.seenRevision ?? this.revision) !== revision) {
+            throw new Error("Общий план изменился. Сначала сверьте черновик с новыми данными.");
+          }
           if (action === "preview-bulk" && (!task?.assignable || !this.selected.size)) throw new Error("Выберите работу и жителей для распределения.");
           const proposalDraft = copy(this.draft);
           const proposal = action === "idle" ? proposeWorkforceIdleReview(this.base, proposalDraft, this.service, this.planningOptions)
@@ -510,17 +519,21 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
               ...(action === "preview-bulk" ? { taskKeys: [task.key], personIds: [...this.selected], qd: this.bulkQd } : {}) });
           const peopleCount = new Set(proposal.changes.map((row) => row.personId)).size;
           const addedQd = proposal.model.normalQd - model.normalQd;
-          this.preview = { ...proposal, title: action === "idle" ? "Пересмотр простаивающих назначений" : proposal.changes.length
+          this.preview = { ...proposal, revision, title: action === "idle" ? "Пересмотр простаивающих назначений" : proposal.changes.length
             ? `Подобрано: ${peopleCount} жителей · ${addedQd} QD` : "Подбор завершён: новых назначений нет",
             description: action === "idle" ? "Предложение освобождает только подтверждённый простой." : action === "preview-bulk" ? "Добавление указанного объёма выбранным жителям в пределах свободных QD."
               : `${action === "fill" ? "Выбранная работа: текущий этап или порог активации здания." : "Сначала ежедневный уход, затем задачи подготовки."} Подбор использует свободные обычные QD; среди подходящих жителей сначала учитывает ставку, затем эффективность.`,
             wageBefore: model.wage, wageAfter: proposal.model.wage };
         } else if (action === "accept-preview" && this.preview) {
           const preview = this.preview;
+          if (preview.revision !== revision) {
+            this.preview = null;
+            throw new Error("Общий план изменился. Проверьте черновик и повторите действие.");
+          }
           if (preview.inputsOnly) {
             this.inputValues.clear(); this.preview = null; this.message = "";
           } else if (preview.discard) {
-            this._reset(this.latest.holding, this.latest.revision);
+            this._reset(holding, revision);
             this.message = "";
             if (preview.closeAfterDiscard) { await this.close({}); return; }
           }
@@ -530,9 +543,9 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
             this.preview = null;
           }
         } else if (action === "undo") { if (this.history.length) this.draft = this.history.pop(); this.preview = null; }
-        else if (action === "discard-inputs" && this.unapplied) this.preview = { title: "Сбросить весь неприменённый ввод?", discard: true, inputsOnly: true };
-        else if (action === "discard" && (this.dirty || this.stale)) this.preview = { title: "Вернуться к общему плану?", discard: true };
-        else if (action === "refresh") this._previewRefresh();
+        else if (action === "discard-inputs" && this.unapplied) this.preview = { title: "Сбросить весь неприменённый ввод?", discard: true, inputsOnly: true, revision };
+        else if (action === "discard" && (this.dirty || this.stale)) this.preview = { title: "Вернуться к общему плану?", discard: true, revision };
+        else if (action === "refresh") this._previewRefresh(holding, revision);
         else if (action === "save") await this._save(false);
       }
       if (["assign", "all-free"].includes(action)) {
@@ -550,8 +563,8 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     }
     if (!this._closingWithoutAccess) this.requestRender({ focus: false });
   }
-  _previewRefresh() {
-    const { holding, revision } = this.latest, fresh = createWorkforceDraft(holding, this.service), draft = copy(fresh), changes = [];
+  _previewRefresh(holding, revision) {
+    const fresh = createWorkforceDraft(holding, this.service), draft = copy(fresh), changes = [];
     const isHiddenRow = (row) => !this.permissions.isGM && !canReadWorkTarget(holding, row, { isGM: false });
     const isPublicActive = (row) => !isHiddenRow(row) && (Number(row?.normalQd || 0) > 0 || Number(row?.overtimeQd || 0) > 0);
     const publicMap = (rows) => new Map((rows ?? []).filter(isPublicActive).map((row) => [workforceKey(row), row]));
@@ -650,17 +663,18 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
   }
   async close(options) {
     if (this.pending || this._busy || (this.dirty && !this._closingApproved)) {
-      const { holding } = findReadableHoldingEntry(SkyholdData.view(), this.holdingId);
+      const data = SkyholdData.view();
+      const { holding } = findReadableHoldingEntry(data, this.holdingId);
       const canEditNow = Boolean(holding && holdingPermissionContext(holding).canEditBuildings);
       if (!canEditNow) {
         this._closingWithoutAccess = true;
         if (this.pending || this._busy) globalThis.ui?.notifications?.warn?.(inaccessiblePendingWarning);
-        this.pending = null; this.draft = null; this.initial = null; this.base = null; this.latest = null;
+        this.pending = null; this.draft = null; this.initial = null; this.base = null;
         this.history = []; this.preview = null; this.inputValues.clear();
       } else if (this.pending || this._busy) {
         globalThis.ui?.notifications?.warn?.("Дождитесь подтверждения сохранения или повторите запрос в этом окне."); return this;
       } else {
-        this.preview = { title: "Закрыть окно без сохранения?", discard: true, closeAfterDiscard: true };
+        this.preview = { title: "Закрыть окно без сохранения?", discard: true, closeAfterDiscard: true, revision: Number(data.meta?.revision ?? 0) };
         this.requestRender({ focus: false }); return this;
       }
     }
