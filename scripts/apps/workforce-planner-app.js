@@ -435,7 +435,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         const replacesRow = (action === "remove" && this._hasRowInput(id, key))
           || (action === "all-free" && this._hasRowInput(id, task?.key))
           || (action === "person-assign" && [this.personSource, this.personTargetKey].some((rowKey) => this._hasRowInput(this.personId, rowKey)));
-        if (replacesRow || (this.unapplied && (action === "undo" || (action === "accept-preview" && !this.preview?.discard)))) {
+        if (replacesRow || (this.unapplied && (action === "undo" || (action === "accept-preview" && this.preview && !this.preview.discard)))) {
           throw new Error("Сначала примените или сбросьте неприменённые значения.");
         }
         if (action === "production-goal" && task?.hasProductionGoal) this._change((draft) => {
@@ -521,6 +521,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
             this.inputValues.clear(); this.preview = null; this.message = "";
           } else if (preview.discard) {
             this._reset(this.latest.holding, this.latest.revision);
+            this.message = "";
             if (preview.closeAfterDiscard) { await this.close({}); return; }
           }
           else {

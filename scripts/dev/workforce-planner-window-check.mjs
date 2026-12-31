@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import Handlebars from "handlebars";
 
 // V2 inserts an intrinsically narrow frame before its first positioning.
 // The real frame mixin must not mistake that initial layout for a user resize.
@@ -249,6 +251,12 @@ try {
         assert.equal(panel.draft.allocations[panel.personId][0].normalQd, 9);
         assert.equal(panel.inputValues.get(sourceInput), 8);
         panel.inputValues.delete(sourceInput);
+        const targetInput = `ot:${panel.personId}:${panel.personTargetKey}`;
+        panel.inputValues.set(targetInput, 1);
+        await panel._action({ preventDefault() {} }, { dataset: { action: "workforce-person-assign" } });
+        assert.equal(panel.draft.allocations[panel.personId][0].normalQd, 9);
+        assert.equal(panel.inputValues.get(targetInput), 1);
+        panel.inputValues.delete(targetInput);
         await panel._action({ preventDefault() {} }, { dataset: { action: "workforce-person-assign" } });
         assert.deepEqual(panel.draft.allocations[panel.personId].map((row) => [row.sourceId, row.normalQd]), [["wood", 7], ["second", 2]], panel.message);
         assert.equal(saved.people.list[0].workAllocations[0].normalQd, 9);
@@ -276,6 +284,21 @@ try {
         app.handlers.get("input")({ target: field, type: "input" });
         assert.equal(app.unapplied, value !== "0");
       }
+      field.value = "10";
+      app.handlers.get("input")({ target: field, type: "input" });
+      await app._action({ preventDefault() {} }, { dataset: { action: "workforce-production-goal" } });
+      app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
+      for (const value of ["12", "10"]) {
+        field.value = value;
+        app.handlers.get("input")({ target: field, type: "input" });
+        assert.equal(app.unapplied, value !== "10", "reverting production-goal to its applied non-zero value clears unapplied");
+      }
+      app._reset(holding, 8);
+      app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
+      const cleanCtx = await app._prepareContext({});
+      assert.equal(cleanCtx.canDiscard, false, "clean up-to-date draft must disable discard");
+      app._reset(holding, 8);
+      app._model = buildWorkforceModel(app.base, app.draft, app.service, app.planningOptions);
       field.dataset.workforceField = "qd";
       field.value = "8";
       if (!isGM) {
@@ -292,8 +315,22 @@ try {
       app.history.push(structuredClone(app.initial));
       await action("remove");
       assert.equal(app.draft.allocations["worker-0"][0].normalQd, 4);
+      await action("all-free");
+      assert.equal(app.draft.allocations["worker-0"][0].normalQd, 4, "all-free must not overwrite unapplied row input");
+      app.inputValues.delete("qd:worker-0:wood::craft:logs");
+      app.inputValues.set("ot:worker-0:wood::craft:logs", 2);
+      await action("remove");
+      await action("all-free");
+      assert.equal(app.draft.allocations["worker-0"][0].normalQd, 4, "overtime input also protects remove and all-free");
+      app.inputValues.delete("ot:worker-0:wood::craft:logs");
+      app.inputValues.set("qd:worker-0:wood::craft:logs", 8);
       await action("suggest");
       assert.ok(app.preview);
+      app.seenRevision = 7;
+      const blockedPreviewCtx = await app._prepareContext({});
+      assert.equal(blockedPreviewCtx.canAcceptPreview, false, "proposal acceptance is disabled while unapplied input exists");
+      assert.equal(blockedPreviewCtx.canUndo, false, "undo is disabled while unapplied input exists");
+      assert.equal(blockedPreviewCtx.canDiscard, true);
       await action("accept-preview");
       assert.match(app.message, /неприменённые/);
       await action("undo");
@@ -313,10 +350,14 @@ try {
       app.seenRevision = 6;
       const updated = await app._prepareContext({});
       assert.equal(updated.preview, null, "Background updates invalidate old confirmations");
+      app.message = "";
       await action("accept-preview");
+      assert.equal(app.message, "", "accept-preview with no active preview must be a clean no-op");
       assert.equal(app.inputValues.get("qd:worker-0:wood::craft:logs"), 8);
+      app.message = "Сначала примените или сбросьте неприменённые значения.";
       await action("discard"); await action("accept-preview");
       assert.equal(app.dirty, false);
+      assert.equal(app.message, "", "full discard must clear stale draft error messages");
       assert.equal(app.rendered, true, "Reset must keep the window open");
       app.handlers.get("change")({ target: field, type: "change" });
       await app.close({}); assert.equal(app.preview.closeAfterDiscard, true);
@@ -334,6 +375,57 @@ try {
       await app.close({}); await action("accept-preview");
       assert.equal(app.rendered, false, "Accepting close-time discard must actually close the window");
       assert.equal(app.dirty, false);
+    }
+
+    // rerenderOpen respects skipFocused via shared focus-aware scheduler; template distinguishes confirmations.
+    {
+      const priorDoc = globalThis.document;
+      try {
+        const inputEl = { tagName: "INPUT", type: "number" };
+        const buttonEl = { tagName: "BUTTON", type: "button" };
+        const focusOutListeners = [];
+        let renderCalls = 0;
+        const focusApp = new SkyholdWorkforcePlanner({ holdingId: "focus-check" });
+        focusApp.requestRender = () => { renderCalls += 1; };
+        focusApp.element = {
+          contains: (node) => node === inputEl || node === buttonEl,
+          addEventListener: (name, cb) => { if (name === "focusout") focusOutListeners.push(cb); }
+        };
+        SkyholdWorkforcePlanner.instances.set("focus-check", focusApp);
+        globalThis.document = { activeElement: inputEl };
+        SkyholdWorkforcePlanner.rerenderOpen({ skipFocused: true });
+        assert.equal(renderCalls, 0, "rerenderOpen({ skipFocused: true }) must defer while an editable field has focus");
+        focusOutListeners.at(-1)({ relatedTarget: inputEl });
+        assert.equal(renderCalls, 0, "moving between editable fields keeps the deferred render pending");
+        focusOutListeners.at(-1)({ relatedTarget: buttonEl });
+        assert.equal(renderCalls, 1, "leaving editable fields flushes the deferred render");
+        globalThis.document = { activeElement: buttonEl };
+        SkyholdWorkforcePlanner.rerenderOpen({ skipFocused: true });
+        assert.equal(renderCalls, 2, "non-editable button focus must not defer rerenderOpen");
+        globalThis.document = { activeElement: inputEl };
+        SkyholdWorkforcePlanner.rerenderOpen();
+        assert.equal(renderCalls, 3, "rerenderOpen() with default skipFocused=false renders immediately");
+        SkyholdWorkforcePlanner.instances.delete("focus-check");
+      } finally {
+        if (priorDoc === undefined) delete globalThis.document;
+        else globalThis.document = priorDoc;
+      }
+
+      const tpl = Handlebars.compile(readFileSync(path.resolve("templates/workforce-planner.hbs"), "utf8"));
+      const baseCtx = { hasHolding: true, holdingName: "Тест", canEdit: true, adultCapacity: { normalQd: 18, overtimeQd: 4 },
+        model: { free: 18, normalQd: 0, overtimeQd: 0, requiredGap: 0, chosenGap: 0, wage: 0 }, rows: [], canAcceptPreview: true };
+      const inputsHtml = tpl({ ...baseCtx, unapplied: true, preview: { title: "Сбросить весь неприменённый ввод?", discard: true, inputsOnly: true } });
+      assert.match(inputsHtml, /Сбросить только ввод/);
+      assert.match(inputsHtml, /Продолжить редактирование/);
+      assert.doesNotMatch(inputsHtml, /Изменений назначений нет/);
+      const discardHtml = tpl({ ...baseCtx, dirty: true, preview: { title: "Вернуться к общему плану?", discard: true } });
+      assert.match(discardHtml, /Сбросить черновик/);
+      assert.doesNotMatch(discardHtml, /Изменений назначений нет/);
+      const closeHtml = tpl({ ...baseCtx, dirty: true, preview: { title: "Закрыть окно без сохранения?", discard: true, closeAfterDiscard: true } });
+      assert.match(closeHtml, /Сбросить и закрыть/);
+      const blockedProposalHtml = tpl({ ...baseCtx, unapplied: true, canAcceptPreview: false, preview: { title: "Подобрано: 1 жителей · 4 QD", changes: [] } });
+      assert.match(blockedProposalHtml, /Чтобы принять результат, примените или сбросьте неприменённые значения\./);
+      assert.match(blockedProposalHtml, /data-action="workforce-accept-preview"\s+disabled/);
     }
 
     // L1: Revoking visibility or edit permission leaves dirty and pending planners closeable.
