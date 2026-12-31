@@ -1,5 +1,5 @@
 {{#if hasHolding}}
-  <div class="fbls-market-shell" data-market-id="{{marketId}}">
+  <div class="fbls-market-shell" data-market-id="{{marketId}}" data-render-scroll-key="market-shell">
     <header class="fbls-market-header">
       <div class="fbls-market-identity">
         <div class="fbls-market-title-row">
@@ -70,6 +70,7 @@
               <small><span class="fbls-market-kind">{{kindLabel}}</span> · УРС {{requiredUrs}}</small>
             </div>
             <div role="cell" class="fbls-market-provider-cell">
+              <small class="fbls-market-active-seller">{{providerLabel}}</small>
               {{#each providerChips}}
                 <button type="button" class="fbls-market-merchant-chip tone-{{tone}} {{#if active}}is-active{{/if}} {{#if hasQuantity}}has-quantity{{/if}}" data-action="market-select-merchant" data-source-offer-id="{{../sourceOfferId}}" data-provider-id="{{providerId}}" title="{{tooltip}}" aria-label="Выбрать продавца {{providerLabel}} для товара {{../name}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}" {{#unless ../../canOrder}}disabled{{/unless}}><span>{{abbreviation}}</span>{{#if hasQuantity}}<b>×{{quantity}}</b>{{/if}}</button>
               {{/each}}
@@ -97,7 +98,21 @@
       <aside class="fbls-market-cart" data-render-scroll-key="market-cart">
         <header class="fbls-market-cart-head"><div><i class="fa-solid fa-cart-shopping"></i><span><small>Оформление</small><h3>Заказ</h3></span></div><strong>{{selectedCount}} ед.</strong></header>
 
-        <section class="fbls-market-cart-section"><p>Выберите товары. В следующем окне можно сравнить срок и цену доставки и добавить собственный корабль.</p>
+        <section class="fbls-market-cart-section">
+          <div class="fbls-market-basket">
+          {{#if cartLines.length}}
+            <div class="fbls-card-header"><strong>Без доставки: {{goodsTotal}}</strong>
+              <button type="button" class="fbls-button fbls-button-role" data-action="market-clear">Очистить корзину</button>
+            </div>
+            <details data-fbls-disclosure="market-purchases">
+              <summary>Состав заказа ({{cartLines.length}})</summary>
+              <div class="fbls-market-purchases" data-render-scroll-key="market-purchases">
+                {{#each cartLines}}<p><strong>{{name}} × {{qty}}</strong> · {{providerLabel}} — {{lineText}}</p>{{/each}}
+              </div>
+            </details>
+          {{else}}<p>Выберите продавца и количество. Стоимость доставки рассчитывается отдельно.</p>{{/if}}
+          </div>
+          <div class="fbls-stack">
           {{#if onlyLivestockSelected}}
             <p class="fbls-field"><span>Помещение для прибытия</span><strong>{{outdoorsRoomLabel}}</strong><small>Живой скот размещается только под открытым небом.</small></p>
           {{else}}
@@ -106,6 +121,7 @@
           {{/if}}
           <button type="button" class="fbls-button primary" data-action="market-buy" data-market-can-order="{{canOrder}}" data-market-can-confirm="{{#if canConfirm}}true{{else}}false{{/if}}" {{#unless canConfirm}}disabled{{/unless}}>Рассчитать перевозку</button>
           {{#if outboundNeedsForSaleHint}}<small class="fbls-market-outbound-note">{{#if isGM}}Чтобы продать товары со склада, отметьте нужные позиции флагом «На продажу» во вкладке «Склад».{{else}}Чтобы продать товары со склада, попросите ГМа отметить нужные позиции флагом «На продажу» во вкладке «Склад».{{/if}}</small>{{/if}}
+          </div>
         </section>
 
       </aside>

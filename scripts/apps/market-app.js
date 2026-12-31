@@ -34,6 +34,7 @@ function prepareLine(line, quantity = 0) {
   const movementDirection = movementPercent > 0 ? "выше" : movementPercent < 0 ? "ниже" : "равна";
   return {
     ...line,
+    providerLabel: line.providerLabel || "Продавец",
     qty,
     selected: qty > 0,
     priceText: formatCopperCurrencyCompact(line.unitPriceCopper),
@@ -221,7 +222,10 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       this.merchantSelections[group.sourceOfferId] = String(selectedOffer.providerId ?? "");
     }
 
-    const selectedCount = Object.values(this.quantities).reduce((sum, qty) => sum + Math.max(0, Number(qty) || 0), 0);
+    const cartLines = (quote?.offers ?? []).filter((offer) => this.quantities[offer.id] > 0)
+      .map((offer) => prepareLine(offer, this.quantities[offer.id]));
+    const selectedCount = cartLines.reduce((sum, line) => sum + line.qty, 0);
+    const goodsCopper = cartLines.reduce((sum, line) => sum + line.qty * line.unitPriceCopper, 0);
     const livestockSelection = this._selectedInboundLivestockState(quote?.offers);
     const outdoorsRoomLabel = rooms.find((room) => room.id === "outdoors")?.label || "Под открытым небом";
 
@@ -301,6 +305,8 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       kindResource: this.kind === "resource",
       kindConsumable: this.kind === "consumable",
       selectedCount,
+      cartLines,
+      goodsTotal: formatCopperCurrencyCompact(goodsCopper),
       canConfirm: Boolean(permissions.canUseStorage && selectedCount > 0),
       outboundOffers,
       outboundHasOffers: outboundOffers.length > 0,
