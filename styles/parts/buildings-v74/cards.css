@@ -33,6 +33,8 @@
 }
 
 .fbls-v74-idle {
+  margin: 0;
+  white-space: normal;
   color: var(--fbls-muted);
   border-inline-start: 0.2rem solid var(--fbls-warning);
   padding-inline-start: 0.5rem;

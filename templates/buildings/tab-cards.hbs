@@ -21,8 +21,8 @@
         <div class="fbls-v74-line" title="{{statusLine}}">{{statusLine}}</div>
         <div class="fbls-cluster"><span class="fbls-chip">{{laborText}}</span>{{#each roles}}<span class="fbls-chip">{{this}}</span>{{/each}}</div>
         <div class="fbls-cluster">{{#each effects}}<span class="fbls-chip">{{this}}</span>{{/each}}<span class="fbls-chip">{{cost}}</span></div>
-        {{#if problem}}<p class="fbls-v74-idle fbls-v74-line" title="Причина простоя">{{problem}}</p>{{/if}}
-        {{#with targets.[0]}}<button type="button" class="fbls-button-role" data-action="v74-workforce" data-building-id="{{../buildingId}}" data-function-id="{{functionId}}" title="Открыть план работ: {{label}}">План работ</button>{{/with}}
+        {{#if problem}}<p class="fbls-v74-idle">{{problem}}</p>{{/if}}
+        {{#with planTarget}}<button type="button" class="fbls-button-role" data-action="v74-workforce" data-building-id="{{../buildingId}}" data-function-id="{{functionId}}" title="Открыть план работ: {{label}}" aria-label="План работ: {{../name}} — {{label}}">План работ</button>{{/with}}
         {{#if hasActions}}<details>
           <summary>Действия со зданием</summary>
         <div class="fbls-action-group">

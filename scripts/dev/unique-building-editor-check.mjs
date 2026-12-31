@@ -130,6 +130,10 @@ try {
   assert.ok(openedFasti instanceof SkyholdFastiShopApp, "factory must open SkyholdFastiShopApp for fasti-shop");
   const app = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance" });
   assert.ok(app instanceof SkyholdMedicalBuildingApp, "factory must open SkyholdMedicalBuildingApp for medical");
+  const originalReturn = app.returnTo;
+  assert.equal(openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance", returnTo: () => {} }), app,
+    "reopening the same building must preserve the open editor");
+  assert.equal(app.returnTo, originalReturn, "raising a parent from its own settings must not create a return cycle");
   app.requestRender = () => null;
 
   const { SkyholdApp } = await import("../apps/skyhold-app.js");

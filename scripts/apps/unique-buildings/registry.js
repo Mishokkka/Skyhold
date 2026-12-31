@@ -50,6 +50,15 @@ export function openUniqueBuilding({ holdingId, buildingId, returnTo } = {}) {
   if (!holding || !building || !canReadWorkTarget(holding, { sourceId: buildingId }, game.user)) return null;
   const registration = resolveUniqueBuilding(building);
   if (!registration) return null;
+  const instances = registration.source === "fbl-skyhold" ? registration.appClass.instances : null;
+  for (const existing of instances ?? []) {
+    if (existing.constructor !== registration.appClass || existing.holdingId !== String(holding.id)
+        || existing.buildingId !== String(building.id)) continue;
+    // Keep the original parent: the caller may itself be a child of this window.
+    if (existing.minimized) existing.maximize?.();
+    existing.bringToFront?.();
+    return existing;
+  }
   const app = new registration.appClass({ holdingId: holding.id, buildingId: building.id, returnTo });
   if (typeof app._renderInitialFrame === "function") app._renderInitialFrame();
   else app.render({ force: true, focus: true });

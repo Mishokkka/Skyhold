@@ -53,9 +53,9 @@
       {{#each rows}}
         {{#if @root.tasksView}}
         {{#if multiple}}
-        <details class="fbls-workforce-building {{#if active}}is-active{{/if}}" data-fbls-disclosure="workforce-building:{{id}}" {{#if @root.query}}open{{/if}}>
+        <details class="fbls-workforce-building {{#if active}}is-active{{/if}}" data-fbls-disclosure="workforce-building:{{id}}" {{#if active}}open{{else if @root.query}}open{{/if}}>
           <summary class="fbls-workforce-group-header">{{> workforceGroupHeader this}}</summary>
-          {{#each tasks}}<article class="fbls-workforce-row fbls-workforce-line">
+          {{#each tasks}}<article class="fbls-workforce-row fbls-workforce-line {{#if active}}is-active{{/if}}">
             <div class="fbls-workforce-row-main"><strong>{{functionName}}</strong><span>{{categoryLabel}}{{#if preparedUnits}} · подготовить {{preparedUnits}} ЕД.{{/if}}{{#if dailyNeed}} · не хватает {{careGap}} QD{{else if periodicCare}} · не хватает {{careGap}} QD{{else if effectiveNeed}} · осталось {{effectiveRemaining}} эфф. QD{{/if}}</span>{{#each warnings}}<span class="fbls-workforce-warning">{{this}}</span>{{/each}}</div>
             <div class="fbls-workforce-row-numbers"><b>{{normalQd}} + {{overtimeQd}} QD</b></div>
             <button type="button" class="fbls-button fbls-button-role" data-action="workforce-task" data-key="{{key}}" aria-label="Открыть {{name}}: {{functionName}}">{{#if assignable}}Назначить{{else}}Подробнее{{/if}}</button>
@@ -81,6 +81,7 @@
       <div class="fbls-workforce-rail-scroll" data-render-scroll-key="workforce-rail-{{#if tasksView}}{{task.key}}{{else}}{{person.id}}{{/if}}">
       {{#if tasksView}}
         <h3>{{task.functionName}}</h3>
+        {{#if task.blocked}}<p class="fbls-workforce-warning">{{task.blocked}}</p>{{/if}}
         {{#if task.capacityMessage}}<p class="fbls-workforce-warning">{{task.capacityMessage}}</p>{{/if}}
         {{#if task.requirement}}<div class="fbls-workforce-requirement" title="{{task.requirement.note}}"><strong>{{task.requirement.label}}</strong>{{#if task.requirement.minQd}}<progress max="{{task.requirement.progressMax}}" value="{{task.requirement.qd}}" aria-label="Выделено {{task.requirement.qd}} из {{task.requirement.minQd}} QD для эффекта здания"></progress>{{/if}}<span>{{task.requirement.scopeLabel}}</span></div>{{/if}}
         <details class="fbls-workforce-help" data-fbls-disclosure="task-help:{{task.key}}"><summary>Условия работы и расчёт QD</summary><p>{{task.note}}</p><p>QD в полях — полный объём назначения. Сверхурочные считаются отдельно. В полях указаны фактические QD — время жителя. Производительность переводит их в объём работы: 1 QD при 150% даёт 1,5 эффективных QD, сохраняя прежний бюджет времени. Показанный коэффициент учитывает текущие модификаторы труда; оплату и лимиты определяет назначенное время, включая оплачиваемый простой. Сбор расходует фактическое время независимо от производительности. Для производственных линий политические эффекты меняют выпуск, для земледелия и животноводства — объём эффективного труда.</p><p>Объём подготовки ограничивает запуск новых партий. Нулевой лимит снимает ограничение подготовки.</p></details>

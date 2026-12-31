@@ -481,8 +481,13 @@ try {
         for (const user of [gmUser, playerUser]) {
           game.user = user;
           const careWindow = new SkyholdWorkforcePlanner({ holdingId: activeHolding.id });
-          careWindow.targetKey = "cows::livestock:herd";
+          Object.assign(careWindow, { view: "people", query: "missing", filter: "free", page: 5, candidatePage: 3 });
+          SkyholdWorkforcePlanner.instances.set(activeHolding.id, careWindow);
+          SkyholdWorkforcePlanner.open({ holdingId: activeHolding.id, sourceId: "cows", functionId: "livestock:herd" });
+          SkyholdWorkforcePlanner.instances.delete(activeHolding.id);
           careContext = await careWindow._prepareContext({});
+          assert.ok(careContext.rows.some(row => row.active && row.tasks.some(task => task.active)));
+          assert.equal(careContext.filters.find(row => row.selected).value, "all");
           assert.deepEqual(careContext.dailyPlan.map(row => row.day), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
         }
       } finally { activeHolding = previousHolding; game.user = previousUser; }

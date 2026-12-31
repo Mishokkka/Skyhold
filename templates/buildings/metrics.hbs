@@ -2,7 +2,7 @@
   <dl>
     <div><dt>Цель выпуска</dt><dd>{{#if plannedUnits}}{{plannedUnits}}{{else}}не задана{{/if}}</dd></div>
     <div><dt>Выделено QD</dt><dd>{{allocatedQd}}</dd></div>
-    <div><dt>Сработало</dt><dd>{{#if worked}}Да{{else if hasLastResult}}Нет{{else}}—{{/if}}</dd></div>
+    <div><dt>Работа в прошлом десятнике</dt><dd>{{#if worked}}Да{{else if hasLastResult}}Нет{{else}}Нет данных{{/if}}</dd></div>
     <div><dt>Не хватает</dt><dd>{{missingQd}} QD</dd></div>
   </dl>
   {{#if minQd}}<p>Порог активации: {{minQd}} QD</p>{{/if}}

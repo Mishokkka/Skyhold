@@ -102,6 +102,23 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   assert.equal(row.allocatedQd, 1);
   assert.equal(row.missingQd, 2);
 
+  const staffed = { ...holding, workforcePlan: { ...holding.workforcePlan, productionGoals: [] } };
+  const pausedCard = describeBuildingsTabV74({ holding: staffed, user: gm }).cards[0];
+  assert.equal(pausedCard.states.attention, false, "an intentionally paused secondary line is not a labor shortage");
+  assert.equal(pausedCard.planTarget.functionId, fn);
+  lm.production.operations.find((op) => op.id === "line-rare-wood").enabled = true;
+  for (const user of [gm, player]) {
+    const tab = describeBuildingsTabV74({ holding: staffed, user });
+    const html = render("tab-cards", tab);
+    if (user.isGM) {
+      assert.match(tab.cards[0].problem, /Редкая древесина/);
+      assert.match(html, /data-action="v74-workforce"[^>]*data-function-id="craft:line-rare-wood"/);
+    } else {
+      assert.doesNotMatch(html, /line-rare-wood|Редкая древесина/);
+      assert.match(html, /data-action="v74-workforce"[^>]*data-function-id="craft:line"/);
+    }
+  }
+
   // Smoke fix S2: blueprint passport shows recipe inputs -> outputs and Russian shell role labels; inn housing has minQd=0.
   const snap = { holding, user: gm, catalog: { buildings: BUILDING_CATALOG_V74 } };
   const tanneryPassport = render("blueprint-passport", describeBlueprintPassportV74(snap, "tannery"));
@@ -135,6 +152,20 @@ for (const [templateId, lineId] of [["lumbermill", "line-rare-wood"], ["quarry",
   const fieldWindow = describeBuildingWindowV74({ holding: fieldHolding, user: gm }, field.id, "production");
   const fieldHtml = render("building-window", fieldWindow);
   assert.ok(fieldHtml.includes(`Посев: 1.5 / ${agOp.crops[0].sowingWorkQd} QD`));
+}
+
+for (const user of [gm, player]) {
+  const warehouse = instantiateBuildingV74("warehouse", { id: "passive", lifecycle: "active" });
+  const hospital = instantiateBuildingV74("hospital", { id: "clinic", lifecycle: "active" });
+  const holding = { ...LAPUTA_IMPORT.holding, buildings: { list: [warehouse, hospital] } };
+  const snapshot = { holding, user, catalog: { buildings: BUILDING_CATALOG_V74 } };
+  const passive = describeBuildingsTabV74(snapshot).cards.find((card) => card.buildingId === warehouse.id);
+  assert.equal(passive.states.attention, false);
+  assert.doesNotMatch(render("tab-cards", { cards: [passive] }), /v74-workforce|Труд в здании не выделен/);
+  assert.doesNotMatch(render("building-window", describeBuildingWindowV74(snapshot, warehouse.id)), /v74-workforce/);
+  assert.equal(describeBlueprintPassportV74(snapshot, "lazaret").uniqueBuildingId, undefined);
+  assert.equal(describeBlueprintPassportV74(snapshot, "hospital").uniqueBuildingId, hospital.id);
+  assert.match(render("building-window", describeBuildingWindowV74(snapshot, hospital.id)), /data-action="v74-unique"[^>]*>Больница</);
 }
 
 function assertPlayerHtml(html) {
@@ -674,7 +705,7 @@ const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
   const replacement = { closest: () => container, focus: () => { root.ownerDocument.activeElement = replacement; },
     scrollIntoView: (options) => scrolled.push(options) };
   const root = { ownerDocument: {}, contains: () => true, addEventListener: (type, listener) => listeners.set(type, listener),
-    querySelector: (selector) => selector.includes('data-building-id="shop"') && selector.includes('data-function-id="service:desk"') ? replacement : null };
+    querySelector: (selector) => selector.includes('data-building-id="shop"') && !selector.includes('data-function-id') ? replacement : null };
   const unbind = await bindBuildingsTabV74({}, root, { ...test, snapshot: test.readState(), render() {},
     openWorkforcePlanner: (options) => { planner = options; } });
   listeners.get("click")({ type: "click", target: button });

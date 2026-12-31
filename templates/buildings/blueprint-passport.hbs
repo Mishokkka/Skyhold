@@ -33,7 +33,7 @@
     {{#if showPlan}}<button type="button" class="fbls-button-role primary" data-action="v74-plan"
       title="{{#if canPlan}}Запланировать стройку{{else}}Не выполнены требования чертежа{{/if}}" {{#if notice.canRetry}}disabled{{else unless canPlan}}disabled{{/if}}>Запланировать стройку</button>{{/if}}
     {{#if uniqueBuildingId}}<button type="button" class="fbls-button-role" data-action="v74-template-unique" data-building-id="{{uniqueBuildingId}}"
-      title="Открыть особое окно здания">Особое окно</button>{{/if}}
+      title="Открыть окно «{{uniqueLabel}}»">{{uniqueLabel}}</button>{{/if}}
     {{#if isGM}}
       <button type="button" class="fbls-button-role" data-action="v74-edit-template" title="Править чертёж" {{#if notice.canRetry}}disabled{{/if}}>Править чертёж</button>
       <button type="button" class="fbls-button-role" data-action="v74-unlock" data-unlocked="{{unlockNext}}" title="{{unlockLabel}}"

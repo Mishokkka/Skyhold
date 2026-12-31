@@ -30,7 +30,7 @@ const reasons = Object.freeze({
   consumables: "Не хватает расходных материалов", insufficientWork: "Не хватило выделенного труда"
 });
 const metricLabels = Object.freeze({
-  plannedUnits: "Запланировано", allocatedQd: "Выделено QD", worked: "Сработало", missingQd: "Не хватает"
+  plannedUnits: "Запланировано", allocatedQd: "Выделено QD", worked: "Работа в прошлом десятнике", missingQd: "Не хватает"
 });
 
 function activeWork(operation) {
@@ -213,7 +213,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const compositionMet = operation?.kind !== "service" || buildingCompositionStatus(building, [...(staff ?? [])], { excludeGroups: ["ЧУДОТВОРЕЦ"] }).met;
       return [{
         functionId, label: target.label === functionId ? labels[target.kind] ?? "Работа" : target.label || labels[target.kind],
-        thresholdMode: target.thresholdMode, available: target.available, compositionMet,
+        enabled: target.enabled, thresholdMode: target.thresholdMode, available: target.available, compositionMet,
         minQd: target.minQd, plannedUnits, allocatedQd, worked: last ? Boolean(last.workQd || last.completed?.length
           || last.completedCount || last.harvestedQty || last.caredDays || last.ready && operation?.revenueMode !== "internal-demand") : null,
         workedQd: last?.workQd ?? null, hasLastResult: Boolean(last), missingQd,
@@ -240,7 +240,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const limit = buildingLaborCapacityQd(building, { baseNormalQd: holdingNormalLaborQd(holding) });
   const minimum = targets.reduce((sum, row) => sum + (row.minQd || 0), 0);
   const assigned = targets.reduce((sum, row) => sum + row.allocatedQd, 0);
-  const laborText = assigned + " / " + (limit ?? (minimum ? "мин. " + minimum : "∞")) + " QD";
+  const laborText = limit === 0 ? "Без работников" : assigned + " / " + (limit ?? (minimum ? "мин. " + minimum : "∞")) + " QD";
   const storageView = user?.isGM ? holding : {
     ...holding,
     storage: {
@@ -260,12 +260,15 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const block = financeObligationBlockers({ finance: holding.finance }).buildings[buildingId];
   const debt = Object.entries(block?.operatingByFunction ?? {}).reduce((sum, [id, row]) =>
     sum + (id === "operation" || targets.some((target) => target.functionId === id) ? row.debtCopper : 0), block?.baseDebtCopper ?? 0);
-  const idleTarget = targets.find((row) => row.idleReason);
+  const enabledTargets = limit === 0 ? [] : targets.filter((row) => row.enabled !== false);
+  const idleTarget = enabledTargets.find((row) => row.available && row.idleReason) ?? enabledTargets.find((row) => row.idleReason);
   const idleProblem = idleTarget ? (targets.length > 1 && idleTarget.label ? `${idleTarget.label}: ${idleTarget.idleReason}` : idleTarget.idleReason) : "";
-  const problem = reasons[state.blockedReason] || (debt ? "Долг: " + debt + " ММ" : idleProblem);
+  const buildingProblem = reasons[state.blockedReason] || (debt ? "Долг: " + debt + " ММ" : "");
+  const problem = buildingProblem || idleProblem;
+  const planTarget = (!buildingProblem && idleTarget) || enabledTargets[0];
   const states = { projects: project, active: state.operational, stopped: !state.operational && !project,
     attention: Boolean(debt || (project ? !crew : problem)), hidden: building.visibility === "gm" };
   return { buildingId, name: building.name, status, badges, metricLabels, targets, roles, effects, laborText, cost, debt,
-    project, progress, total, statusLine, heroStatus, problem, states, repair: state.repairActive, lifecycle: state.lifecycle, condition: state.condition,
+    project, progress, total, statusLine, heroStatus, problem, acceptsWorkers: limit !== 0, planTarget, states, repair: state.repairActive, lifecycle: state.lifecycle, condition: state.condition,
     idleReason: reasons[state.blockedReason] ?? "", actions: cardActions(policy, state, building, holding, user) };
 }

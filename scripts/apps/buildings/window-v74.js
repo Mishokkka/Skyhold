@@ -39,7 +39,8 @@ export function rememberBuildingFocus(app, target) {
   if (focus && target.dataset?.functionId) {
     const { buildingId, functionId } = target.dataset;
     const building = buildingId ? `[data-building-id="${escape(buildingId)}"]` : "";
-    focus.selector = `[data-action="v74-workforce"]${building}[data-function-id="${escape(functionId)}"]`;
+    focus.selector = buildingId ? `[data-action="v74-workforce"]${building}`
+      : `[data-action="v74-workforce"][data-function-id="${escape(functionId)}"]`;
   }
   return focus;
 }
