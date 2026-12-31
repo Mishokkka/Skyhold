@@ -160,6 +160,7 @@ function createResidentContextMenuButton(item = {}) {
 
 export const ResidentEventActions = {
   click: {
+    "open-resident-card": "_onOpenResidentCard",
     "crew-shore-duty": "_onCrewShoreDuty",
     "remove-trait": "_onRemoveTrait",
     "add-work-allocation": "_onAddWorkAllocation",
@@ -809,6 +810,13 @@ async _onDeleteRow(event) {
   }
 },
 
+_onOpenResidentCard(event) {
+  const button = event.currentTarget;
+  const { holdingId, personId } = residentAddress(button.closest(".fbls-person-row"));
+  if (!holdingId || holdingId !== this.activeHoldingId) return;
+  return this._openResidentEditor(personId, button);
+},
+
 async _openResidentEditor(personId = "", returnElement = null) {
   if (!this._canManagePeople() || !personId) return null;
   const holdingId = this.activeHoldingId;
@@ -848,7 +856,7 @@ async _executeResidentContextAction(personId = "", action = "", holdingId = this
 
   if (action === "edit") {
     const row = this.element?.querySelector?.(`.fbls-person-row[data-id="${String(personId).replace(/["\\]/g, "\\$&")}"]`);
-    await this._openResidentEditor(personId, row);
+    await this._openResidentEditor(personId, row?.querySelector?.('[data-action="open-resident-card"]') ?? row);
     return;
   }
 
@@ -928,7 +936,8 @@ async _onResidentContextMenu(event) {
   event.stopPropagation();
   if (!this._canManagePeople()) return;
   const target = event.target;
-  if (target?.closest?.("button, input, textarea, select, a")) return;
+  const control = target?.closest?.("button, input, textarea, select, a");
+  if (control && control.dataset?.action !== "open-resident-card") return;
   const personId = String(event.currentTarget?.dataset?.id ?? "");
   if (!personId) return;
   await this._showResidentActionMenu(personId, { x: event.clientX, y: event.clientY }, String(event.currentTarget?.dataset?.holdingId ?? ""));

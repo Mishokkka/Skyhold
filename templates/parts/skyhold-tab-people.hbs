@@ -3,23 +3,23 @@
         <div class="fbls-people-table-wrap">
           <div class="fbls-table-toolbar fbls-resident-toolbar stacked-toolbar fbls-toolbar">
             <div class="fbls-resident-filters fbls-toolbar-group fbls-toolbar-fields">
-              <input type="search" data-resident-filter="search" value="{{residentFilters.search}}" placeholder="Поиск" />
-              <select data-resident-filter="type">
+              <input type="search" data-resident-filter="search" value="{{residentFilters.search}}" placeholder="Поиск" aria-label="Поиск по списку" />
+              <select data-resident-filter="type" aria-label="Тип работника">
                 {{#each residentFilterOptions.types}}
                   <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
                 {{/each}}
               </select>
-              <select data-resident-filter="work">
+              <select data-resident-filter="work" aria-label="Работа">
                 {{#each residentFilterOptions.work}}
                   <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
                 {{/each}}
               </select>
-              <select data-resident-filter="home">
+              <select data-resident-filter="home" aria-label="Жильё">
                 {{#each residentFilterOptions.home}}
                   <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
                 {{/each}}
               </select>
-              <select data-resident-filter="morale">
+              <select data-resident-filter="morale" aria-label="Довольство">
                 {{#each residentFilterOptions.morale}}
                   <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
                 {{/each}}
@@ -51,19 +51,31 @@
                 <th>Тип</th>
                 <th>Работа</th>
                 <th>Жилье</th>
-                <th>Дов.</th>
+                <th title="Довольство">Дов.</th>
                 <th>Черты</th>
-                <th></th>
+                <th aria-label="Заметки"></th>
               </tr>
             </thead>
             <tbody>
               {{#each rows.people}}
                 <tr class="fbls-person-row {{deadClass}}" data-id="{{id}}" data-holding-id="{{../holding.id}}" data-resident-search="{{searchText}}">
-                  <td class="fbls-person-name">{{#if injured}}<span class="fbls-injury-mark {{injuredBadgeClass}}" title="{{injuredTitle}}"><b>{{injuredText}}</b><i class="fa-solid fa-plus"></i></span>{{/if}}<span class="fbls-person-name-text">{{name}}</span>{{#if awayOnShip}}<span class="fbls-status-pill fbls-chip" title="{{shipPresenceLabel}}" aria-label="{{shipPresenceLabel}}"><i class="fa-solid fa-ship" aria-hidden="true"></i> Вне поселения</span>{{/if}}{{#if dead}}<span class="fbls-status-pill fbls-chip dead">Погиб</span>{{/if}}</td>
+                  <td>
+                    <div class="fbls-person-name">
+                      {{#if injured}}<span class="fbls-injury-mark {{injuredBadgeClass}}" title="{{injuredTitle}}"><b>{{injuredText}}</b><i class="fa-solid fa-plus"></i></span>{{/if}}
+                      {{#if ../canManagePeople}}
+                        <button type="button" class="fbls-person-name-text" data-action="open-resident-card" data-focus-key="{{id}}" data-holding-id="{{../holding.id}}" title="Открыть карточку: {{name}}" aria-label="Открыть карточку: {{name}}">{{name}}</button>
+                      {{else}}
+                        <span class="fbls-person-name-text" title="{{name}}">{{name}}</span>
+                      {{/if}}
+                      {{#if awayOnShip}}<span class="fbls-status-pill fbls-chip" title="{{shipPresenceLabel}}" aria-label="{{shipPresenceLabel}}"><i class="fa-solid fa-ship" aria-hidden="true"></i> Вне поселения</span>{{/if}}
+                      {{#if dead}}<span class="fbls-status-pill fbls-chip dead">Погиб</span>{{/if}}
+                    </div>
+                    <small class="fbls-person-demographics">{{ageLine}} · {{raceLine}}</small>
+                  </td>
                   <td>{{ageLine}}</td>
                   <td>{{raceLine}}</td>
                   <td><span class="fbls-worker-badge fbls-chip fbls-note-tip" style="{{workerTypeStyle}}" data-fbls-tooltip="{{attributeSummary}}">{{workerTypeLabel}}</span></td>
-                  <td class="fbls-resident-work-cell">
+                  <td class="fbls-resident-work-cell" title="{{workLabel}}">
                     {{#if restingOnShip}}
                       {{#if ../canManagePeople}}
                         <button type="button" class="fbls-button compact fbls-crew-shore-button" data-action="crew-shore-duty" data-resident-id="{{id}}" data-ship-id="{{assignedShipId}}" data-holding-id="{{../holding.id}}" data-revision="{{../data.meta.revision}}" {{#if transportBusy}}disabled{{/if}} title="{{#if transportBusy}}Дождитесь завершения транспортного заказа корабля{{else}}Считать обычным жителем до возвращения на корабль{{/if}}" aria-label="В поселение: {{name}}"><i class="fa-solid fa-person-walking" aria-hidden="true"></i> В поселение</button>
@@ -82,7 +94,7 @@
                     {{/if}}
                     {{/if}}
                   </td>
-                  <td>{{homeLabel}}</td>
+                  <td title="{{homeLabel}}">{{homeLabel}}</td>
                   <td class="fbls-morale-cell"><span class="fbls-note-tip inline-tip" data-fbls-tooltip="{{moraleTooltip}}"><strong>{{#if restingOnShip}}—{{else}}{{moraleValue}}{{/if}}</strong></span></td>
                   <td class="fbls-traits-cell">
                     {{#if hasTraitBadges}}

@@ -8,6 +8,7 @@
 .fbl-skyhold .fbls-resident-editor-window *::after { box-sizing: border-box; }
 
 .fbl-skyhold .fbls-resident-editor-window {
+  container: fbls-resident-editor / inline-size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
@@ -19,7 +20,7 @@
 
 .fbl-skyhold .fbls-resident-editor-hero {
   display: grid;
-  grid-template-columns: auto minmax(12rem, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.7rem;
   padding: 0.65rem 0.85rem;
@@ -63,22 +64,22 @@
 }
 
 .fbl-skyhold .fbls-resident-editor-summary {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 0.35rem;
   min-width: 0;
-  max-width: 23rem;
 }
 
 .fbl-skyhold .fbls-resident-editor-summary .fbls-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.32rem;
-  max-width: 15rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  height: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .fbl-skyhold .fbls-resident-editor-scroll {
@@ -469,6 +470,10 @@
 }
 
 @container fbls-resident-editor (max-width: 29rem) {
+  .fbl-skyhold .fbls-resident-editor-hero .fbls-save-meta {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+  }
   .fbl-skyhold .fbls-resident-main-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fbl-skyhold .fbls-resident-main-grid > * { grid-column: span 1; }
   .fbl-skyhold .fbls-resident-main-grid .person-name,
