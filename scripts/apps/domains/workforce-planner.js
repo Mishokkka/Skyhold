@@ -256,7 +256,7 @@ export function buildWorkforceModel(holding, draft, service, { isGM = false, pre
     free: sum(people, "free"), normalQd: sum(people.filter((row) => !row.unavailable), "normalQd"),
     overtimeQd: sum(people.filter((row) => !row.unavailable), "overtimeQd"), wage: sum(people.filter((row) => !row.unavailable), "wage"),
     requiredGap: sum(tasks.filter((row) => row.category === "required"), "careGap"),
-    chosenGap: sum(tasks.filter((row) => row.category === "chosen"), "remaining"),
+    chosenGap: Number(sum(tasks.filter((row) => row.category === "chosen"), "effectiveRemaining").toFixed(4)),
     warnings: tasks.filter((row) => row.attention).length, invalidWages: people.filter((row) => !row.unavailable && !row.wageValid).length };
 }
 

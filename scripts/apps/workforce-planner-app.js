@@ -84,7 +84,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
   }
   _rows(model) {
     let rows = this.view === "tasks" ? model.tasks.filter((row) => textMatch(`${row.name} ${row.functionName}`, this.query)
-      && (this.filter === "all" || this.filter === "attention" && row.attention || this.filter === "gap" && (row.remaining > 0 || row.effectiveRemaining > 0)
+      && (this.filter === "all" || this.filter === "attention" && row.attention || this.filter === "gap" && (row.remaining > 0 || row.effectiveRemaining > 0 || row.careGap > 0)
         || this.filter === "idle" && (row.idle || !row.assignable)))
       : model.people.filter((row) => textMatch(row.name, this.query)
         && (this.filter === "all" || this.filter === "free" && row.free > 0 || this.filter === "unavailable" && row.unavailable
@@ -252,6 +252,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       sortOptions: [["name", "По имени / зданию"], ["free", "По свободным QD / остатку"]].map(([value, label]) => ({ value, label, selected: value === this.sort })),
       total: matching.length, pageLabel: `${this.page + 1} / ${pages}`, prev: this.page > 0, next: this.page + 1 < pages,
       selectedCount: this.selected.size, bulkQd: Math.min(this.bulkQd, adultCapacity.normalQd), task, person: personEditor, rail: Boolean(this.view === "tasks" ? task : person),
+      dailyPlan: task?.dailyNeed ? task.daily.map((qd, index) => ({ day: index + 1, qd })) : [],
       candidates, candidateCount, candidateQuery: this.candidateQuery, candidatePageLabel: `${this.candidatePage + 1} / ${candidatePages}`,
       candidateEmptyMessage: task?.capacityMessage || (this.candidateQuery ? "По этому имени никто не найден." : this.candidateFilter === "free"
         ? model.free ? "Нет свободных подходящих работников. Покажите всех, чтобы увидеть причины." : "Все обычные QD заняты. Откройте жителя и перенесите время с другой работы."
@@ -522,7 +523,7 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
           this.preview = { ...proposal, revision, title: action === "idle" ? "Пересмотр простаивающих назначений" : proposal.changes.length
             ? `Подобрано: ${peopleCount} жителей · ${addedQd} QD` : "Подбор завершён: новых назначений нет",
             description: action === "idle" ? "Предложение освобождает только подтверждённый простой." : action === "preview-bulk" ? "Добавление указанного объёма выбранным жителям в пределах свободных QD."
-              : `${action === "fill" ? "Выбранная работа: текущий этап или порог активации здания." : "Сначала ежедневный уход, затем задачи подготовки."} Подбор использует свободные обычные QD; среди подходящих жителей сначала учитывает ставку, затем эффективность.`,
+              : `${action === "fill" ? "Выбранная работа: текущий этап или порог активации здания." : "Сначала ежедневный уход, затем задачи подготовки."} Подбор использует свободные обычные QD; при равной эффективности приоритет у жителей с меньшей ставкой.`,
             wageBefore: model.wage, wageAfter: proposal.model.wage };
         } else if (action === "accept-preview" && this.preview) {
           const preview = this.preview;

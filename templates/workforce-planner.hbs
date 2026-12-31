@@ -15,10 +15,10 @@
     <small>1 QD = ¼ суток (40 QD = 1 десятник). Внесите строку в черновик кнопкой ✓, затем нажмите «Сохранить общий план».</small>
     <div class="fbls-card-header"><strong>{{holdingName}} · следующий десятник</strong><span>{{adultCapacity.normalQd}} обычных QD взрослого · до {{adultCapacity.overtimeQd}} сверхурочных</span></div>
     <div class="fbls-workforce-summary fbls-cluster">
-      <span class="fbls-chip">Свободно <b>{{model.free}}</b> QD</span>
-      <span class="fbls-chip">Назначено {{model.normalQd}} + {{model.overtimeQd}} сверх.</span>
-      <span class="fbls-chip">Уход: не хватает {{model.requiredGap}} эфф. QD</span>
-      <span class="fbls-chip">Цели: остаток {{model.chosenGap}} QD</span>
+      <span class="fbls-chip">Свободно <b>{{model.free}}</b> обычных QD</span>
+      <span class="fbls-chip">Назначено: {{model.normalQd}} обычных + {{model.overtimeQd}} сверхурочных QD</span>
+      <span class="fbls-chip">Уход: не хватает {{model.requiredGap}} QD</span>
+      <span class="fbls-chip">Цели: остаток {{model.chosenGap}} эфф. QD</span>
       <span class="fbls-chip" title="Оплата запланированных гражданских назначений (без содержания зданий, армии и строительства)">Зарплаты плана: {{model.wage}} ММ</span>
       {{#if buildingUpkeep}}<span class="fbls-chip" title="Зарплаты плана ({{model.wage}} ММ) + базовое содержание зданий ({{buildingUpkeep}} ММ). Без учёта стройки, армии, кораблей и политики.">База за десятник: {{estimatedTotalCost}} ММ (содержание {{buildingUpkeep}})</span>{{/if}}
     </div>
@@ -45,7 +45,7 @@
   <div class="fbls-workforce-body {{#if rail}}has-rail{{/if}}">
     <main class="fbls-workforce-list" data-render-scroll-key="workforce-{{#if tasksView}}buildings{{else}}people{{/if}}">
       {{#if peopleView}}<div class="fbls-toolbar fbls-workforce-selection">
-        <span>Выбрано {{selectedCount}}</span>
+        <span>Выбрано всего: {{selectedCount}}</span>
         <button type="button" class="fbls-button fbls-button-role" data-action="workforce-select-all">Выбрать все найденные ({{total}})</button>
         <button type="button" class="fbls-button fbls-button-role" data-action="workforce-clear-selection">Снять выбор</button>
       </div>{{/if}}
@@ -56,7 +56,7 @@
         <details class="fbls-workforce-building {{#if active}}is-active{{/if}}" data-fbls-disclosure="workforce-building:{{id}}" {{#if @root.query}}open{{/if}}>
           <summary class="fbls-workforce-group-header">{{> workforceGroupHeader this}}</summary>
           {{#each tasks}}<article class="fbls-workforce-row fbls-workforce-line">
-            <div class="fbls-workforce-row-main"><strong>{{functionName}}</strong><span>{{categoryLabel}}{{#if preparedUnits}} · подготовить {{preparedUnits}} ЕД.{{/if}}{{#if effectiveNeed}} · осталось {{effectiveNeed}} эфф. QD{{/if}}</span>{{#each warnings}}<span class="fbls-workforce-warning">{{this}}</span>{{/each}}</div>
+            <div class="fbls-workforce-row-main"><strong>{{functionName}}</strong><span>{{categoryLabel}}{{#if preparedUnits}} · подготовить {{preparedUnits}} ЕД.{{/if}}{{#if dailyNeed}} · не хватает {{careGap}} QD{{else if effectiveNeed}} · осталось {{effectiveRemaining}} эфф. QD{{/if}}</span>{{#each warnings}}<span class="fbls-workforce-warning">{{this}}</span>{{/each}}</div>
             <div class="fbls-workforce-row-numbers"><b>{{normalQd}} + {{overtimeQd}} QD</b></div>
             <button type="button" class="fbls-button fbls-button-role" data-action="workforce-task" data-key="{{key}}" aria-label="Открыть {{name}}: {{functionName}}">{{#if assignable}}Назначить{{else}}Подробнее{{/if}}</button>
           </article>{{/each}}
@@ -84,7 +84,9 @@
         {{#if task.capacityMessage}}<p class="fbls-workforce-warning">{{task.capacityMessage}}</p>{{/if}}
         {{#if task.requirement}}<div class="fbls-workforce-requirement" title="{{task.requirement.note}}"><strong>{{task.requirement.label}}</strong>{{#if task.requirement.minQd}}<progress max="{{task.requirement.progressMax}}" value="{{task.requirement.qd}}" aria-label="Выделено {{task.requirement.qd}} из {{task.requirement.minQd}} QD для эффекта здания"></progress>{{/if}}<span>{{task.requirement.scopeLabel}}</span></div>{{/if}}
         <details class="fbls-workforce-help" data-fbls-disclosure="task-help:{{task.key}}"><summary>Условия работы и расчёт QD</summary><p>{{task.note}}</p><p>QD в полях — полный объём назначения. Сверхурочные считаются отдельно. В полях указаны фактические QD — время жителя. Производительность переводит их в объём работы: 1 QD при 150% даёт 1,5 эффективных QD, сохраняя прежний бюджет времени. Показанный коэффициент учитывает текущие модификаторы труда; оплату и лимиты определяет назначенное время, включая оплачиваемый простой. Сбор расходует фактическое время независимо от производительности. Для производственных линий политические эффекты меняют выпуск, для земледелия и животноводства — объём эффективного труда.</p><p>Объём подготовки ограничивает запуск новых партий. Нулевой лимит снимает ограничение подготовки.</p></details>
-        {{#if task.dailyNeed}}<p>План QD по дням: {{#each task.daily}}<span class="fbls-chip is-compact" title="День {{@index}}">{{this}}</span> {{/each}}</p><p>Без учёта корма, болезни, финансов и поломок; эти условия проверяет расчёт десятника.</p>{{/if}}
+        {{#if task.dailyNeed}}<p>Назначено QD по дням:</p>
+        <div class="fbls-cluster">{{#each dailyPlan}}<span class="fbls-chip is-compact" title="День {{day}}: {{qd}} QD">День {{day}}: <b>{{qd}}</b></span>{{/each}}</div>
+        <p>Без учёта корма, болезни, финансов и поломок; эти условия проверяет расчёт десятника.</p>{{/if}}
         {{#if task.assignable}}
         {{#if task.hasProductionGoal}}<div class="fbls-toolbar"><label class="fbls-field" title="Ограничивает подготовку новых партий на десятник; 0 — без ограничения. Выдержка и сбор считаются отдельно."><span><i class="fa-solid fa-box" aria-hidden="true"></i> Лимит подготовки, ЕД.</span><input class="fbls-control" type="number" title="Цель выпуска в единицах продукции; 0 — без ограничения" name="workforce-production-goal" data-workforce-field="production-goal" min="0" max="1000000" step="1" value="{{productionGoalValue}}" {{#unless canEdit}}disabled{{/unless}} /></label><button type="button" class="fbls-button fbls-button-role" data-action="workforce-production-goal" {{#unless canEdit}}disabled{{/unless}}>Задать объём</button></div>{{#if task.preparedUnits}}<p>Подготовка до лимита: около {{task.preparationWorkQd}} эффективных QD по рецепту. Личный труд зависит от квалификации; выдержка, сбор, сырьё и оборудование проверяются в расчёте десятника.</p>{{/if}}{{/if}}
         <div class="fbls-toolbar"><input class="fbls-control" type="search" name="workforce-candidate-search" data-workforce-field="candidateQuery" value="{{candidateQuery}}" placeholder="Найти жителя" aria-label="Найти кандидата" /><select class="fbls-control" name="workforce-candidate-filter" data-workforce-field="candidateFilter" aria-label="Фильтр кандидатов">{{#each candidateFilters}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
@@ -135,7 +137,7 @@
         <button type="button" class="fbls-button fbls-button-role" data-action="workforce-resident-card" data-person-id="{{person.id}}">Карточка жителя</button>
       {{/if}}
       </div>
-      {{#if tasksView}}{{#if task.assignable}}{{#if selectedCount}}<div class="fbls-toolbar fbls-workforce-bulk"><span>Выбрано {{selectedCount}}</span><label class="fbls-field">Добавить каждому QD <input class="fbls-control" type="number" title="QD — четверть суток; 40 QD = 1 десятник" name="workforce-bulk-qd" data-workforce-field="bulkQd" min="0" max="{{adultCapacity.normalQd}}" step="1" value="{{bulkQd}}" /></label><button type="button" class="fbls-button fbls-button-role" data-action="workforce-preview-bulk" {{#unless canPropose}}disabled{{/unless}}>Показать распределение</button></div>{{/if}}{{/if}}{{/if}}
+      {{#if tasksView}}{{#if task.assignable}}{{#if selectedCount}}<div class="fbls-toolbar fbls-workforce-bulk"><span>Выбрано всего: {{selectedCount}}</span><button type="button" class="fbls-button fbls-button-role" data-action="workforce-clear-selection">Снять выбор</button><label class="fbls-field">Добавить каждому QD <input class="fbls-control" type="number" title="QD — четверть суток; 40 QD = 1 десятник" name="workforce-bulk-qd" data-workforce-field="bulkQd" min="1" max="{{adultCapacity.normalQd}}" step="1" value="{{bulkQd}}" /></label><button type="button" class="fbls-button fbls-button-role" data-action="workforce-preview-bulk" {{#unless canPropose}}disabled{{/unless}}>Показать распределение</button></div>{{/if}}{{/if}}{{/if}}
     </aside>{{/if}}
   </div>
   {{#if preview}}<section class="fbls-workforce-preview" data-render-scroll-key="workforce-preview" aria-label="Предварительная проверка">
@@ -151,7 +153,7 @@
     {{else if preview.changes.length}}<p>Проверьте назначения, примите их в черновик и нажмите «Сохранить общий план».</p>{{/if}}
     {{#if preview.description}}<p>{{preview.description}} Свободно после подбора: {{preview.model.free}} QD.</p>{{/if}}
     {{#if preview.model}}<p>Оплата: {{preview.wageBefore}} → {{preview.wageAfter}} ММ · замечаний после распределения {{preview.model.warnings}}.</p>{{/if}}
-    {{#each preview.changes}}<p><b>{{name}}</b> · {{task}}: {{before}} → {{after}}{{#if reason}} · {{reason}}{{/if}}{{#if free}} · останется {{free}} QD{{/if}}</p>{{else}}<p>Изменений назначений нет.</p>{{/each}}
+    {{#each preview.changes}}<p><b>{{name}}</b> · {{task}}: {{before}} → {{after}}{{#if reason}} · {{reason}}{{/if}}{{#if free includeZero=true}} · останется {{free}} QD{{/if}}</p>{{else}}<p>Изменений назначений нет.</p>{{/each}}
     {{#each preview.skipped}}<p class="fbls-workforce-warning">{{this}}</p>{{/each}}
     {{/if}}
   </section>{{/if}}

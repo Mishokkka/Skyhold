@@ -7,7 +7,7 @@
 .fbl-skyhold-crew-editor .fbls-crew-headline { display: grid; grid-template-columns: minmax(13rem, 1fr) auto auto; gap: 0.65rem; align-items: center; padding: 0.55rem 0.65rem; border-bottom: 1px solid var(--fbls-border); background: var(--fbls-surface-soft); }
 .fbl-skyhold-crew-editor .fbls-crew-name { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.55rem; margin: 0; }
 .fbl-skyhold-crew-editor .fbls-crew-name > span { color: var(--fbls-muted); font-size: var(--fbls-type-compact-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.fbl-skyhold-crew-editor .fbls-crew-summary { display: flex; gap: 0.3rem; }
+.fbl-skyhold-crew-editor .fbls-crew-summary { display: flex; flex-wrap: wrap; min-width: 0; gap: 0.3rem; }
 .fbl-skyhold-crew-editor .fbls-crew-summary > span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 0.3rem; min-width: 4.7rem; padding: 0.28rem 0.42rem; border: 1px solid var(--fbls-border); border-radius: 7px; background: var(--fbls-overlay-soft); }
 .fbl-skyhold-crew-editor .fbls-crew-summary i { grid-row: 1 / 3; color: var(--fbls-accent); }
 .fbl-skyhold-crew-editor .fbls-crew-summary b { font-size: var(--fbls-type-compact-sm); }
@@ -61,11 +61,15 @@
 .fbl-skyhold-crew-editor .fbls-selected-traits .fbls-worker-badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.18rem 0.18rem 0.18rem 0.48rem; }
 .fbl-skyhold-crew-editor .fbls-selected-traits .fbls-chip-remove { flex: 0 0 var(--fbls-control-height); width: var(--fbls-control-height); min-width: var(--fbls-control-height); max-width: var(--fbls-control-height); height: var(--fbls-control-height); min-height: var(--fbls-control-height); max-height: var(--fbls-control-height); margin: 0 0 0 auto; padding: 0; border-radius: 50%; }
 
-@container crew-window (max-width: 760px) {
+@container crew-window (max-width: 900px) {
   .fbl-skyhold-crew-editor .fbls-crew-headline { grid-template-columns: minmax(0, 1fr) auto; }
   .fbl-skyhold-crew-editor .fbls-crew-name { grid-column: 1 / -1; }
   .fbl-skyhold-crew-editor .fbls-crew-summary { grid-row: 2; }
   .fbl-skyhold-crew-editor .fbls-crew-actions { flex-wrap: wrap; }
+}
+@container crew-window (max-width: 760px) {
+  .fbl-skyhold-crew-editor .fbls-crew-summary { grid-column: 1 / -1; }
+  .fbl-skyhold-crew-editor .fbls-crew-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .fbl-skyhold-crew-editor .fbls-crew-editor-body { grid-template-columns: minmax(0, 1fr); }
 }
 

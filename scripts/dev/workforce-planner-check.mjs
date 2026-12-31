@@ -299,6 +299,7 @@ let herdModel = buildWorkforceModel(herd, herdDraft, service, { isGM: true });
 let herdTask = herdModel.taskMap.get("cows::livestock:herd");
 assert.equal(herdTask.need, 0, "Daily care specifies productive work, not an unqualified physical-time requirement");
 assert.equal(herdTask.effectiveNeed, 10);
+assert.equal(workforceTaskGroups(herdModel).find(group => group.id === "cows").remaining, 10);
 const careProposal = proposeWorkforceAssignments(herd, herdDraft, service, { isGM: true });
 assert.equal(careProposal.model.taskMap.get(herdTask.key).missedDays, 0);
 assert.equal(careProposal.model.normalQd, 10, "care uses one QD each calendar day of the tenday");
@@ -320,7 +321,10 @@ assert.equal(proposeWorkforceAssignments(herd, herdDraft, service, { isGM: true 
   assert.equal(harvest.effectiveStartStep, 39);
   assert.equal(proposeWorkforceAssignments(field, plan, service, { ...options, taskKeys: [harvest.key] }).changes.length, 0);
   setWorkforceAllocation(plan, "p-0", harvest, 18);
-  assert.equal(buildWorkforceModel(field, plan, service, options).taskMap.get(harvest.key).effectiveRemaining, 2);
+  const earlyHarvest = buildWorkforceModel(field, plan, service, options);
+  assert.equal(earlyHarvest.taskMap.get(harvest.key).effectiveRemaining, 2);
+  assert.equal(earlyHarvest.chosenGap, 2, "time assigned before ripening cannot close the harvest goal");
+  assert.equal(workforceTaskGroups(earlyHarvest).find(group => group.id === "wood").remaining, 2);
 
   // CodeRabbit PR #50: growing field preserves building minimum (effectGap) and required specialist composition (coreIds).
   const minField = fixture(2);
