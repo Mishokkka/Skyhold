@@ -159,9 +159,36 @@ try {
   const app = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance" });
   assert.ok(app instanceof SkyholdMedicalBuildingApp, "factory must open SkyholdMedicalBuildingApp for medical");
   const originalReturn = app.returnTo;
-  assert.equal(openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance", returnTo: () => {} }), app,
-    "reopening the same building must preserve the open editor");
-  assert.equal(app.returnTo, originalReturn, "raising a parent from its own settings must not create a return cycle");
+  const previousDocument = globalThis.document;
+  try {
+    const makeFrame = (zIndex) => {
+      const frame = { isConnected: true, style: { zIndex: String(zIndex) }, closest: () => frame };
+      return frame;
+    };
+    const uniqueFrame = makeFrame(100);
+    const settingsFrame = makeFrame(104);
+    globalThis.document = { querySelectorAll: () => [uniqueFrame, settingsFrame] };
+    app.element = uniqueFrame;
+    app.minimized = true;
+    let maximized = 0;
+    let foundryMaxZ = 101;
+    app.maximize = async () => { maximized += 1; app.minimized = false; };
+    app.bringToFront = () => { uniqueFrame.style.zIndex = String(++foundryMaxZ); };
+    assert.equal(openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance", returnTo: () => {} }), app,
+      "reopening the same building must preserve the open editor");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(maximized, 1, "reopening a minimized unique window must restore it");
+    assert.ok(Number(uniqueFrame.style.zIndex) > Number(settingsFrame.style.zIndex),
+      "reopening a unique window from BuildingWindowV74 must raise its frame above bringWindowFrameToFront z-index");
+    assert.equal(app.returnTo, originalReturn, "raising a parent from its own settings must not create a return cycle");
+  } finally {
+    app.element = undefined;
+    app.minimized = false;
+    delete app.maximize;
+    delete app.bringToFront;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
   app.requestRender = () => null;
 
   const { SkyholdApp } = await import("../apps/skyhold-app.js");

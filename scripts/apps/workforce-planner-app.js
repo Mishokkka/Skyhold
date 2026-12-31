@@ -13,7 +13,7 @@ import { workforceBuildingRequirement, workforceTaskGroups } from "./domains/wor
 import { buildWorkforceCommand, workforceCommandProblem } from "../data/workforce-socket.js";
 import { RenderSchedulerMixin, requestFocusAwareRender } from "./common/render-scheduler.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
-import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
+import { raiseApplicationWindow, restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { getSkyholdDomainOwner, requestSkyholdAppRender } from "./registry.js";
 import { buildingBaseUpkeepMonthlyCopper } from "../engines/production/finance.js";
@@ -44,8 +44,8 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
         candidatePage: 0, candidateQuery: "", candidateFilter: "free", revealTask: true });
     }
     app.returnTo = typeof returnTo === "function" ? returnTo : null;
-    app.render({ force: true, focus: true }).catch((error) => {
-      if (isNew && this.instances.get(id) === app) this.instances.delete(id);
+    app.render({ force: true, focus: true }).then(() => app.rendered && raiseApplicationWindow(app)).catch((error) => {
+      if (isNew && !app.rendered && this.instances.get(id) === app) this.instances.delete(id);
       console.error("FBL Skyhold | Failed to open workforce planner", error);
       globalThis.ui?.notifications?.error?.("Не удалось открыть план работ.");
     });

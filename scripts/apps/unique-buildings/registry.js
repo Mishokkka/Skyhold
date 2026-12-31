@@ -1,8 +1,14 @@
 import { inferBuildingSpecialKind } from "../../core/building-specials.js";
 import { SkyholdData } from "../../data/store.js";
 import { findReadableHoldingEntry, canReadWorkTarget } from "../../data/access-guard.js";
+import { raiseApplicationWindow } from "../common/window-focus-keeper.js";
 
 const registrations = new Map();
+
+function reportOpenError(error) {
+  console.error("FBL Skyhold | Failed to open unique building window", error);
+  globalThis.ui?.notifications?.error?.("Не удалось открыть окно здания. Попробуйте ещё раз.");
+}
 
 function normalizeKind(kind = "") {
   return String(kind ?? "").trim().toLowerCase();
@@ -55,17 +61,17 @@ export function openUniqueBuilding({ holdingId, buildingId, returnTo } = {}) {
     if (existing.constructor !== registration.appClass || existing.holdingId !== String(holding.id)
         || existing.buildingId !== String(building.id)) continue;
     // Keep the original parent: the caller may itself be a child of this window.
-    if (existing.minimized) existing.maximize?.();
-    existing.bringToFront?.();
+    if (existing.rendered) raiseApplicationWindow(existing).catch(reportOpenError);
     return existing;
   }
   const app = new registration.appClass({ holdingId: holding.id, buildingId: building.id, returnTo });
   const opening = typeof app._renderInitialFrame === "function"
     ? app._renderInitialFrame() : app.render({ force: true, focus: true });
-  if (instances) opening.catch((error) => {
-    if (!app.rendered) instances.delete(app);
-    console.error("FBL Skyhold | Failed to open unique building window", error);
-    globalThis.ui?.notifications?.error?.("Не удалось открыть окно здания. Попробуйте ещё раз.");
-  });
+  if (instances) {
+    opening.then(() => app.rendered && raiseApplicationWindow(app)).catch((error) => {
+      if (!app.rendered) instances.delete(app);
+      reportOpenError(error);
+    });
+  }
   return app;
 }
