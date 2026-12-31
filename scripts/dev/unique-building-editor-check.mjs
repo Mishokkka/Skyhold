@@ -16,9 +16,18 @@ import { getSkyholdDomainOwner, getSkyholdManager, registerSkyholdAppClass } fro
 const previous = Object.fromEntries(["foundry", "game", "ui", "Handlebars"].map(key => [key, globalThis[key]]));
 const original = { get: SkyholdData.get, view: SkyholdData.view, transaction: SkyholdData.transaction };
 const rendered = [];
+let failNextRender = false;
 class Application {
   async _prepareContext() { return {}; }
-  render() { rendered.push(this); return Promise.resolve(this); }
+  async render() {
+    rendered.push(this);
+    if (failNextRender) {
+      failNextRender = false;
+      throw new Error("test template failure");
+    }
+    this.rendered = true;
+    return this;
+  }
 }
 
 try {
@@ -126,7 +135,26 @@ try {
   }
 
   // 2. Real unique-building factory opens the right subclasses for placed instances.
+  const shopOptions = { holdingId: holding.id, buildingId: "audit-fasti" };
+  const logError = console.error, notifyError = globalThis.ui.notifications.error;
+  const failures = [], notices = [];
+  try {
+    console.error = (_, error) => failures.push(error);
+    globalThis.ui.notifications.error = message => notices.push(message);
+    failNextRender = true;
+    const failed = openUniqueBuilding(shopOptions);
+    assert.equal(openUniqueBuilding(shopOptions), failed, "a second click during opening must not duplicate the window");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(SkyholdFastiShopApp.instances.has(failed), false, "failed initial render must not block reopening");
+    assert.equal(failures[0]?.message, "test template failure");
+    assert.equal(notices.length, 1);
+  } finally {
+    console.error = logError;
+    globalThis.ui.notifications.error = notifyError;
+  }
   const openedFasti = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-fasti" });
+  assert.equal(rendered.at(-1), openedFasti);
+  assert.equal(openedFasti.rendered, true, "the next click must retry rendering");
   assert.ok(openedFasti instanceof SkyholdFastiShopApp, "factory must open SkyholdFastiShopApp for fasti-shop");
   const app = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance" });
   assert.ok(app instanceof SkyholdMedicalBuildingApp, "factory must open SkyholdMedicalBuildingApp for medical");

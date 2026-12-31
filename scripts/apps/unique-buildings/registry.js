@@ -60,7 +60,12 @@ export function openUniqueBuilding({ holdingId, buildingId, returnTo } = {}) {
     return existing;
   }
   const app = new registration.appClass({ holdingId: holding.id, buildingId: building.id, returnTo });
-  if (typeof app._renderInitialFrame === "function") app._renderInitialFrame();
-  else app.render({ force: true, focus: true });
+  const opening = typeof app._renderInitialFrame === "function"
+    ? app._renderInitialFrame() : app.render({ force: true, focus: true });
+  if (instances) opening.catch((error) => {
+    if (!app.rendered) instances.delete(app);
+    console.error("FBL Skyhold | Failed to open unique building window", error);
+    globalThis.ui?.notifications?.error?.("Не удалось открыть окно здания. Попробуйте ещё раз.");
+  });
   return app;
 }
