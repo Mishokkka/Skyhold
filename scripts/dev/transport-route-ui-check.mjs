@@ -81,12 +81,29 @@ try {
     }
     {
       Object.assign(quote.offers[0], { sourceOfferId: "cloth", providerId: "east", providerLabel: "East" });
-      quote.offers.push({ ...quote.offers[0], id: "other", providerId: "west", providerLabel: "West", unitPriceCopper: 30 });
+      quote.offers.push(
+        { ...quote.offers[0], id: "other", providerId: "west", providerLabel: "West", unitPriceCopper: 30 },
+        { ...quote.offers[0], id: "anon", providerId: "blank", providerLabel: "   ", unitPriceCopper: 15 }
+      );
       app.quantities.other = 2;
+      app.quantities.anon = 1;
       app.search = "no-match";
       const cart = await app._prepareContext({});
-      assert.deepEqual(cart.cartLines.map(line => [line.providerLabel, line.qty]), [["East", 10], ["West", 2]]);
-      assert.equal(cart.goodsTotal, formatCopperCurrencyCompact(260));
+      assert.deepEqual(cart.cartLines.map(line => [line.providerLabel, line.qty]), [["East", 10], ["West", 2], ["Продавец", 1]]);
+      assert.equal(cart.offers[0].providerChips[2].providerLabel, "Продавец");
+      assert.notEqual(cart.offers[0].providerChips[2].abbreviation, "—");
+      assert.equal(cart.goodsTotal, formatCopperCurrencyCompact(275));
+      assert.equal(cart.canOrder, isGM || allowed);
+      assert.equal(cart.canConfirm, isGM || allowed);
+      if (!isGM && allowed) {
+        holding.gm.playersCanUseStorage = false;
+        const revoked = await app._prepareContext({});
+        assert.equal(revoked.canOrder, false, "revoked storage permission disables ordering");
+        assert.equal(revoked.canConfirm, false, "revoked storage permission disables checkout confirm");
+        const beforeRevoked = opened.length;
+        await app._onBuy();
+        assert.equal(opened.length, beforeRevoked, "revoked storage permission blocks checkout submission");
+      }
       app.requestRender = () => {};
       const clear = { dataset: { action: "market-clear" } };
       app._onClick({ target: { closest: () => clear }, preventDefault() {} }, { contains: () => true });
