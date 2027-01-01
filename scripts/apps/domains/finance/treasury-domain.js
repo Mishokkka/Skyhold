@@ -2,12 +2,14 @@ import { workThreshold } from "../../../engines/production/work-targets.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import {
   storageResourceId,
+  isStorageMoneyResource,
   resourceBasePriceCopper
 } from "../../../core/resources.js";
 import { copperDenominations, formatCopperCurrency, formatCopperCurrencyCompact } from "../../../core/currency.js";
 import { allocateFinanceObligations, calculatePlannedWorkerWage, financeObligationBlockers, financeObligationOutstandingCopper } from "../../../engines/economy/finance-obligations.js";
 import { financePeriodIdentity, prepareFinancePeriod } from "../../../engines/economy/finance-period.js";
-import { buildingProductionOperations, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "../../../data/access-guard.js";
+import { buildingProductionOperations, canReadStorageRow, canReadWorkTarget, hiddenBuildingIds, productionOperationFunctionId } from "../../../data/access-guard.js";
+import { itemQuantity } from "../../../engines/storage/item-quantity.js";
 import { allocationSourceId } from "../../../data/labor-primitives.js";
 import { isResidentInPopulation } from "../../../data/resident-presence.js";
 import { buildingProductionStatus } from "../../../engines/production/building-queries.js";
@@ -264,8 +266,10 @@ _financeSummary(holding, totalsArg = null, workerContext = null, options = {}) {
   let saleStockCopper = 0;
   let saleResourceLots = 0;
   let saleItemLots = 0;
+  const hiddenRooms = publicOnly ? hiddenBuildingIds(holding, false) : null;
+  const visibleSale = (row) => row?.forSale && (!publicOnly || canReadStorageRow(holding, row, null, hiddenRooms));
   for (const row of resources) {
-    if (!row?.forSale) continue;
+    if (!visibleSale(row) || isStorageMoneyResource(row)) continue;
     const qty = Math.max(0, this._safeNumber(row.qty, row.quantity ?? 0));
     const price = Math.max(0, this._resourcePriceCopper(row));
     if (qty > 0 && price > 0) {
@@ -274,8 +278,8 @@ _financeSummary(holding, totalsArg = null, workerContext = null, options = {}) {
     }
   }
   for (const row of items) {
-    if (!row?.forSale) continue;
-    const qty = Math.max(0, this._safeNumber(row.qty, row.quantity ?? 1));
+    if (!visibleSale(row)) continue;
+    const qty = itemQuantity(row);
     const price = Math.max(0, this._itemPriceCopper(row));
     if (qty > 0 && price > 0) {
       saleItemLots += 1;

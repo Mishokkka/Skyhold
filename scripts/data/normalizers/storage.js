@@ -36,8 +36,8 @@ export function normalizeStorageLogRow(row) {
   if (!row || typeof row !== "object") return null;
   return {
     id: String(row.id || makeId("slog")),
-    ts: String(row.ts ?? row.createdAt ?? row.date ?? new Date().toISOString()),
-    laputaDateText: String(row.laputaDateText ?? row.holdingDateText ?? ""),
+    ts: String(row.ts ?? row.createdAt ?? row.date ?? row.at ?? new Date().toISOString()),
+    laputaDateText: String(row.laputaDateText || row.holdingDateText || ""),
     kind: String(row.kind ?? row.type ?? "manual"),
     resourceId: String(row.resourceId ?? row.resource ?? "custom"),
     name: String(row.name ?? row.resourceName ?? row.label ?? ""),

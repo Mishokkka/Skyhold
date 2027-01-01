@@ -1,3 +1,4 @@
+import { storageLogDate } from "../data/storage-log.js";
 import { SkyholdData } from "../data/store.js";
 import { canReadHolding } from "../data/access-guard.js";
 import { appendHoldingOperation, findHoldingOperation } from "../data/operations.js";
@@ -48,7 +49,7 @@ export function createBankOperationExecutor({
       }[op.type];
       const titles = { "bank-borrow": "Банковский заём", "bank-repay": "Погашение займа", "bank-deposit": "Открытие вклада", "bank-withdraw": "Снятие вклада" };
       holding.storage.log.push(...cashRows.filter((row) => row.qty).map((row) => ({ ...row, kind: "bank", resourceId: "money", roomId: "treasury",
-        source: "Банк", note: op.type === "bank-borrow" ? "Заём подлежит возврату; это финансирование, а не прибыль." : titles[op.type], ts: at, operationId: op.operationId })));
+        laputaDateText: storageLogDate(holding), source: "Банк", note: op.type === "bank-borrow" ? "Заём подлежит возврату; это финансирование, а не прибыль." : titles[op.type], ts: at, operationId: op.operationId })));
       appendHoldingOperation(holding, { type: "bank", operationId: op.operationId, createdAt: at,
         title: titles[op.type],
         payload: { signature, userId, result } });

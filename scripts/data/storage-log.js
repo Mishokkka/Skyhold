@@ -4,11 +4,16 @@ import { makeId, toNumber } from "./utils.js";
 
 export const BUILDING_DEMOLITION_LOG_SOURCE = "Снос здания";
 
+export function storageLogDate(holding) {
+  const calendar = holding.gm?.calendaria;
+  return String(calendar?.lastDateText ?? "").trim() || String(calendar?.lastDateKey ?? "").trim();
+}
+
 export function appendStorageLogEntries(holding, entries) {
   holding.storage ??= { notes: "", resources: [], moneyCopper: 0, log: [] };
   if (!Array.isArray(holding.storage.log)) holding.storage.log = [];
   const now = new Date().toISOString();
-  const laputaDateText = String(holding.gm?.calendaria?.lastDateText ?? holding.gm?.calendaria?.lastDateKey ?? "").trim();
+  const laputaDateText = storageLogDate(holding);
   for (const raw of entries) {
     const qty = Math.trunc(toNumber(raw?.qty, 0));
     if (!qty && raw?.kind !== "note") continue;
@@ -18,7 +23,7 @@ export function appendStorageLogEntries(holding, entries) {
     holding.storage.log.push({
       id: makeId("slog", 12),
       ts: raw?.ts ?? now,
-      laputaDateText: String(raw?.laputaDateText ?? raw?.holdingDateText ?? laputaDateText),
+      laputaDateText: String(raw?.laputaDateText || raw?.holdingDateText || laputaDateText),
       kind: String(raw?.kind ?? "manual"),
       resourceId,
       name,

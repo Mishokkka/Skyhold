@@ -1,13 +1,14 @@
         {{#if activeStorage.log}}
           <article data-fbls-tab-panel="storage" class="fbls-card fbls-storage-log-card">
             <div class="fbls-storage-card-head fbls-card-header">
-              <h3><i class="fa-solid fa-clock-rotate-left"></i> Лог ресурсов</h3>
-              {{#if isGM}}<button type="button" class="fbls-button compact danger" data-action="clear-storage-log"><i class="fa-solid fa-trash"></i> Очистить</button>{{/if}}
+              <h3><i class="fa-solid fa-clock-rotate-left"></i> История хранилища</h3>
+              {{#if storageContext.logRows.length}}<span class="fbls-chip">Последние записи: {{storageContext.logRows.length}}</span>{{/if}}
+              {{#if isGM}}<button type="button" class="fbls-button compact danger" data-action="clear-storage-log" {{#unless storageContext.logRows.length}}disabled{{/unless}}><i class="fa-solid fa-trash"></i> Очистить всю историю</button>{{/if}}
             </div>
             <div class="fbls-storage-log-list">
               {{#each storageContext.logRows}}
                 <div class="fbls-storage-log-row {{qtyClass}}">
-                  <time><span>{{realDateText}}</span>{{#if laputaDateText}}<em>{{laputaDateText}}</em>{{/if}}</time>
+                  <time><span title="Реальное время">{{realDateText}}</span>{{#if laputaDateText}}<em title="Дата поселения при записи">{{laputaDateText}}</em>{{/if}}</time>
                   <span class="kind">{{kindLabel}}</span>
                   <span class="resource"><i class="{{icon}}"></i> {{name}}</span>
                   <strong>{{qtyText}}</strong>
@@ -15,7 +16,7 @@
                   <span class="note">{{note}}</span>
                 </div>
               {{else}}
-                <p class="fbls-empty">Лог пока пуст.</p>
+                <p class="fbls-empty">Нет доступных записей.</p>
               {{/each}}
             </div>
           </article>

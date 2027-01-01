@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { FinanceControlEventDomain } from "../apps/domains/events/finance-control-events.js";
@@ -71,6 +73,13 @@ export async function checkFinanceControlsCharacterization() {
   }, holding);
   assert.equal(controlsContext.canManage, true);
   assert.equal(controlsContext.count, 2);
+  const accounting = Handlebars.compile(readFileSync(new URL("../../templates/parts/storage/accounting.hbs", import.meta.url), "utf8"));
+  const renderControls = controls => accounting({ activeStorage: { accounting: true }, finance: { controls } });
+  const gmHtml = renderControls(controlsContext);
+  for (const mode of ["transfer", "waive"]) {
+    assert.ok(gmHtml.includes(`data-mode="${mode}" data-obligation-id="resident-debt"`), mode);
+  }
+  assert.doesNotMatch(renderControls({ ...controlsContext, canManage: false }), /resolve-finance-orphan/);
   assert.equal(controlsContext.rows.find((row) => row.id === "resident-debt")?.canTransfer, true);
   delete globalThis.game;
 

@@ -901,8 +901,9 @@ async _onClearStorageLog(event) {
   const holdingId = String(storagePanel(event.currentTarget)?.dataset?.storageHoldingId ?? "");
   const { holding: source } = findReadableHoldingEntry(SkyholdData.get(), holdingId);
   if (!source) return this._warnNoActiveHolding();
-  const expected = stableDataHash(source.storage?.log ?? []);
-  if (!await this._confirmAction("Очистить лог хранилища", `Удалить журнал хранилища «${escapeHtml(source.name || "Владение")}»? Записи нельзя восстановить.`)) return;
+  if (!source.storage?.log?.length) return;
+  const expected = stableDataHash(source.storage.log);
+  if (!await this._confirmAction("Очистить всю историю хранилища", `Удалить все записи хранилища «${escapeHtml(source.name || "Владение")}», включая более ранние записи вне списка? Восстановить историю нельзя.`)) return;
   const cleared = await SkyholdData.updateHolding(holdingId, (holding) => {
     if (stableDataHash(holding.storage?.log ?? []) !== expected) {
       return SkyholdData.skipTransaction({ ok: false, message: "Журнал изменился после открытия подтверждения. Повторите действие." });
@@ -917,6 +918,6 @@ async _onClearStorageLog(event) {
     this.activeStorageTab = "log";
   }
   this.requestRender();
-  ui.notifications.info("Лог хранилища очищен.");
+  ui.notifications.info("История хранилища очищена.");
 }
 };

@@ -239,6 +239,7 @@ _onStorageSearchResult(event) {
   event.stopPropagation();
   this.activeStorageTab = event.currentTarget?.dataset?.storageSubtab === "items" ? "items" : "resources";
   this.activeStorageRoomId = this._normalizeStorageRoomId(event.currentTarget?.dataset?.roomId || "outdoors");
+  this.storageSearchQuery = "";
   this._pendingStorageSearchTarget = {
     type: this.activeStorageTab,
     id: String(event.currentTarget?.dataset?.storageTargetId ?? "")
@@ -305,6 +306,8 @@ _onSelectHolding(event) {
   if (!holdingId) return;
 
   this.activeHoldingId = holdingId;
+  this.storageSearchQuery = "";
+  this._pendingStorageSearchTarget = null;
   this.activeTab = "overview";
   this.editingPersonId = null;
   this.expandedPersonId = null;

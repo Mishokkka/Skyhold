@@ -6,7 +6,7 @@
               <section class="fbls-storage-inventory">
                 {{#if storageContext.activeRoom}}
                   <header class="fbls-storage-room-strip {{storageContext.activeRoom.fillClass}}" data-fbls-tooltip="{{storageContext.activeRoom.fillTitle}}" data-storage-active-room="{{storageContext.activeRoomId}}">
-                    <div class="strip-main"><i class="fa-solid fa-warehouse"></i><span><strong>{{storageContext.activeRoom.label}}</strong><small>{{storageContext.activeItemCount}} предметов</small></span></div>
+                    <div class="strip-main"><i class="fa-solid fa-warehouse"></i><span><strong>{{storageContext.activeRoom.label}}</strong><small>Позиций: {{storageContext.activeItemCount}}</small></span></div>
                     {{#unless storageContext.activeRoom.unlimited}}<div class="strip-bar"><span style="width: {{storageContext.activeRoom.fillPercent}}%;"></span></div>{{/unless}}
                     <div class="strip-extra">{{#unless storageContext.activeRoom.unlimited}}<span><small>Занято</small><b>{{storageContext.activeRoom.usedText}} / {{storageContext.activeRoom.capacityText}}</b></span><span><small>Свободно</small><b>{{storageContext.activeRoom.freeText}}</b></span>{{/unless}}<span><small>Защита</small><b>{{storageContext.activeRoom.securityText}}</b></span><span><small>Хранение</small><b>{{storageContext.activeRoom.qualityText}}</b></span></div>
                   </header>
@@ -32,7 +32,7 @@
                         {{#if ../canUseStorage}}<button type="button" class="fbls-icon-button fbls-storage-row-actions" data-action="storage-row-actions" aria-haspopup="menu" aria-label="Действия: {{name}}" title="Действия"><i class="fa-solid fa-ellipsis-vertical"></i></button>{{/if}}
                       </article>
                     {{else}}
-                      <article class="fbls-card fbls-empty">В этом помещении нет предметов. Перетащите Item в любую область Хранилища.</article>
+                      <article class="fbls-card fbls-empty">В этом помещении нет предметов.{{#if isGM}} Перетащите предмет в Хранилище.{{/if}}</article>
                     {{/each}}
                   </div>
                 </div>
