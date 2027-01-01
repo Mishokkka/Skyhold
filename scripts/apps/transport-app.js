@@ -325,11 +325,13 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
       canCancel: permissions.canUseStorage && canCancelTransportOrder(data.meta?.transportV2, order, clockQd),
       cargoSummary: orderCargoSummary(order.cargo),
       cargo: (order.cargo ?? []).map((lot) => ({ name: lot.name || lot.resourceId || "Товар", qty: lot.qty })),
-      stages: order.stages.map((stage) => ({
-        index: stage.index, path: path(stage),
-        price: money(stage.totalCopper), invoice: stageInvoice(stage),
-        departures: transportStageSchedule(stage, physicalRuns, clockQd, { cancelled: order.status === "cancelled" })
-      }))
+      stages: order.stages.map((stage) => {
+        const departures = transportStageSchedule(stage, physicalRuns, clockQd, { cancelled: order.status === "cancelled" });
+        return {
+          index: stage.index, path: path(stage), count: departures.length,
+          price: money(stage.totalCopper), invoice: stageInvoice(stage), departures
+        };
+      })
     }));
     const incidents = permissions.isGM ? (data.meta?.transportV2?.runs ?? []).filter((run) => run.incident?.status === "pending")
       .map((run) => ({

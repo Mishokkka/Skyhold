@@ -220,6 +220,7 @@ await app.close();
       const view = await scheduleApp._prepareContext({});
       assert.equal(view.hasRequest, false, "accepted schedules survive closing the original checkout");
       const current = view.orders[0].stages[0].departures;
+      assert.equal(view.orders[0].stages[0].count, current.length, "the heading counts exactly the displayed departures");
       if (schedule) assert.deepEqual(current, schedule, "GM and player see the same shipment dates and quantities");
       schedule = current;
     }

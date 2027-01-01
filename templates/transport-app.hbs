@@ -176,7 +176,7 @@
       {{#if cargo.length}}<ul>{{#each cargo}}<li>{{name}} × {{qty}}</li>{{/each}}</ul>{{/if}}
       <ol>{{#each stages}}<li>
         <details data-fbls-disclosure="transport-order:{{../id}}:stage:{{index}}">
-          <summary>{{path}} · отправлений: {{departures.length}} · {{price}}</summary>
+          <summary>{{path}} · отправлений: {{count}} · {{price}}</summary>
           <ol>{{#each departures}}<li>
             Отправление {{number}} · {{qty}} ед. · {{status}}.
             {{#unless cancelled}}Отправка: {{departure}}; прибытие: {{arrival}}.{{/unless}}{{#if recorded}} Выгружено: {{received}} ед.{{/if}}
