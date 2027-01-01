@@ -16,8 +16,8 @@
         {{#if service}}<p>{{service}}</p>{{/if}}
         {{#with target}}
           {{> "modules/fbl-skyhold/templates/buildings/metrics.hbs"}}
-          <button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
-            title="Открыть план работ" aria-label="План работ: {{label}}">План работ</button>
+          {{#if @root.card.acceptsWorkers}}<button type="button" class="fbls-button-role" data-action="v74-workforce" data-function-id="{{functionId}}"
+            title="Открыть план работ" aria-label="План работ: {{label}}">План работ</button>{{/if}}
         {{/with}}
         {{#if phaseSummary}}<p>{{phaseSummary}}</p>{{/if}}
         {{#if field}}<p>{{field}}</p>{{/if}}

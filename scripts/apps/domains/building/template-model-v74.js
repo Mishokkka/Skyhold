@@ -1,5 +1,5 @@
 import { canReadHolding, canReadWorkTarget, productionOperationFunctionId } from "../../../data/access-guard.js";
-import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
+import { inferBuildingSpecialKind, specialWindowLabel } from "../../../core/building-specials.js";
 import { formatCopperCurrency } from "../../../core/currency.js";
 import { materialGroup } from "../../../core/material-groups.js";
 import { resourceLabel } from "../../../core/resources.js";
@@ -124,7 +124,7 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
   const isGM = user?.isGM === true;
   const uniqueKind = inferBuildingSpecialKind(template);
   const instance = uniqueKind && (holding.buildings?.list ?? []).find((row) => row.lifecycle === "active"
-    && (row.templateId === templateId || inferBuildingSpecialKind(row) === uniqueKind)
+    && row.templateId === templateId && inferBuildingSpecialKind(row) === uniqueKind
     && canReadWorkTarget(holding, { sourceId: row.id, visibility: row.visibility }, user));
   const requirements = readiness(snapshot, template);
   const showPlan = buildingFieldPolicy(holding, user)?.actions
@@ -146,6 +146,7 @@ export function describeBlueprintPassportV74(snapshot, templateId) {
       ...[...targets.values()].filter((row) => !row.operationId && row.baseMinQd)
         .map((row) => `${shellRoleLabels[row.label] ?? row.label}: базовый порог ${row.baseMinQd} QD (${thresholdModeLabel(row.thresholdMode)})`)].join(" · "),
     requirements, showPlan, canPlan: Boolean(showPlan && requirements.ready), isGM, uniqueKind, uniqueBuildingId: instance?.id,
+    uniqueLabel: specialWindowLabel(uniqueKind, templateId),
     unlockLabel: template.unlocked === false ? "Открыть чертёж" : "Закрыть чертёж",
     unlockNext: template.unlocked === false,
     visibility: buildingField("visibility", template.visibility ?? "public", { options: visibilityChoices })

@@ -4,7 +4,7 @@ import { availableResourceBatchInventory } from "../../../core/resource-batches.
 import { liveLivestockResourceId, resourceLabel, storageResourceId } from "../../../core/resources.js";
 import { livestockHasSlaughterYield, livestockHeadcount } from "../../../engines/economy/livestock.js";
 import { livestockProfileForSpecies } from "../../../data/livestock.js";
-import { inferBuildingSpecialKind } from "../../../core/building-specials.js";
+import { inferBuildingSpecialKind, specialWindowLabel } from "../../../core/building-specials.js";
 import { buildingFieldPolicy } from "../building-commands/field-policy.js";
 import { batchView, productionDetails } from "./production-view-v74.js";
 import { constructionView } from "./construction-view-v74.js";
@@ -165,9 +165,13 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
   allowedTabs.push(["production", "Производство"]);
   allowedTabs.push(...editorTabs(snapshot, building));
   const selected = allowedTabs.some(([id]) => id === tab) ? tab : "overview";
+  if (selected === "overview") {
+    card.targets = card.acceptsWorkers ? card.targets.map((row) => row.idleReason === card.idleReason ? { ...row, idleReason: "" } : row) : [];
+  }
   const fields = describeInstanceFields(building, policy, { holding, user });
   const separate = (path) => fields.flatMap((group) => group.fields).filter((field) => field.path === path);
   const actions = presentBuildingActions(card.actions);
+  const uniqueKind = inferBuildingSpecialKind(building);
   const roll = actions.filter((entry) => entry.action === "roll");
   if (policy && card.project && !roll.length) roll.push({ label: "Бросок стройбригады", disabledReason: "Сначала назначьте бригаду" });
   return {
@@ -185,7 +189,7 @@ export function describeBuildingWindowV74(snapshot, buildingId, tab = "overview"
     native: nativeEditor(snapshot, building, selected, draft),
     fields, editType: policy?.gmInstance ? "gm-building-modify" : "instance-edit",
     repairHint: !user?.isGM && building.lifecycle === "active" && building.condition !== "intact" && !building.repair?.active,
-    canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind: inferBuildingSpecialKind(building),
+    canDescribe: Boolean(policy && !policy.gmInstance), uniqueKind, uniqueLabel: specialWindowLabel(uniqueKind, building.templateId),
     actions: actions.filter((entry) => entry.action !== "roll"),
     canDiscardHerd: operations.some((op) => op.kind === "livestock" && (op.herd.adults || op.herd.young.length)),
     crewId: card.actions.some(({ action }) => action === "roll") ? building.constructionCrewId : undefined

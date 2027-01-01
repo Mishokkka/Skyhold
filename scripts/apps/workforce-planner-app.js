@@ -13,7 +13,7 @@ import { workforceBuildingRequirement, workforceTaskGroups } from "./domains/wor
 import { buildWorkforceCommand, workforceCommandProblem } from "../data/workforce-socket.js";
 import { RenderSchedulerMixin, requestFocusAwareRender } from "./common/render-scheduler.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
-import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
+import { raiseApplicationWindow, restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { getSkyholdDomainOwner, requestSkyholdAppRender } from "./registry.js";
 import { buildingBaseUpkeepMonthlyCopper } from "../engines/production/finance.js";
@@ -39,10 +39,13 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     if (isNew) { app = new this({ holdingId: id }); this.instances.set(id, app); }
     const resolvedTargetKey = targetKey || (sourceId && functionId ? workAllocationTargetKey(sourceId, functionId) : "");
     if (personId) { app.view = "people"; app.personId = personId; }
-    if (resolvedTargetKey) { app.view = "tasks"; app.targetKey = resolvedTargetKey; }
+    if (resolvedTargetKey) {
+      Object.assign(app, { view: "tasks", targetKey: resolvedTargetKey, query: "", filter: "all",
+        candidatePage: 0, candidateQuery: "", candidateFilter: "free", revealTask: true });
+    }
     app.returnTo = typeof returnTo === "function" ? returnTo : null;
-    app.render({ force: true, focus: true }).catch((error) => {
-      if (isNew && this.instances.get(id) === app) this.instances.delete(id);
+    app.render({ force: true, focus: true }).then(() => app.rendered && raiseApplicationWindow(app)).catch((error) => {
+      if (isNew && !app.rendered && this.instances.get(id) === app) this.instances.delete(id);
       console.error("FBL Skyhold | Failed to open workforce planner", error);
       globalThis.ui?.notifications?.error?.("Не удалось открыть план работ.");
     });
@@ -192,12 +195,17 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
     }
     this.groups = workforceTaskGroups(model);
     for (const group of this.groups) for (const task of group.allTasks) {
+      task.active = task.key === this.targetKey;
       task.requirement = workforceBuildingRequirement(task.building, group.allTasks, task.functionId);
     }
     this._model = model;
     const visibleIds = new Set(model.people.map((row) => row.id));
     for (const id of this.selected) if (!visibleIds.has(id)) this.selected.delete(id);
     const matching = this._rows(model), pages = Math.max(1, Math.ceil(matching.length / 25));
+    if (this.revealTask && this.view === "tasks") {
+      const index = matching.findIndex((group) => group.tasks.some((row) => row.key === this.targetKey));
+      this.page = Math.floor(Math.max(0, index) / 25);
+    }
     this.page = Math.min(this.page, pages - 1); this.matchingIds = this.view === "people" ? matching.map((row) => row.id) : [];
     const rows = matching.slice(this.page * 25, this.page * 25 + 25).map((row) => ({ ...row, selected: this.selected.has(row.id),
       active: this.view === "tasks" ? row.allTasks.some((task) => task.key === this.targetKey) : row.id === this.personId,
@@ -342,6 +350,12 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
       this.setPosition({ width, height });
     } else this._bindWindowFrameSync(this.element);
     this.disclosures.bind(this.element);
+    if (this.revealTask && context.tasksView) {
+      this.revealTask = false;
+      const group = this.element.querySelector(".fbls-workforce-building.is-active");
+      if (group?.tagName === "DETAILS") group.open = true;
+      (group?.querySelector(".fbls-workforce-line.is-active") ?? group)?.scrollIntoView?.({ block: "nearest" });
+    }
     const updateField = (event) => {
       const field = event.target.closest("[data-workforce-field]"), kind = field?.dataset.workforceField;
       if (!kind) return;

@@ -481,9 +481,48 @@ try {
         for (const user of [gmUser, playerUser]) {
           game.user = user;
           const careWindow = new SkyholdWorkforcePlanner({ holdingId: activeHolding.id });
-          careWindow.targetKey = "cows::livestock:herd";
-          careContext = await careWindow._prepareContext({});
-          assert.deepEqual(careContext.dailyPlan.map(row => row.day), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+          Object.assign(careWindow, { view: "people", query: "missing", filter: "free", page: 5, candidatePage: 3 });
+          const scrolled = [];
+          const activeLine = { scrollIntoView: (opts) => scrolled.push(opts) };
+          const activeGroup = { tagName: "DETAILS", open: false, dataset: { fblsDisclosure: "workforce-building:cows" },
+            addEventListener() {}, querySelector: (sel) => sel === ".fbls-workforce-line.is-active" ? activeLine : null };
+          careWindow.disclosures.states.set("workforce-building:cows", false);
+          const plannerFrame = {
+            ...careWindow.element,
+            isConnected: true,
+            style: { zIndex: "100" },
+            closest: () => plannerFrame,
+            querySelectorAll: (sel) => sel.includes("data-fbls-disclosure") ? [activeGroup] : [],
+            querySelector: (sel) => sel === ".fbls-workforce-building.is-active" ? activeGroup : null
+          };
+          const callerFrame = { isConnected: true, style: { zIndex: "104" }, closest: () => callerFrame };
+          careWindow.element = plannerFrame;
+          careWindow.minimized = true;
+          let maximized = 0;
+          let foundryMaxZ = 101;
+          careWindow.maximize = async () => { maximized += 1; careWindow.minimized = false; };
+          careWindow.bringToFront = () => { plannerFrame.style.zIndex = String(++foundryMaxZ); };
+          const prevDoc = globalThis.document;
+          globalThis.document = { querySelectorAll: () => [plannerFrame, callerFrame] };
+          try {
+            SkyholdWorkforcePlanner.instances.set(activeHolding.id, careWindow);
+            SkyholdWorkforcePlanner.open({ holdingId: activeHolding.id, sourceId: "cows", functionId: "livestock:herd" });
+            await new Promise(resolve => setImmediate(resolve));
+            SkyholdWorkforcePlanner.instances.delete(activeHolding.id);
+            assert.equal(maximized, 1, "reopening a minimized planner must restore it");
+            assert.ok(Number(plannerFrame.style.zIndex) > Number(callerFrame.style.zIndex),
+              "reopening the planner from a raised building window must bring it above the caller frame");
+            careContext = await careWindow._prepareContext({});
+            assert.ok(careContext.rows.some(row => row.active && row.tasks.some(task => task.active)));
+            assert.equal(careContext.filters.find(row => row.selected).value, "all");
+            assert.deepEqual(careContext.dailyPlan.map(row => row.day), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+            await careWindow._onRender(careContext, {});
+            assert.equal(activeGroup.open, true, "revealTask must expand a previously collapsed active building group");
+            assert.equal(scrolled.length, 1, "revealTask must scroll the active task line into view");
+          } finally {
+            if (prevDoc === undefined) delete globalThis.document;
+            else globalThis.document = prevDoc;
+          }
         }
       } finally { activeHolding = previousHolding; game.user = previousUser; }
       const dailyHtml = tpl({ ...baseCtx, rail: true, tasksView: true, task: careContext.task, dailyPlan: careContext.dailyPlan,

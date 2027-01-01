@@ -107,6 +107,14 @@ export function bringWindowFrameToFront(frame = null) {
   return true;
 }
 
+export async function raiseApplicationWindow(app) {
+  if (app.minimized) await app.maximize?.();
+  const frame = app._getWindowFrameElement?.() ?? windowFrameForElement(app.element) ?? app.element;
+  app.bringToFront?.();
+  if (frame) rememberProtectedSkyholdWindow(frame);
+  if (!focusApplicationContent(app, { options: { focus: true } })) bringWindowFrameToFront(frame);
+}
+
 export function focusApplicationContent(app, {
   root = app?.element,
   options = {},

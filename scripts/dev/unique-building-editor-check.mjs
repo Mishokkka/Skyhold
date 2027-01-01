@@ -16,9 +16,18 @@ import { getSkyholdDomainOwner, getSkyholdManager, registerSkyholdAppClass } fro
 const previous = Object.fromEntries(["foundry", "game", "ui", "Handlebars"].map(key => [key, globalThis[key]]));
 const original = { get: SkyholdData.get, view: SkyholdData.view, transaction: SkyholdData.transaction };
 const rendered = [];
+let failNextRender = false;
 class Application {
   async _prepareContext() { return {}; }
-  render() { rendered.push(this); return Promise.resolve(this); }
+  async render() {
+    rendered.push(this);
+    if (failNextRender) {
+      failNextRender = false;
+      throw new Error("test template failure");
+    }
+    this.rendered = true;
+    return this;
+  }
 }
 
 try {
@@ -126,10 +135,60 @@ try {
   }
 
   // 2. Real unique-building factory opens the right subclasses for placed instances.
+  const shopOptions = { holdingId: holding.id, buildingId: "audit-fasti" };
+  const logError = console.error, notifyError = globalThis.ui.notifications.error;
+  const failures = [], notices = [];
+  try {
+    console.error = (_, error) => failures.push(error);
+    globalThis.ui.notifications.error = message => notices.push(message);
+    failNextRender = true;
+    const failed = openUniqueBuilding(shopOptions);
+    assert.equal(openUniqueBuilding(shopOptions), failed, "a second click during opening must not duplicate the window");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(SkyholdFastiShopApp.instances.has(failed), false, "failed initial render must not block reopening");
+    assert.equal(failures[0]?.message, "test template failure");
+    assert.equal(notices.length, 1);
+  } finally {
+    console.error = logError;
+    globalThis.ui.notifications.error = notifyError;
+  }
   const openedFasti = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-fasti" });
+  assert.equal(rendered.at(-1), openedFasti);
+  assert.equal(openedFasti.rendered, true, "the next click must retry rendering");
   assert.ok(openedFasti instanceof SkyholdFastiShopApp, "factory must open SkyholdFastiShopApp for fasti-shop");
   const app = openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance" });
   assert.ok(app instanceof SkyholdMedicalBuildingApp, "factory must open SkyholdMedicalBuildingApp for medical");
+  const originalReturn = app.returnTo;
+  const previousDocument = globalThis.document;
+  try {
+    const makeFrame = (zIndex) => {
+      const frame = { isConnected: true, style: { zIndex: String(zIndex) }, closest: () => frame };
+      return frame;
+    };
+    const uniqueFrame = makeFrame(100);
+    const settingsFrame = makeFrame(104);
+    globalThis.document = { querySelectorAll: () => [uniqueFrame, settingsFrame] };
+    app.element = uniqueFrame;
+    app.minimized = true;
+    let maximized = 0;
+    let foundryMaxZ = 101;
+    app.maximize = async () => { maximized += 1; app.minimized = false; };
+    app.bringToFront = () => { uniqueFrame.style.zIndex = String(++foundryMaxZ); };
+    assert.equal(openUniqueBuilding({ holdingId: holding.id, buildingId: "audit-instance", returnTo: () => {} }), app,
+      "reopening the same building must preserve the open editor");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(maximized, 1, "reopening a minimized unique window must restore it");
+    assert.ok(Number(uniqueFrame.style.zIndex) > Number(settingsFrame.style.zIndex),
+      "reopening a unique window from BuildingWindowV74 must raise its frame above bringWindowFrameToFront z-index");
+    assert.equal(app.returnTo, originalReturn, "raising a parent from its own settings must not create a return cycle");
+  } finally {
+    app.element = undefined;
+    app.minimized = false;
+    delete app.maximize;
+    delete app.bringToFront;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
   app.requestRender = () => null;
 
   const { SkyholdApp } = await import("../apps/skyhold-app.js");

@@ -1,6 +1,7 @@
 export const SPECIAL_BUILDING_KINDS = {
   medical: {
     key: "medical",
+    windowLabel: "Лазарет",
     label: "Лазарет / лечебное здание",
     icon: "fa-solid fa-kit-medical",
     cssClass: "medical-building",
@@ -14,6 +15,7 @@ export const SPECIAL_BUILDING_KINDS = {
   },
   "fasti-shop": {
     key: "fasti-shop",
+    windowLabel: "Лавка Фасти",
     label: "Лавка редкостей Фасти ди Ото",
     icon: "fa-solid fa-book-sparkles",
     cssClass: "fasti-shop-building",
@@ -34,6 +36,10 @@ export function inferBuildingSpecialKind(building = {}) {
   if ([building?.id, building?.templateId].some((id) => medicalIds.has(String(id ?? "").toLowerCase()))) return "medical";
   if (["medical", "лечебное", "лечебное здание"].includes(String(building?.type ?? "").trim().toLowerCase())) return "medical";
   return "";
+}
+
+export function specialWindowLabel(kind, templateId) {
+  return kind === "medical" && templateId === "hospital" ? "Больница" : SPECIAL_BUILDING_KINDS[kind]?.windowLabel;
 }
 
 export function isMedicalBuilding(building = {}) {
