@@ -130,6 +130,12 @@ export function checkStorageCharacterization() {
   assert.equal(normalizeResourceRow({ resourceId: "wood", qty: 1.8 }).qty, 1, "resource storage normalization must floor positive quantities");
   assert.equal(normalizeStorageItemRow({ id: "fractional-item", qty: 1.8 })?.qty, 1, "item storage normalization must floor positive quantities");
   assert.equal(normalizeStorageLogRow({ id: "fractional-log", qty: -1.8 })?.qty, -1, "signed storage logs must truncate toward zero");
+  const historical = normalizeStorageLogRow({ laputaDateText: "", holdingDateText: "Day 3", at: "2025-01-03T00:00:00Z" });
+  assert.equal(historical.laputaDateText, "Day 3");
+  assert.equal(historical.ts, "2025-01-03T00:00:00Z");
+  const dated = { gm: { calendaria: { lastDateText: "", lastDateKey: "Day 5" } } };
+  storage._appendStorageLog(dated, [{ kind: "note" }, { kind: "note", laputaDateText: "", holdingDateText: "Day 4" }]);
+  assert.deepEqual(dated.storage.log.map(row => row.laputaDateText), ["Day 5", "Day 4"]);
   assert.equal(storage._storageUnitLoad({ resourceId: "wood", name: "Wood", load: 99, weight: 99 }), woodLoad, "known resources must ignore stale row load and weight");
   assert.equal(storage._storageRowLoad({ resourceId: "wood", qty: 1.8 }), woodLoad, "catalog-aware storage capacity must floor row quantities before applying unit load");
   assert.equal(storage._storageUnitLoad({ resourceId: "custom", name: "Неизвестный ресурс", load: 0, weight: 0 }), 1, "custom resources must use the one-load default");

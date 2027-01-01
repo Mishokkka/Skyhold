@@ -5,7 +5,7 @@
   </header>
   <nav class="fbls-storage-room-tabs" aria-label="Хранилища">
     {{#each storageContext.resourceRooms}}
-      <button type="button" class="fbls-storage-room-tab {{fillClass}} {{#if active}}active{{/if}} {{#unless available}}inactive{{/unless}}" data-action="storage-room-tab" data-room-id="{{id}}" data-fbls-tooltip="{{label}} · {{fillTitle}}">
+      <button type="button" class="fbls-storage-room-tab {{fillClass}} {{#if active}}active{{/if}} {{#unless available}}inactive{{/unless}}" data-action="storage-room-tab" data-room-id="{{id}}" aria-label="{{label}} · позиций на вкладке: {{itemCount}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}" data-fbls-tooltip="{{label}} · {{fillTitle}}">
         <span class="fbls-storage-room-tab-main"><span class="fbls-storage-room-tab-icon">{{#if img}}<img src="{{img}}" alt="" data-fbls-image-fallback /><i class="{{icon}}" data-fbls-image-fallback-icon hidden></i>{{else}}<i class="{{icon}}"></i>{{/if}}</span><span>{{label}}</span><b>{{itemCount}}</b></span>
         {{#unless unlimited}}<span class="fbls-storage-room-meter"><span style="width: {{fillPercent}}%;"></span></span>{{/unless}}
       </button>

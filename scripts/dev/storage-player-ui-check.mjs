@@ -5,6 +5,7 @@ import { stableDataHash } from "../data/storage-commit.js";
 import { deleteCollectionRow } from "../data/collection-operations.js";
 import { mergeHoldingDefaults } from "../data/normalizers.js";
 import { FinanceStorageDomain } from "../apps/domains/finance/storage-domain.js";
+import { FinanceTreasuryDomain } from "../apps/domains/finance/treasury-domain.js";
 import { prepareMarketOutboundContext } from "../apps/market/outbound-context.js";
 import { normalizeStorageItemRow } from "../data/normalizers/storage.js";
 import { normalizeStorageRoomId } from "../engines/storage/capacity.js";
@@ -291,6 +292,8 @@ assert.deepEqual(data, afterOtherEdit, "an absolute edit in a stale field must n
   manager._confirmAction = async () => true;
   await manager._onClearStorageLog(eventFor(control()));
   assert.equal(data.holdings[0].storage.log.length, 0);
+  manager._confirmAction = async () => assert.fail("empty history must not prompt or write");
+  await manager._onClearStorageLog(eventFor(control()));
   assert.ok(data.holdings[1].storage.log.some(entry => entry.id === logEntry.id), "clear log acts only on the rendered holding");
 
   const shown = [];
@@ -622,10 +625,30 @@ const privateItem = normalizeStorageItemRow({ id: "private-item", name: "Тай�
 assert.equal(normalizeStorageItemRow(privateItem).visibility, "gm");
 privateWarehouse.storage.items.unshift(privateItem);
 privateWarehouse.storage.resources.unshift({ ...wood, id: "private-wood", visibility: "gm", forSale: true });
+const saleHolding = structuredClone(privateWarehouse);
+saleHolding.storage.items = saleHolding.storage.items.map(item => ({ ...item, forSale: true, qty: 2 }));
+saleHolding.storage.items.push({ id: "visible", roomId: "outdoors", itemData: { system: { quantity: 3 } }, forSale: true });
+saleHolding.storage.resources.push({ id: "legacy-money", resourceId: "money", qty: 100, forSale: true });
+const navigation = { ...manager, storageSearchQuery: "visible" };
+navigation._onStorageSearchResult({
+  preventDefault() {}, stopPropagation() {},
+  currentTarget: { dataset: { storageSubtab: "items", roomId: "outdoors", storageTargetId: "visible" } }
+});
+assert.equal(navigation.storageSearchQuery, "");
+assert.deepEqual(navigation._pendingStorageSearchTarget, { type: "items", id: "visible" });
+const totals = { salaryMonth: 0, upkeepMonth: 0, incomeTenDay: 0 };
 for (const isGM of [true, false]) {
   game.user.isGM = isGM;
+  const summary = FinanceTreasuryDomain._financeSummary.call(manager, saleHolding, totals);
+  assert.deepEqual([summary.saleResourceLots, summary.saleItemLots, summary.saleStockCopper],
+    isGM ? [3, 3, 25] : [1, 1, 9], "sale totals must exclude private rows and hidden rooms for players");
   manager.activeStorageTab = "resources";
   const filtered = manager._storageContext(privateWarehouse, true, "outdoors");
+  assert.equal(filtered.resourceRooms.find(room => room.active).itemCount, filtered.activeRoomCount, "room count must match the resource list");
+  manager.activeStorageTab = "items";
+  const itemsTab = manager._storageContext(saleHolding, true, "outdoors");
+  assert.equal(JSON.stringify(itemsTab.searchRows).includes("legacy-money"), false);
+  assert.equal(itemsTab.resourceRooms.find(room => room.active).itemCount, isGM ? 2 : 1, "count visible item rows, not resource rows or units");
   manager.activeStorageTab = "log";
   assert.equal(filtered.visibleCount, isGM ? 3 : 1);
   assert.equal(filtered.itemCount, isGM ? 2 : 0);
@@ -639,6 +662,7 @@ for (const isGM of [true, false]) {
   const accounting = manager._storageContext(warehouse, true, "hidden");
   manager.activeStorageTab = "log";
   assert.equal(accounting.visibleCount, context.visibleCount);
+  assert.equal(accounting.activeRoomId, context.activeRoomId);
   assert.equal(accounting.itemCount, context.itemCount);
   assert.equal(context.visibleCount, isGM ? 2 : 1);
   assert.equal(context.itemCount, isGM ? 1 : 0);
@@ -676,6 +700,7 @@ const rooms = [{ id: "outdoors", label: "Открытый склад", available
   { id: "hidden", label: "Тайная кладовая", available: true, free: 10 }];
 manager._storageRooms = () => rooms;
 const overflowHolding = structuredClone(warehouse);
+overflowHolding.gm.calendaria = { lastDateText: "Сегодня" };
 const manual = manager._applyManualStorageChange(overflowHolding, { resourceId: "wood", qty: 2, roomId: "hidden",
   note: "Получено за день", operationId: "manual-overflow" });
 assert.equal(manual.ok, true);
@@ -689,6 +714,7 @@ for (const isGM of [true, false]) {
   assert.equal(entry.note.includes("Тайная кладовая"), isGM, "an overflow note must not disclose the intended hidden room");
   const collected = manager._storageLogRows(overflowHolding, rooms).find(row => row.operationId === "collect-overflow");
   assert.equal(collected.qty, 1);
+  assert.equal(collected.laputaDateText, "", "undated history must not inherit the current settlement date");
   assert.match(collected.note, /Ручной сбор, переполнение/);
   assert.equal(collected.note.includes("Тайная кладовая"), isGM, "manual collection uses a comma in the legacy overflow note");
 }

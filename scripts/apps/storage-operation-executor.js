@@ -1,3 +1,4 @@
+import { storageLogDate } from "../data/storage-log.js";
 import { SkyholdData } from "../data/store.js";
 import { AssignmentDomain } from "./domains/assignment-domain.js";
 import { BuildingDomain } from "./domains/building-domain.js";
@@ -295,8 +296,9 @@ export function createStorageOperationExecutor({
             name: "Деньги",
             qty: -amount,
             source: "Лавка Фасти ди Ото",
+            laputaDateText: storageLogDate(holding),
             note: `Вклад ${requester.name ?? ""}`.trim(),
-            at: new Date().toISOString()
+            ts: new Date().toISOString()
           });
           applied = {
             ok: true,

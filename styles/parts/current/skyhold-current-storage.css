@@ -206,7 +206,10 @@
 
 .fbl-skyhold .fbls-storage-resource-main,
 .fbl-skyhold .fbls-storage-item-main {
-  grid-area: main; display: grid; grid-template-columns: 1.35rem 1.75rem minmax(0, 1fr); gap: 0.3rem; align-items: center; min-width: 0;
+  grid-area: main; display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: 0.3rem; align-items: center; min-width: 0;
+}
+.fbl-skyhold :is(.fbls-storage-resource-main, .fbls-storage-item-main):has(> .fbls-storage-batch-pick) {
+  grid-template-columns: 1.35rem 1.75rem minmax(0, 1fr);
 }
 .fbl-skyhold .fbls-storage-batch-pick { display: grid; place-items: center; width: 1.35rem; min-width: 1.35rem; height: var(--fbls-control-height); min-height: var(--fbls-control-height); margin: 0; cursor: pointer; }
 .fbl-skyhold .fbls-storage-batch-pick input[type="checkbox"] { --fbls-check-size: 1rem; }
@@ -319,6 +322,7 @@
 .fbl-skyhold .fbls-accounting-kpi-row > div,
 .fbl-skyhold .fbls-accounting-grid.compact > div,
 .fbl-skyhold .fbls-accounting-ledger > div {
+  min-width: 0; overflow-wrap: anywhere;
   padding: 0.42rem 0.5rem; border: 1px solid var(--fbls-border); border-radius: 7px; background: var(--fbls-surface-soft);
 }
 .fbl-skyhold .fbls-accounting-kpi-row span,
@@ -337,21 +341,25 @@
 .fbl-skyhold .fbls-storage-log-row time { display: grid; gap: 0.12rem; line-height: 1.1; }
 .fbl-skyhold .fbls-storage-log-row time em { color: var(--fbls-accent); font-size: 0.78em; font-style: normal; }
 
+@container fbls-storage (max-width: 920px) {
+  .fbl-skyhold .fbls-storage-tabs-row.treasury-row { grid-template-columns: 1fr; }
+  .fbl-skyhold .fbls-storage-money-counter.treasury { flex-wrap: wrap; justify-content: flex-start; }
+}
+
 @container fbls-storage (max-width: 720px) {
   .fbl-skyhold .fbls-storage-commandbar { position: static; }
-  .fbl-skyhold .fbls-storage-tabs-row.treasury-row { grid-template-columns: 1fr; }
-  .fbl-skyhold .fbls-storage-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fbl-skyhold .fbls-storage-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fbl-skyhold .fbls-storage-tab { justify-content: center; }
   .fbl-skyhold .fbls-storage-tab b { display: none; }
-  .fbl-skyhold .fbls-storage-money-counter.treasury { flex-wrap: wrap; justify-content: flex-start; }
   .fbl-skyhold .fbls-storage-room-strip { grid-template-columns: 1fr; }
   .fbl-skyhold .fbls-storage-room-strip .strip-extra { justify-content: flex-start; }
   .fbl-skyhold .fbls-storage-workspace,
   .fbl-skyhold .fbls-storage-workspace.room-rail-collapsed { grid-template-columns: 2.75rem minmax(0, 1fr); }
   .fbl-skyhold .fbls-storage-room-rail { position: sticky; max-height: calc(100vh - 12rem); }
-  .fbl-skyhold .fbls-storage-room-rail > header > span,
-  .fbl-skyhold .fbls-storage-room-rail > header > b,
-  .fbl-skyhold .fbls-storage-room-tab-main > span,
+  .fbl-skyhold .fbls-storage-room-tab { place-items: center; min-height: 2.15rem; padding: 0.25rem; }
+  .fbl-skyhold .fbls-storage-room-tab-main { display: grid; grid-template-columns: 1fr; place-items: center; width: 100%; }
+  .fbl-skyhold .fbls-storage-room-rail > header,
+  .fbl-skyhold .fbls-storage-room-tab-main > span:not(.fbls-storage-room-tab-icon),
   .fbl-skyhold .fbls-storage-room-tab-main > b,
   .fbl-skyhold .fbls-storage-room-meter { display: none; }
 }

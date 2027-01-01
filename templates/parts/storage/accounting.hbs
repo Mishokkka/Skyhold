@@ -1,12 +1,12 @@
         {{#if activeStorage.accounting}}
           <div data-fbls-tab-panel="storage" class="fbls-storage-accounting-layout modernized">
-            <article class="fbls-card fbls-accounting-card modern summary">
+            <article class="fbls-card fbls-accounting-card modern summary fbls-accounting-wide">
               <h2><i class="fa-solid fa-scale-balanced"></i> Бухгалтерия</h2>
               <div class="fbls-accounting-kpi-row">
                 <div><span>Казна</span><strong>{{finance.treasuryText}}</strong></div>
-                <div><span>Итог / 30 дней</span><strong class="{{finance.monthlyNetClass}}">{{finance.monthlyNetText}}</strong></div>
-                <div><span>Запас хода</span><strong>{{finance.runwayText}}</strong></div>
-                <div><span>Товар к продаже</span><strong>{{finance.saleStockText}}</strong></div>
+                <div><span>Прогноз за 30 дней</span><strong class="{{finance.monthlyNetClass}}">{{finance.monthlyNetText}}</strong></div>
+                <div><span>Казны хватит на</span><strong>{{finance.runwayText}}</strong></div>
+                <div><span>Стоимость товаров к продаже</span><strong>{{finance.saleStockText}}</strong></div>
               </div>
             </article>
 
@@ -25,8 +25,8 @@
               <div class="fbls-accounting-grid compact">
                 <div><span>Доход / 10 дней</span><strong>{{finance.incomeTenDayText}}</strong></div>
                 <div><span>Доход / 30 дней</span><strong>{{finance.incomeMonthText}}</strong></div>
-                <div><span>Ресурсов к продаже</span><strong>{{finance.saleResourceLots}}</strong></div>
-                <div><span>Предметов к продаже</span><strong>{{finance.saleItemLots}}</strong></div>
+                <div><span>Позиций ресурсов к продаже</span><strong>{{finance.saleResourceLots}}</strong></div>
+                <div><span>Позиций предметов к продаже</span><strong>{{finance.saleItemLots}}</strong></div>
               </div>
             </article>
 
@@ -41,7 +41,7 @@
             </article>
 
             <article class="fbls-card fbls-accounting-card modern fbls-accounting-wide">
-              <h3>Главные статьи</h3>
+              <h3>Прогноз доходов и расходов за 30 дней</h3>
               {{#if finance.hasLedgerRows}}
                 <div class="fbls-accounting-ledger">
                   {{#each finance.ledgerRows}}
@@ -51,7 +51,7 @@
               {{else}}
                 <p class="fbls-muted-text">Пока нет денежных статей.</p>
               {{/if}}
-              <p class="fbls-muted-text">Это прогноз. Он не списывает монеты сам, но показывает, сколько поселение сжигает или зарабатывает за месяц.</p>
+              <p class="fbls-muted-text">Из дохода вычтены зарплата и содержание зданий. Стоимость товаров к продаже в прогноз не входит.</p>
             </article>
 
             {{#if finance.controls.hasRows}}
@@ -68,7 +68,7 @@
                       <strong>{{outstandingText}}</strong>
                       <small>{{recipientLabel}}: <code title="{{recipientId}}">{{recipientId}}</code></small>
                       <small>id долга: <code title="{{id}}">{{id}}</code></small>
-                      {{#if ../canManage}}
+                      {{#if ../finance.controls.canManage}}
                         <div class="fbls-action-group">
                           {{#if canTransfer}}
                             <button type="button" data-action="resolve-finance-orphan" data-mode="transfer" data-obligation-id="{{id}}" title="Передать этот точный долг другому получателю">

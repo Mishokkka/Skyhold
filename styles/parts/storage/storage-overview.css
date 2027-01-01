@@ -29,6 +29,7 @@
 }
 .fbls-storage-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.55rem;
@@ -48,6 +49,7 @@
   padding: 0.34rem 0.45rem;
   font-size: var(--fbls-type-compact-sm);
 }
+.fbls-storage-log-row > * { min-width: 0; overflow-wrap: anywhere; }
 .fbls-storage-log-row time,
 .fbls-storage-log-row .kind,
 .fbls-storage-log-row .source,
