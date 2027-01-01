@@ -1,3 +1,4 @@
+import { escapeHtml } from "../utils/html.js";
 import { dispatchDelegatedAction } from "./common/delegated-events.js";
 
 import { MODULE_ID } from "../data/constants.js";
@@ -583,7 +584,8 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       const amount = await foundryDialogV2().prompt({
         classes: ["fbl-skyhold"],
         window: { title: "Казна" },
-        content: `<label class="fbls-field"><span>Новая сумма в медных монетах (ММ)</span>
+        content: `<p>Поселение «${escapeHtml(holding.name)}». Новая сумма заменит весь остаток казны.</p>
+          <label class="fbls-field"><span>Новая сумма в медных монетах (ММ)</span>
           <input class="fbls-control" type="number" name="treasury" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" value="${expectedCopper}" required autofocus></label>`,
         ok: { label: "Установить сумму", callback: (_event, button) => button.form.elements.treasury.valueAsNumber },
         rejectClose: false

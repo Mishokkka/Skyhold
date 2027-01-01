@@ -42,8 +42,8 @@ export function prepareBankComparison({ data, holding, model, state, canTransact
   }
   if (state.availableOnly) rows = rows.filter((row) => row.eligible);
   rows.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (state.sort === "rate" ? deposit ? b.rate - a.rate : a.rate - b.rate : deposit ? b.value - a.value : a.value - b.value) || a.bankName.localeCompare(b.bankName));
-  const selected = rows.find((row) => row.key === state.selected) ?? rows[0];
   const page = bankPage(rows, state.page);
+  const selected = page.rows.find((row) => row.key === state.selected) ?? page.rows[0];
   return { ...page, rows: page.rows.map((row) => ({ ...row, selected: row.key === selected?.key })), selected,
     invalidInput: valid ? "" : "Укажите целую сумму от 1 до 100 000 000 ММ и срок от 1 до 2400 дней.", deposit };
 }
@@ -62,8 +62,8 @@ export function prepareBankContracts({ holding, data = null, model = null, state
       statusText: history ? "Закрыт" : row.kind === "storage" ? "В любой момент" : row.status === "overdue" ? "Просрочен" : row.status === "matured" ? "Срок завершён" : `Осталось ${Math.max(0, (row.termDays * 4 - row.elapsedQd) / 4)} дн.`
     };
   });
-  const selected = rows.find((row) => row.id === state.contractId) ?? rows[0];
   const page = bankPage(rows, state.contractPage);
+  const selected = page.rows.find((row) => row.id === state.contractId) ?? page.rows[0];
   let payment;
   if (selected && !history) {
     const amount = state.contractId === selected.id && state.payment !== null ? state.payment : deposits ? selected.principalCopper : bankLoanBalance(selected);
@@ -78,10 +78,11 @@ export function prepareBankContracts({ holding, data = null, model = null, state
     cumulativeText: money(deposits ? selected.withdrawnCopper : selected.paidCopper), daysText: selected.kind === "storage" ? "Свободный срок" : `${selected.termDays} дн.` } : null;
   return { ...page, rows: page.rows.map((row) => ({ ...row, selected: row.id === selected?.id })), payment, archived, deposits, history };
 }
+export const BANK_EDITOR_PAGE_SIZE = 8;
 export function bankEditorContext(banks, state) {
   const filtered = banks.filter((bank) => bank.name.toLocaleLowerCase().includes((state.editorQuery ?? "").toLocaleLowerCase()));
-  const bank = banks.find((row) => row.id === state.editorId) ?? filtered[0];
-  const page = bankPage(filtered, state.editorPage, 8);
+  const page = bankPage(filtered, state.editorPage, BANK_EDITOR_PAGE_SIZE);
+  const bank = page.rows.find((row) => row.id === state.editorId) ?? page.rows[0];
   const fields = (row, deposits) => [
     { key: "annualRateBps", label: "Годовая ставка, %", min: 0, max: 100, step: 0.01, value: row.annualRateBps / 100, percent: true },
     { key: "termDays", label: "Срок, дни", min: 1, max: 2400, step: 1, value: row.termDays },

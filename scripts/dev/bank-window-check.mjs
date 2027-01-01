@@ -27,6 +27,53 @@ const action = (app, name, values = {}) => app._action(event, { dataset: { actio
 const app = new SkyholdBankApp({ holdingId: "village" });
 let renders = 0; app.requestRender = () => { renders++; };
 const before = JSON.stringify(data);
+{
+  const saved = data;
+  data = structuredClone(saved);
+  data.catalog.banks = Array.from({ length: 12 }, (_, i) => ({ ...structuredClone(BANK_PRESETS[0]), id: `test-${i}`, name: `Bank ${i}` }));
+  const paged = new SkyholdBankApp({ holdingId: "village" });
+  paged.requestRender = () => {};
+  const first = await paged._prepareContext({});
+  assert.ok(first.comparison.next);
+  await action(paged, "bank-review");
+  await action(paged, "bank-page", { delta: "1" });
+  const second = await paged._prepareContext({});
+  assert.ok(second.comparison.rows.some(row => row.selected));
+  assert.equal(second.confirmation, null);
+  const handlers = {};
+  paged.element = { ownerDocument: {}, querySelectorAll: () => [], querySelector: () => null, addEventListener(name, fn) { handlers[name] = fn; } };
+  await paged._onRender({}, {});
+  handlers.input({ target: { dataset: { bankViewField: "amount" }, type: "number", value: "700", closest() { return this; } } });
+  assert.equal(paged._bankViewState.page, 1);
+  await action(paged, "bank-review");
+  assert.equal(paged._confirmation.operation.bankId, second.comparison.selected.bankId);
+  await action(paged, "bank-cancel");
+  paged._bankViewState.query = "Bank 0";
+  assert.throws(() => paged._review(), /Список предложений изменился/);
+  assert.equal(paged._confirmation, null);
+  data.holdings[0].special.banking = { deposits: Array.from({ length: 11 }, (_, i) => ({
+    id: `deposit-${i}`, kind: "storage", status: "active", principalCopper: 500, annualRateBps: 0
+  })) };
+  Object.assign(paged._bankViewState, { tab: "contracts", contractKind: "deposits", contractId: "deposit-0", payment: 123 });
+  await action(paged, "bank-page", { scope: "contracts", delta: "1" });
+  const payment = (await paged._prepareContext({})).contracts.payment;
+  assert.equal(payment.operation.depositId, "deposit-10");
+  assert.equal(payment.operation.amountCopper, 500, "do not carry a payment across contracts");
+  await action(paged, "bank-tab", { tab: "admin" });
+  await paged._prepareContext({});
+  await action(paged, "bank-page", { scope: "editor", delta: "1" });
+  assert.equal((await paged._prepareContext({})).editor.bank.id, "test-8");
+  Object.assign(paged._bankViewState, { editorPage: 0, editorQuery: "Bank 3" });
+  assert.equal((await paged._prepareContext({})).editor.bank.id, "test-3");
+  paged._bankViewState.editorQuery = "absent";
+  assert.equal((await paged._prepareContext({})).editor.bank, null);
+  await action(paged, "bank-add");
+  const created = (await paged._prepareContext({})).editor;
+  assert.equal(created.bank.id, paged._draftBanks.at(-1).id);
+  assert.ok(created.rows.some(row => row.selected));
+  assert.equal(writes, 0);
+  data = saved;
+}
 let context = await app._prepareContext({});
 assert.equal(JSON.stringify(data), before, "opening the window is read-only");
 assert.equal(context.comparison.selected.principal, 1011);

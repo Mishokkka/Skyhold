@@ -5,7 +5,7 @@ import { holdingPermissionContext } from "../data/holding-permissions.js";
 import { BANK_PRESETS, bankCatalog, normalizeBank, validateBankCatalog } from "../data/banks.js";
 import { bankState, bankTermsToken, prepareBankingModel, bankLoanBalance, resolveBankContractLabels } from "../engines/economy/banking.js";
 import { depositInterestAtTerm } from "../engines/economy/bank-deposits.js";
-import { prepareBankComparison, prepareBankContracts, bankEditorContext } from "./domains/finance/bank-context.js";
+import { prepareBankComparison, prepareBankContracts, bankEditorContext, BANK_EDITOR_PAGE_SIZE } from "./domains/finance/bank-context.js";
 import { stableDataHash } from "../data/storage-commit.js";
 import { makeId } from "../data/utils.js";
 import { formatCopperCurrencyCompact as money } from "../core/currency.js";
@@ -70,14 +70,17 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     const comparison = borrow || deposit ? prepareBankComparison({ ...this._view, state: this._bankViewState, canTransact, blocked }) : null;
     const contracts = contractsTab ? prepareBankContracts({ holding, data, model, state: this._bankViewState, canTransact, blocked, isGM: permissions.isGM }) : null;
     const editor = admin ? bankEditorContext(this._draftBanks ?? model.banks, this._bankViewState) : null;
-    if (comparison) this._bankViewState.page = comparison.page;
+    if (comparison) {
+      this._bankViewState.page = comparison.page;
+      this._bankViewState.selected = comparison.selected?.key ?? "";
+    }
     if (contracts) this._bankViewState.contractPage = contracts.page;
     if (editor) this._bankViewState.editorPage = editor.page;
     if (contracts?.payment) {
       if (this._bankViewState.contractId !== contracts.payment.id) this._bankViewState.payment = null;
       this._bankViewState.contractId = contracts.payment.id;
     }
-    if (editor?.bank) this._bankViewState.editorId = editor.bank.id;
+    if (editor) this._bankViewState.editorId = editor.bank?.id ?? "";
     const confirmingInFlight = Boolean(this._confirmation && (this._busy || this.constructor.inFlight.has(this._confirmation.operation.operationId)));
     const confirmationStale = Boolean(this._confirmation && !confirmingInFlight
       && (this._confirmation.operation.sourceToken !== sourceToken || this._confirmation.operation.expectedRevision !== data.meta?.revision));
@@ -124,7 +127,8 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       if (field.dataset.bankViewField) {
         const key = field.dataset.bankViewField;
         this._bankViewState[key] = field.type === "checkbox" ? field.checked : field.type === "number" ? Number(field.value) : field.value;
-        if (key === "editorQuery") this._bankViewState.editorPage = 0; else this._bankViewState.page = 0;
+        if (key === "editorQuery") this._bankViewState.editorPage = 0;
+        if (["query", "sort", "availableOnly"].includes(key)) this._bankViewState.page = 0;
         this._confirmation = null;
         if (event.type === "change") this.requestRender({ focus: false });
       }
@@ -142,12 +146,16 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     if (!globalThis.game?.user?.isGM) return;
     if (action === "bank-discard") { this._draftBanks = null; this._editorError = ""; return; }
     this._ensureDraft();
-    let bank = this._draftBanks.find((row) => row.id === this._bankViewState.editorId) ?? this._draftBanks[0];
+    let bank = this._draftBanks.find((row) => row.id === this._bankViewState.editorId);
     if (action === "bank-add") {
       const preset = BANK_PRESETS.find((row) => row.id === this.element?.querySelector("[data-bank-preset]")?.value) ?? BANK_PRESETS[0];
-      bank = normalizeBank({ ...structuredClone(preset), id: makeId("bank", 16) }); this._draftBanks.push(bank); this._bankViewState.editorId = bank.id;
+      bank = normalizeBank({ ...structuredClone(preset), id: makeId("bank", 16) });
     }
-    if (action === "bank-clone" && bank) { bank = { ...structuredClone(bank), id: makeId("bank", 16), name: `${bank.name.slice(0, 150)} · копия` }; this._draftBanks.push(bank); this._bankViewState.editorId = bank.id; }
+    if (action === "bank-clone" && bank) bank = { ...structuredClone(bank), id: makeId("bank", 16), name: `${bank.name.slice(0, 150)} · копия` };
+    if ((action === "bank-add" || action === "bank-clone") && bank) {
+      this._draftBanks.push(bank);
+      Object.assign(this._bankViewState, { editorId: bank.id, editorQuery: "", editorPage: Math.floor((this._draftBanks.length - 1) / BANK_EDITOR_PAGE_SIZE) });
+    }
     if (action === "bank-add-offer" && bank) {
       const key = target.dataset.group === "depositOffers" ? "depositOffers" : "offers", rows = bank[key] ??= [];
       if (rows.length >= 20) throw new Error("Достигнут предел 20 предложений этого вида.");
@@ -197,6 +205,9 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     const details = product ? prepareBankComparison({ ...view, state: this._bankViewState, canTransact: true, blocked: false }).selected
       : prepareBankContracts({ holding: view.holding, data: view.data, model: view.model, state: this._bankViewState, canTransact: true, blocked: false, isGM: view.isGM }).payment;
     if (!details?.canReview) throw new Error(details?.message || "Проверьте предложение и сумму операции.");
+    if (product && details.key !== this._bankViewState.selected) {
+      throw new Error("Список предложений изменился. Проверьте выбранный банк и условия.");
+    }
     const label = product ? this._bankViewState.tab === "borrow" ? "Получить заём" : "Разместить деньги" : details.deposits ? "Снять деньги со вклада" : "Внести платёж";
     this._confirmation = { label, bankId: details.bankId ?? "", offerId: details.offerId ?? "", deposits: Boolean(details.deposit ?? details.deposits),
       bankName: details.bankName, name: details.name ?? details.offerName,
@@ -253,7 +264,11 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       if (EDIT_ACTIONS.includes(action)) { await this._edit(action, target); return; }
       if (action === "bank-tab") { this._bankViewState.tab = target.dataset.tab; this._confirmation = null; }
       if (action === "bank-select") { this._bankViewState.selected = target.dataset.key; this._confirmation = null; }
-      if (action === "bank-page") { const key = target.dataset.scope === "contracts" ? "contractPage" : target.dataset.scope === "editor" ? "editorPage" : "page"; this._bankViewState[key] = Math.max(0, this._bankViewState[key] + Number(target.dataset.delta)); }
+      if (action === "bank-page") {
+        const key = target.dataset.scope === "contracts" ? "contractPage" : target.dataset.scope === "editor" ? "editorPage" : "page";
+        this._bankViewState[key] = Math.max(0, this._bankViewState[key] + Number(target.dataset.delta));
+        this._confirmation = null;
+      }
       if (action === "bank-editor-select") this._bankViewState.editorId = target.dataset.bankId;
       if (action === "bank-contract-kind") { this._bankViewState.contractKind = target.dataset.kind; this._bankViewState.contractId = ""; this._bankViewState.payment = null; this._bankViewState.contractPage = 0; this._confirmation = null; }
       if (action === "bank-history") { this._bankViewState.history = !this._bankViewState.history; this._bankViewState.contractId = ""; this._bankViewState.contractPage = 0; this._confirmation = null; }
