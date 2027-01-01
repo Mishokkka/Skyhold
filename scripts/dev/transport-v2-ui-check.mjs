@@ -146,6 +146,12 @@ order.stages[0].service.companyId = savedCompany;
 const physical = data.meta.transportV2.runs[0];
 physical.incident = { status: "pending" };
 physical.claims.push({ holdingId: holding.id, orderId: "incoming", stage: 1, manifestReady: false, load: 1 });
+const initialCount = (await app._prepareContext({})).incidents[0].orders;
+physical.claims.push({ ...physical.claims.at(-1), stage: 2 });
+assert.equal((await app._prepareContext({})).incidents[0].orders, initialCount, "two claims for the same order count once");
+physical.claims.at(-1).holdingId = "other-holding";
+assert.equal((await app._prepareContext({})).incidents[0].orders, initialCount + 1, "order IDs are scoped to a holding");
+physical.claims.pop();
 assert.equal((await app._prepareContext({})).incidents[0].awaitingCargo, holding.name,
   "GM sees which holding must resolve its connecting cargo before a shared loss");
 physical.claims.at(-1).stage = 0;
@@ -214,6 +220,7 @@ await app.close();
       const view = await scheduleApp._prepareContext({});
       assert.equal(view.hasRequest, false, "accepted schedules survive closing the original checkout");
       const current = view.orders[0].stages[0].departures;
+      assert.equal(view.orders[0].stages[0].count, current.length, "the heading counts exactly the displayed departures");
       if (schedule) assert.deepEqual(current, schedule, "GM and player see the same shipment dates and quantities");
       schedule = current;
     }

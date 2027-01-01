@@ -51,6 +51,7 @@ export function transportHistoryPage(orders, page = 0) {
   const pages = Math.max(1, Math.ceil(history.length / TRANSPORT_HISTORY_PAGE_SIZE));
   const current = Math.min(pages - 1, Math.max(0, Math.floor(page) || 0));
   const end = Math.max(0, history.length - current * TRANSPORT_HISTORY_PAGE_SIZE);
-  return { orders: [...active.reverse(), ...history.slice(Math.max(0, end - TRANSPORT_HISTORY_PAGE_SIZE), end).reverse()],
-    history: { count: history.length, page: current + 1, pages, previous: current > 0, next: current + 1 < pages } };
+  const visibleHistory = history.slice(Math.max(0, end - TRANSPORT_HISTORY_PAGE_SIZE), end).reverse();
+  return { activeCount: active.length, orders: [...active.reverse(), ...visibleHistory],
+    history: { count: history.length, shown: visibleHistory.length, page: current + 1, pages, multiple: pages > 1, previous: current > 0, next: current + 1 < pages } };
 }

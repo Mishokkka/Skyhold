@@ -91,6 +91,12 @@ for (const gm of [true, false]) {
     ] });
   assert.equal(freeWood.context.outboundOffers[0].available, 4, "the reserve of missing meat does not reduce marketable wood");
   assert.equal(freeWood.context.outboundSelectedUnits, 4, "checkout uses the same free lots as the market and warehouse");
+  assert.equal(freeWood.context.openTransportCount, 1, "cancelled orders do not count");
+  const returning = await contextFor({ gm, transportOrders: [
+    { status: "delivered", ownShipId: "ship", shipReleased: false, shipCostsReconciled: true },
+    { status: "lost", fundingNeededCopper: 5 }, { status: "delivered" }
+  ] });
+  assert.equal(returning.context.openTransportCount, 2, "ship returns and unpaid costs remain open for both roles");
 
   for (const status of ["booked", "needsResolution", "delivered"]) {
     const { context: tracking } = await contextFor({ gm, orders: [{ id: "sale", status, riskStatus: status, marketLabel: "Порт", revenueCopper: 100 }] });

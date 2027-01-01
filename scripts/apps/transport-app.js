@@ -301,7 +301,8 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
     const page = transportHistoryPage(transportOrders(holding), this._historyPage);
     const physicalRuns = new Map((data.meta?.transportV2?.runs ?? []).map((run) => [run.id, run]));
     this._historyPage = page.history.page - 1;
-    const orders = page.orders.map((order) => ({
+    const orders = page.orders.map((order, index) => ({
+      startsHistory: index === page.activeCount,
       id: order.id,
       market: visibility.marketLabel(order.commercial),
       status: statuses[order.status] || order.status,
@@ -324,15 +325,17 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
       canCancel: permissions.canUseStorage && canCancelTransportOrder(data.meta?.transportV2, order, clockQd),
       cargoSummary: orderCargoSummary(order.cargo),
       cargo: (order.cargo ?? []).map((lot) => ({ name: lot.name || lot.resourceId || "Товар", qty: lot.qty })),
-      stages: order.stages.map((stage) => ({
-        index: stage.index, path: path(stage), count: Math.max(stage.runs.length, stage.receipts?.length ?? 0),
-        price: money(stage.totalCopper), invoice: stageInvoice(stage),
-        departures: transportStageSchedule(stage, physicalRuns, clockQd, { cancelled: order.status === "cancelled" })
-      }))
+      stages: order.stages.map((stage) => {
+        const departures = transportStageSchedule(stage, physicalRuns, clockQd, { cancelled: order.status === "cancelled" });
+        return {
+          index: stage.index, path: path(stage), count: departures.length,
+          price: money(stage.totalCopper), invoice: stageInvoice(stage), departures
+        };
+      })
     }));
     const incidents = permissions.isGM ? (data.meta?.transportV2?.runs ?? []).filter((run) => run.incident?.status === "pending")
       .map((run) => ({
-        id: run.id, label: run.serviceLabel, orders: run.claims.length,
+        id: run.id, label: run.serviceLabel, orders: new Set(run.claims.map(claim => JSON.stringify([claim.holdingId, claim.orderId]))).size,
         awaitingCargo: [...new Set(run.claims.filter((claim) => claim.manifestReady !== true)
           .map((claim) => data.holdings.find((row) => row.id === claim.holdingId)?.name ?? claim.holdingId))].join(", "),
         delayDays: this._incidentFields?.[run.id]?.delayDays ?? 1,
@@ -383,7 +386,7 @@ export class SkyholdTransportApp extends RenderSchedulerMixin(HandlebarsApplicat
       showShipSyncBanner: Boolean(needsShipTimeSync && !isOwnedMode),
       shipSyncButtonLabel,
       shipSyncBannerMessage,
-      history: page.history, quoteError, error: this._error,
+      activeCount: page.activeCount, history: page.history, quoteError, error: this._error,
       busy: this._busy || this.constructor.inFlight.has(this._pending?.operationId),
       pending: Boolean(this._pending),
       orders, incidents, archive, legacyActive,

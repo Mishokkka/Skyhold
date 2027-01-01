@@ -137,15 +137,23 @@
   </article>
   {{/each}}
 
-  {{#if orders}}<h2 class="fbls-section-heading">Заказы</h2>{{/if}}
-  {{#if history.count}}
-  <nav class="fbls-toolbar" aria-label="Страницы истории перевозок">
-    <button type="button" class="fbls-button" data-action="transport-history-previous" {{#unless history.previous}}disabled{{/unless}}>Более новые</button>
-    <span>История: {{history.count}} заказов · страница {{history.page}} из {{history.pages}}.</span>
-    <button type="button" class="fbls-button" data-action="transport-history-next" {{#unless history.next}}disabled{{/unless}}>Более старые</button>
-  </nav>
+  {{#if activeCount}}
+    <h2 class="fbls-section-heading">Незавершённые заказы · {{activeCount}}</h2>
+    <p class="fbls-muted-text">После доставки заказ остаётся здесь до возврата корабля и окончательного расчёта.</p>
+  {{else}}
+    {{#unless hasRequest}}{{#unless legacyActive}}<p class="fbls-muted-text">Нет незавершённых заказов.</p>{{/unless}}{{/unless}}
   {{/if}}
   {{#each orders}}
+  {{#if startsHistory}}
+    <h2 class="fbls-section-heading">История заказов · {{../history.count}}</h2>
+    {{#if ../history.multiple}}
+      <nav class="fbls-toolbar" aria-label="Страницы истории перевозок">
+        <button type="button" class="fbls-button" data-action="transport-history-previous" {{#unless ../history.previous}}disabled{{/unless}}>Более новые</button>
+        <span>Страница {{../history.page}} из {{../history.pages}} · показано {{../history.shown}}</span>
+        <button type="button" class="fbls-button" data-action="transport-history-next" {{#unless ../history.next}}disabled{{/unless}}>Более старые</button>
+      </nav>
+    {{/if}}
+  {{/if}}
   <article class="fbls-panel fbls-stack">
     <div class="fbls-card-header"><strong>{{direction}} · {{market}}</strong><span class="fbls-chip">{{status}}</span></div>
     {{#if cargoSummary}}<p class="fbls-transport-order-cargo"><i class="fa-solid fa-box-open" aria-hidden="true"></i> {{cargoSummary}}</p>{{/if}}

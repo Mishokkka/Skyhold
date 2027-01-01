@@ -1,4 +1,5 @@
 import { escapeHtml } from "../utils/html.js";
+import { transportOrders, transportOrderHasObligations } from "../data/transport/state.js";
 import { dispatchDelegatedAction } from "./common/delegated-events.js";
 
 import { MODULE_ID } from "../data/constants.js";
@@ -251,6 +252,7 @@ export class SkyholdMarketApp extends RenderSchedulerMixin(HandlebarsApplication
       holding,
       hasHolding: Boolean(holding),
       hasMarket: Boolean(market),
+      openTransportCount: transportOrders(holding).filter(transportOrderHasObligations).length,
       marketId: market?.id ?? this.marketId,
       marketLabel: market?.label ?? "—",
       marketDescription: market?.description ?? "",

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import Handlebars from "handlebars";
 import { transportHistoryFixture, transportHistoryApp } from "./fixtures/transport-history.mjs";
 import { transportSourceToken } from "../apps/domains/transport-context.js";
 import { transportRelevantHolding } from "../data/transport/state.js";
@@ -42,6 +44,18 @@ const unfinished = [
   { id: "bill", status: "lost", ownShipId: "ship", shipReleased: false, shipCostsReconciled: false, fundingNeededCopper: 5 }
 ].map(extra => ({ ...structuredClone(orders[0]), ...extra }));
 orders.push(...unfinished);
+const render = Handlebars.compile(readFileSync(new URL("../../templates/transport-app.hbs", import.meta.url), "utf8"));
+const mixed = await app._prepareContext({});
+assert.equal(mixed.activeCount, 3);
+assert.equal(mixed.orders.findIndex(row => row.startsHistory), 3);
+const html = render(mixed);
+assert.match(html, /Незавершённые заказы · 3/);
+assert.match(html, /История заказов · 1000/);
+assert.match(html, /Страница 49 из 50 · показано 20/);
+assert.equal(html.match(/data-action="transport-history-next"/g)?.length, 1);
+const last = transportHistoryPage([...orders, { status: "cancelled" }], 50);
+assert.equal(last.history.shown, 1);
+assert.equal(last.activeCount, 3);
 for (const page of [0, 25, 49]) {
   const view = transportHistoryPage(orders, page);
   for (const row of unfinished) assert.ok(view.orders.includes(row), "active cargo, return and unpaid adjustments stay on every page");
