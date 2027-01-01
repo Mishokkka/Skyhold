@@ -48,9 +48,12 @@ export function prepareBankComparison({ data, holding, model, state, canTransact
     invalidInput: valid ? "" : "Укажите целую сумму от 1 до 100 000 000 ММ и срок от 1 до 2400 дней.", deposit };
 }
 export function prepareBankContracts({ holding, data = null, model = null, state, canTransact, blocked, isGM = false }) {
-  const deposits = state.contractKind === "deposits", history = Boolean(state.history);
+  const deposits = state.contractKind === "deposits";
   const list = (deposits ? bankState(holding).deposits : bankState(holding).loans) ?? [];
-  const rows = list.filter((row) => history === (row.status === (deposits ? "closed" : "paid"))).map((row) => {
+  const closed = row => row.status === (deposits ? "closed" : "paid");
+  const target = state.resultContractId && list.find(row => row.id === state.resultContractId);
+  const history = target ? closed(target) : Boolean(state.history);
+  const rows = list.filter(row => history === closed(row)).map((row) => {
     const labels = resolveBankContractLabels(row, { data, model, isGM, deposits });
     return {
       ...row,
@@ -62,9 +65,11 @@ export function prepareBankContracts({ holding, data = null, model = null, state
       statusText: history ? "Закрыт" : row.kind === "storage" ? "В любой момент" : row.status === "overdue" ? "Просрочен" : row.status === "matured" ? "Срок завершён" : `Осталось ${Math.max(0, (row.termDays * 4 - row.elapsedQd) / 4)} дн.`
     };
   });
-  const page = bankPage(rows, state.contractPage);
-  const selected = page.rows.find((row) => row.id === state.contractId) ?? page.rows[0];
-  let payment;
+  const pageSize = 10;
+  const page = bankPage(rows, target ? Math.floor(rows.findIndex(row => row.id === target.id) / pageSize) : state.contractPage, pageSize);
+  const selected = state.resultContractId ? page.rows.find(row => row.id === state.resultContractId)
+    : page.rows.find((row) => row.id === state.contractId) ?? page.rows[0];
+  let payment = null;
   if (selected && !history) {
     const amount = state.contractId === selected.id && state.payment !== null ? state.payment : deposits ? selected.principalCopper : bankLoanBalance(selected);
     const quote = deposits ? quoteBankWithdrawal({ holding, depositId: selected.id, amountCopper: amount }) : quoteBankRepayment({ holding, loanId: selected.id, amountCopper: amount });
@@ -76,7 +81,8 @@ export function prepareBankContracts({ holding, data = null, model = null, state
   }
   const archived = selected && history ? { ...selected, originalText: money(selected.originalPrincipalCopper),
     cumulativeText: money(deposits ? selected.withdrawnCopper : selected.paidCopper), daysText: selected.kind === "storage" ? "Свободный срок" : `${selected.termDays} дн.` } : null;
-  return { ...page, rows: page.rows.map((row) => ({ ...row, selected: row.id === selected?.id })), payment, archived, deposits, history };
+  return { ...page, rows: page.rows.map((row) => ({ ...row, selected: row.id === selected?.id })), payment, archived, deposits, history,
+    awaitingContract: Boolean(state.resultContractId && !target) };
 }
 export const BANK_EDITOR_PAGE_SIZE = 8;
 export function bankEditorContext(banks, state) {

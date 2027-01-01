@@ -59,6 +59,27 @@ const before = JSON.stringify(data);
   const payment = (await paged._prepareContext({})).contracts.payment;
   assert.equal(payment.operation.depositId, "deposit-10");
   assert.equal(payment.operation.amountCopper, 500, "do not carry a payment across contracts");
+  const banking = data.holdings[0].special.banking;
+  const settle = async (type, result) => {
+    registerMarketOperationExecutor(async () => ({ ok: true, ...result }));
+    paged._pendingOperation = { type, operationId: `test-${type}-${result.depositId ?? result.loanId}` };
+    await paged._submit(true);
+    return (await paged._prepareContext({})).contracts;
+  };
+  const lastDeposit = banking.deposits.pop();
+  assert.equal((await settle("bank-deposit", { depositId: lastDeposit.id })).payment, null, "wait for the new contract instead of offering a different payment");
+  banking.deposits.push(lastDeposit);
+  assert.equal((await paged._prepareContext({})).contracts.payment.id, lastDeposit.id);
+  lastDeposit.principalCopper = 300;
+  assert.equal((await settle("bank-withdraw", { depositId: lastDeposit.id })).payment.id, lastDeposit.id);
+  await action(paged, "bank-page", { scope: "contracts", delta: "-1" });
+  assert.equal((await paged._prepareContext({})).contracts.page, 0);
+  banking.deposits[10].status = "closed";
+  assert.equal((await settle("bank-withdraw", { depositId: "deposit-10" })).archived.id, "deposit-10");
+  banking.loans = Array.from({ length: 11 }, (_, i) => ({ id: `loan-${i}`, status: "active", principalCopper: 500, annualRateBps: 0 }));
+  assert.equal((await settle("bank-borrow", { loanId: "loan-10" })).payment.id, "loan-10");
+  banking.loans[10].status = "paid";
+  assert.equal((await settle("bank-repay", { loanId: "loan-10" })).archived.id, "loan-10");
   await action(paged, "bank-tab", { tab: "admin" });
   await paged._prepareContext({});
   await action(paged, "bank-page", { scope: "editor", delta: "1" });
@@ -162,6 +183,8 @@ for (const outcome of ["success-closed", "success-reopened", "rejected-reopened"
   if (!next) next = new SkyholdBankApp({ holdingId: "village" });
   const expectedId = outcome === "newer-request" ? "newer-operation" : outcome === "timeout-reopened" ? pendingId : null;
   assert.equal(next._pendingOperation?.operationId ?? null, expectedId, outcome);
+  if (outcome.startsWith("success-")) assert.equal(next._bankViewState.resultContractId, "settled-contract");
+  if (outcome === "newer-request") assert.notEqual(next._bankViewState.resultContractId, "settled-contract");
   assert.equal(SkyholdBankApp.sessions.get("village").pending?.operationId ?? null, expectedId, "Saved session follows the same settlement");
   assert.equal((await next._prepareContext({})).blocked, Boolean(expectedId));
 }

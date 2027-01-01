@@ -74,7 +74,10 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       this._bankViewState.page = comparison.page;
       this._bankViewState.selected = comparison.selected?.key ?? "";
     }
-    if (contracts) this._bankViewState.contractPage = contracts.page;
+    if (contracts) {
+      this._bankViewState.contractPage = contracts.page;
+      this._bankViewState.history = contracts.history;
+    }
     if (editor) this._bankViewState.editorPage = editor.page;
     if (contracts?.payment) {
       if (this._bankViewState.contractId !== contracts.payment.id) this._bankViewState.payment = null;
@@ -240,26 +243,33 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       }
     }
     if (!result?.ok) throw new Error("Банковская операция не подтверждена.");
-    this._clearPendingOperation(operationId);
-    this._confirmation = null; this._bankViewState.payment = null; this._bankViewState.tab = "contracts"; this._bankViewState.history = false;
-    this._bankViewState.contractKind = result.depositId ? "deposits" : "loans"; this._bankViewState.contractId = result.depositId ?? result.loanId; this._bankViewState.contractPage = 0;
+    const contractId = result.depositId ?? result.loanId;
+    this._clearPendingOperation(operationId, { payment: null, tab: "contracts", history: false,
+      contractKind: result.depositId ? "deposits" : "loans", contractId, resultContractId: contractId, contractPage: 0 });
     requestSkyholdAppRender(); SkyholdBankApp.rerenderOpen();
   }
   /** A late reply also settles the matching request retained by a reopened window. */
-  _clearPendingOperation(operationId) {
+  _clearPendingOperation(operationId, destination = null) {
     if (!operationId) return;
     for (const app of new Set([this, this.constructor.instances.get(this.holdingId)])) {
       if (app?._pendingOperation?.operationId !== operationId) continue;
       app._pendingOperation = null;
+      if (destination) Object.assign(app._bankViewState, destination);
       if (app._confirmation?.operation?.operationId === operationId) app._confirmation = null;
       if (app !== this) app.requestRender({ focus: false });
     }
     const session = this.constructor.sessions.get(this.holdingId);
-    if (session?.pending?.operationId === operationId) session.pending = null;
+    if (session?.pending?.operationId === operationId) {
+      session.pending = null;
+      if (destination) Object.assign(session.state, destination);
+    }
   }
   async _action(event, target) {
     event.preventDefault(); const action = target.dataset.action;
     if (this._busy || !ACTIONS.includes(action)) return;
+    if (["bank-tab", "bank-contract-kind", "bank-history", "bank-contract", "bank-page"].includes(action)) {
+      this._bankViewState.resultContractId = "";
+    }
     try {
       if (EDIT_ACTIONS.includes(action)) { await this._edit(action, target); return; }
       if (action === "bank-tab") { this._bankViewState.tab = target.dataset.tab; this._confirmation = null; }

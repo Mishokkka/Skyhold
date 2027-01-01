@@ -55,6 +55,7 @@
       </div>
     {{/if}}
     {{#if contractsTab}}
+      {{#if contracts.awaitingContract}}<p class="fbls-callout" role="status">Операция подтверждена. Договор пока не появился в списке. Повторять операцию не нужно.</p>{{/if}}
       <div class="fbls-toolbar"><div class="fbls-action-group"><button type="button" class="fbls-button fbls-button-role" aria-pressed="{{loanContracts}}" data-action="bank-contract-kind" data-kind="loans">Займы</button><button type="button" class="fbls-button fbls-button-role" aria-pressed="{{depositContracts}}" data-action="bank-contract-kind" data-kind="deposits">Вклады и хранение</button></div><button type="button" class="fbls-button fbls-button-role" aria-pressed="{{history}}" data-action="bank-history">{{#if history}}Показать действующие{{else}}История договоров{{/if}}</button></div>
       <div class="fbls-bank-workspace">
         <section class="fbls-stack" aria-label="Договоры поселения">
