@@ -47,7 +47,8 @@
             {{#if isWorld}}
               <span>Команда {{readiness.readyCount}} / {{readiness.requiredCount}}</span>
               {{#if abstractCrewCount}}<span class="fbls-muted-text">Безымянных моряков: {{abstractCrewCount}}</span>{{/if}}
-              <span>На борту: {{{walletHtml}}}</span>
+              <span>На борту: {{#if moneySummary.calculationValid}}{{{walletHtml}}}{{else}}не рассчитано{{/if}}</span>
+              {{#if obligationsHtml}}<span>К оплате: {{{obligationsHtml}}}</span>{{/if}}
             {{else}}
               <span>Команда {{linkedCrewCount}} / {{totalCrewCount}}</span>
             {{/if}}

@@ -286,14 +286,18 @@ export class SkyholdShipApp extends WindowFrameMixin(RenderSchedulerMixin(Handle
       walletCopper: Number(form.dataset.shipRemitWallet ?? 0),
       portDebtCopper: Number(form.dataset.shipRemitDebt ?? 0),
       projectedDebtCopper: Number(form.dataset.shipRemitProjectedDebt ?? form.dataset.shipRemitDebt ?? 0),
+      outcomeDueCopper: Number(form.dataset.shipRemitOutcome ?? 0),
       reserveCopper: Number(form.dataset.shipRemitReserve ?? 0),
       reserveKnown: form.dataset.shipRemitReserveKnown === "1",
       calculationValid: form.dataset.shipRemitValid !== "0"
     });
     if (amountInput) {
       amountInput.min = state.minAmountGold;
+      amountInput.max = state.physicalMaxGold;
       amountInput.placeholder = state.minAmountGold;
     }
+    const limits = form.querySelector("[data-ship-remit-limits]");
+    if (limits) limits.textContent = state.limitsText;
     if (submitButton) submitButton.disabled = !state.valid;
     for (const presetBtn of form.querySelectorAll?.("[data-ship-remit-preset]") ?? []) {
       const kind = presetBtn.dataset.shipRemitPreset;
