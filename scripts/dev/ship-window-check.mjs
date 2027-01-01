@@ -7,7 +7,7 @@ import { worldMarketFixture } from "./world-ship-market-characterization-check.m
 import { advanceWorldShips, departWorldShip, homeRelocationShortageCopper, remitWorldShipFunds, worldShipTimelineQd } from "../engines/ships/world-voyage.js";
 import { advanceWorldShipEconomy } from "../engines/ships/world-economy.js";
 import { SHIP_REMITTANCE_CHANNELS, maxWorldShipRemittanceCopper, quoteWorldShipRelocation, quoteWorldShipRemittance, quoteWorldShipReturn, worldShipRemittanceFeeCopper } from "../engines/ships/world-market.js";
-import { evaluateShipRemittanceDraft, shipRemittanceFinances, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
+import { buildShipRemittanceFormState, evaluateShipRemittanceDraft, shipRemittanceFinances, shipRemittanceUnavailableReason } from "../apps/domains/ship-remittance-preview.js";
 import { shipMoneySummary } from "../engines/ships/summary.js";
 import { createShipOperationExecutor } from "../apps/ship-operation-executor.js";
 import { advanceTransportShipments } from "../workflows/transport/orders.js";
@@ -502,6 +502,9 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       delete fLag.ship.lastOuting;
       const lagFinance = shipRemittanceFinances(fLag.holding, fLag.ship);
       assert.deepEqual([lagFinance.immediateDebtCopper, lagFinance.projectedDebtCopper], [0, 200]);
+      const awaiting = shipRemittanceFinances(fLag.holding, { ...fLag.ship,
+        activeVoyage: { awaitingOutcome: true, outcome: { expenseCopper: 600 } } });
+      assert.equal(awaiting.futureDebtCopper, 800, "the preview and confirmation must include the unpaid voyage outcome");
       const ahead = shipRemittanceFinances(fLag.holding, { ...fLag.ship, timelineQd: 48 });
       assert.deepEqual([ahead.immediateDebtCopper, ahead.projectedDebtCopper], [240, 240]);
       for (const pendingPortBillCopper of [0, 87]) {
@@ -654,6 +657,10 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
       fakeCard.querySelector = selector => selector === "[data-ship-remit-channel]" ? { value: "bank" } : { value: "100" };
       await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
       assert.match(capturedConfirm.content, /58 З 2 С 8 М.*после счетов стоянки.*Дефицит на начисленные счета стоянки: .*13 З 9 С 3 М/);
+      fReserve.ship.activeVoyage = { awaitingOutcome: true, outcome: { expenseCopper: 600 } };
+      await fakeApp._onShipOperation({ preventDefault() {}, currentTarget: fakeButton });
+      assert.match(capturedConfirm.content, /Дефицит на начисленные счета стоянки и рейса: .*19 З 9 С 3 М/);
+      delete fReserve.ship.activeVoyage;
       const bankQuote = quoteWorldShipRemittance(fReserve.data, fReserve.holding, fReserve.ship, { channel: "bank", amountCopper: 10000, isGM: false });
       const result = remitWorldShipFunds(fReserve.holding, fReserve.ship, { operationId: "bank-deficit", quote: bankQuote, clockQd: 4 });
       assert.equal(result.paidPortBillCopper, 0);
@@ -841,6 +848,16 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
   assert.equal(emptyState.tone, "muted");
   assert.equal(emptyState.canFillMax, true);
   assert.equal(emptyState.canFillAboveReserve, true);
+  const withBills = buildShipRemittanceFormState({
+    channels: [{ ...SHIP_REMITTANCE_CHANNELS.courier, available: true }],
+    moneySummary: { walletCopper: 5000, portDebtCopper: 200, outcomeDueCopper: 600, reserveKnown: true, reserveCopper: 1000 },
+    portDebtCopper: 100
+  });
+  assert.equal(withBills.initialPreview.maxAmountCopper, maxWorldShipRemittanceCopper(4200, "courier"));
+  assert.equal(withBills.initialPreview.aboveReserveAmountCopper, maxWorldShipRemittanceCopper(3200, "courier"));
+  assert.equal(withBills.initialPreview.physicalMaxGold, "46.66");
+  assert.match(withBills.initialPreview.limitsText, /46\.66 З.*40\.00 З.*30\.47 З/);
+  assert.equal(withBills.channels[0].aboveReserveAmountCopper, withBills.initialPreview.aboveReserveAmountCopper);
   const presets = ["above-reserve", "max"].map((shipRemitPreset) => ({ dataset: { action: "ship-remit-preset", shipRemitPreset } }));
   const amount = { value: "" }, submit = {}, clicks = [];
   const form = {
@@ -856,6 +873,10 @@ assert.equal(data.holdings[0].special.ships.list[0].capacityLoadPoints, capacity
   windowApp.element.querySelector = (selector) => selector === "[data-ship-remit-form]" ? form : form.querySelector(selector);
   await windowApp._onRender({}, {});
   assert.equal(submit.disabled, true);
+  assert.equal(amount.max, "46.66", "manual amount is capped by current funds, not the recommended reserve");
+  form.dataset.shipRemitOutcome = "600";
+  assert.equal(windowApp._syncRemittanceForm().maxAmountCopper, maxWorldShipRemittanceCopper(4300, "courier"));
+  delete form.dataset.shipRemitOutcome;
   for (const [index, budget] of [3900, 4900].entries()) {
     const button = presets[index];
     assert.equal(button.disabled, false);

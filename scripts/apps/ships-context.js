@@ -293,6 +293,8 @@ function overviewShipRow(holding, ship, index, { permissions, period, data, visi
     totalCrewCount: readiness?.totalCount ?? Number(ship.crewTarget ?? ship.crewRefs?.length ?? 0),
     abstractCrewCount: readiness?.abstractCount ?? 0,
     moneySummary,
+    obligationsHtml: moneySummary?.calculationValid && moneySummary.obligationsCopper > 0
+      ? formatShipMoneyHtml(moneySummary.obligationsCopper) : "",
     walletText: formatShipMoney(ship.onboardCopper ?? 0),
     walletHtml: formatShipMoneyHtml(ship.onboardCopper ?? 0),
     nextAction: isWorld ? management.nextAction

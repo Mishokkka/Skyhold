@@ -17,6 +17,7 @@
        data-ship-remit-wallet="{{remittanceForm.walletCopper}}"
        data-ship-remit-debt="{{remittanceForm.portDebtCopper}}"
        data-ship-remit-projected-debt="{{remittanceForm.projectedDebtCopper}}"
+       data-ship-remit-outcome="{{remittanceForm.outcomeDueCopper}}"
        data-ship-remit-reserve="{{remittanceForm.reserveCopper}}"
        data-ship-remit-reserve-known="{{#if remittanceForm.reserveKnown}}1{{else}}0{{/if}}">
     <div class="fbls-ship-form-grid fbls-ship-money-form">
@@ -26,10 +27,11 @@
     </div>
     <div class="fbls-cluster fbls-ship-remit-presets">
       {{#if remittanceForm.reserveKnown}}<button type="button" class="fbls-button compact fbls-ship-remit-preset" data-action="ship-remit-preset" data-ship-remit-preset="above-reserve" {{#unless remittanceForm.initialPreview.canFillAboveReserve}}disabled{{/unless}} title="Подставить максимальную сумму пересылки так, чтобы на борту остался рекомендуемый запас и средства на стоянку.">Сверх запаса</button>{{/if}}
-      <button type="button" class="fbls-button compact fbls-ship-remit-preset" data-action="ship-remit-preset" data-ship-remit-preset="max" {{#unless remittanceForm.initialPreview.canFillMax}}disabled{{/unless}} title="Подставить максимальную сумму пересылки с учётом комиссии и начисленной стоянки.">Макс.</button>
+      <button type="button" class="fbls-button compact fbls-ship-remit-preset" data-action="ship-remit-preset" data-ship-remit-preset="max" {{#unless remittanceForm.initialPreview.canFillMax}}disabled{{/unless}} title="Оставить деньги на известные счета стоянки и рейса. Рекомендуемый запас может быть потрачен.">Макс. после счетов</button>
     </div>
     <p class="fbls-ship-remit-preview is-{{remittanceForm.initialPreview.tone}}" data-ship-remit-preview role="status" aria-live="polite">{{remittanceForm.initialPreview.message}}</p>
-    <p class="fbls-muted-text">Комиссия списывается сверх суммы перевода с бортового кошелька; деньги зачислятся в казну поселения по прибытии.</p>
+    <p class="fbls-muted-text" data-ship-remit-limits>{{remittanceForm.initialPreview.limitsText}}</p>
+    <p class="fbls-muted-text">Комиссия списывается с борта сверх суммы перевода. При ручном вводе можно потратить деньги на будущие счета и запас. Казна получит перевод по прибытии.</p>
   </div>
 </details>
 {{else if remittanceUnavailableReason}}

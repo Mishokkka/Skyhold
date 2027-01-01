@@ -287,9 +287,10 @@ export const ShipEventDomain = {
         const fromLabel = visibility.pointLabel(quote.from, "Чужой порт");
         const afterOnboard = Math.max(0, (ship.onboardCopper ?? 0) - neededCopper);
         const { availableAfterBills, deficitCopper } = remittanceBalance(afterOnboard, futureDebtCopper);
+        const bills = money.outcomeDueCopper ? "стоянки и рейса" : "стоянки";
         const afterBillsNote = futureDebtCopper > 0
-          ? ` (доступно на следующий рейс после счетов стоянки: ${formatShipMoneyHtml(availableAfterBills)})` : "";
-        const deficitWarn = deficitCopper ? `<p class="fbls-ship-notice">Дефицит на начисленные счета стоянки: ${formatShipMoneyHtml(deficitCopper)}.</p>` : "";
+          ? ` (после счетов ${bills} останется ${formatShipMoneyHtml(availableAfterBills)})` : "";
+        const deficitWarn = deficitCopper ? `<p class="fbls-ship-notice">Дефицит на начисленные счета ${bills}: ${formatShipMoneyHtml(deficitCopper)}.</p>` : "";
         const reserveWarn = money.reserveKnown && availableAfterBills < money.reserveCopper
           ? `<p class="fbls-ship-notice">После пересылки доступно меньше рекомендуемого запаса (${formatShipMoneyHtml(money.reserveCopper)}).</p>` : "";
         if (!await foundryDialogV2().confirm({
