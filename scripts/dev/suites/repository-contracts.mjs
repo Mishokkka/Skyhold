@@ -510,7 +510,7 @@ function checkMarketBoundaries() {
   assert.match(transportTemplate, /data-action="transport-select-mode"/, "transport UI must expose the 3-choice delivery mode cards");
   assert.match(transportTemplate, /fbls-transport-choices[\s\S]{0,600}data-mode="\{\{mode\}\}"/, "transport compares regular, charter and own-ship options side by side");
   assert.doesNotMatch(marketTemplate, /data-market-service|data-market-carrier/, "the old three-service checkout must be removed");
-  assert.match(transportTemplate, /отправлений: \{\{count\}\}/, "stage batching remains explicit");
+  assert.match(transportTemplate, /отправлений: \{\{this\.count\}\}/, "stage batching remains explicit");
   assert.match(transportTemplate, /transport-departures:[\s\S]{0,400}each departures/, "each physical departure remains inspectable without mutating the order");
   assert.match(marketTemplate, /providerLabel/, "market offers must identify the merchant provider that owns each stock share");
   assert.match(marketTemplate, /data-action="market-select-merchant"[^>]+data-source-offer-id[^>]+data-provider-id/, "market product rows must expose independent merchant chips without duplicating source offers");

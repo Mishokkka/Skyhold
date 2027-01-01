@@ -46,6 +46,17 @@ const unfinished = [
 orders.push(...unfinished);
 const render = Handlebars.compile(readFileSync(new URL("../../templates/transport-app.hbs", import.meta.url), "utf8"));
 const mixed = await app._prepareContext({});
+// Foundry registers a count helper which takes precedence over bare field names.
+const schedule = render({
+  ...mixed, hasRequest: true,
+  selected: { stages: [{ count: 2, multiRun: true }] },
+  orders: mixed.orders.slice(0, 1)
+}, { helpers: { count: () => 0, checked: () => null } });
+assert.match(schedule, /ходок: 2/);
+assert.match(schedule, /Ходки \(2\)/);
+const departures = mixed.orders[0].stages[0].departures;
+assert.ok(departures.length > 0);
+assert.ok(schedule.includes(`отправлений: ${departures.length} ·`));
 assert.equal(mixed.activeCount, 3);
 assert.equal(mixed.orders.findIndex(row => row.startsHistory), 3);
 const html = render(mixed);
