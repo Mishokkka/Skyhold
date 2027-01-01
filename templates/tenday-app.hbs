@@ -28,7 +28,7 @@
     {{#if isStale}}
       <div class="fbls-tenday-state-panel is-stale" role="alert">
         <i class="fa-solid fa-rotate"></i>
-        <div><strong>Расчёт устарел</strong><span>Владение или влияющий каталог изменились. Старый snapshot применить нельзя — подготовьте новый.</span></div>
+        <div><strong>Расчёт устарел</strong><span>Данные поселения или каталога изменились. Обновите расчёт перед проведением десятника.</span></div>
       </div>
     {{/if}}
     {{#if isError}}
@@ -40,7 +40,7 @@
     {{#if isApplying}}
       <div class="fbls-tenday-state-panel is-applying" aria-live="polite">
         <i class="fa-solid fa-spinner fa-spin"></i>
-        <div><strong>Записываю подтверждённый snapshot</strong><span>Повторное применение заблокировано до завершения транзакции.</span></div>
+        <div><strong>Сохраняю результаты десятника</strong><span>Дождитесь подтверждения. Повторно проводить десятник не нужно.</span></div>
       </div>
     {{/if}}
 
@@ -122,7 +122,9 @@
                 <i class="fa-solid fa-clock-rotate-left"></i><span>Время</span><strong>{{metrics.clock}}</strong><small>десятник №{{clock.afterPeriod}}</small>
               </article>
               <article class="fbls-tenday-metric {{metrics.moneyClass}}">
-                <i class="fa-solid fa-coins"></i><span>Казна</span><strong>{{metrics.moneyBefore}} → {{metrics.moneyAfter}}</strong><small>{{metrics.moneyDelta}}</small>
+                <i class="fa-solid fa-coins" aria-hidden="true"></i><span>{{metrics.treasuryLabel}}</span>
+                <strong>{{metrics.moneyAfter}}</strong>
+                <small>{{#if metrics.hasTreasury}}Было {{metrics.moneyBefore}} · {{/if}}{{metrics.moneyDelta}}</small>
               </article>
               <article class="fbls-tenday-metric">
                 <i class="fa-solid fa-bowl-food"></i><span>Питание</span><strong>{{metrics.foodText}}</strong><small>{{metrics.hungerText}}</small>
@@ -148,14 +150,14 @@
                 {{/each}}
               </section>
             {{else}}
-              <div class="fbls-tenday-calm"><i class="fa-solid fa-circle-check"></i><span>Критических последствий и незавершённых операций в расчёте нет.</span></div>
+              {{#if isGM}}{{#if isPreview}}<div class="fbls-tenday-calm"><i class="fa-solid fa-circle-check"></i><span>В расчёте нет предупреждений.</span></div>{{/if}}{{/if}}
             {{/if}}
 
             {{#if isPreview}}
-              <div class="fbls-tenday-contract-note"><i class="fa-solid fa-shield-halved"></i><span>Предпросмотр не проводит хозяйство. Подтверждение сохранит показанный результат; изменение исходных данных потребует нового расчёта.</span></div>
+              <div class="fbls-tenday-contract-note"><i class="fa-solid fa-shield-halved"></i><span>Это предварительный расчёт. После подтверждения сохранятся показанные результаты. Если исходные данные изменятся, потребуется новый расчёт.</span></div>
             {{/if}}
             {{#if isResult}}
-              <div class="fbls-tenday-contract-note is-complete"><i class="fa-solid fa-fingerprint"></i><span>Операция {{operationId}} записана. Итог ниже соответствует применённому snapshot.</span></div>
+              <div class="fbls-tenday-contract-note is-complete"><i class="fa-solid fa-fingerprint"></i><span>Результаты сохранены. Номер операции — {{operationId}}.</span></div>
             {{/if}}
             {{#if isHistory}}
               <div class="fbls-tenday-contract-note is-complete"><i class="fa-solid fa-box-archive"></i><span>Это неизменяемый отчёт о ранее проведённом десятнике. Операция: {{operationId}}.</span></div>

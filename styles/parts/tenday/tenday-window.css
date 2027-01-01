@@ -233,21 +233,19 @@
 
 .fbl-skyhold-tenday-app .fbls-tenday-metric > span,
 .fbl-skyhold-tenday-app .fbls-tenday-metric > small {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--fbls-muted);
   font-size: var(--fbls-type-compact-xs);
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .fbl-skyhold-tenday-app .fbls-tenday-metric > strong {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--fbls-text);
   font-size: var(--fbls-type-compact-sm);
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .fbl-skyhold-tenday-app .fbls-tenday-metric.is-positive > small,
@@ -584,12 +582,13 @@
 }
 
 .fbl-skyhold-tenday-app .fbls-tenday-change-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 0.8fr);
+  overflow-wrap: anywhere;
 }
 
 .fbl-skyhold-tenday-app .fbls-tenday-change-row > span {
   color: var(--fbls-text);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .fbl-skyhold-tenday-app .fbls-tenday-change-row > span i,

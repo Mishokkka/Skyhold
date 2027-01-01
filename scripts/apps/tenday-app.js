@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
+import { formatCopperCurrencyCompact } from "../core/currency.js";
 import { shouldRetainPendingOperation } from "../data/command-result.js";
 import { SkyholdData, requestMarketOperation } from "../data/store.js";
 import { makeId } from "../data/utils.js";
@@ -40,6 +41,17 @@ function changeDirectionClass(change = {}) {
   if (change.direction === "up") return "is-positive";
   if (change.direction === "down") return "is-negative";
   return "is-neutral";
+}
+
+function treasuryChange(money) {
+  if (![money?.before, money?.after].every(value => Number.isSafeInteger(value) && value >= 0)) return null;
+  const delta = money.after - money.before;
+  const sign = delta > 0 ? "+" : delta < 0 ? "−" : "";
+  return {
+    key: "money", label: "Казна", beforeText: formatCopperCurrencyCompact(money.before), afterText: formatCopperCurrencyCompact(money.after),
+    deltaText: sign + formatCopperCurrencyCompact(Math.abs(delta)), hasDelta: delta !== 0,
+    directionClass: delta > 0 ? "is-positive" : delta < 0 ? "is-negative" : "is-neutral"
+  };
 }
 
 function preparedChange(change = {}, owner = null) {
@@ -98,7 +110,9 @@ function financeReportRows(finance = {}, owner = null) {
   });
 }
 
-function economySections(report = {}, owner = null) {
+function economySections(report = {}, owner = null, treasury = null) {
+  const treasuryRows = [...(report?.treasurySummary?.lines ?? [])];
+  if (treasury) treasuryRows.unshift(`За весь период: ${treasury.beforeText} → ${treasury.afterText} (${treasury.deltaText}).`);
   return [
     { key: "ledger-truncated", title: "Сокращённый журнал", icon: "fa-solid fa-list", rows: report?.ledgerTruncated ? [`Показано ${report.ledger?.length ?? 0} из ${report.ledgerCount ?? 0} операций; денежные итоги включают весь период.`] : [] },
     { key: "food", title: "Питание", icon: "fa-solid fa-bowl-food", rows: report?.foodSummary?.lines ?? [] },
@@ -108,7 +122,7 @@ function economySections(report = {}, owner = null) {
     { key: "consumption", title: "Расходы производства", icon: "fa-solid fa-box-open", rows: report?.consumed ?? [] },
     { key: "construction", title: "Строительство и ремонт", icon: "fa-solid fa-person-digging", rows: report?.constructionSummary?.lines ?? [] },
     { key: "trade", title: "Торговля", icon: "fa-solid fa-shop", rows: report?.tradeSummary?.lines ?? [] },
-    { key: "treasury", title: "Казна", icon: "fa-solid fa-vault", rows: report?.treasurySummary?.lines ?? [] },
+    { key: "treasury", title: "Казна", icon: "fa-solid fa-vault", rows: treasuryRows },
     { key: "finance", title: "Денежные обязательства", icon: "fa-solid fa-file-invoice-dollar", rows: financeReportRows(report?.finance, owner) },
     { key: "work", title: "Другие процессы", icon: "fa-solid fa-list-check", rows: report?.work ?? [] },
     { key: "partial", title: "Выполнено частично", icon: "fa-solid fa-triangle-exclamation", rows: report?.partial ?? [], warning: true },
@@ -165,12 +179,14 @@ function attentionRows(prepared = {}) {
   return [...warnings, ...readiness];
 }
 
-function resultStatus(prepared = {}, phase = "preview") {
-  const rows = attentionRows(prepared);
+function resultStatus(phase, rows, hasWorkWarnings) {
+  if (phase === "stale") return { label: "Расчёт устарел", css: "is-warning", icon: "fa-solid fa-rotate" };
+  if (phase === "applying") return { label: "Сохранение", css: "is-ready", icon: "fa-solid fa-spinner fa-spin" };
+  if (phase === "error") return { label: "Ошибка", css: "is-danger", icon: "fa-solid fa-circle-exclamation" };
   if (phase === "history") return { label: "Сохранённый отчёт", css: "is-complete", icon: "fa-solid fa-box-archive" };
   if (phase === "result") return { label: "Десятник проведён", css: "is-complete", icon: "fa-solid fa-circle-check" };
   if (rows.some((row) => row.severity === "danger")) return { label: "Есть тяжёлые последствия", css: "is-danger", icon: "fa-solid fa-circle-exclamation" };
-  if (rows.length) return { label: "Требует внимания", css: "is-warning", icon: "fa-solid fa-triangle-exclamation" };
+  if (rows.length || hasWorkWarnings) return { label: "Требует внимания", css: "is-warning", icon: "fa-solid fa-triangle-exclamation" };
   return { label: "Расчёт готов", css: "is-ready", icon: "fa-solid fa-circle-check" };
 }
 
@@ -415,12 +431,13 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     }
     const rawChanges = prepared?.changeSet ?? {};
     const changeSet = isGM ? rawChanges : { clock: rawChanges.clock, date: rawChanges.date };
+    const treasury = treasuryChange(changeSet.money);
     const owner = this.workflow;
     const changes = {
       core: [
         changeSet?.clock ? { ...preparedChange(changeSet.clock, owner), label: "Внутренние часы", beforeText: `${changeSet.clock.beforeText ?? changeSet.clock.before ?? 0} QD`, afterText: `${changeSet.clock.afterText ?? changeSet.clock.after ?? 0} QD` } : null,
         changeSet?.date ? preparedChange(changeSet.date, owner) : null,
-        changeSet?.money && Math.abs(finiteNumber(changeSet.money.delta, 0)) > 0.0001 ? preparedChange(changeSet.money, owner) : null,
+        treasury?.hasDelta ? treasury : null,
         changeSet?.food && Math.abs(finiteNumber(changeSet.food.delta, 0)) > 0.0001 ? preparedChange(changeSet.food, owner) : null
       ].filter(Boolean),
       resources: (changeSet?.resources ?? []).map((row) => preparedChange(row, owner)),
@@ -533,9 +550,8 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       }) : null;
     if (preview) attention.push(...shipPortPreview(currentHolding, preview, data, activeUser));
     const workAttention = isGM ? tendayWorkAttention(report, Number(prepared?.clock?.beforePeriod) || 0) : [];
-    const status = resultStatus(prepared, phase);
-    const sections = economySections(report, owner);
-    const moneyDelta = finiteNumber(changeSet?.money?.delta, 0);
+    const status = resultStatus(phase, attention, workAttention.length > 0);
+    const sections = economySections(report, owner, treasury);
     const food = report?.food ?? {};
     const hungerLevel = Math.max(0, Math.min(10, Math.floor(finiteNumber(food.hungerLevelAfter ?? food.hungerLevel, 0))));
     const hungerFactor = Math.max(0.5, Math.min(1, finiteNumber(food.hungerFactor, 1 - hungerLevel * 0.05)));
@@ -565,6 +581,7 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
     return {
       ...context,
       phase,
+      isGM,
       isLoading: phase === "loading",
       isPreview: phase === "preview",
       canChoosePeriod: phase === "preview" && this._canChoosePeriod(),
@@ -645,11 +662,13 @@ export class SkyholdTendayApp extends WindowFrameMixin(RenderSchedulerMixin(Hand
       showEventResults: phase === "result" || phase === "history",
       outcomesLocked,
       metrics: {
+        treasuryLabel: phase === "history" || phase === "result" ? "Итог казны" : "Казна по расчёту",
         clock: prepared?.clock ? `${prepared.clock.before} → ${prepared.clock.after} QD` : "—",
-        moneyBefore: isGM ? owner?._formatCopperCurrency?.(changeSet?.money?.before ?? 0) ?? String(changeSet?.money?.before ?? 0) : "—",
-        moneyAfter: isGM ? owner?._formatCopperCurrency?.(changeSet?.money?.after ?? 0) ?? String(changeSet?.money?.after ?? 0) : "—",
-        moneyDelta: isGM ? `${moneyDelta > 0 ? "+" : moneyDelta < 0 ? "−" : ""}${owner?._formatCopperCurrency?.(Math.abs(moneyDelta)) ?? Math.abs(moneyDelta)}` : "Доступно ГМу",
-        moneyClass: moneyDelta > 0 ? "is-positive" : moneyDelta < 0 ? "is-negative" : "is-neutral",
+        moneyBefore: treasury?.beforeText ?? "—",
+        moneyAfter: treasury?.afterText ?? "—",
+        moneyDelta: treasury?.deltaText ?? (isGM ? "Нет данных" : "Доступно ГМу"),
+        moneyClass: treasury?.directionClass ?? "is-neutral",
+        hasTreasury: Boolean(treasury),
         foodText: isGM ? `${finiteNumber(food.eaten, 0)} / ${finiteNumber(food.needed, 0)}` : "—",
         hungerText: !isGM ? "Доступно ГМу" : hungerLevel > 0
           ? `Голод ${hungerLevel}/10 · спрос ${Math.round(hungerFactor * 100)}%`
