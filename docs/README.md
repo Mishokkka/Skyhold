@@ -36,6 +36,7 @@
 |---|---|
 | [Общая Foundry-матрица](manual-foundry-smoke-matrix.md) | Базовый ручной чеклист ГМа и игрока и журнал прогонов |
 | [Интерфейс этапа II](ui-stage-ii-smoke.md) | Проверка шапки, Обзора, жителей и плана работ за ГМа и игроков |
+| [Интерфейс этапа III](ui-stage-iii-smoke.md) | Проверка зданий, хранилища, торговли, банков, перевозок, флота и Совета десятника |
 | [Перевозки](transport-v2-validation.md), [корабли](ships-manual-smoke.md), [карта и регионы](route-network-smoke.md) | Профильные ручные чеклисты |
 | [Производительность](performance-baseline.md) | Команды benchmark, runtime observer и контракты persistence |
 
