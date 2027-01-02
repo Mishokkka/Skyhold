@@ -224,7 +224,10 @@ _storageContext(holding, canEdit = false, activeRoomId = "outdoors") {
     };
   }
 
-  const roomsAll = this._storageRooms(holding, { includeUnavailable: true }).filter((room) => !hiddenRooms.has(room.id));
+  const roomView = globalThis.game?.user?.isGM ? holding : {
+    ...holding, storage: { ...holding.storage, resources: rawRows, items: rawItemRows }
+  };
+  const roomsAll = this._storageRooms(roomView, { includeUnavailable: true }).filter((room) => !hiddenRooms.has(room.id));
 
   const roomIds = new Set(roomsAll.map((room) => room.id));
   if (!roomIds.has(activeRoom)) activeRoom = "outdoors";

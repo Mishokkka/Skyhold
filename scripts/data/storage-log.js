@@ -18,7 +18,8 @@ export function appendStorageLogEntries(holding, entries) {
     const qty = Math.trunc(toNumber(raw?.qty, 0));
     if (!qty && raw?.kind !== "note") continue;
     const resourceId = storageResourceId(raw);
-    const name = resourceId === "custom" ? String(raw?.name ?? "Ресурс") : resourceLabel(resourceId);
+    const name = raw?.kind === "bank" && String(raw.name ?? "").trim() ? String(raw.name)
+      : resourceId === "custom" ? String(raw?.name ?? "Ресурс") : resourceLabel(resourceId);
     const roomId = isStorageMoneyResource(raw) ? "" : normalizeStorageRoomId(raw?.roomId ?? raw?.storageRoomId);
     holding.storage.log.push({
       id: makeId("slog", 12),

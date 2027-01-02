@@ -178,6 +178,13 @@ export const ResidentEventActions = {
   publicClick: []
 };
 
+function unknownWorkOutcome(error, propagate) {
+  if (error?.code !== COMMAND_ERROR.OUTCOME_UNKNOWN) return false;
+  if (propagate) throw error;
+  ui.notifications?.warn?.(error.message || "Исход сохранения изменений неизвестен. Проверьте данные поселения перед повтором.");
+  return true;
+}
+
 export const ResidentEventDomain = {
 async _onCrewShoreDuty(event, type = "shore-duty") {
   event.preventDefault();
@@ -558,7 +565,7 @@ _refreshResidentTraitEditor(editor) {
   }
 },
 
-async _onAddWorkAllocation(event) {
+async _onAddWorkAllocation(event, { propagateUnknown = false } = {}) {
   event.preventDefault();
   const address = residentAddress(event.currentTarget?.closest?.(".fbls-person-editor.v2"));
   if (!address.personId || !this._canEditBuildings()) return;
@@ -585,13 +592,14 @@ async _onAddWorkAllocation(event) {
     if (updated) this.requestRender();
     return Boolean(updated);
   } catch (error) {
+    if (unknownWorkOutcome(error, propagateUnknown)) return false;
     console.error("FBL Skyhold | Failed to add resident work allocation", error);
     ui.notifications.error("Не удалось добавить функцию в план труда. Подробности в консоли.");
     return false;
   }
 },
 
-async _onRemoveWorkAllocation(event) {
+async _onRemoveWorkAllocation(event, { propagateUnknown = false } = {}) {
   event.preventDefault();
   const address = residentAddress(event.currentTarget?.closest?.(".fbls-person-editor.v2"));
   const allocationId = String(event.currentTarget?.dataset?.allocationId ?? "");
@@ -674,6 +682,7 @@ async _onRemoveWorkAllocation(event) {
     if (updated) this.requestRender();
     return Boolean(updated);
   } catch (error) {
+    if (unknownWorkOutcome(error, propagateUnknown)) return false;
     console.error("FBL Skyhold | Failed to remove resident work allocation", error);
     ui.notifications.warn(error?.message || "Не удалось убрать функцию из плана труда.");
     return false;
@@ -1347,7 +1356,7 @@ async _onClosePersonEditor(event) {
   this.requestRender();
 },
 
-async _onPersonEditorWorkAssignmentChange(event) {
+async _onPersonEditorWorkAssignmentChange(event, { propagateUnknown = false } = {}) {
   event.preventDefault();
 
   const field = event.currentTarget;
@@ -1362,6 +1371,7 @@ async _onPersonEditorWorkAssignmentChange(event) {
     this.requestRender();
     return saved;
   } catch (error) {
+    if (unknownWorkOutcome(error, propagateUnknown)) return false;
     console.error("FBL Skyhold | Failed to update resident work assignment from editor", error);
     ui.notifications.error("Не удалось обновить работу жителя. Подробности в консоли.");
     return false;

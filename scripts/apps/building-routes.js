@@ -52,7 +52,8 @@ async function showWindow(Window, options) {
   rememberAppClass(Window);
   const existing = findOpenWindow(Window, options);
   if (existing) {
-    if (options.returnTo !== undefined) existing.returnToParent = options.returnTo;
+    // The caller can itself be a child of this window. Keep the original return path.
+    existing.returnToCaller = typeof options.returnTo === "function" ? options.returnTo : null;
     if (options.templateId) existing.showPassport(options.templateId);
     await existing.render({ force: true, focus: true });
     await raiseApplicationWindow(existing);

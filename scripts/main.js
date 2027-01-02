@@ -251,6 +251,7 @@ Hooks.once("ready", () => {
       }
     });
 
+    Hooks.on("fblSkyholdCalendariaChanged", () => rerenderSkyhold());
     Hooks.on("fblSkyholdDataChanged", () => {
       rerenderLoadedSkyholdApps({ skipFocused: true });
       SkyholdUniqueBuildingApp.rerenderOpen({ skipFocused: true });

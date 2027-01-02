@@ -27,6 +27,47 @@ await hooks.get("init")();
 hooks.get("ready")();
 assert.equal(module.api, game.fblSkyhold, "both public API entrypoints share the same opener");
 assert.equal(typeof hooks.get("fblSkyholdDataChanged"), "function", "ready must finish installing the module hooks");
+{
+  const handlers = {}, renders = [];
+  const root = { addEventListener(name, fn) { handlers[name] = fn; }, contains: target => target?.inside };
+  const app = SkyholdApp.instance = Object.assign(Object.create(SkyholdApp.prototype), {
+    rendered: true, element: root, requestRender: options => renders.push(options)
+  });
+  app._bindDelegatedEvents(root);
+  const { rememberProtectedSkyholdWindow, hasActiveProtectedSkyholdWindow } = await import("../apps/common/window-focus-keeper.js");
+  const child = { isConnected: true, closest: selector => selector.includes(":not(.fbl-skyhold-app)") || selector.includes(".application") ? child : null };
+  const external = { tagName: "BUTTON", closest: () => null };
+  const body = {};
+  globalThis.document = { body, documentElement: {}, activeElement: child };
+  rememberProtectedSkyholdWindow(child);
+  document.activeElement = body;
+  assert.equal(hasActiveProtectedSkyholdWindow(), true);
+  document.activeElement = external;
+  const changed = hooks.get("fblSkyholdCalendariaChanged");
+  changed();
+  assert.deepEqual(renders, [{ focus: false }]);
+  assert.equal(document.activeElement, external);
+  document.activeElement = body;
+  assert.equal(hasActiveProtectedSkyholdWindow(), false);
+  const field = { inside: true, closest: selector => selector === ".fbl-skyhold-app" ? root : null,
+    matches: selector => selector.includes("input") };
+  document.activeElement = field;
+  changed();
+  assert.equal(app._pendingExternalRerender, true);
+  handlers.focusout({ target: field, relatedTarget: { ...field } });
+  assert.equal(renders.length, 1);
+  document.activeElement = external;
+  handlers.focusout({ target: field, relatedTarget: external });
+  assert.equal(app._pendingExternalRerender, false);
+  assert.deepEqual(renders, [{ focus: false }, { focus: false }]);
+  app._pendingExternalRerender = true;
+  handlers.focusin({ target: field });
+  assert.equal(renders.length, 2);
+  handlers.focusin({ target: root });
+  assert.deepEqual(renders[2], { focus: false });
+  delete SkyholdApp.instance;
+  delete globalThis.document;
+}
 for (const hook of ["dropCanvasData", "activateNote", "drawNote", "destroyNote", "hoverNote"]) {
   assert.equal(hooks.has(hook), false, "Skyhold must leave canvas drops and Note interactions to Foundry");
 }

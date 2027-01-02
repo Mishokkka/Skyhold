@@ -407,11 +407,13 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     const view = this.viewKey;
     const scroll = this.element?.querySelector("[data-v74-scroll]")?.scrollTop ?? 0;
     return async () => {
+      if (!this.rendered) return false;
       restoreView();
       this.scroll.set(view, scroll);
       this.renderedView = null;
       this.pendingFocus = focus ? { ...focus, explicitReturn: true } : null;
-      return this.render({ force: true, focus: true });
+      await this.render({ force: true, focus: true });
+      return true;
     };
   }
 
@@ -420,6 +422,9 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     this._unbindWindowFrameSync();
     this.constructor.instances.delete(this);
     await super._onClose(options);
-    await this.returnToParent?.();
+    const caller = this.returnToCaller;
+    this.returnToCaller = null;
+    // Manager callbacks return void. A closed building window explicitly declines the return.
+    if (!caller || await caller() === false) await this.returnToParent?.();
   }
 }

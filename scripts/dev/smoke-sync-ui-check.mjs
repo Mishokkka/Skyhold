@@ -113,13 +113,40 @@ holding.gm.playersCanEditResidents = true;
 const originalConsoleError = console.error;
 const inFlightErrors = [];
 console.error = (...args) => inFlightErrors.push(args);
+for (const [selector, method] of [
+  ["[data-work-assignment-field]", "_onPersonEditorWorkAssignmentChange"],
+  ["[data-action='add-work-allocation']", "_onAddWorkAllocation"],
+  ["[data-action='remove-work-allocation']", "_onRemoveWorkAllocation"]
+]) {
+  const form = new SkyholdResidentEditor({ holdingId: holding.id, personId: person.id });
+  let handle, attempts = 0;
+  const control = { dataset: { allocationId: "row" }, closest: () => profile, addEventListener: (_name, fn) => { handle = fn; } };
+  const root = { addEventListener() {}, querySelector: () => null, querySelectorAll: key => key === selector ? [control] : [] };
+  const workManager = { ...manager, _canEditBuildings: () => true, _savePersonEditorDraft: async () => {
+    attempts++;
+    throw Object.assign(new Error(method), { code: "outcome-unknown" });
+  } };
+  form.element = root;
+  form._manager = () => workManager;
+  SkyholdResidentEditor.instances.delete(form);
+  form._bindEditorEvents(root);
+  const event = { currentTarget: control, preventDefault() {} };
+  await handle(event);
+  assert.equal(form._saveStatus.context.state, "error");
+  assert.equal(attempts, 1);
+  assert.deepEqual(warnings.splice(0), [method]);
+  assert.equal(inFlightErrors.pop()[1].message, method);
+  assert.equal(await workManager[method](event), false);
+  assert.deepEqual(warnings.splice(0), [method]);
+}
 let rejectInFlight;
 const unknownSave = editor._queueDraftSave(() => new Promise((_, reject) => { rejectInFlight = reject; }));
 holding.gm.playersCanEditResidents = false;
 SkyholdResidentEditor.rerenderOpen();
 assert.equal(editor._saveStatus.context.state, "saving");
-rejectInFlight(new Error("OUTCOME_UNKNOWN"));
+rejectInFlight(Object.assign(new Error("OUTCOME_UNKNOWN — проверьте данные"), { code: "outcome-unknown" }));
 await unknownSave;
+assert.equal(warnings.pop(), "OUTCOME_UNKNOWN — проверьте данные");
 assert.equal(editor._saveStatus.context.state, "error");
 await editor._preClose();
 assert.equal(warnings.length, 1);

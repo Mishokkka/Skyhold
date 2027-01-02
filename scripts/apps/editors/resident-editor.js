@@ -1,3 +1,4 @@
+import { COMMAND_ERROR } from "../../data/command-result.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { DisclosureState } from "../common/disclosure-state.js";
 import { SkyholdData } from "../../data/store.js";
@@ -193,7 +194,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
 
     root.querySelectorAll("[data-work-assignment-field]").forEach((field) => field.addEventListener("change", (event) => {
       event.preventDefault();
-      return this._queueDraftSave((manager) => manager._onPersonEditorWorkAssignmentChange(delegatedEvent(event, field)), { render: true });
+      return this._queueDraftSave((manager) => manager._onPersonEditorWorkAssignmentChange(delegatedEvent(event, field), { propagateUnknown: true }), { render: true });
     }, listener));
 
     root.querySelectorAll("[data-trait-add-field]").forEach((field) => field.addEventListener("change", async (event) => {
@@ -225,7 +226,7 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
         // Allocation controls address the rendered indices until the form is refreshed.
         editor.inert = true;
         try {
-          const saved = await this._queueDraftSave((manager) => manager[method](delegatedEvent(event, button)));
+          const saved = await this._queueDraftSave((manager) => manager[method](delegatedEvent(event, button), { propagateUnknown: true }));
           if (saved) await this.requestRender({ focus: false });
         } finally {
           editor.inert = false;
@@ -278,7 +279,9 @@ export class SkyholdResidentEditor extends WindowFrameMixin(RenderSchedulerMixin
     }).catch((error) => {
       this._lastDraftSaveError = error;
       console.error("FBL Skyhold | Failed to save resident editor", error);
-      ui.notifications?.error?.("Не удалось сохранить жителя. Подробности в консоли.");
+      if (error?.code === COMMAND_ERROR.OUTCOME_UNKNOWN) {
+        ui.notifications?.warn?.(error.message || "Исход сохранения изменений неизвестен. Проверьте данные поселения перед повтором.");
+      } else ui.notifications?.error?.("Не удалось сохранить жителя. Подробности в консоли.");
       return false;
     }).finally(() => {
       if (this._activeDraftSave === pending) this._activeDraftSave = null;

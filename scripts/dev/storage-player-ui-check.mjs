@@ -21,7 +21,7 @@ import { buildPlayerPatch, validatePlayerPatch } from "../data/player-write-guar
 import { getSkyholdWorkflowService } from "../workflows/skyhold-workflow-service.js";
 
 globalThis.foundry = { applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base } } };
-const { StorageEventDomain } = await import("../apps/domains/events/storage-events.js");
+const { StorageEventDomain, StorageEventActions } = await import("../apps/domains/events/storage-events.js");
 const { createStorageOperationExecutor } = await import("../apps/storage-operation-executor.js");
 const { SkyholdStorageActionDialog } = await import("../apps/storage-action-dialog.js");
 const { NavigationEventDomain } = await import("../apps/domains/events/navigation-events.js");
@@ -101,6 +101,85 @@ const manager = { ...BuildingDomain, ...FinanceStorageDomain, ...StorageEventDom
   _activeWritableHoldingId() { return this.activeHoldingId; },
   _canUseStorage: () => true, _warnNoActiveHolding: () => ui.notifications.warn("Владение недоступно."),
   requestRender() {}, _storageDefaultActor: () => ({ id: "actor" }) };
+assert.ok(StorageEventActions.publicClick.includes("toggle-storage-room-rail"));
+{
+  const owner = structuredClone(data.holdings[0]);
+  owner.special.transportV2.orders = [];
+  owner.buildings.list = [{ id: "shed", name: "Сарай", constructionStatus: "built",
+    functions: { storage: true }, storage: { capacity: 20 * resourceUnitLoad("wood") } }];
+  owner.storage.resources = [{ ...wood, roomId: "shed", visibility: "gm" }];
+  const physical = manager._storageRooms(owner).find((room) => room.id === "shed");
+  assert.ok(physical.used > 0);
+  for (const isGM of [false, true]) {
+    game.user.isGM = isGM;
+    const room = manager._storageContext(owner, false, "shed").rooms.rows.find((row) => row.id === "shed");
+    assert.equal(room.used, isGM ? physical.used : 0);
+    assert.equal(room.free, isGM ? physical.free : physical.capacity);
+    assert.equal(manager._storageRooms(owner).find((row) => row.id === "shed").used, physical.used);
+  }
+  const bank = { kind: "bank", resourceId: "money", name: "Комиссия банка", source: "Банк", qty: -10 };
+  owner.storage.log = [{ ...bank, roomId: "" }, { ...bank, roomId: "treasury" }, { ...bank, roomId: "treasury", visibility: "gm" }];
+  for (const isGM of [false, true]) {
+    game.user.isGM = isGM;
+    const rows = manager._storageLogRows(owner, []);
+    assert.equal(rows.length, isGM ? 3 : 2);
+    for (const row of rows) assert.deepEqual([row.kindLabel, row.source, row.name, row.roomLabel], ["Банк", "Банк", bank.name, ""]);
+  }
+  for (const visibility of ["public", "gm"]) {
+    const building = { id: "shop", templateId: "fasti-shop", name: "Редкости", visibility, special: { kind: "fasti-shop", data: { unlockCostCopper: 100 } } };
+    owner.buildings.list = [building];
+    owner.storage.moneyCopper = 100;
+    building.special.data.contributionLog = [{ id: "legacy", operationId: "legacy" }];
+    owner.storage.log = [{ operationId: "legacy", kind: "expense", resourceId: "money", qty: -1, source: "Лавка Фасти ди Ото" }];
+    const contribute = createStorageOperationExecutor({ getUser: () => game.user, updateHolding: (_id, update) => update(owner, data) });
+    await contribute({ type: "contributeUniqueBuilding", holdingId: owner.id, buildingId: building.id,
+      operationId: `contribute-${visibility}`, qty: 5 }, { userId: game.user.id });
+    const row = owner.storage.log.at(-1);
+    assert.deepEqual([row.sourceId, row.source, row.roomId, row.visibility], ["shop", building.name, "", visibility === "gm" ? "gm" : undefined]);
+    const snapshot = structuredClone(owner.storage.log);
+    for (const isGM of [false, true]) {
+      game.user.isGM = isGM;
+      const rows = manager._storageLogRows(owner, []);
+      assert.equal(rows.length, isGM || visibility === "public" ? 2 : 0);
+      if (!isGM) for (const entry of rows) assert.equal(entry.source, building.name);
+      assert.deepEqual(owner.storage.log, snapshot);
+    }
+  }
+}
+
+{
+  const owner = structuredClone(data.holdings[0]);
+  const legacy = { source: "Лавка Фасти ди Ото", kind: "expense", resourceId: "money", qty: -1 };
+  owner.storage.log = [{ ...legacy, operationId: "b" }, { ...legacy, operationId: "unknown" }];
+  const first = { id: "a", templateId: "fasti-shop", name: "Первая" };
+  const second = { id: "b", templateId: "laputa-fasti-shop", name: "Вторая",
+    special: { data: { contributionLog: [{ operationId: "b" }] } } };
+  owner.buildings.list = [first, second];
+  game.user.isGM = false;
+  const sources = () => manager._storageLogRows(owner, []).map((row) => row.source);
+  assert.deepEqual(sources(), ["Вторая"]);
+  second.special.data.contributionLog = [{ id: "b" }];
+  assert.deepEqual(sources(), ["Вторая"]);
+  second.visibility = "gm";
+  assert.deepEqual(sources(), []);
+  owner.buildings.list = [second, { id: "hall", name: "Зал", notes: "Фасти" }];
+  assert.deepEqual(sources(), []);
+  game.user.isGM = true;
+  assert.equal(sources().length, 2);
+
+  // The storage journal can retain contributions after the shop's shorter history rolls over.
+  owner.storage.log = [{ ...legacy, operationId: "expired-contribution" }];
+  const contributionLog = Array.from({ length: 100 }, (_, index) => ({ operationId: `newer-${index}` }));
+  const hidden = { id: "hidden", visibility: "gm", special: { kind: "fasti-shop", data: { contributionLog } } };
+  for (const buildings of [[first, hidden], [first]]) {
+    owner.buildings.list = buildings;
+    game.user.isGM = false;
+    assert.deepEqual(sources(), [], "truncation or demolition cannot transfer a hidden contribution to the public shop");
+    game.user.isGM = true;
+    assert.deepEqual(sources(), [legacy.source]);
+  }
+}
+
 const qtyChange = (value, defaultValue) => manager._onFieldChange({
   preventDefault() {},
   currentTarget: { value: String(value), defaultValue, dataset: { type: "number", field: "holdings.0.storage.resources.0.qty" },

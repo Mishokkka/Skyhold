@@ -1,3 +1,5 @@
+import { financeObligationBlockers } from "../../engines/economy/finance-obligations.js";
+import { financePeriodIdentity } from "../../engines/economy/finance-period.js";
 import { constructionMoraleModifier } from "../../engines/settlement/morale-scale.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { canReadConstructionCrew, canReadWorkTarget } from "../../data/access-guard.js";
@@ -284,8 +286,11 @@ _constructionCrewBusyLines(holding, crewsArg = null, { user = globalThis.game?.u
 },
 
 _prepareConstructionCrew(holding, crew) {
+  const { periodKey: currentPeriodKey, periodIndex: currentPeriodIndex } = financePeriodIdentity(holding);
+  const { workers } = financeObligationBlockers({ finance: holding.finance, currentPeriodKey, currentPeriodIndex });
   const people = (holding?.people?.list ?? [])
-    .filter((person) => !person?.dead && this._safeNumber(person?.injuredDays, 0) <= 0)
+    .filter((person) => !residentLaborUnavailableReason(holding, person))
+    .filter((person) => person.volunteerLabor === true || !workers[String(person.id)]?.blocked)
     .filter((person) => !this._canResidentWork || this._canResidentWork(person, holding));
   const peopleById = new Map(people.map((person) => [String(person?.id ?? ""), person]));
   const leaderId = String(crew?.leaderId ?? "");

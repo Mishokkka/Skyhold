@@ -1,3 +1,5 @@
+import { canReadConstructionCrew, canReadResident } from "../../../data/access-guard.js";
+import { constructionCrewEligibility } from "../../../engines/economy/construction-stages.js";
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
 import { SkyholdData } from "../../../data/store.js";
 import { traitBadges } from "../../../generators/trait-definitions.js";
@@ -103,7 +105,13 @@ async _onRollConstructionCrew(event) {
   const crewId = event.currentTarget?.dataset?.crewId || null;
   const result = await this._updateActiveHolding((holding) => {
     const crew = this._constructionCrew(holding, crewId);
-    if (!crew.count || !crew.dice) return SkyholdData.skipTransaction({ ok: false, message: "Стройбригада пуста." });
+    const gate = constructionCrewEligibility({ holding, crewId: crew.id, crew });
+    if (!gate.ok || !crew.leaderReady || !(crew.count >= 2 && crew.dice > 0)) {
+      return SkyholdData.skipTransaction({ ok: false, message: gate.message || "Для броска нужны доступный руководитель и положительный пул костей." });
+    }
+    const player = { isGM: false };
+    const gmOnly = !canReadConstructionCrew(holding, crew, player)
+      || [...crew.members, crew.leader].filter(Boolean).some((person) => !canReadResident(person, player));
 
     const dicePool = Math.max(1, crew.dice);
     const firstRolls = rollD6Pool(dicePool);
@@ -115,6 +123,7 @@ async _onRollConstructionCrew(event) {
       ok: true,
       holdingName: holding.name || "Владение",
       holdingVisibility: holding.visibility,
+      gmOnly,
       crewName: crew.name || "Стройбригада",
       rawDice: crew.rawDice,
       moraleMod: crew.moraleMod,
@@ -145,6 +154,6 @@ async _onRollConstructionCrew(event) {
         ${result.details ? `<ul>${result.details}</ul>` : ""}
       </div>
     `
-  });
+  }, { gmOnly: result.gmOnly });
 }
 };

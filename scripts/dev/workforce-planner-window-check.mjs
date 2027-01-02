@@ -221,6 +221,8 @@ try {
       assert.equal(label, `Зал · Общая служба: 2 + 0 QD${isGM ? "; Зал · Тайная служба: 6 + 0 QD" : ""}`);
 
       const fresh = structuredClone(holding);
+      fresh.workforcePlan.locks = [{ personId: "worker", sourceId: "hall", functionId: "service:secret" }];
+      fresh.workforcePlan.productionGoals = [{ sourceId: "hall", functionId: "service:secret", preparedUnits: 3 }];
       fresh.people.list[0].workAllocations.find((row) => row.id === "secret-row").normalQd = 7;
       if (!isGM) app.draft.allocations.worker = app.draft.allocations.worker.filter((row) => row.id !== "secret-row");
       app._model = buildWorkforceModel(fresh, app.draft, app.service, { isGM });
@@ -232,6 +234,22 @@ try {
       ]]);
       assert.deepEqual(app.preview.draft.allocations.worker.map(({ id, normalQd }) => [id, normalQd]), [["public-row", 4], ["secret-row", 7]],
         "refresh preserves the latest GM-only shift even when the stale player draft has no copy");
+      activeHolding = fresh;
+      worldRevision = 8;
+      app.requestRender = () => {};
+      const action = (name) => app._action({ preventDefault() {} }, { dataset: { action: `workforce-${name}` } });
+      await action("accept-preview");
+      assert.equal(app.revision, 8);
+      assert.deepEqual(app.history, []);
+      assert.equal((await app._prepareContext({})).canUndo, false);
+      const refreshed = structuredClone(app.draft);
+      assert.deepEqual(refreshed.plan.locks, fresh.workforcePlan.locks);
+      assert.deepEqual(refreshed.plan.productionGoals, fresh.workforcePlan.productionGoals);
+      app._change((draft) => { draft.allocations.worker[0].normalQd = 1; });
+      await action("undo");
+      assert.deepEqual(app.draft, refreshed);
+      assert.equal(app.draft.allocations.worker.find((row) => row.id === "secret-row").normalQd, 7);
+      worldRevision = 7;
     }
     for (const isGM of [true, false]) {
       game.user = isGM ? gmUser : playerUser;

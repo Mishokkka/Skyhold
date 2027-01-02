@@ -82,6 +82,12 @@ export async function checkConstructionDiceRules() {
   assert.equal(prepared.rawDice, 17, "all labor, custom coordination and GM modifier feed the real pool");
   assert.equal(prepared.dice, 9, "morale applies after custom rules");
   assert.equal(manager._prepareConstructionCrew(holding, { ...crew, memberIds: ["one"] }).leaderBonus, 0, "custom coordination still requires two workers");
+  const limited = structuredClone(holding);
+  limited.people.list[1].absent = true;
+  limited.finance = { obligations: [{ id: "debt", kind: "wage", recipientId: "two", dueCopper: 5 }] };
+  assert.equal(manager._prepareConstructionCrew(limited, crew).count, 0);
+  limited.people.list[2].volunteerLabor = true;
+  assert.deepEqual(manager._prepareConstructionCrew(limited, crew).members.map((person) => person.id), ["two"]);
   const crewTemplate = readFileSync(new URL("../../templates/crew-editor.hbs", import.meta.url), "utf8");
   const handlebars = Handlebars.create();
   handlebars.registerHelper("count", () => 0);

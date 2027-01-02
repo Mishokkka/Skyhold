@@ -1,4 +1,4 @@
-import { storageLogDate } from "../data/storage-log.js";
+import { appendStorageLogEntries, storageLogDate } from "../data/storage-log.js";
 import { SkyholdData } from "../data/store.js";
 import { canReadHolding } from "../data/access-guard.js";
 import { appendHoldingOperation, findHoldingOperation } from "../data/operations.js";
@@ -40,7 +40,6 @@ export function createBankOperationExecutor({
         throw fail(error.message || "Банк отклонил операцию.", "invalid");
       }
       result.operationId = op.operationId;
-      holding.storage.log ??= [];
       const cashRows = {
         "bank-borrow": [{ qty: result.principalCopper, name: "Получен банковский заём" }, { qty: -result.feeCopper, name: "Комиссия банка" }],
         "bank-repay": [{ qty: -result.paidCopper, name: "Погашение банковского займа" }],
@@ -48,8 +47,9 @@ export function createBankOperationExecutor({
         "bank-withdraw": [{ qty: result.principalCopper, name: "Возврат банковского вклада" }, { qty: result.interestCopper, name: "Доход по вкладу" }]
       }[op.type];
       const titles = { "bank-borrow": "Банковский заём", "bank-repay": "Погашение займа", "bank-deposit": "Открытие вклада", "bank-withdraw": "Снятие вклада" };
-      holding.storage.log.push(...cashRows.filter((row) => row.qty).map((row) => ({ ...row, kind: "bank", resourceId: "money", roomId: "treasury",
-        laputaDateText: storageLogDate(holding), source: "Банк", note: op.type === "bank-borrow" ? "Заём подлежит возврату; это финансирование, а не прибыль." : titles[op.type], ts: at, operationId: op.operationId })));
+      const entries = cashRows.filter((row) => row.qty).map((row) => ({ ...row, kind: "bank", resourceId: "money",
+        laputaDateText: storageLogDate(holding), source: "Банк", note: op.type === "bank-borrow" ? "Заём подлежит возврату; это финансирование, а не прибыль." : titles[op.type], ts: at, operationId: op.operationId }));
+      appendStorageLogEntries(holding, entries);
       appendHoldingOperation(holding, { type: "bank", operationId: op.operationId, createdAt: at,
         title: titles[op.type],
         payload: { signature, userId, result } });

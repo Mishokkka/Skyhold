@@ -1,3 +1,4 @@
+import { buildPlannedWorkSlots } from "../../../data/work-allocations.js";
 import { constructionDependenciesV74 } from "../../../engines/production/construction.js";
 import { WORK_UNITS_PER_QD } from "../../../engines/production/effective-work.js";
 import { planProductionLabor } from "../../../engines/production/labor.js";
@@ -88,14 +89,26 @@ function nextDeadline(operation, currentQd, available) {
     : { qd: currentQd + 40, label: "Итоги следующего десятника" };
 }
 
-function idleReason(target, operation, last, missingQd, allocatedQd) {
+function hasLiveHerd(operation) {
+  return Number(operation.herd?.adults) > 0 || (operation.herd?.young ?? []).some((row) => Number(row?.qty) > 0);
+}
+
+function livestockGap(operation, daily, effectiveQd) {
+  const perDay = Math.max(1, Number(operation.profile?.careWorkQdPerDay) || 1);
+  const perTenday = Math.max(1, Number(operation.profile?.careWorkQdPerTenday) || perDay * 10);
+  if (perTenday < 10) return Math.max(0, Math.ceil(perTenday - effectiveQd - 0.00001));
+  return (daily ?? Array(10).fill(0)).reduce((gap, qd) => gap + Math.max(0, perDay - Math.floor(qd + 0.00001)), 0);
+}
+
+function idleReason(target, operation, last, missingQd, allocatedQd, compositionMet) {
   if (Object.hasOwn(reasons, target.blockedReason)) return reasons[target.blockedReason];
   if (operation?.kind === "craft" && !activeWork(operation)) {
     if (operation.drainOnly) return "Все начатые партии завершены";
     if (operation.runLimit === 0) return "Запланированное число партий выполнено";
   }
   if (operation?.kind === "agriculture" && operation.phase === "empty" && !operation.autoSow) return reasons.noSowingPlan;
-  if (operation?.kind === "livestock" && !operation.herd.adults && !operation.herd.young.length) return "В загоне нет животных";
+  if (operation?.kind === "livestock" && !hasLiveHerd(operation)) return "В загоне нет животных";
+  if (operation?.kind === "service" && allocatedQd > 0 && !compositionMet) return reasons["composition-missing"];
   if (missingQd > 0) return `Не хватает ${missingQd} QD`;
   if (last && last.workQd === 0) {
     const warning = last.warnings?.find((key) => Object.hasOwn(reasons, key));
@@ -167,10 +180,22 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const rawTargets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
     .filter(visible);
   const personById = new Map((holding.people?.list ?? []).map((person) => [String(person?.id ?? ""), person]));
+  const hasLivestock = [...operations.values()].some((operation) => operation.kind === "livestock");
+  const coverage = new Map(), care = new Map();
   const allocated = new Map(), effective = new Map(), assignedPeople = new Map();
   for (const worker of (labor ?? buildingCardLabor(holding)).workers) {
     const person = personById.get(String(worker.id ?? ""));
     if (!person || !canReadResident(person, user ?? {})) continue;
+    if (hasLivestock) {
+      // Earlier workers in other pens influence which days a shared worker can cover here.
+      const slots = buildPlannedWorkSlots(worker.assignments.filter((entry) => canReadWorkTarget(holding, entry, user)),
+        40, { coverage, normalQdPerDay: worker.normalQdPerDay, workingDays: holdingNormalLaborQd(holding) / 2 });
+      for (const [step, slot] of slots) {
+        if (slot.sourceId !== buildingId || operations.get(slot.functionId)?.kind !== "livestock") continue;
+        if (!care.has(slot.functionId)) care.set(slot.functionId, Array(10).fill(0));
+        care.get(slot.functionId)[Math.floor(step / 4)] += 1;
+      }
+    }
     for (const row of worker.assignments) {
       if (!visible(row)) continue;
       const id = row.functionId;
@@ -204,8 +229,12 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       const workNeededQd = requiredWorkQd(operation, plannedUnits);
       const passiveStage = (operation?.kind === "agriculture" && operation.phase === "growing" && !workNeededQd)
         || (operation?.kind === "craft" && operation.activeBatches.length > 0 && workNeededQd === 0);
-      const missingWork = workNeededQd - (effective.get(functionId) ?? 0) / WORK_UNITS_PER_QD;
-      const missingQd = passiveStage ? 0 : Math.max(0, target.minQd - allocatedQd, Number(missingWork.toFixed(2)));
+      const effectiveQd = (effective.get(functionId) ?? 0) / WORK_UNITS_PER_QD;
+      const missingWork = workNeededQd - effectiveQd;
+      const needsCare = operation?.kind === "livestock" && operation.enabled !== false && target.available && hasLiveHerd(operation);
+      const missingQd = operation?.kind === "livestock"
+        ? (needsCare ? livestockGap(operation, care.get(functionId), effectiveQd) : 0)
+        : passiveStage ? 0 : Math.max(0, target.minQd - allocatedQd, Number(missingWork.toFixed(2)));
       const running = activeWork(operation);
       const scheduled = !running && target.available && (plannedUnits > 0 || allocatedQd > 0);
       const deadline = nextDeadline(operation, currentQd, target.available && (running || scheduled));
@@ -221,7 +250,7 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
         nextDeadline: deadline,
         deadlineText: deadline && operation?.kind !== "craft" && operation?.phase !== "growing"
           ? deadline.label + " · через " + Math.ceil(Math.max(0, deadline.qd - currentQd) / 4) + " дн." : "",
-        idleReason: idleReason(target, operation, last, missingQd, allocatedQd), actions: targetActions(policy, operation, target)
+        idleReason: idleReason(target, operation, last, missingQd, allocatedQd, compositionMet), actions: targetActions(policy, operation, target)
       }];
     });
   const project = state.repairActive || ["planned", "building"].includes(state.lifecycle);
@@ -265,7 +294,8 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const idleProblem = idleTarget ? (targets.length > 1 && idleTarget.label ? `${idleTarget.label}: ${idleTarget.idleReason}` : idleTarget.idleReason) : "";
   const buildingProblem = reasons[state.blockedReason] || (debt ? "Долг: " + debt + " ММ" : "");
   const problem = buildingProblem || idleProblem;
-  const planTarget = (!buildingProblem && idleTarget) || enabledTargets[0];
+  const planTarget = (!buildingProblem && idleTarget) || enabledTargets[0]
+    || (limit !== 0 ? targets.find((row) => row.allocatedQd > 0) ?? targets[0] : undefined);
   const states = { projects: project, active: state.operational, stopped: !state.operational && !project,
     attention: Boolean(debt || (project ? !crew : problem)), hidden: building.visibility === "gm" };
   return { buildingId, name: building.name, status, badges, metricLabels, targets, roles, effects, laborText, cost, debt,

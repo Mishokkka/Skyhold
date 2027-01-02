@@ -46,7 +46,7 @@ function legacyRecipeResource(cost) {
 }
 
 const PUBLIC_STORAGE_SOURCES = new Set([
-  "Склад", "Ручная правка", "Перемещение", "Пакетное перемещение",
+  "Банк", "Склад", "Ручная правка", "Перемещение", "Пакетное перемещение",
   "Инвентарь Foundry", "Предмет Foundry", "Выдача Foundry",
   "Казна", "Питание поселения", "Порча сырья", "Порча запасов", "Управление кадров",
   "Перевозки", "Отправление груза", BUILDING_DEMOLITION_LOG_SOURCE
@@ -167,14 +167,15 @@ _storageLogRows(holding, roomsArg = null) {
   const publicShipNames = new Map((holding?.special?.ships?.list ?? []).map((ship) => [String(ship.id), ship.name]));
   return rows.map((row) => {
     const id = storageResourceId(row);
-    const name = id === "custom" ? (row.name || "Ресурс") : resourceLabel(id);
+    const name = row.kind === "bank" && row.name?.trim() ? row.name
+      : id === "custom" ? (row.name || "Ресурс") : resourceLabel(id);
     const qty = this._safeNumber(row.qty, 0);
     const sign = qty > 0 ? "+" : "";
     const date = row.ts ? new Date(row.ts) : null;
     const realDateText = date && !Number.isNaN(date.getTime()) ? date.toLocaleString("ru-RU") : "—";
     const laputaDateText = String(row.laputaDateText || row.holdingDateText || "").trim();
     const dateText = laputaDateText ? `${realDateText} · ${laputaDateText}` : realDateText;
-    const roomLabel = row.roomId ? labelFor(row.roomId) : "";
+    const roomLabel = row.roomId && row.roomId !== "treasury" && !isStorageMoneyResource(row) ? labelFor(row.roomId) : "";
     const market = sources.get(row.operationId);
     let source = visibility.logSource(row, market);
     if (!isGM) {
@@ -184,7 +185,8 @@ _storageLogRows(holding, roomsArg = null) {
         && !MANUAL_STORAGE_LOG_KINDS.has(row.kind) && !PUBLIC_STORAGE_SOURCES.has(row.source)) {
         const directSourceId = String(row.sourceId ?? "").trim();
         const sourceId = directSourceId || tendaySources.get(sourceKey(row, id));
-        source = publicBuildingNames.get(sourceId) || publicShipNames.get(sourceId) || "Источник недоступен";
+        const shopFallback = row.source === "Лавка Фасти ди Ото" && publicBuildingNames.has(sourceId) ? row.source : "";
+        source = publicBuildingNames.get(sourceId) || publicShipNames.get(sourceId) || shopFallback || "Источник недоступен";
       }
     }
     // Legacy generated notes store the intended room as text. Only known public room names survive in a player view.
@@ -210,6 +212,7 @@ _storageLogRows(holding, roomsArg = null) {
 
 _storageLogKindLabel(kind = "", row = null) {
   switch (String(kind)) {
+    case "bank": return "Банк";
     case "manual-add": return "Пополнение";
     case "manual-spend": return "Списание";
     case "production": return "Производство";

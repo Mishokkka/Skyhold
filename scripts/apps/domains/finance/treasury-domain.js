@@ -27,7 +27,7 @@ function isVisibleAssignment(holding, hiddenBuildings, assignment) {
   return !holding || canReadWorkTarget(holding, assignment, { isGM: false });
 }
 
-function publicObligations(obligations, hiddenPeople, hiddenBuildings, holding = null) {
+export function publicObligations(obligations, hiddenPeople, hiddenBuildings, holding = null) {
   const rows = (obligations ?? []).flatMap((row) => {
     if (row.visibility === "gm" || row.meta?.visibility === "gm") return [];
     if (row.recipientKind === "resident" && hiddenPeople.has(row.recipientId)) return [];
@@ -111,8 +111,13 @@ export const FinanceTreasuryDomain = {
 _canonicalFinanceProjection(holding, { publicOnly = false } = {}) {
   if (!holding) return null;
   const identity = financePeriodIdentity(holding, 40);
-  const inputs = buildProductionFinanceInputs(holding, planProductionLabor(holding, identity), identity);
   const hiddenBuildings = hiddenBuildingIds(holding, !publicOnly);
+  const visible = (row) => canReadStorageRow(holding, row, { isGM: false }, hiddenBuildings);
+  const storageView = publicOnly ? { ...holding, storage: { ...holding.storage,
+    resources: (holding.storage?.resources ?? []).filter(visible),
+    items: (holding.storage?.items ?? []).filter(visible)
+  } } : holding;
+  const inputs = buildProductionFinanceInputs(storageView, planProductionLabor(holding, identity), identity);
   const hiddenPeople = new Set(publicOnly ? (holding.people?.list ?? []).filter((person) => person?.visibility === "gm")
     .map((person) => String(person.id)) : []);
   const visibleAssignments = (rows = []) => publicOnly

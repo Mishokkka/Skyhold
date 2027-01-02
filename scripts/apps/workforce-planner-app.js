@@ -551,9 +551,15 @@ export class SkyholdWorkforcePlanner extends WindowFrameMixin(RenderSchedulerMix
             this._reset(holding, revision);
             this.message = "";
             if (preview.closeAfterDiscard) { await this.close({}); return; }
-          }
-          else {
-            if (preview.base) { this.base = preview.base; this.revision = preview.revision; this.initial = createWorkforceDraft(this.base, this.service); this.history = []; }
+          } else if (preview.base) {
+            this.base = preview.base;
+            this.revision = preview.revision;
+            this.initial = createWorkforceDraft(this.base, this.service);
+            this.history = [];
+            this.draft = copy(preview.draft);
+            this.preview = null;
+            this.message = "";
+          } else {
             this._change((draft) => Object.assign(draft, copy(preview.draft)));
             this.preview = null;
           }
