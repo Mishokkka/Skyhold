@@ -571,7 +571,8 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     const regionId = String(field.dataset.regionId ?? this.regionId);
     const key = String(field.dataset.regionCatalogField ?? "");
     if (!regionId || !REGION_FIELDS.has(key)) return;
-    const value = MARKET_FACTOR_FIELDS.has(key) && String(field.value ?? "").trim() === "" ? "" : fieldValue(field);
+    const rawFieldValue = field.value;
+    const value = MARKET_FACTOR_FIELDS.has(key) && String(rawFieldValue ?? "").trim() === "" ? "" : fieldValue(field);
     const saved = await SkyholdData.transaction((data, { skip }) => {
       if (!data.catalog || typeof data.catalog !== "object") data.catalog = {};
       const rows = normalizeEventRegionOptions(data.catalog.eventRegions, { fallback: false });
@@ -592,14 +593,14 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       return true;
     }, { reason: `region-catalog:${key}`, scope: key === "value" ? "both" : "catalog" }).catch((error) => {
       if (error.code !== "conflict") throw error;
-      if (key === "value") field.value = regionId;
+      if (key === "value" && field.value === rawFieldValue) field.value = regionId;
       ui.notifications.warn(error.message);
       return false;
     });
     if (!saved) return;
     const nextRegionId = key === "value" ? String(saved) : regionId;
     const nextValue = key === "label" ? String(saved) : value;
-    if (key === "label" && "value" in field && field.value !== nextValue) field.value = nextValue;
+    if (key === "label" && "value" in field && field.value === rawFieldValue && field.value !== nextValue) field.value = nextValue;
     this._syncEditedRegionUi({ key, value: nextValue, regionId, nextRegionId });
     if (key === "value") this.regionId = nextRegionId;
     this._refreshOwner();

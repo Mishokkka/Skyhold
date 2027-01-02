@@ -119,6 +119,30 @@ try {
     await editor._onAddRegionOption(event({}));
     assert.equal(editor.search, "");
     assert.equal(editor.regionId, data.catalog.eventRegions.at(-1).value);
+
+    // Concurrent label edit during async save must not overwrite the newer user draft in the input.
+    const addedId = editor.regionId;
+    const draftField = { dataset: { regionId: addedId, regionCatalogField: "label" }, type: "text", value: " Бухта " };
+    const savedTx = SkyholdData.transaction;
+    let releaseLabelSave;
+    SkyholdData.transaction = (cb) => new Promise((resolve) => {
+      releaseLabelSave = () => resolve(savedTx(cb));
+    });
+    try {
+      const pendingLabel = editor._onRegionCatalogFieldChange({ preventDefault() {} }, draftField);
+      draftField.value = "Новая бухта";
+      releaseLabelSave();
+      await pendingLabel;
+      assert.equal(draftField.value, "Новая бухта", "completed label save must preserve newer user draft");
+
+      const unchangedField = { dataset: { regionId: addedId, regionCatalogField: "label" }, type: "text", value: "  Тихая бухта  " };
+      const pendingTrim = editor._onRegionCatalogFieldChange({ preventDefault() {} }, unchangedField);
+      releaseLabelSave();
+      await pendingTrim;
+      assert.equal(unchangedField.value, "Тихая бухта", "completed label save normalizes field when user did not type again");
+    } finally {
+      SkyholdData.transaction = savedTx;
+    }
   }
   const rows = normalizeEventRegionOptions([
     { value: "a", label: "A", catalogFolder: " Гавани ", marketLinks: [{ regionId: "b", modes: ["caravan"] }] },
