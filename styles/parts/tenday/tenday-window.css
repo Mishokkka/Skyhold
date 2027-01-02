@@ -164,7 +164,7 @@
 
 .fbl-skyhold-tenday-app .fbls-tenday-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.28rem;
   padding: 0.55rem 0.8rem 0;
 }

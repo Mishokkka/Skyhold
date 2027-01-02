@@ -53,9 +53,14 @@ try {
     SkyholdData.view = SkyholdData.get;
     SkyholdData.updateHolding = async (_id, updater) => updater(holding);
     const event = { preventDefault() {}, stopPropagation() {}, currentTarget: { dataset: { stat: "reputation" } } };
+    const leader = { id: "lead", attributes: { wits: 4, empathy: 4 } };
+    const members = [{ id: "one", contribution: 1 }, { id: "two", contribution: 1 }];
+    const crew = { id: "crew", leaderId: leader.id, leader, leaderReady: true, count: 2, dice: 2, rawDice: 2, moraleMod: 0, members };
+    holding.people.list = [leader, ...members];
+    holding.constructionCrews = [crew];
     const manager = { ...app, activeHoldingId: holding.id, requestRender() {}, _canEditBuildings: () => true,
       _updateActiveHolding: async updater => { const result = await updater(holding); return result?.value ?? result; },
-      _constructionCrew: () => ({ count: 1, dice: 1, rawDice: 1, moraleMod: 0, members: [] }),
+      _constructionCrew: () => crew,
       _reputationSummary: () => ({ total: 1 }) };
     const publishers = [
       () => BuildingEventDomain._onRollConstructionCrew.call(manager, event),
@@ -63,6 +68,23 @@ try {
       () => SkyholdMassCombatApp.prototype._onPostAftermath.call({ holdingId: holding.id }, event),
       () => SkyholdMassCombatApp.prototype._onPostSummary.call({ holdingId: holding.id }, event)
     ];
+    for (const hidden of [crew, leader, members[0]]) {
+      hidden.visibility = "gm";
+      const count = messages.length;
+      await publishers[0]();
+      assert.equal(messages.length, count + 1);
+      assert.deepEqual(messages.at(-1).whisper, ["gm-1", "gm-2"]);
+      delete hidden.visibility;
+    }
+    leader.traitsText = "Builder";
+    for (const patch of [{ leaderReady: false }, { leaderId: "", leader: null, leaderReady: false }, { count: 1, members: members.slice(0, 1) }, { dice: 0 }]) {
+      const count = messages.length;
+      const snapshot = structuredClone(holding);
+      await BuildingEventDomain._onRollConstructionCrew.call({ ...manager, _constructionCrew: () => ({ ...crew, ...patch }) }, event);
+      assert.equal(messages.length, count);
+      assert.deepEqual(holding, snapshot);
+    }
+    delete leader.traitsText;
     for (const publish of publishers) {
       const count = messages.length;
       await publish();

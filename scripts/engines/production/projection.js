@@ -1,4 +1,5 @@
-import { resourceLabel } from "../../core/resources.js";
+import { inferBuildingSpecialKind } from "../../core/building-specials.js";
+import { isStorageMoneyResource, resourceLabel } from "../../core/resources.js";
 import { canReadHolding, canReadWorkTarget, canReadResident } from "../../data/access-guard.js";
 import { BUILDING_DEMOLITION_LOG_SOURCE } from "../../data/storage-log.js";
 import { economyLedgerTotals } from "../economy/ledger.js";
@@ -6,6 +7,7 @@ import { economyLedgerTotals } from "../economy/ledger.js";
 function roomVisible(holding, row, user) {
   if (user?.isGM) return true;
   const roomId = String(row?.roomId ?? "").trim();
+  if (roomId === "treasury" && (row.kind === "bank" || isStorageMoneyResource(row))) return row.visibility !== "gm";
   if (!roomId || roomId === "outdoors") return true;
   const exists = (holding?.buildings?.list ?? []).some((building) => String(building.id) === roomId);
   if (!exists) return row?.visibility === "public";
@@ -115,7 +117,15 @@ export function projectStorageLogV74(holding, user) {
   const hiddenDemolitions = new Set(rows
     .filter((row) => row?.source === BUILDING_DEMOLITION_LOG_SOURCE && row?.operationId && !canReadRow(holding, row, user))
     .map((row) => String(row.operationId)));
-  return structuredClone(rows.filter((row) => canReadRow(holding, row, user)
+  const legacyShop = (row) => row?.source === "Лавка Фасти ди Ото" && !row.sourceId && !row.visibility;
+  const shop = rows.some(legacyShop) && holding.buildings?.list?.find((building) =>
+    building.visibility !== "gm" && (inferBuildingSpecialKind(building) === "fasti-shop"
+      || building.templateId === "fasti-shop" || building.uniqueBuildingId === "fasti-shop"));
+  const projected = rows.flatMap((row) => {
+    if (!legacyShop(row)) return [row];
+    return shop ? [{ ...row, sourceId: String(shop.id), source: shop.name || row.source }] : [];
+  });
+  return structuredClone(projected.filter((row) => canReadRow(holding, row, user)
     && !(row?.source === BUILDING_DEMOLITION_LOG_SOURCE && row?.operationId && hiddenDemolitions.has(String(row.operationId)))));
 }
 

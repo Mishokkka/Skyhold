@@ -60,7 +60,7 @@ _prepareRows(holding, canEdit, activeTab = "overview", options = {}) {
   // Only prepare the rows that the active template branch can actually render.
   if (tab === "people") {
     const workOptionsContext = this._residentWorkOptionsContext(holding);
-    const hasRestingCrew = (holding.people?.list ?? []).some((person) => isResidentRestingOnShip(person, holding));
+    const hasRestingCrew = (holding.people?.list ?? []).some((person) => canReadResident(person) && isResidentRestingOnShip(person, holding));
     const mode = options.activePeopleTab === "ship-crew" && hasRestingCrew ? "ship-crew" : "residents";
     rows.people = this._preparePersonRows(holding, canEdit, mode, true, { workOptionsContext, canEditInlineWork: canEditBuildings });
     rows.residentWorkOptionCatalog = canEditBuildings ? this._residentWorkOptionCatalog(workOptionsContext) : [];
@@ -456,7 +456,7 @@ _defenseContext(holding) {
 },
 
 _preparePeopleTabs(holding) {
-  const people = holding?.people?.list ?? [];
+  const people = (holding?.people?.list ?? []).filter((person) => canReadResident(person));
   const resting = people.filter((person) => isResidentRestingOnShip(person, holding)).length;
   const living = people.filter((person) => !person?.dead && !isResidentRestingOnShip(person, holding)).length;
   const activeCrew = resting > 0 && this.activePeopleTab === "ship-crew";
@@ -701,7 +701,7 @@ _beliefSummary(holding) {
 },
 
 _residentFilterOptions(holding) {
-  const people = (holding?.people?.list ?? []).filter((person) => !person?.dead);
+  const people = (holding?.people?.list ?? []).filter((person) => canReadResident(person) && !person?.dead);
   const types = Array.from(new Set(people.map((person) => this._workerType(person)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru"));
   const currentType = this.residentFilters?.type ?? "all";
   return {

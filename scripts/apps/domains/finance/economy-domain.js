@@ -1,6 +1,7 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
+import { publicObligations } from "./treasury-domain.js";
 import { buildingOperationalState } from "../../../core/building-state.js";
-import { hiddenBuildingIds } from "../../../data/access-guard.js";
+import { canReadConstructionCrew, canReadResident, canReadStorageRow, hiddenBuildingIds, readableHeaderHolding } from "../../../data/access-guard.js";
 import { storageResourceId, resourceDef, resourceLabel } from "../../../core/resources.js";
 import { availableResourceBatchInventory, availableResourceRowQuantity, isResourceBatchPeriodActive, syncResourceRowBatches, takeResourceBatchById } from "../../../core/resource-batches.js";
 import { summarizeEconomyReport } from "../../../engines/economy/report.js";
@@ -41,9 +42,11 @@ async function advanceTendayBanking(holding, qd, report) {
 export const FinanceEconomyDomain = {
 async _tendayReadinessContext(holding, { foodProjection: suppliedFoodProjection = null } = {}) {
   if (!holding) return { ready: false, alerts: [], alertCount: 0 };
-  const living = (holding?.people?.list ?? []).filter((person) => isResidentInPopulation(person, holding));
+  const user = globalThis.game?.user;
+  const hidden = hiddenBuildingIds(holding);
+  const living = (holding?.people?.list ?? []).filter((person) => canReadResident(person, user) && isResidentInPopulation(person, holding));
   const foodStored = (holding?.storage?.resources ?? [])
-    .filter((row) => this._isFoodResource(row))
+    .filter((row) => canReadStorageRow(holding, row, user, hidden) && this._isFoodResource(row))
     .reduce((sum, row) => sum + availableResourceRowQuantity(row, holding), 0);
   const foodProjection = suppliedFoodProjection ?? await this._projectTendayFood(holding);
   const foodAvailable = foodProjection.available;
@@ -53,7 +56,6 @@ async _tendayReadinessContext(holding, { foodProjection: suppliedFoodProjection 
     multiplier: politicsRuntimeEffects(holding)?.foodMultiplier ?? 1
   });
   const injured = living.filter((person) => this._safeNumber(person?.injuredDays, 0) > 0).length;
-  const hidden = hiddenBuildingIds(holding);
   const buildings = (holding?.buildings?.list ?? []).filter(building => !hidden.has(String(building.id)));
   const damaged = buildings.filter((building) => {
     const state = buildingOperationalState(building);
@@ -62,7 +64,8 @@ async _tendayReadinessContext(holding, { foodProjection: suppliedFoodProjection 
   const projectsWithoutCrew = buildings.filter((building) => {
     const state = buildingOperationalState(building);
     const project = state.lifecycle === "planned" || state.lifecycle === "building" || state.repairActive;
-    return project && !String(building?.constructionCrewId ?? "").trim();
+    const crewId = String(building?.constructionCrewId ?? "").trim();
+    return project && !(crewId && holding.constructionCrews?.some((crew) => crew.id === crewId && canReadConstructionCrew(holding, crew, user)));
   });
   const alerts = [];
   if (foodAvailable < foodNeeded) alerts.push({ key: "food", severity: "danger", icon: "fa-solid fa-bowl-food", title: "Не хватает пищи", text: `${foodAvailable}/${foodNeeded} с учётом прогнозируемого производства${foodProduced ? ` (+${foodProduced})` : ""}; дефицит ${foodNeeded - foodAvailable}.` });
@@ -82,7 +85,21 @@ async _tendayReadinessContext(holding, { foodProjection: suppliedFoodProjection 
 },
 
 async _projectTendayFood(holding) {
-  const preview = clone(holding);
+  const user = globalThis.game?.user;
+  const preview = clone(readableHeaderHolding(holding, user ?? { isGM: false }));
+  if (user?.isGM !== true) {
+    const hidden = hiddenBuildingIds(holding, false);
+    const visible = (row) => canReadStorageRow(holding, row, user, hidden);
+    if (preview.finance?.obligations) {
+      const hiddenPeople = new Set((holding.people?.list ?? []).filter((person) => !canReadResident(person, user))
+        .map((person) => String(person.id)));
+      preview.finance.obligations = publicObligations(preview.finance.obligations, hiddenPeople, hidden, holding);
+    }
+    preview.storage ??= {};
+    preview.storage.resources = (preview.storage.resources ?? []).filter(visible);
+    preview.storage.items = (preview.storage.items ?? []).filter(visible);
+    preview.constructionCrews = (preview.constructionCrews ?? []).filter((crew) => canReadConstructionCrew(holding, crew, user));
+  }
   const { runTendayCycleV74 } = await import("../../../engines/production/tenday-v74.js");
   const result = await runTendayCycleV74({ holdings: [preview], meta: {}, catalog: {} }, preview,
     { operationId: "food-projection" }, { advanceTransport: () => Object.assign([], { entries: [] }), blockOnShipFailure: false });

@@ -1,4 +1,4 @@
-import { storageLogDate } from "../data/storage-log.js";
+import { appendStorageLogEntries, storageLogDate } from "../data/storage-log.js";
 import { SkyholdData } from "../data/store.js";
 import { AssignmentDomain } from "./domains/assignment-domain.js";
 import { BuildingDomain } from "./domains/building-domain.js";
@@ -287,19 +287,20 @@ export function createStorageOperationExecutor({
             amountCopper: amount,
             at: new Date().toISOString()
           });
-          if (!Array.isArray(holding.storage.log)) holding.storage.log = [];
-          holding.storage.log.push({
-            id: operation.operationId,
+          appendStorageLogEntries(holding, [{
             operationId: operation.operationId,
             kind: "expense",
             resourceId: "money",
             name: "Деньги",
             qty: -amount,
-            source: "Лавка Фасти ди Ото",
+            source: building.name || "Лавка Фасти ди Ото",
+            sourceId: String(building.id ?? ""),
+            visibility: building.visibility === "gm" ? "gm" : undefined,
+            roomId: "",
             laputaDateText: storageLogDate(holding),
             note: `Вклад ${requester.name ?? ""}`.trim(),
             ts: new Date().toISOString()
-          });
+          }]);
           applied = {
             ok: true,
             message: shop.unlocked ? "Лавка редкостей Фасти ди Ото открыта." : "Вклад принят.",

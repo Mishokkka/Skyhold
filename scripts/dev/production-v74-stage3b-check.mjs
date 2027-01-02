@@ -244,6 +244,42 @@ const initialHolding = { id: "holding", name: "Двор", visibility: "public", 
   buildings: { list: [shop, shell("secret-site", { name: "PRIVATE-SITE", visibility: "gm", templateId: visiblePlan.id }), shell("yard")] },
   workforcePlan: { locks: [], productionGoals: [] }, storage: { resources: [], items: [], log: [], moneyCopper: 0 }, people: { list: [] } };
 
+{
+  const { WORK_UNITS_PER_QD } = await import("../engines/production/effective-work.js");
+  const pen = shell("pen", {}, [visibleOps[2]]);
+  const owner = { ...initialHolding, buildings: { list: [pen] }, people: { list: [{ id: "worker" }] } };
+  const operation = pen.production.operations[0];
+  const describe = (normalQd, efficiency = 1) => describeBuildingCardV74(owner, pen, gm, { labor: { workers: [{ id: "worker", assignments: [
+    { sourceId: pen.id, functionId: "livestock:herd", normalQd, overtimeQd: 0, workUnitsPerQd: WORK_UNITS_PER_QD * efficiency }
+  ] }] } });
+  operation.profile = { ...operation.profile, careWorkQdPerDay: 1, careWorkQdPerTenday: 10 };
+  for (const qd of [0, 4, 10]) {
+    const card = describe(qd);
+    assert.equal(card.targets[0].missingQd, 10 - qd);
+    assert.equal(card.states.attention, qd < 10);
+    if (qd < 10) assert.equal(card.targets[0].idleReason, `Не хватает ${10 - qd} QD`);
+  }
+  assert.equal(describe(10, 0.75).targets[0].missingQd, 0, "daily care counts raw scheduled QD");
+  operation.herd = { adults: 0, young: [{ qty: 0 }] };
+  assert.equal(describe(0).targets[0].missingQd, 0);
+  operation.herd.young[0].qty = 1;
+  assert.equal(describe(0).targets[0].missingQd, 10);
+  operation.profile.careWorkQdPerTenday = 4;
+  assert.equal(describe(3).targets[0].missingQd, 1);
+  assert.equal(describe(4, 0.75).targets[0].missingQd, 1, "periodic care counts effective QD");
+  operation.enabled = false;
+  assert.equal(describe(0).targets[0].missingQd, 0);
+  assert.equal(describe(0).planTarget.functionId, "livestock:herd");
+  const desk = shell("desk", { workerProfile: { composition: [{ count: 1, backgrounds: ["Лекарь"] }] } }, [visibleOps[3]]);
+  owner.buildings.list = [desk];
+  assert.match(describeBuildingCardV74(owner, desk, gm).targets[0].idleReason, /Не хватает \d+ QD/);
+  const service = describeBuildingCardV74(owner, desk, gm, { labor: { workers: [{ id: "worker", assignments: [
+    { sourceId: desk.id, functionId: "service:desk", normalQd: 2, overtimeQd: 0, workUnitsPerQd: WORK_UNITS_PER_QD }
+  ] }] } }).targets[0];
+  assert.equal(service.compositionMet, false);
+  assert.match(service.idleReason, /состав специалистов/);
+}
+
 function harness(user = player, holding = initialHolding) {
   let state = structuredClone({ holdings: [holding], meta: { revision: 10 }, catalog: { buildings: [visiblePlan, hiddenPlan, shell("closed", { unlocked: false })] } });
   let writes = 0;
@@ -654,6 +690,7 @@ class FixtureApplication {
   _onRender() {}
   async _onClose() {}
   async render(options = {}) {
+    this.rendered = true;
     this.context = await this._prepareContext(options);
     await this._preRender(this.context, options);
     this.html = renderer.partials[this.constructor.PARTS.content.template](this.context);
@@ -794,6 +831,21 @@ for (const user of [player, gm]) {
   await planner.returnTo();
   assert.deepEqual(scrolled, [{ block: "nearest" }]);
   app.render = origRender;
+  const { openBuilding } = await import("../apps/building-routes.js");
+  const originalReturn = () => {};
+  app.returnToParent = originalReturn;
+  BuildingWindowV74.instances.add(app);
+  assert.equal(await openBuilding({ standard: true, holdingId: app.holdingId, buildingId: app.buildingId, returnTo: () => {} }), app);
+  assert.equal(app.returnToParent, originalReturn);
+  app.returnToParent = null;
+  await openBuilding({ standard: true, holdingId: app.holdingId, buildingId: app.buildingId, returnTo: () => {} });
+  assert.equal(app.returnToParent, null, "reusing a root window must not create a return cycle");
+  BuildingWindowV74.instances.delete(app);
+  app.rendered = false;
+  app.tab = "overview";
+  await planner.returnTo();
+  assert.equal(app.rendered, false);
+  assert.equal(app.tab, "overview");
 }
 
 {
@@ -871,6 +923,10 @@ for (const user of [player, gm]) {
   assert.equal(openedProjects.length, 1, "UX-05: onPlan automatically opens the newly created project window");
   assert.equal(openedProjects[0].buildingId, plannedRow.id);
   assert.equal(openedProjects[0].standard, true);
+  app.rendered = false;
+  await openedProjects[0].returnTo();
+  assert.equal(app.rendered, false, "a project cannot reopen a closed template browser");
+  app.rendered = true;
   await app.onUnlock({ currentTarget: { dataset: { unlocked: "false" } } });
   assert.equal(test.readState().catalog.buildings.find((row) => row.id === id).unlocked, false);
   assert.equal(app.passport.canPlan, false);
@@ -1135,6 +1191,14 @@ for (const user of [player, gm]) {
   }];
   const upkeepSnap = harness(player, upkeepHolding).readState();
   assert.equal(describeBuildingsTabV74(upkeepSnap).cards.find((c) => c.buildingId === "crypt-1").cost, "0 ММ/дес.");
+  const { FinanceTreasuryDomain } = await import("../apps/domains/finance/treasury-domain.js");
+  const upkeep = (publicOnly) => FinanceTreasuryDomain._canonicalFinanceProjection.call({
+    _moneyCopper: () => 0, _safeNumber: (value, fallback) => value ?? fallback
+  }, upkeepHolding, { publicOnly }).upkeepMonthCopper;
+  const baseline = [upkeep(true), upkeep(false)];
+  upkeepHolding.storage.items.push({ roomId: crypt.id, qty: 1, visibility: "gm" });
+  assert.deepEqual([upkeep(true), upkeep(false)], [baseline[0], baseline[1] + 18]);
+  upkeepHolding.storage.items.pop();
   upkeepHolding.storage.resources.push({ id: "cr-stock", resourceId: "timber", name: "Древесина", qty: 5, roomId: "crypt-1", visibility: "public" });
   const occupiedCards = describeBuildingsTabV74(harness(player, upkeepHolding).readState()).cards;
   assert.equal(occupiedCards.find((c) => c.buildingId === "crypt-1").cost, "6 ММ/дес.");

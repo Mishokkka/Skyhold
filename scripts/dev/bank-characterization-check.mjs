@@ -54,11 +54,17 @@ function fixture() { const holding = { id: "village", visibility: "all", gm: { p
       draft.meta.revision++; data = draft; return result;
     }
   });
+  data.holdings[0].storage.log = Array.from({ length: 250 }, (_, id) => ({ id }));
   const op = { type: "bank-borrow", holdingId: "village", operationId: "player-loan", expectedRevision: 1,
     sourceToken: bankTermsToken(data, data.holdings[0]), bankId: "merchant", offerId: "working-capital", amountCopper: 1000 };
   assert.equal((await executor(op, { userId: "player", remote: true })).receivedCopper, 990);
   assert.equal((await executor(op, { userId: "player", remote: true })).replay, true);
   assert.equal(data.holdings[0].special.banking.loans.length, 1);
+  assert.equal(data.holdings[0].storage.log.length, 250);
+  const loanRows = data.holdings[0].storage.log.filter((row) => row.operationId === op.operationId);
+  assert.deepEqual(loanRows.map(({ kind, name, roomId, qty }) => [kind, name, roomId, qty]), [
+    ["bank", "Получен банковский заём", "", 1000], ["bank", "Комиссия банка", "", -10]
+  ]);
   await assert.rejects(executor({ ...op, amountCopper: 2000 }, { userId: "player", remote: true }), { code: "conflict" });
   await assert.rejects(executor({ ...op, operationId: "new-stale" }, { userId: "player", remote: true }), { code: "conflict" });
   await assert.rejects(executor(op, { userId: "gm", remote: true }), { code: "forbidden" });

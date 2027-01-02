@@ -407,6 +407,7 @@ export class BuildingWindowBaseV74 extends WindowFrameMixin(HandlebarsApplicatio
     const view = this.viewKey;
     const scroll = this.element?.querySelector("[data-v74-scroll]")?.scrollTop ?? 0;
     return async () => {
+      if (!this.rendered) return;
       restoreView();
       this.scroll.set(view, scroll);
       this.renderedView = null;

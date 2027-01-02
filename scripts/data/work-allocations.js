@@ -468,10 +468,12 @@ export function buildPlannedWorkSlots(assignments = [], periodQd = 40, { normalQ
   const overtimeDaily = normalDaily >= 2 ? Math.max(0, Math.min(1, whole(overtimeQdPerDay, 1))) : 0;
   const allNormalSteps = [];
   const normalSteps = [];
+  const allOvertimeSteps = [];
   const overtimeSteps = [];
   for (let step = 0; step < elapsed; step += 1) {
     const withinDay = step % 4;
     if (withinDay < normalDaily) allNormalSteps.push(step);
+    else if (withinDay < normalDaily + overtimeDaily) allOvertimeSteps.push(step);
     if (Math.floor(step / 4) % 10 >= workingDays) continue;
     if (withinDay < normalDaily) normalSteps.push(step);
     else if (withinDay < normalDaily + overtimeDaily) overtimeSteps.push(step);
@@ -487,29 +489,29 @@ export function buildPlannedWorkSlots(assignments = [], periodQd = 40, { normalQ
   const slots = new Map();
   const queued = normalQueue.slice(0, normalSteps.length);
   const isDailyLivestock = (row) => row.functionId === "livestock" || row.functionId.startsWith("livestock:");
-  if (queued.some(isDailyLivestock)) {
-    // Livestock needs daily care across all 10 days including Shadowday, while keeping
-    // the resident's tenday normal budget capped at normalSteps.length.
-    const takeFirstFree = () => normalSteps.find((step) => !slots.has(step)) ?? allNormalSteps.find((step) => !slots.has(step));
-    const herds = new Map();
-    for (const row of queued.filter(isDailyLivestock)) {
-      const herdKey = workAllocationTargetKey(row.sourceId, row.functionId);
-      if (!herds.has(herdKey)) herds.set(herdKey, []);
-      herds.get(herdKey).push(row);
+  const overtime = overtimeQueue.slice(0, overtimeSteps.length);
+  const herds = new Map();
+  for (const row of [...queued, ...overtime].filter(isDailyLivestock)) {
+    const key = workAllocationTargetKey(row.sourceId, row.functionId);
+    if (!herds.has(key)) herds.set(key, []);
+    herds.get(key).push(row);
+  }
+  for (const [key, rows] of herds) {
+    const days = coverage.get(key) ?? Array(Math.ceil(elapsed / 4)).fill(0);
+    coverage.set(key, days);
+    for (const row of rows) {
+      const steps = row.overtime ? allOvertimeSteps : allNormalSteps;
+      const free = steps.filter((step) => !slots.has(step));
+      const step = free.sort((a, b) => days[Math.floor(a / 4)] - days[Math.floor(b / 4)] || a - b)[0];
+      if (step === undefined) continue;
+      slots.set(step, row);
+      days[Math.floor(step / 4)]++;
     }
-    for (const [key, rows] of herds) {
-      const days = coverage.get(key) ?? Array(Math.ceil(elapsed / 4)).fill(0);
-      coverage.set(key, days);
-      for (const row of rows) {
-        const free = allNormalSteps.filter((step) => !slots.has(step));
-        const step = free.sort((first, second) => days[Math.floor(first / 4)] - days[Math.floor(second / 4)])[0];
-        if (step === undefined) break;
-        slots.set(step, row);
-        days[Math.floor(step / 4)]++;
-      }
+  }
+  for (const [rows, steps] of [[queued, normalSteps], [overtime, overtimeSteps]]) {
+    for (const row of rows) {
+      if (!isDailyLivestock(row)) slots.set(steps.find((step) => !slots.has(step)), row);
     }
-    for (const row of queued.filter((row) => !isDailyLivestock(row))) slots.set(takeFirstFree(), row);
-  } else queued.forEach((row, index) => slots.set(normalSteps[index], row));
-  overtimeQueue.slice(0, overtimeSteps.length).forEach((row, index) => slots.set(overtimeSteps[index], row));
+  }
   return slots;
 }

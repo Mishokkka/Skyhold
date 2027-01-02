@@ -33,7 +33,7 @@ export const StorageEventActions = {
     "storage-selection-move": "_onStorageSelectionMove",
     "check-storage-transfer": "_onCheckStorageTransfer"
   },
-  publicClick: ["open-storage-item"]
+  publicClick: ["open-storage-item", "toggle-storage-room-rail"]
 };
 
 const STORAGE_CONTEXT_MENU_WIDTH = 248;

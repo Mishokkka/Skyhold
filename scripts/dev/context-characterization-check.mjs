@@ -292,6 +292,27 @@ export async function checkSkyholdContextCharacterization() {
       for (const name of measured) {
         assert.equal(counts[name] ?? 0, scenario.expected[name] ?? 0, `${scenario.label} has an unexpected ${name} call count`);
       }
+      if (scenario.tab === "people") {
+        const { ResidentDomain } = await import("../apps/domains/resident-domain.js");
+        const owner = structuredClone(holding);
+        owner.people.list.push({ id: "hidden", visibility: "gm", workerType: "Тайный" },
+          { id: "hidden-dead", visibility: "gm", dead: true }, { id: "sailor", visibility: "gm" });
+        owner.special.ships = { list: [{ id: "ship", crewResidentIds: ["sailor"] }] };
+        app._workerType = (person) => person.workerType;
+        for (const isGM of [false, true]) {
+          game.user.isGM = isGM;
+          app._resolveActiveHolding = () => owner;
+          const view = await app._prepareContext({});
+          assert.equal(view.cemeteryCount, isGM ? 2 : 1);
+          assert.deepEqual(view.peopleTabs.map((tab) => tab.count), isGM ? [2, 1] : [1]);
+          const rows = ResidentDomain._prepareRows.call({
+            _residentWorkOptionsContext: () => ({}), _preparePersonRows: (_owner, _canEdit, mode) => mode
+          }, owner, false, "people", { activePeopleTab: "ship-crew" });
+          assert.equal(rows.people, isGM ? "ship-crew" : "residents");
+          assert.equal(ResidentDomain._residentFilterOptions.call(app, owner).types.some((row) => row.value === "Тайный"), isGM);
+        }
+        app._resolveActiveHolding = () => holding;
+      }
     }
   } finally {
     SkyholdData.view = previousDataView;

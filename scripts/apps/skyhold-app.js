@@ -1,5 +1,5 @@
 import { MODULE_ID } from "../data/constants.js";
-import { readableHeaderHolding } from "../data/access-guard.js";
+import { canReadResident, readableHeaderHolding } from "../data/access-guard.js";
 import { isResidentInPopulation } from "../data/resident-presence.js";
 import { canCurrentUserOpenSkyhold } from "../data/settings.js";
 import { HOLDING_TYPES } from "../data/schema/base-holding.js";
@@ -518,7 +518,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       peopleTabs: active.people ? this._preparePeopleTabs(activeHolding) : [],
       peopleColspan: 9,
       cemeteryColspan: canManagePeople ? 6 : 5,
-      cemeteryCount: (activeHolding?.people?.list ?? []).filter((person) => person?.dead).length,
+      cemeteryCount: (activeHolding?.people?.list ?? []).filter((person) => person?.dead && canReadResident(person)).length,
       ...headerContext,
       ...activeTabContext,
       overviewAlerts: overviewAlerts(activeTabContext.tendayReadiness, tabs)

@@ -258,6 +258,27 @@ export async function checkEconomyCharacterization() {
     assert.equal(readiness.foodAvailable, executed.report.food.availableBeforeConsumption,
       "Readiness must use the same v74 production forecast as actual execution");
     assert.equal(readiness.alerts.some((alert) => alert.key === "food"), true, "A forecast shortage must remain visible");
+    const previousGame = globalThis.game;
+    try {
+      for (const isGM of [false, true]) {
+        globalThis.game = { ...previousGame, user: { isGM } };
+        const debtor = clone(holding);
+        debtor.people.list[0].volunteerLabor = false;
+        debtor.gm.modifiers = { morale: -10 };
+        debtor.finance = { obligations: [{ id: "hidden-wage", kind: "wage", recipientKind: "resident", recipientId: "tavern-worker",
+          periodKey: "tenday:0", periodIndex: 0, dueCopper: 2000, paidCopper: 0, waivedCopper: 0, status: "unpaid", visibility: "gm" }] };
+        assert.equal((await economy._tendayReadinessContext(debtor)).foodProduced, isGM ? 0 : 18);
+        for (const hidden of [holding.people.list[0], holding.buildings.list[0], holding.buildings.list[0].production.operations[0]]) {
+          const prior = hidden.visibility;
+          hidden.visibility = "gm";
+          assert.equal((await economy._tendayReadinessContext(holding)).foodProduced, isGM ? 18 : 0);
+          hidden.visibility = prior;
+        }
+      }
+    } finally {
+      if (previousGame === undefined) delete globalThis.game;
+      else globalThis.game = previousGame;
+    }
   }
 
   {
@@ -280,6 +301,21 @@ export async function checkEconomyCharacterization() {
     try {
       for (const isGM of [false, true]) {
         globalThis.game = { ...previousGame, user: { isGM } };
+        const masked = clone(holding);
+        masked.people.list.push({ id: "hidden", visibility: "gm", age: 30, injuredDays: 2 });
+        masked.constructionCrews = [{ id: "secret", visibility: "gm" }];
+        masked.buildings.list[2].constructionCrewId = "secret";
+        masked.storage.resources.push(resource("bread", 3, { id: "secret-stock", visibility: "gm" }),
+          resource("bread", 4, { id: "secret-room", roomId: "hidden-workshop" }));
+        masked.gm.food.rationUnitsPerResident = 10;
+        const before = clone(masked);
+        const view = await economy._tendayReadinessContext(masked);
+        assert.deepEqual(masked, before);
+        assert.deepEqual([view.foodStored, view.foodAvailable, view.foodNeeded], isGM ? [17, 17, 20] : [10, 10, 10]);
+        assert.equal(view.alerts.some((alert) => alert.key === "injured"), isGM);
+        assert.equal(JSON.stringify(view.alerts).includes("Открытый проект"), !isGM);
+        masked.buildings.list[2].constructionCrewId = "deleted";
+        assert.match(JSON.stringify((await economy._tendayReadinessContext(masked)).alerts), /Открытый проект/u);
         for (const units of [5, 10, 15]) {
           holding.gm.food.rationUnitsPerResident = units;
           const readiness = await economy._tendayReadinessContext(holding);

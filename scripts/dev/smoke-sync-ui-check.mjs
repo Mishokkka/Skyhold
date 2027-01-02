@@ -118,8 +118,9 @@ const unknownSave = editor._queueDraftSave(() => new Promise((_, reject) => { re
 holding.gm.playersCanEditResidents = false;
 SkyholdResidentEditor.rerenderOpen();
 assert.equal(editor._saveStatus.context.state, "saving");
-rejectInFlight(new Error("OUTCOME_UNKNOWN"));
+rejectInFlight(Object.assign(new Error("OUTCOME_UNKNOWN — проверьте данные"), { code: "outcome-unknown" }));
 await unknownSave;
+assert.equal(warnings.pop(), "OUTCOME_UNKNOWN — проверьте данные");
 assert.equal(editor._saveStatus.context.state, "error");
 await editor._preClose();
 assert.equal(warnings.length, 1);
