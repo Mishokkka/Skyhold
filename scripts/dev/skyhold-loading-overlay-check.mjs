@@ -222,11 +222,21 @@ assert.equal(app._backgroundUserActivated, false, "temporary pointer listener wa
 const docEvents = new globalThis.EventTarget();
 const insideButton = {};
 const calendariaButton = {};
+const bodyElement = { closest: () => null };
+let bankFocusRestored = 0;
+const bankButton = {
+  closest: () => foreground,
+  isConnected: true,
+  focus() { bankFocusRestored += 1; }
+};
 frame.ownerDocument = {
   addEventListener: docEvents.addEventListener.bind(docEvents),
   removeEventListener: docEvents.removeEventListener.bind(docEvents)
 };
 frame.contains = (target) => target === insideButton || target === frame;
+document.body = bodyElement;
+document.documentElement = bodyElement;
+document.activeElement = bankButton;
 const externalClick = deferred();
 app.raises = 0;
 app.position.zIndex = 101;
@@ -236,10 +246,13 @@ const duringExternal = requestApplicationRender(app);
 flushFrames();
 const externalEvent = new Event("pointerdown");
 Object.defineProperty(externalEvent, "target", { value: calendariaButton });
+document.activeElement = bodyElement;
 docEvents.dispatchEvent(externalEvent);
 externalClick.resolve();
 await duringExternal;
 assertBehind();
+assert.equal(bankFocusRestored, 0, "external click during background render must not restore prior Bank focus");
+document.activeElement = { closest: () => foreground, isConnected: true };
 const insideClick = deferred();
 app.baseRender = (options) => { simulateRaise(options); return insideClick.promise; };
 const duringInside = requestApplicationRender(app);

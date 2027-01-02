@@ -12,7 +12,9 @@ function frameZIndex(frame) {
 
 // Foundry may raise a window during render or subsequent position restoration.
 // Preserve synchronous return values for setPosition and synchronous renderers.
-export function withBackgroundLayerGuard(app, fn, onActivate) {
+export function withBackgroundLayerGuard(app, fn, hooks = null) {
+  const onActivate = typeof hooks === "function" ? hooks : hooks?.onActivate;
+  const onExternalPointer = typeof hooks === "function" ? null : hooks?.onExternalPointer;
   const frame = app._getWindowFrameElement?.() ?? windowFrameForElement(app.element);
   const styleZ = frame?.style?.zIndex ?? "";
   const computedZ = frameZIndex(frame);
@@ -26,7 +28,10 @@ export function withBackgroundLayerGuard(app, fn, onActivate) {
     app._backgroundLayerActivationCallbacks.add(onActivate);
   }
   const activate = (event) => {
-    if (pointerTarget !== frame && !frame?.contains?.(event?.target)) return;
+    if (pointerTarget !== frame && !frame?.contains?.(event?.target)) {
+      onExternalPointer?.(event);
+      return;
+    }
     markApplicationLayerActivated(app);
   };
   pointerTarget?.addEventListener?.("pointerdown", activate, { capture: true });
@@ -158,7 +163,10 @@ export function requestApplicationRender(app, options = {}) {
           let focusState = captureFocusState(app, renderOptions);
           const scrollState = captureScrollState(app, renderOptions);
           result = renderOptions.focus === false && app.rendered
-            ? await withBackgroundLayerGuard(app, () => app.render(renderOptions), () => { focusState = null; })
+            ? await withBackgroundLayerGuard(app, () => app.render(renderOptions), {
+              onActivate: () => { focusState = null; },
+              onExternalPointer: () => { focusState = null; }
+            })
             : await app.render(renderOptions);
           if (!app._renderSchedulerClosed && (app._renderSchedulerGeneration ?? 0) === generation) {
             restoreScrollState(app, scrollState);
