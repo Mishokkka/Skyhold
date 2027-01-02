@@ -70,16 +70,23 @@ disclosures.close();
 assert.equal(disclosures.elements.length, 0);
 
 const gmTemplate = readFileSync(new URL("../../templates/parts/skyhold-tab-gm.hbs", import.meta.url), "utf8");
-const blocks = [], groups = [];
-for (const token of gmTemplate.matchAll(/{{([#/])(\w+)\s*([^}]*?)}}|data-gm-section="([^"]+)"/g)) {
-  const [, marker, name, argument, group] = token;
-  if (group) {
+const blocks = [], groups = [], buttons = [];
+const gmTabs = ["management", "settlement", "world", "maintenance"];
+const gmGate = { name: "if", argument: "active.gm" };
+for (const token of gmTemplate.matchAll(/{{([#/])(\w+)\s*([^}]*?)}}|data-(gm-section|fbls-tab-value)="([^"]+)"/g)) {
+  const [, marker, name, argument, attribute, group] = token;
+  if (attribute === "gm-section") {
     groups.push(group);
-    assert.deepEqual(blocks, [{ name: "if", argument: "active.gm" }], "GM groups must render independently of lastRoll/eventSchedule and remain in the GM gate");
+    assert.deepEqual(blocks, [gmGate, { name: "if", argument: "activeGm." + group }],
+      "Panels must depend only on GM access and their own sub-tab");
+  } else if (attribute === "fbls-tab-value") {
+    buttons.push(group);
+    assert.deepEqual(blocks, [gmGate], "GM navigation must be independent of events and the selected sub-tab");
   } else if (marker === "#") blocks.push({ name, argument: argument.trim() });
   else assert.equal(blocks.pop()?.name, name, "GM Handlebars blocks must remain balanced");
 }
-assert.deepEqual(groups, ["actions", "catalogs", "balance", "service"]);
+assert.deepEqual(groups, gmTabs);
+assert.deepEqual(buttons, gmTabs);
 assert.equal(blocks.length, 0);
 
 const globals = { foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, HTMLTextAreaElement: globalThis.HTMLTextAreaElement };
