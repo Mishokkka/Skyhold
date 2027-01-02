@@ -111,9 +111,13 @@ try {
       residentTransfer: { hasTargets: true }, operationsTimeline: [{ canOpenTenday: true }],
       generator: { hasPreview: true, preview: [{ editing: true, beliefListId: "belief-42" }] } });
     assert.deepEqual([...html.matchAll(/data-gm-section="(\w+)" data-fbls-tab-panel="gm"/g)].map(match => match[1]), [key]);
-    assert.deepEqual([...html.matchAll(/data-action="gm-subtab" data-gm-tab="(\w+)" data-fbls-tab-value="\1"/g)].map(match => match[1]), gmTabs);
+    assert.deepEqual([...html.matchAll(/data-action="gm-subtab" data-gm-tab="(\w+)" data-fbls-tab-value="\1" data-focus-key="gm-\1"/g)].map(match => match[1]), gmTabs);
     for (const control of controls[key]) assert.ok(html.includes(control), key + " must include " + control);
     assert.equal(html.includes('data-action="reset-data"'), key === "maintenance");
+    if (key === "world") {
+      assert.match(html, /Таблицы событий и баланс Политики настраиваются отдельно для «A»/);
+      assert.match(html, /собственные политические решения для «A»/);
+    }
     if (key === "management") {
       assert.match(html, /list="belief-42"/);
       assert.match(html, /<datalist id="belief-42">/);

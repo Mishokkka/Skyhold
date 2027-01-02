@@ -2,10 +2,10 @@
 <section class="fbls-panel fbls-gm-panel compact-gm">
   <div class="fbls-toolbar fbls-gm-toolbar">
     <nav data-fbls-tablist="gm" class="fbls-gm-tabs fbls-toolbar-group" aria-label="Разделы панели ГМа">
-      <button type="button" class="fbls-subnav-tab {{#if activeGm.management}}active{{/if}}" data-action="gm-subtab" data-gm-tab="management" data-fbls-tab-value="management">Управление{{#if gmTabBadges.scheduledEventsCount}} <span class="fbls-chip is-compact">{{gmTabBadges.scheduledEventsCount}}</span>{{/if}}</button>
-      <button type="button" class="fbls-subnav-tab {{#if activeGm.settlement}}active{{/if}}" data-action="gm-subtab" data-gm-tab="settlement" data-fbls-tab-value="settlement">Поселение</button>
-      <button type="button" class="fbls-subnav-tab {{#if activeGm.world}}active{{/if}}" data-action="gm-subtab" data-gm-tab="world" data-fbls-tab-value="world">Мир и каталоги</button>
-      <button type="button" class="fbls-subnav-tab {{#if activeGm.maintenance}}active{{/if}}" data-action="gm-subtab" data-gm-tab="maintenance" data-fbls-tab-value="maintenance">Обслуживание{{#if gmTabBadges.operationsCount}} <span class="fbls-chip is-compact">{{gmTabBadges.operationsCount}}</span>{{/if}}</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.management}}active{{/if}}" data-action="gm-subtab" data-gm-tab="management" data-fbls-tab-value="management" data-focus-key="gm-management">Управление{{#if gmTabBadges.scheduledEventsCount}} <span class="fbls-chip is-compact">{{gmTabBadges.scheduledEventsCount}}</span>{{/if}}</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.settlement}}active{{/if}}" data-action="gm-subtab" data-gm-tab="settlement" data-fbls-tab-value="settlement" data-focus-key="gm-settlement">Поселение</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.world}}active{{/if}}" data-action="gm-subtab" data-gm-tab="world" data-fbls-tab-value="world" data-focus-key="gm-world">Мир и каталоги</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.maintenance}}active{{/if}}" data-action="gm-subtab" data-gm-tab="maintenance" data-fbls-tab-value="maintenance" data-focus-key="gm-maintenance">Обслуживание{{#if gmTabBadges.operationsCount}} <span class="fbls-chip is-compact">{{gmTabBadges.operationsCount}}</span>{{/if}}</button>
     </nav>
     <span class="fbls-chip is-compact {{#if activeGm.world}}is-accent{{/if}}">
       {{#if activeGm.world}}Весь мир · все поселения{{else if activeGm.maintenance}}Обслуживание · {{holding.name}}{{else}}Поселение: {{holding.name}}{{/if}}
@@ -232,7 +232,7 @@
 
   {{#if activeGm.world}}
   <section data-gm-section="world" data-fbls-tab-panel="gm" class="fbls-stack">
-    <div class="fbls-callout fbls-gm-scope">Общие каталоги и баланс действуют на все поселения. Таблицы событий настраиваются отдельно для «{{holding.name}}».</div>
+    <div class="fbls-callout fbls-gm-scope">Общие каталоги и теги боёв действуют на все поселения. Таблицы событий и баланс Политики настраиваются отдельно для «{{holding.name}}».</div>
     <h2>Каталоги мира</h2>
     <div class="fbls-gm-grid">
       <article class="fbls-card fbls-gm-launcher">
@@ -283,7 +283,7 @@
       <article class="fbls-card fbls-gm-launcher">
         <div>
           <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Баланс и решения Политики</h3>
-          <p>Значения, бонусы и собственные политические решения.</p>
+          <p>Значения, бонусы и собственные политические решения для «{{holding.name}}».</p>
         </div>
         <button type="button" class="fbls-button compact" data-action="open-politics-balance" aria-label="Открыть — Баланс и решения Политики">Открыть</button>
       </article>
