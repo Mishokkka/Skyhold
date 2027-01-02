@@ -1,286 +1,342 @@
-    {{#if active.gm}}
-      <section class="fbls-panel fbls-gm-panel compact-gm">
-        <div class="fbls-gm-command-groups">
-          <details class="fbls-card fbls-gm-command-group" data-gm-section="actions" open>
-            <summary><i class="fa-solid fa-dice-d6" aria-hidden="true"></i> Быстрые действия</summary>
-            <div class="fbls-gm-roll-buttons">
-              <button type="button" class="fbls-button compact" data-action="roll-event-table" data-event-table-kind="general"><i class="fa-solid fa-house-chimney"></i> Общее</button>
-              <button type="button" class="fbls-button compact" data-action="roll-event-table" data-event-table-kind="external"><i class="fa-solid fa-globe"></i> Внешнее</button>
-              <button type="button" class="fbls-button compact primary" data-action="open-random-event-editor"><i class="fa-solid fa-table-list"></i> Редактор событий</button>
+{{#if active.gm}}
+<section class="fbls-panel fbls-gm-panel compact-gm">
+  <div class="fbls-toolbar fbls-gm-toolbar">
+    <nav data-fbls-tablist="gm" class="fbls-gm-tabs fbls-toolbar-group" aria-label="Разделы панели ГМа">
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.management}}active{{/if}}" data-action="gm-subtab" data-gm-tab="management" data-fbls-tab-value="management" data-focus-key="gm-management">Управление{{#if gmTabBadges.scheduledEventsCount}} <span class="fbls-chip is-compact">{{gmTabBadges.scheduledEventsCount}}</span>{{/if}}</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.settlement}}active{{/if}}" data-action="gm-subtab" data-gm-tab="settlement" data-fbls-tab-value="settlement" data-focus-key="gm-settlement">Поселение</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.world}}active{{/if}}" data-action="gm-subtab" data-gm-tab="world" data-fbls-tab-value="world" data-focus-key="gm-world">Мир и каталоги</button>
+      <button type="button" class="fbls-subnav-tab {{#if activeGm.maintenance}}active{{/if}}" data-action="gm-subtab" data-gm-tab="maintenance" data-fbls-tab-value="maintenance" data-focus-key="gm-maintenance">Обслуживание{{#if gmTabBadges.operationsCount}} <span class="fbls-chip is-compact">{{gmTabBadges.operationsCount}}</span>{{/if}}</button>
+    </nav>
+    <span class="fbls-chip is-compact {{#if activeGm.world}}is-accent{{/if}}">
+      {{#if activeGm.world}}Весь мир · все поселения{{else if activeGm.maintenance}}Обслуживание · {{holding.name}}{{else}}Поселение: {{holding.name}}{{/if}}
+    </span>
+  </div>
+
+  {{#if activeGm.management}}
+  <section data-gm-section="management" data-fbls-tab-panel="gm" class="fbls-stack">
+    <div class="fbls-gm-grid">
+      <article class="fbls-card fbls-gm-card">
+        <h2><i class="fa-solid fa-dice-d6" aria-hidden="true"></i> События поселения</h2>
+        <div class="fbls-gm-roll-buttons">
+          <button type="button" class="fbls-button compact" data-action="roll-event-table" data-event-table-kind="general"><i class="fa-solid fa-house-chimney"></i> Общее</button>
+          <button type="button" class="fbls-button compact" data-action="roll-event-table" data-event-table-kind="external"><i class="fa-solid fa-globe"></i> Внешнее</button>
+          <button type="button" class="fbls-button compact primary" data-action="open-random-event-editor"><i class="fa-solid fa-table-list"></i> Редактор событий</button>
+        </div>
+        {{#if holding.gm.lastRoll}}
+          <div class="fbls-last-roll compact-last-roll">
+            <strong>{{holding.gm.lastRoll.title}}</strong>
+            <span>{{holding.gm.lastRoll.entry}}</span>
+            <div class="fbls-last-roll-actions">
+              {{#if holding.gm.lastRoll.canApplyEffects}}<button type="button" class="fbls-button compact primary" data-action="apply-last-event-effects"><i class="fa-solid fa-wand-magic-sparkles"></i> Эффекты</button>{{/if}}
+              {{#if holding.gm.lastRoll.effectsApplied}}<span class="fbls-status-pill ok"><i class="fa-solid fa-check"></i> Применено</span>{{/if}}
+              {{#if holding.gm.lastRoll.canSchedule}}<button type="button" class="fbls-button compact" data-action="schedule-last-event"><i class="fa-solid fa-calendar-plus"></i> На следующий десятник</button>{{/if}}
             </div>
-            {{#if holding.gm.lastRoll}}
-              <div class="fbls-last-roll compact-last-roll">
-                <strong>{{holding.gm.lastRoll.title}}</strong>
-                <span>{{holding.gm.lastRoll.entry}}</span>
-                <div class="fbls-last-roll-actions">
-                  {{#if holding.gm.lastRoll.canApplyEffects}}<button type="button" class="fbls-button compact primary" data-action="apply-last-event-effects"><i class="fa-solid fa-wand-magic-sparkles"></i> Эффекты</button>{{/if}}
-                  {{#if holding.gm.lastRoll.effectsApplied}}<span class="fbls-status-pill ok"><i class="fa-solid fa-check"></i> Применено</span>{{/if}}
-                  {{#if holding.gm.lastRoll.canSchedule}}<button type="button" class="fbls-button compact" data-action="schedule-last-event"><i class="fa-solid fa-calendar-plus"></i> На следующий десятник</button>{{/if}}
+          </div>
+        {{/if}}
+        {{#if holding.gm.eventSchedule}}
+          <div class="fbls-event-schedule-list">
+            {{#each holding.gm.eventSchedule}}
+              <article class="fbls-event-schedule-row {{#if isApplied}}applied{{/if}}">
+                <div><strong>{{title}}</strong><small>{{dueLabel}} · {{statusLabel}}</small></div>
+                <div>
+                  {{#if canApplyEffects}}<button type="button" class="fbls-icon-button" data-action="apply-scheduled-event-effects" data-event-schedule-id="{{id}}" title="Применить эффекты" aria-label="Применить эффекты события {{title}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>{{/if}}
+                  <button type="button" class="fbls-icon-button danger" data-action="archive-scheduled-event" data-event-schedule-id="{{id}}" title="В архив" aria-label="Архивировать событие {{title}}"><i class="fa-solid fa-box-archive"></i></button>
                 </div>
-              </div>
-            {{/if}}
-            {{#if holding.gm.eventSchedule}}
-              <div class="fbls-event-schedule-list">
-                {{#each holding.gm.eventSchedule}}
-                  <article class="fbls-event-schedule-row {{#if isApplied}}applied{{/if}}">
-                    <div><strong>{{title}}</strong><small>{{dueLabel}} · {{statusLabel}}</small></div>
-                    <div>
-                      {{#if canApplyEffects}}<button type="button" class="fbls-icon-button" data-action="apply-scheduled-event-effects" data-event-schedule-id="{{id}}" title="Применить эффекты" aria-label="Применить эффекты события {{title}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>{{/if}}
-                      <button type="button" class="fbls-icon-button danger" data-action="archive-scheduled-event" data-event-schedule-id="{{id}}" title="В архив" aria-label="Архивировать событие {{title}}"><i class="fa-solid fa-box-archive"></i></button>
-                    </div>
-                  </article>
-                {{/each}}
-              </div>
-            {{/if}}
-          </details>
-          <details class="fbls-card fbls-gm-command-group" data-gm-section="catalogs" open>
-            <summary><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Каталоги</summary>
-            <button type="button" class="fbls-button compact" data-action="open-building-template-browser" title="Открыть чертежи зданий">
-              <i class="fa-solid fa-drafting-compass" aria-hidden="true"></i> Чертежи зданий
-            </button>
-        <article class="fbls-card fbls-resource-catalog-launcher">
-          <div>
-            <h2><i class="fa-solid fa-boxes-stacked"></i> Каталог ресурсов</h2>
-            <p>Встроенные: {{resourceCatalog.builtinCount}} · настроено: {{resourceCatalog.overrideCount}} · своих: {{resourceCatalog.customCount}}.</p>
-            <small>Иконки, WebP-изображения, алиасы и Item UUID редактируются в отдельном окне.</small>
-          </div>
-          <button type="button" class="fbls-button" data-action="open-resource-catalog-editor"><i class="fa-solid fa-arrow-up-right-from-square"></i> Открыть редактор</button>
-        </article>
-        <article class="fbls-card fbls-resource-catalog-launcher">
-          <div>
-            <h2><i class="fa-solid fa-shop" aria-hidden="true"></i> Каталог внешнего рынка</h2>
-            <p>Государств: {{marketCatalog.countryCount}} · рынков-локаций: {{marketCatalog.locationCount}} · специализаций: {{marketCatalog.specialtyCount}} · организаций: {{marketCatalog.organizationCount}}.</p>
-            <small>Общий для всех поселений. Здесь меняются ассортимент, специализации, организации, размеры и состояния рынков.</small>
-          </div>
-          <button type="button" class="fbls-button" data-action="open-market-catalog-editor"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Открыть редактор</button>
-        </article>
-            <div class="fbls-action-group"><button type="button" class="fbls-button compact" data-action="open-country-hub"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Страны и локации</button><button type="button" class="fbls-button compact" data-action="open-races-editor"><i class="fa-solid fa-users" aria-hidden="true"></i> Настройки рас</button></div>
-          </details>
-          <details class="fbls-card fbls-gm-command-group" data-gm-section="balance">
-            <summary><i class="fa-solid fa-sliders" aria-hidden="true"></i> Баланс</summary>
-            <div class="fbls-action-group">
-              <button type="button" class="fbls-button compact" data-action="open-politics-balance" title="Открыть редактор чисел, бонусов и собственных политических решений"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Баланс и новые решения</button>
-              <button type="button" class="fbls-button compact" data-action="open-mass-combat-tag-editor"><i class="fa-solid fa-table-cells"></i> Теги и контры</button>
-            </div>
-          </details>
-          <details class="fbls-card fbls-gm-command-group" data-gm-section="service">
-            <summary><i class="fa-solid fa-toolbox" aria-hidden="true"></i> Служебные операции</summary>
-            <div class="fbls-action-group">
-              <button type="button" class="fbls-button compact" data-action="open-content-pack-importer"><i class="fa-solid fa-box-open"></i> Content packs</button>
-            </div>
-        <article class="fbls-card danger-zone compact-danger">
-          <h2><i class="fa-solid fa-triangle-exclamation"></i> Опасная зона</h2>
-          <button type="button" class="fbls-button danger compact" data-action="reset-data"><i class="fa-solid fa-rotate-left"></i> Сбросить данные</button>
-        </article>
-          </details>
-        </div>
-        <div class="fbls-gm-dashboard">
-          <article class="fbls-card fbls-gm-card notes-card">
-            <h2><i class="fa-solid fa-note-sticky"></i> Заметки</h2>
-            <textarea data-field="holdings.{{holdingIndex}}.gm.notes" rows="5">{{holding.gm.notes}}</textarea>
-          </article>
-
-          <article class="fbls-card fbls-gm-card fbls-gm-loading-card">
-            <h2><i class="fa-solid fa-spinner"></i> Загрузка</h2>
-            <label class="fbls-file-picker-row"><span>Картинка затемнения</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.loadingImage" value="{{holding.gm.loadingImage}}" placeholder="icons/svg/clockwork.svg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-type="image" data-file-picker-target="holdings.{{holdingIndex}}.gm.loadingImage" title="Выбрать изображение" aria-label="Выбрать картинку затемнения"><i class="fa-solid fa-folder-open"></i></button></div></label>
-            <p class="fbls-muted-text compact">Пусто = стандартный крутящийся индикатор.</p>
-          </article>
-
-          <article class="fbls-card fbls-gm-card">
-            <h2><i class="fa-solid fa-users-gear"></i> Доступ игроков</h2>
-            <div class="fbls-gm-toggle-grid">
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Видеть кабинет Политики"><span>Политика</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanViewPolitics" {{#if holding.gm.playersCanViewPolitics}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Принимать директивы"><span>Директивы</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanUseDirectives" {{#if holding.gm.playersCanUseDirectives}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Издавать указы и запрашивать Сведения"><span>Указы и сведения</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanIssueDecrees" {{#if holding.gm.playersCanIssueDecrees}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Отправлять корабли"><span>Корабли</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanManageShips" {{#if holding.gm.playersCanManageShips}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Редактировать здания"><span>Здания</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditBuildings" {{#if holding.gm.playersCanEditBuildings}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Пользоваться хранилищем"><span>Хранилище</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanUseStorage" {{#if holding.gm.playersCanUseStorage}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Редактировать обзор"><span>Обзор</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditOverview" {{#if holding.gm.playersCanEditOverview}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Редактировать жителей"><span>Жители</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditResidents" {{#if holding.gm.playersCanEditResidents}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Оборона и отряды"><span>Оборона</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditDefense" {{#if holding.gm.playersCanEditDefense}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Выборы боя защитников"><span>Выборы боя</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditBattle" {{#if holding.gm.playersCanEditBattle}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Заметки Особого"><span>Особое</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditSpecial" {{#if holding.gm.playersCanEditSpecial}}checked{{/if}} /></label>
-            </div>
-          </article>
-
-          <article class="fbls-card fbls-gm-card">
-            <h2><i class="fa-solid fa-people-group" aria-hidden="true"></i> Прибывшие</h2>
-            <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Разрешить самотёк по Репутации, даже если у региона нет открытых маршрутов (не действует при включённой изоляции)."><span>Самотёк без маршрутов</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsAllowWithoutRoutes" {{#if holding.gm.arrivalsAllowWithoutRoutes}}checked{{/if}} /></label>
-            <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Полностью отключить самотёк по Репутации (имеет приоритет над обходом маршрутов)."><span>Изолировать от самотёка</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsIsolated" {{#if holding.gm.arrivalsIsolated}}checked{{/if}} /></label>
-          </article>
-          <article class="fbls-card fbls-gm-card fbls-gm-politics-card">
-            <h2><i class="fa-solid fa-landmark"></i> Политика</h2>
-            <label class="fbls-field"><span data-fbls-tooltip="Минимальное суммарное значение Культуры поселения для открытия разделов Политики. Дополнительно нужен работающий Дом собраний или Ратуша, если требование здания не отключено галочкой ниже.">Культура для открытия</span><input type="number" min="0" max="1000" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.politicsCultureThreshold" value="{{holding.gm.politicsCultureThreshold}}" /></label>
-            <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Не требовать Дом собраний / Ратушу. Для тестирования игнорирует требование работающего Дома собраний или Ратуши. Порог Культуры сохраняется."><span>Без Дома собраний</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.politicsIgnoreInstitutionRequirement" {{#if holding.gm.politicsIgnoreInstitutionRequirement}}checked{{/if}} /></label>
-            <p class="fbls-muted-text compact">Порог Культуры действует и при включённой галочке. До открытия в окне доступен только Контроль.</p>
-          </article>
-
-          <article class="fbls-card fbls-gm-card fbls-gm-defense-card">
-            <h2><i class="fa-solid fa-shield-halved"></i> Оборона</h2>
-            <div class="fbls-gm-toggle-grid defense-flags">
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Обучено"><span>Обучено</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.defense.militiaTrained" {{#if holding.gm.defense.militiaTrained}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Экипировано"><span>Экипировано</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.defense.militiaEquipped" {{#if holding.gm.defense.militiaEquipped}}checked{{/if}} /></label>
-              <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Лидер"><span>Лидер</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.defense.militiaLeader" {{#if holding.gm.defense.militiaLeader}}checked{{/if}} /></label>
-            </div>
-            <p class="fbls-muted-text compact">Порог отряда ополчения: 20; экипировано: 15; обучено: 12; лидер: 8. Используется лучший доступный порог.</p>
-            <div class="fbls-gm-sound-grid">
-              <label class="fbls-file-picker-row"><span>Звук победы в раунде</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.defense.victorySound" value="{{holding.gm.defense.victorySound}}" placeholder="sounds/victory.ogg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-target="holdings.{{holdingIndex}}.gm.defense.victorySound" title="Выбрать аудиофайл" aria-label="Выбрать звук победы в раунде"><i class="fa-solid fa-folder-open"></i></button></div></label>
-              <label class="fbls-file-picker-row"><span>Звук ничьей в раунде</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.defense.drawSound" value="{{holding.gm.defense.drawSound}}" placeholder="sounds/draw.ogg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-target="holdings.{{holdingIndex}}.gm.defense.drawSound" title="Выбрать аудиофайл" aria-label="Выбрать звук ничьей в раунде"><i class="fa-solid fa-folder-open"></i></button></div></label>
-              <label class="fbls-file-picker-row"><span>Звук провала в раунде</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.defense.defeatSound" value="{{holding.gm.defense.defeatSound}}" placeholder="sounds/defeat.ogg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-target="holdings.{{holdingIndex}}.gm.defense.defeatSound" title="Выбрать аудиофайл" aria-label="Выбрать звук провала в раунде"><i class="fa-solid fa-folder-open"></i></button></div></label>
-            </div>
-          </article>
-
-
-          <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
-            <h2><i class="fa-solid fa-sliders"></i> Модификаторы поселения</h2>
-            <div class="fbls-gm-mod-grid dev-mods">
-              <label class="food"><span><i class="fa-solid fa-utensils"></i> Еда</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.food" value="{{holding.gm.modifiers.food}}" /></label>
-              <label class="technology"><span><i class="fa-solid fa-wrench"></i> Тех</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.technology" value="{{holding.gm.modifiers.technology}}" /></label>
-              <label class="culture"><span><i class="fa-solid fa-music"></i> Культ</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.culture" value="{{holding.gm.modifiers.culture}}" /></label>
-              <label class="war"><span><i class="fa-solid fa-shield-halved"></i> Война</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.war" value="{{holding.gm.modifiers.war}}" /></label>
-              <label><span><i class="fa-solid fa-shield"></i> Защ.</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.defense" value="{{holding.gm.modifiers.defense}}" /></label>
-              <label><span><i class="fa-solid fa-crown"></i> Реп.</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.reputation" value="{{holding.gm.modifiers.reputation}}" /></label>
-              <label><span><i class="fa-solid fa-face-smile"></i> Дов.</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.morale" value="{{holding.gm.modifiers.morale}}" /></label>
-              <label class="market-connections"><span data-fbls-tooltip="Ручной бюджет доступа к рынкам и товарам. Рынок требует по одному УРС за каждую связь маршрута; товар добавляет собственную сложность."><i class="fa-solid fa-route"></i> УРС</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.marketConnectionsLevel" value="{{holding.gm.modifiers.marketConnectionsLevel}}" /></label>
-            </div>
-            <label class="fbls-field" data-fbls-tooltip="Максимальный вклад всех видов досуга в довольство. Ноль отключает бонус.">Досуг: общий потолок<input type="number" min="0" step="1" data-type="nullable-number" data-field="holdings.{{holdingIndex}}.gm.moraleCaps.leisureCap" value="{{holding.gm.moraleCaps.leisureCap}}" /></label>
-            <label class="fbls-field" data-fbls-tooltip="Предел положительных эффектов служб. Не ограничивает вред.">Службы: общий потолок<input type="number" min="0" step="1" data-type="nullable-number" data-field="holdings.{{holdingIndex}}.gm.moraleCaps.servicesCap" value="{{holding.gm.moraleCaps.servicesCap}}" /></label>
-            <label class="fbls-field" data-fbls-tooltip="Максимум при полном охвате, если здание не задаёт свой предел.">Бонус вида досуга<input type="number" min="0" step="1" data-type="nullable-number" data-field="holdings.{{holdingIndex}}.gm.moraleCaps.leisureKindDefaultMax" value="{{holding.gm.moraleCaps.leisureKindDefaultMax}}" /></label>
-            <label class="fbls-field">До местного рынка, км<input type="number" min="0" max="100000" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.marketLocalDistanceKm" value="{{holding.gm.modifiers.marketLocalDistanceKm}}" title="Расстояние от владения до рынка в его локации. Для других локаций используются связи карты." /></label>
-            <p class="fbls-muted-text compact">УРС и расстояние до местного рынка действуют только для «{{holding.name}}». На каждый переход до рынка нужна единица УРС. К этому требованию прибавляется сложность товара.</p>
-          </article>
-
-          <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
-            <h2><i class="fa-solid fa-gauge-high"></i> Эффективность</h2>
-            <div class="fbls-gm-mod-grid eff-mods">
-              <label><span>Все здания</span><input type="number" step="0.1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.efficiencyModifiers.all" value="{{holding.gm.efficiencyModifiers.all}}" /></label>
-              <label><span>Производство</span><input type="number" step="0.1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.efficiencyModifiers.production" value="{{holding.gm.efficiencyModifiers.production}}" /></label>
-              <label><span>Стройбригады</span><input type="number" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.efficiencyModifiers.constructionCrew" value="{{holding.gm.efficiencyModifiers.constructionCrew}}" /></label>
-              <label><span data-fbls-tooltip="Автоматически пересчитывается после питания. GM может исправить уровень вручную для сюжетной ситуации.">Голод</span><input type="number" min="0" max="10" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.food.hungerLevel" value="{{holding.gm.food.hungerLevel}}" /></label>
-            </div>
-            <p class="fbls-muted-text compact">Каждый уровень голода снижает производительность и довольство на 5%, но не ниже 50%. Полный скудный рацион сразу сбрасывает голод.</p>
-          </article>
-
-          <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
-            <h2><i class="fa-solid fa-calendar-days"></i> Труд и выходные</h2>
-            <label class="fbls-field"><span>Выходных за десятник (0–5)</span><input type="number" min="0" max="5" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.labor.daysOffPerTenday" value="{{holding.gm.labor.daysOffPerTenday}}" /></label>
-            <p class="fbls-muted-text compact">Норма взрослого: (9 − выходные) × 2 QD, сверхурочно: 50% от нормы.</p>
-          </article>
-
-          <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
-            <h2><i class="fa-solid fa-basket-shopping"></i> Внутренний спрос</h2>
-            <p class="fbls-muted-text compact">Бюджеты покупателей внутри поселения: жителей, гостей Трактира и посетителей Рынка. За десятник работающие торговые здания продают им товары склада, отмеченные для продажи, и услуги; выручка поступает в казну. Это отдельный механизм от заказов внешнего рынка.</p>
-            <div class="fbls-gm-mod-grid">
-              <label><span data-fbls-tooltip="Базовый бюджет жителей на одного живого человека за десятник, до довольства и доли выплаченных зарплат.">ММ / жителя</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.populationBudgetPerResidentCopper" value="{{holding.gm.economy.internalDemand.populationBudgetPerResidentCopper}}" /></label>
-              <label><span data-fbls-tooltip="На сколько пунктов среднего довольства меняется коэффициент спроса на 1,0.">Шкала дов.</span><input type="number" min="1" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.moraleScale" value="{{holding.gm.economy.internalDemand.moraleScale}}" /></label>
-              <label><span>Мин. дов.</span><input type="number" min="0" max="2" step="0.05" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.minimumSatisfactionFactor" value="{{holding.gm.economy.internalDemand.minimumSatisfactionFactor}}" /></label>
-              <label><span>Макс. дов.</span><input type="number" min="0.5" max="2" step="0.05" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.maximumSatisfactionFactor" value="{{holding.gm.economy.internalDemand.maximumSatisfactionFactor}}" /></label>
-              <label><span>Приор. жителей</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.priorities.population" value="{{holding.gm.economy.internalDemand.priorities.population}}" /></label>
-              <label><span>Приор. гостей</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.priorities.innVisitors" value="{{holding.gm.economy.internalDemand.priorities.innVisitors}}" /></label>
-              <label><span>Приор. рынка</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.priorities.marketFlow" value="{{holding.gm.economy.internalDemand.priorities.marketFlow}}" /></label>
-            </div>
-            <p class="fbls-muted-text compact">Бюджеты спроса существуют один десятник и не накапливаются. Недоплата зарплат уменьшает только спрос жителей; гости трактиров и внешний поток рынка не затрагиваются.</p>
-          </article>
-
-          <article class="fbls-card fbls-gm-card fbls-transfer-card">
-            <h2><i class="fa-solid fa-right-left"></i> Пересыл жителей</h2>
-            {{#if residentTransfer.hasTargets}}
-              <div class="fbls-transfer-grid">
-                <label><span>Житель</span><select data-transfer-resident>{{#each residentTransfer.residentOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-                <label><span>Куда</span><select data-transfer-target>{{#each residentTransfer.targetOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-                <button type="button" class="fbls-button compact" data-action="transfer-resident"><i class="fa-solid fa-paper-plane"></i> Переслать</button>
-              </div>
-            {{else}}
-              <p class="fbls-muted-text compact">Нет другого владения для пересылки.</p>
-            {{/if}}
-          </article>
-
-        </div>
-
-        <article class="fbls-card fbls-operations-timeline-card">
-          <div class="fbls-card-headline compact-headline">
-            <div><h2><i class="fa-solid fa-clock-rotate-left"></i> Журнал операций</h2><p>События, назначения, склад и архив боёв в одной ленте.</p></div>
-          </div>
-          <div class="fbls-operations-timeline">
-            {{#each operationsTimeline}}
-              <article class="fbls-operation-row {{type}}">
-                <i class="{{icon}}"></i>
-                <div><strong>{{title}}</strong><span>{{summary}}</span></div>
-                <time>{{dateText}}</time>
-                {{#if canOpenTenday}}<button type="button" class="fbls-icon-button" data-action="open-tenday-history" data-operation-id="{{id}}" title="Открыть отчёт десятника" aria-label="Открыть отчёт десятника {{title}}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>{{/if}}
               </article>
-            {{else}}
-              <p class="fbls-muted-text compact">Операций пока нет.</p>
             {{/each}}
           </div>
-        </article>
-
-        <article class="fbls-card fbls-generator-card compact-generator">
-          <div class="fbls-card-headline compact-headline">
-            <div>
-              <h2><i class="fa-solid fa-user-plus"></i> Генератор жителей</h2>
-              <p>Сначала генерирует кандидатов. Затем можно выбрать отдельных жителей и поправить их до добавления.</p>
-            </div>
-            <div class="fbls-generator-actions compact-actions">
-              <button type="button" class="fbls-button compact" data-action="generate-residents"><i class="fa-solid fa-dice"></i> Сгенерировать</button>
-              {{#if generator.hasPreview}}
-                <button type="button" class="fbls-button compact primary" data-action="accept-generated-residents"><i class="fa-solid fa-check"></i> Принять выбранных</button>
-                <button type="button" class="fbls-button compact" data-action="clear-generated-residents"><i class="fa-solid fa-xmark"></i> Очистить</button>
-              {{/if}}
-            </div>
+        {{/if}}
+      </article>
+      <article class="fbls-card fbls-gm-card">
+        <h2><i class="fa-solid fa-users-gear"></i> Доступ игроков</h2>
+        <p>Для поселения «{{holding.name}}»</p>
+        <div class="fbls-gm-toggle-grid">
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Видеть кабинет Политики"><span>Политика</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanViewPolitics" {{#if holding.gm.playersCanViewPolitics}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Принимать директивы"><span>Директивы</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanUseDirectives" {{#if holding.gm.playersCanUseDirectives}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Издавать указы и запрашивать Сведения"><span>Указы и сведения</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanIssueDecrees" {{#if holding.gm.playersCanIssueDecrees}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Отправлять корабли"><span>Корабли</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanManageShips" {{#if holding.gm.playersCanManageShips}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Редактировать здания"><span>Здания</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditBuildings" {{#if holding.gm.playersCanEditBuildings}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Пользоваться хранилищем"><span>Хранилище</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanUseStorage" {{#if holding.gm.playersCanUseStorage}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Редактировать обзор"><span>Обзор</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditOverview" {{#if holding.gm.playersCanEditOverview}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Редактировать жителей"><span>Жители</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditResidents" {{#if holding.gm.playersCanEditResidents}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Оборона и отряды"><span>Оборона</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditDefense" {{#if holding.gm.playersCanEditDefense}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Выборы боя защитников"><span>Выборы боя</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditBattle" {{#if holding.gm.playersCanEditBattle}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Заметки Особого"><span>Особое</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.playersCanEditSpecial" {{#if holding.gm.playersCanEditSpecial}}checked{{/if}} /></label>
+        </div>
+      </article>
+      <article class="fbls-card fbls-gm-card notes-card">
+        <h2><i class="fa-solid fa-note-sticky"></i> Заметки ГМа</h2>
+        <textarea aria-label="Заметки ГМа" data-field="holdings.{{holdingIndex}}.gm.notes" rows="5">{{holding.gm.notes}}</textarea>
+      </article>
+      <article class="fbls-card fbls-gm-card fbls-transfer-card">
+        <h2><i class="fa-solid fa-right-left"></i> Пересыл жителей</h2>
+        {{#if residentTransfer.hasTargets}}
+          <div class="fbls-transfer-grid">
+            <label><span>Житель</span><select data-transfer-resident>{{#each residentTransfer.residentOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label><span>Куда</span><select data-transfer-target>{{#each residentTransfer.targetOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <button type="button" class="fbls-button compact" data-action="transfer-resident"><i class="fa-solid fa-paper-plane"></i> Переслать</button>
           </div>
+        {{else}}
+          <p class="fbls-muted-text compact">Нет другого владения для пересылки.</p>
+        {{/if}}
+      </article>
+    </div>
 
-          <div class="fbls-generator-grid compact-generator-grid">
-            <label><span>Кол-во</span><input type="number" min="1" max="20" data-generator-field="quantity" value="{{generator.quantity}}" /></label>
-            <label><span>Зона</span><select data-generator-field="culture">{{#each generator.options.cultures}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-            <label><span>Прибытие</span><select data-generator-field="arrival">{{#each generator.options.arrivals}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-            <label><span>Возраст</span><select data-generator-field="ageMode">{{#each generator.options.ageModes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-            <label><span>Черты</span><select data-generator-field="traitMode">{{#each generator.options.traitModes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-          </div>
-
+    <article class="fbls-card fbls-generator-card compact-generator">
+      <div class="fbls-card-headline compact-headline">
+        <div>
+          <h2><i class="fa-solid fa-user-plus"></i> Генератор жителей{{#if gmTabBadges.generatorPreviewCount}} <span class="fbls-chip is-compact">{{gmTabBadges.generatorPreviewCount}}</span>{{/if}}</h2>
+          <p>Сначала генерирует кандидатов. Затем можно выбрать отдельных жителей и поправить их до добавления.</p>
+        </div>
+        <div class="fbls-generator-actions compact-actions">
+          <button type="button" class="fbls-button compact" data-action="generate-residents"><i class="fa-solid fa-dice"></i> Сгенерировать</button>
           {{#if generator.hasPreview}}
-            <div class="fbls-generator-edit-list compact-selective">
-              {{#each generator.preview}}
-                <section class="fbls-generated-person-card selective {{#unless selected}}muted{{/unless}} {{#if editing}}editing{{/if}}">
-                  <div class="fbls-generated-person-summary">
-                    <label class="pick" title="Добавить этого жителя"><input type="checkbox" aria-label="Добавить жителя {{name}}" data-type="checkbox" data-generator-person-index="{{_index}}" data-generator-person-field="_selected" {{#if selected}}checked{{/if}} /><span></span></label>
-                    <div class="identity">
-                      <strong>{{name}}</strong>
-                      <span>{{ageLine}} · {{raceLine}}{{#if culture}} · {{culture}}{{/if}}</span>
-                    </div>
-                    <span class="fbls-worker-badge inline-tip" style="{{workerTypeStyle}}" data-fbls-tooltip="{{attributeSummary}}">{{workerTypeLabel}}</span>
-                    <em>Дов. {{moraleValue}}</em>
-                    <button type="button" class="fbls-icon-button" data-action="toggle-generated-person-editor" data-generator-person-index="{{_index}}" title="Редактировать" aria-label="{{#if editing}}Свернуть редактор жителя {{name}}{{else}}Редактировать жителя {{name}}{{/if}}" aria-expanded="{{#if editing}}true{{else}}false{{/if}}"><i class="fa-solid {{#if editing}}fa-chevron-up{{else}}fa-pen{{/if}}"></i></button>
-                  </div>
-
-                  {{#if editing}}
-                    <div class="fbls-generated-person-editor">
-                      <label class="name"><span>Имя</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="name" value="{{name}}" /></label>
-                      <label><span>Пол</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="sex" value="{{sex}}" /></label>
-                      <label><span>Возраст</span><input type="number" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="age" value="{{age}}" /></label>
-                      <label><span>Культура</span><select data-generator-person-index="{{_index}}" data-generator-person-field="culture">{{#each cultureOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-                      <label><span>Раса</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="race" value="{{race}}" /></label>
-                      <label><span>Подвид</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="subrace" value="{{subrace}}" /></label>
-                      <label><span>Верование</span><input type="text" list="{{beliefListId}}" value="{{belief}}" data-generator-person-index="{{_index}}" data-generator-person-field="belief" />
-        <datalist id="{{beliefListId}}">{{#each beliefSuggestions}}<option value="{{this}}"></option>{{/each}}</datalist></label>
-                      <label class="background"><span>Прошлое</span><select data-generator-person-index="{{_index}}" data-generator-person-field="background">{{#each backgroundOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-                      <label><span>СИЛ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.strength" value="{{attributes.strength}}" /></label>
-                      <label><span>ЛОВ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.agility" value="{{attributes.agility}}" /></label>
-                      <label><span>РАЗ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.wits" value="{{attributes.wits}}" /></label>
-                      <label><span>ЭМП</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.empathy" value="{{attributes.empathy}}" /></label>
-                      <label><span>Дов. база</span><input type="number" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="moraleBase" value="{{moraleBase}}" /></label>
-                      <label><span>Своя ставка</span><input type="number" min="1" step="1" data-type="nullable-number" data-generator-person-index="{{_index}}" data-generator-person-field="wageDailyOverrideCopper" value="{{wageDailyOverrideCopper}}" placeholder="по месту" /></label>
-                      <label class="traits"><span>Черты</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="traitsText" value="{{traitsText}}" /></label>
-                      <label class="appearance"><span>Внешность</span><textarea rows="2" data-generator-person-index="{{_index}}" data-generator-person-field="appearance">{{appearance}}</textarea></label>
-                    </div>
-                  {{/if}}
-                </section>
-              {{/each}}
-            </div>
-          {{else}}
-            <p class="fbls-generator-hint">«Текущая зона владения» подбирает жителей по стране локации, соседям и настройкам рас; «По региону» применяет веса прибытия страны владения или выбранной культуры.</p>
+            <button type="button" class="fbls-button compact primary" data-action="accept-generated-residents"><i class="fa-solid fa-check"></i> Принять выбранных</button>
+            <button type="button" class="fbls-button compact" data-action="clear-generated-residents"><i class="fa-solid fa-xmark"></i> Очистить</button>
           {{/if}}
-        </article>
+        </div>
+      </div>
 
-      </section>
-    {{/if}}
+      <div class="fbls-generator-grid compact-generator-grid">
+        <label><span>Кол-во</span><input type="number" min="1" max="20" data-generator-field="quantity" value="{{generator.quantity}}" /></label>
+        <label><span>Зона</span><select data-generator-field="culture">{{#each generator.options.cultures}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label><span>Прибытие</span><select data-generator-field="arrival">{{#each generator.options.arrivals}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label><span>Возраст</span><select data-generator-field="ageMode">{{#each generator.options.ageModes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label><span>Черты</span><select data-generator-field="traitMode">{{#each generator.options.traitModes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+      </div>
+
+      {{#if generator.hasPreview}}
+        <div class="fbls-generator-edit-list compact-selective">
+          {{#each generator.preview}}
+            <section class="fbls-generated-person-card selective {{#unless selected}}muted{{/unless}} {{#if editing}}editing{{/if}}">
+              <div class="fbls-generated-person-summary">
+                <label class="pick" title="Добавить этого жителя"><input type="checkbox" aria-label="Добавить жителя {{name}}" data-type="checkbox" data-generator-person-index="{{_index}}" data-generator-person-field="_selected" {{#if selected}}checked{{/if}} /><span></span></label>
+                <div class="identity">
+                  <strong>{{name}}</strong>
+                  <span>{{ageLine}} · {{raceLine}}{{#if culture}} · {{culture}}{{/if}}</span>
+                </div>
+                <span class="fbls-worker-badge inline-tip" style="{{workerTypeStyle}}" data-fbls-tooltip="{{attributeSummary}}">{{workerTypeLabel}}</span>
+                <em>Дов. {{moraleValue}}</em>
+                <button type="button" class="fbls-icon-button" data-action="toggle-generated-person-editor" data-generator-person-index="{{_index}}" title="Редактировать" aria-label="{{#if editing}}Свернуть редактор жителя {{name}}{{else}}Редактировать жителя {{name}}{{/if}}" aria-expanded="{{#if editing}}true{{else}}false{{/if}}"><i class="fa-solid {{#if editing}}fa-chevron-up{{else}}fa-pen{{/if}}"></i></button>
+              </div>
+
+              {{#if editing}}
+                <div class="fbls-generated-person-editor">
+                  <label class="name"><span>Имя</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="name" value="{{name}}" /></label>
+                  <label><span>Пол</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="sex" value="{{sex}}" /></label>
+                  <label><span>Возраст</span><input type="number" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="age" value="{{age}}" /></label>
+                  <label><span>Культура</span><select data-generator-person-index="{{_index}}" data-generator-person-field="culture">{{#each cultureOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                  <label><span>Раса</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="race" value="{{race}}" /></label>
+                  <label><span>Подвид</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="subrace" value="{{subrace}}" /></label>
+                  <label><span>Верование</span><input type="text" list="{{beliefListId}}" value="{{belief}}" data-generator-person-index="{{_index}}" data-generator-person-field="belief" />
+    <datalist id="{{beliefListId}}">{{#each beliefSuggestions}}<option value="{{this}}"></option>{{/each}}</datalist></label>
+                  <label class="background"><span>Прошлое</span><select data-generator-person-index="{{_index}}" data-generator-person-field="background">{{#each backgroundOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                  <label><span>СИЛ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.strength" value="{{attributes.strength}}" /></label>
+                  <label><span>ЛОВ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.agility" value="{{attributes.agility}}" /></label>
+                  <label><span>РАЗ</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.wits" value="{{attributes.wits}}" /></label>
+                  <label><span>ЭМП</span><input type="number" min="1" max="6" step="1" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="attributes.empathy" value="{{attributes.empathy}}" /></label>
+                  <label><span>Дов. база</span><input type="number" data-type="number" data-generator-person-index="{{_index}}" data-generator-person-field="moraleBase" value="{{moraleBase}}" /></label>
+                  <label><span>Своя ставка</span><input type="number" min="1" step="1" data-type="nullable-number" data-generator-person-index="{{_index}}" data-generator-person-field="wageDailyOverrideCopper" value="{{wageDailyOverrideCopper}}" placeholder="по месту" /></label>
+                  <label class="traits"><span>Черты</span><input type="text" data-generator-person-index="{{_index}}" data-generator-person-field="traitsText" value="{{traitsText}}" /></label>
+                  <label class="appearance"><span>Внешность</span><textarea rows="2" data-generator-person-index="{{_index}}" data-generator-person-field="appearance">{{appearance}}</textarea></label>
+                </div>
+              {{/if}}
+            </section>
+          {{/each}}
+        </div>
+      {{else}}
+        <p class="fbls-generator-hint">«Текущая зона владения» подбирает жителей по стране локации, соседям и настройкам рас; «По региону» применяет веса прибытия страны владения или выбранной культуры.</p>
+      {{/if}}
+    </article>
+  </section>
+  {{/if}}
+
+  {{#if activeGm.settlement}}
+  <section data-gm-section="settlement" data-fbls-tab-panel="gm" class="fbls-stack">
+    <div class="fbls-callout">Настройки этого раздела действуют только для поселения «{{holding.name}}».</div>
+    <div class="fbls-gm-grid">
+      <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
+        <h2><i class="fa-solid fa-sliders"></i> Модификаторы поселения</h2>
+        <div class="fbls-gm-mod-grid dev-mods">
+          <label class="food"><span><i class="fa-solid fa-utensils"></i> Еда</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.food" value="{{holding.gm.modifiers.food}}" /></label>
+          <label class="technology"><span><i class="fa-solid fa-wrench"></i> Тех</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.technology" value="{{holding.gm.modifiers.technology}}" /></label>
+          <label class="culture"><span><i class="fa-solid fa-music"></i> Культ</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.culture" value="{{holding.gm.modifiers.culture}}" /></label>
+          <label class="war"><span><i class="fa-solid fa-shield-halved"></i> Война</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.war" value="{{holding.gm.modifiers.war}}" /></label>
+          <label><span><i class="fa-solid fa-shield"></i> Защ.</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.defense" value="{{holding.gm.modifiers.defense}}" /></label>
+          <label><span><i class="fa-solid fa-crown"></i> Реп.</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.reputation" value="{{holding.gm.modifiers.reputation}}" /></label>
+          <label><span><i class="fa-solid fa-face-smile"></i> Дов.</span><input type="number" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.morale" value="{{holding.gm.modifiers.morale}}" /></label>
+          <label class="market-connections"><span data-fbls-tooltip="Ручной бюджет доступа к рынкам и товарам. Рынок требует по одному УРС за каждую связь маршрута; товар добавляет собственную сложность."><i class="fa-solid fa-route"></i> УРС</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.marketConnectionsLevel" value="{{holding.gm.modifiers.marketConnectionsLevel}}" /></label>
+        </div>
+        <div class="fbls-gm-mod-grid limits">
+          <label class="fbls-field" data-fbls-tooltip="Максимальный вклад всех видов досуга в довольство. Ноль отключает бонус.">Досуг: общий потолок<input type="number" min="0" step="1" data-type="nullable-number" data-field="holdings.{{holdingIndex}}.gm.moraleCaps.leisureCap" value="{{holding.gm.moraleCaps.leisureCap}}" /></label>
+          <label class="fbls-field" data-fbls-tooltip="Предел положительных эффектов служб. Не ограничивает вред.">Службы: общий потолок<input type="number" min="0" step="1" data-type="nullable-number" data-field="holdings.{{holdingIndex}}.gm.moraleCaps.servicesCap" value="{{holding.gm.moraleCaps.servicesCap}}" /></label>
+          <label class="fbls-field" data-fbls-tooltip="Максимум при полном охвате, если здание не задаёт свой предел.">Бонус вида досуга<input type="number" min="0" step="1" data-type="nullable-number" data-field="holdings.{{holdingIndex}}.gm.moraleCaps.leisureKindDefaultMax" value="{{holding.gm.moraleCaps.leisureKindDefaultMax}}" /></label>
+          <label class="fbls-field">До местного рынка, км<input type="number" min="0" max="100000" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.modifiers.marketLocalDistanceKm" value="{{holding.gm.modifiers.marketLocalDistanceKm}}" title="Расстояние от владения до рынка в его локации. Для других локаций используются связи карты." /></label>
+        </div>
+        <p class="fbls-muted-text compact">УРС и расстояние до местного рынка действуют только для «{{holding.name}}». На каждый переход до рынка нужна единица УРС. К этому требованию прибавляется сложность товара.</p>
+      </article>
+      <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
+        <h2><i class="fa-solid fa-gauge-high"></i> Эффективность и труд</h2>
+        <div class="fbls-gm-mod-grid eff-mods">
+          <label><span>Все здания</span><input type="number" step="0.1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.efficiencyModifiers.all" value="{{holding.gm.efficiencyModifiers.all}}" /></label>
+          <label><span>Производство</span><input type="number" step="0.1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.efficiencyModifiers.production" value="{{holding.gm.efficiencyModifiers.production}}" /></label>
+          <label><span>Стройбригады</span><input type="number" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.efficiencyModifiers.constructionCrew" value="{{holding.gm.efficiencyModifiers.constructionCrew}}" /></label>
+          <label><span data-fbls-tooltip="Автоматически пересчитывается после питания. GM может исправить уровень вручную для сюжетной ситуации.">Голод</span><input type="number" min="0" max="10" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.food.hungerLevel" value="{{holding.gm.food.hungerLevel}}" /></label>
+        </div>
+        <p class="fbls-muted-text compact">Каждый уровень голода снижает производительность и довольство на 5%, но не ниже 50%. Полный скудный рацион сразу сбрасывает голод.</p>
+        <h3><i class="fa-solid fa-calendar-days"></i> Труд и выходные</h3>
+        <label class="fbls-field"><span>Выходных за десятник (0–5)</span><input type="number" min="0" max="5" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.labor.daysOffPerTenday" value="{{holding.gm.labor.daysOffPerTenday}}" /></label>
+        <p class="fbls-muted-text compact">Норма взрослого: (9 − выходные) × 2 QD, сверхурочно: 50% от нормы.</p>
+      </article>
+      <article class="fbls-card fbls-gm-card fbls-gm-mod-card">
+        <h2><i class="fa-solid fa-basket-shopping"></i> Внутренний спрос</h2>
+        <p class="fbls-muted-text compact">Бюджеты покупателей внутри поселения: жителей, гостей Трактира и посетителей Рынка. За десятник работающие торговые здания продают им товары склада, отмеченные для продажи, и услуги; выручка поступает в казну. Это отдельный механизм от заказов внешнего рынка.</p>
+        <div class="fbls-gm-mod-grid">
+          <label><span data-fbls-tooltip="Базовый бюджет жителей на одного живого человека за десятник, до довольства и доли выплаченных зарплат.">ММ / жителя</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.populationBudgetPerResidentCopper" value="{{holding.gm.economy.internalDemand.populationBudgetPerResidentCopper}}" /></label>
+          <label><span data-fbls-tooltip="На сколько пунктов среднего довольства меняется коэффициент спроса на 1,0.">Шкала дов.</span><input type="number" min="1" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.moraleScale" value="{{holding.gm.economy.internalDemand.moraleScale}}" /></label>
+          <label><span>Мин. дов.</span><input type="number" min="0" max="2" step="0.05" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.minimumSatisfactionFactor" value="{{holding.gm.economy.internalDemand.minimumSatisfactionFactor}}" /></label>
+          <label><span>Макс. дов.</span><input type="number" min="0.5" max="2" step="0.05" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.maximumSatisfactionFactor" value="{{holding.gm.economy.internalDemand.maximumSatisfactionFactor}}" /></label>
+          <label><span>Приор. жителей</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.priorities.population" value="{{holding.gm.economy.internalDemand.priorities.population}}" /></label>
+          <label><span>Приор. гостей</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.priorities.innVisitors" value="{{holding.gm.economy.internalDemand.priorities.innVisitors}}" /></label>
+          <label><span>Приор. рынка</span><input type="number" min="0" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.economy.internalDemand.priorities.marketFlow" value="{{holding.gm.economy.internalDemand.priorities.marketFlow}}" /></label>
+        </div>
+        <p class="fbls-muted-text compact">Бюджеты спроса существуют один десятник и не накапливаются. Недоплата зарплат уменьшает только спрос жителей; гости трактиров и внешний поток рынка не затрагиваются.</p>
+      </article>
+      <article class="fbls-card fbls-gm-card">
+        <h2>Прибывшие и Политика</h2>
+        <h3><i class="fa-solid fa-people-group" aria-hidden="true"></i> Прибывшие</h3>
+        <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Разрешить самотёк по Репутации, даже если у региона нет открытых маршрутов (не действует при включённой изоляции)."><span>Самотёк без маршрутов</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsAllowWithoutRoutes" {{#if holding.gm.arrivalsAllowWithoutRoutes}}checked{{/if}} /></label>
+        <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Полностью отключить самотёк по Репутации (имеет приоритет над обходом маршрутов)."><span>Изолировать от самотёка</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.arrivalsIsolated" {{#if holding.gm.arrivalsIsolated}}checked{{/if}} /></label>
+        <h3><i class="fa-solid fa-landmark"></i> Политика</h3>
+        <label class="fbls-field"><span data-fbls-tooltip="Минимальное суммарное значение Культуры поселения для открытия разделов Политики. Дополнительно нужен работающий Дом собраний или Ратуша, если требование здания не отключено галочкой ниже.">Культура для открытия</span><input type="number" min="0" max="1000" step="1" data-type="number" data-field="holdings.{{holdingIndex}}.gm.politicsCultureThreshold" value="{{holding.gm.politicsCultureThreshold}}" /></label>
+        <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Не требовать Дом собраний / Ратушу. Для тестирования игнорирует требование работающего Дома собраний или Ратуши. Порог Культуры сохраняется."><span>Без Дома собраний</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.politicsIgnoreInstitutionRequirement" {{#if holding.gm.politicsIgnoreInstitutionRequirement}}checked{{/if}} /></label>
+        <p class="fbls-muted-text compact">Порог Культуры действует и при включённой галочке. До открытия в окне доступен только Контроль.</p>
+      </article>
+      <article class="fbls-card fbls-gm-card fbls-gm-card-wide">
+        <h2><i class="fa-solid fa-shield-halved"></i> Оборона и звуки боя</h2>
+        <div class="fbls-gm-toggle-grid defense-flags">
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Обучено"><span>Обучено</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.defense.militiaTrained" {{#if holding.gm.defense.militiaTrained}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Экипировано"><span>Экипировано</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.defense.militiaEquipped" {{#if holding.gm.defense.militiaEquipped}}checked{{/if}} /></label>
+          <label class="compact-check fbls-checkbox-label fbls-choice-toggle" data-fbls-tooltip="Лидер"><span>Лидер</span><input type="checkbox" data-type="checkbox" data-field="holdings.{{holdingIndex}}.gm.defense.militiaLeader" {{#if holding.gm.defense.militiaLeader}}checked{{/if}} /></label>
+        </div>
+        <p class="fbls-muted-text compact">Порог отряда ополчения: 20; экипировано: 15; обучено: 12; лидер: 8. Используется лучший доступный порог.</p>
+        <div class="fbls-gm-sound-grid">
+          <label class="fbls-file-picker-row"><span>Звук победы в раунде</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.defense.victorySound" value="{{holding.gm.defense.victorySound}}" placeholder="sounds/victory.ogg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-target="holdings.{{holdingIndex}}.gm.defense.victorySound" title="Выбрать аудиофайл" aria-label="Выбрать звук победы в раунде"><i class="fa-solid fa-folder-open"></i></button></div></label>
+          <label class="fbls-file-picker-row"><span>Звук ничьей в раунде</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.defense.drawSound" value="{{holding.gm.defense.drawSound}}" placeholder="sounds/draw.ogg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-target="holdings.{{holdingIndex}}.gm.defense.drawSound" title="Выбрать аудиофайл" aria-label="Выбрать звук ничьей в раунде"><i class="fa-solid fa-folder-open"></i></button></div></label>
+          <label class="fbls-file-picker-row"><span>Звук провала в раунде</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.defense.defeatSound" value="{{holding.gm.defense.defeatSound}}" placeholder="sounds/defeat.ogg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-target="holdings.{{holdingIndex}}.gm.defense.defeatSound" title="Выбрать аудиофайл" aria-label="Выбрать звук провала в раунде"><i class="fa-solid fa-folder-open"></i></button></div></label>
+        </div>
+      </article>
+    </div>
+  </section>
+  {{/if}}
+
+  {{#if activeGm.world}}
+  <section data-gm-section="world" data-fbls-tab-panel="gm" class="fbls-stack">
+    <div class="fbls-callout fbls-gm-scope">Общие каталоги и теги боёв действуют на все поселения. Таблицы событий и баланс Политики настраиваются отдельно для «{{holding.name}}».</div>
+    <h2>Каталоги мира</h2>
+    <div class="fbls-gm-grid">
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Каталог ресурсов</h3>
+          <p>Встроенные: {{resourceCatalog.builtinCount}} · настроено: {{resourceCatalog.overrideCount}} · своих: {{resourceCatalog.customCount}}.</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-resource-catalog-editor" aria-label="Открыть — Каталог ресурсов">Открыть</button>
+      </article>
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-shop" aria-hidden="true"></i> Каталог внешнего рынка</h3>
+          <p>Государств: {{marketCatalog.countryCount}} · рынков-локаций: {{marketCatalog.locationCount}} · специализаций: {{marketCatalog.specialtyCount}} · организаций: {{marketCatalog.organizationCount}}.</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-market-catalog-editor" aria-label="Открыть — Каталог внешнего рынка">Открыть</button>
+      </article>
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Страны и локации</h3>
+          <p>Стран: {{marketCatalog.countryCount}} · локаций: {{marketCatalog.locationCount}}. Регионы и маршруты между рынками.</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-country-hub" aria-label="Открыть — Страны и локации">Открыть</button>
+      </article>
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-users" aria-hidden="true"></i> Настройки рас</h3>
+          <p>Расы, подвиды, возрастные пороги и демография.</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-races-editor" aria-label="Открыть — Настройки рас">Открыть</button>
+      </article>
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-drafting-compass" aria-hidden="true"></i> Чертежи зданий</h3>
+          <p>Шаблоны, паспорта зданий и дерево развития.</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-building-template-browser" aria-label="Открыть — Чертежи зданий">Открыть</button>
+      </article>
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-table-list" aria-hidden="true"></i> Таблицы событий</h3>
+          <p>Общие и внешние события и их эффекты для «{{holding.name}}».</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-random-event-editor" aria-label="Открыть — Таблицы событий">Открыть</button>
+      </article>
+    </div>
+    <h2>Редакторы баланса</h2>
+    <div class="fbls-gm-grid">
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Баланс и решения Политики</h3>
+          <p>Значения, бонусы и собственные политические решения для «{{holding.name}}».</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-politics-balance" aria-label="Открыть — Баланс и решения Политики">Открыть</button>
+      </article>
+      <article class="fbls-card fbls-gm-launcher">
+        <div>
+          <h3><i class="fa-solid fa-table-cells" aria-hidden="true"></i> Теги и контры массовых боёв</h3>
+          <p>Теги отрядов и правила противодействия в бою.</p>
+        </div>
+        <button type="button" class="fbls-button compact" data-action="open-mass-combat-tag-editor" aria-label="Открыть — Теги и контры массовых боёв">Открыть</button>
+      </article>
+    </div>
+  </section>
+  {{/if}}
+
+  {{#if activeGm.maintenance}}
+  <section data-gm-section="maintenance" data-fbls-tab-panel="gm" class="fbls-stack">
+    <article class="fbls-card fbls-operations-timeline-card">
+      <div class="fbls-card-headline compact-headline">
+        <div><h2><i class="fa-solid fa-clock-rotate-left"></i> Журнал операций</h2><p>События, назначения, склад и архив боёв в одной ленте.</p></div>
+      </div>
+      <div class="fbls-operations-timeline" data-render-scroll-key="gm-operations-timeline">
+        {{#each operationsTimeline}}
+          <article class="fbls-operation-row {{type}}">
+            <i class="{{icon}}"></i>
+            <div><strong>{{title}}</strong><span>{{summary}}</span></div>
+            <time>{{dateText}}</time>
+            {{#if canOpenTenday}}<button type="button" class="fbls-icon-button" data-action="open-tenday-history" data-operation-id="{{id}}" title="Открыть отчёт десятника" aria-label="Открыть отчёт десятника {{title}}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>{{/if}}
+          </article>
+        {{else}}
+          <p class="fbls-muted-text compact">Операций пока нет.</p>
+        {{/each}}
+      </div>
+    </article>
+    <div class="fbls-gm-grid">
+      <article class="fbls-card fbls-gm-card">
+        <h2><i class="fa-solid fa-box-open" aria-hidden="true"></i> Content packs</h2>
+        <p>Сначала проверьте предпросмотр импорта. Данные мира изменятся только после применения пакета.</p>
+        <button type="button" class="fbls-button compact" data-action="open-content-pack-importer">Открыть импорт</button>
+      </article>
+      <article class="fbls-card fbls-gm-card fbls-gm-loading-card">
+        <h2><i class="fa-solid fa-spinner"></i> Экран загрузки поселения</h2>
+        <label class="fbls-file-picker-row"><span>Картинка затемнения</span><div><input type="text" data-field="holdings.{{holdingIndex}}.gm.loadingImage" value="{{holding.gm.loadingImage}}" placeholder="icons/svg/clockwork.svg" /><button type="button" class="fbls-icon-button" data-action="pick-file" data-file-picker-type="image" data-file-picker-target="holdings.{{holdingIndex}}.gm.loadingImage" title="Выбрать изображение" aria-label="Выбрать картинку затемнения"><i class="fa-solid fa-folder-open"></i></button></div></label>
+        <p class="fbls-muted-text compact">Для «{{holding.name}}». Оставьте поле пустым для стандартного индикатора.</p>
+      </article>
+    </div>
+    <article class="fbls-card danger-zone compact-danger">
+      <div>
+        <h2><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Опасная зона</h2>
+        <p>Сброс вернёт данные всех владений мира к стартовым значениям. Отменить это действие нельзя.</p>
+      </div>
+      <button type="button" class="fbls-button danger compact" data-action="reset-data"><i class="fa-solid fa-rotate-left"></i> Сбросить данные</button>
+    </article>
+  </section>
+  {{/if}}
+</section>
+{{/if}}

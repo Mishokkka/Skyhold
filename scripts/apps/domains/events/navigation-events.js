@@ -36,8 +36,13 @@ function createStorageSearchResultButton(row = {}) {
   return button;
 }
 
+export function normalizeGmTab(value) {
+  return ["management", "settlement", "world", "maintenance"].includes(value) ? value : "management";
+}
+
 export const NavigationEventActions = {
   click: {
+    "gm-subtab": "_onSwitchGmTab",
     "people-subtab": "_onPeopleSubtab",
     tab: "_onTabClick",
     "special-subtab": "_onSpecialSubtab",
@@ -275,6 +280,15 @@ _onPeopleSubtab(event) {
   this.expandedPersonId = null;
   this.activeTab = "people";
   this.requestRender();
+},
+
+_onSwitchGmTab(event) {
+  event?.preventDefault?.();
+  event?.stopPropagation?.();
+  if (!game.user?.isGM) return;
+  this.activeGmTab = normalizeGmTab(event.currentTarget?.dataset?.gmTab);
+  this.activeTab = "gm";
+  this.requestRender({ focus: false });
 },
 
 _onSpecialSubtab(event) {

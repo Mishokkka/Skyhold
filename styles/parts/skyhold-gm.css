@@ -1,74 +1,112 @@
-/* FBL Skyhold: main GM tab owner.
-   Owns the dashboard, GM toggles, generator controls and resource catalog. */
-
+/* Main GM panel, settlement settings, catalogs and resident generator. */
 .fbl-skyhold.fbl-skyhold-app .fbls-gm-panel.compact-gm {
   container: fbls-gm / inline-size;
-  padding: 0.55rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  overflow: auto;
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-command-groups { display: grid; gap: var(--fbls-gap-sm); }
-.fbl-skyhold.fbl-skyhold-app details.fbls-gm-command-group { display: block; min-width: 0; }
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-command-group > summary {
-  cursor: pointer; color: var(--fbls-text-strong); font-size: var(--fbls-type-compact-md); font-weight: 700; line-height: 1.25;
-}
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-command-group[open] > summary { margin-bottom: var(--fbls-gap-sm); }
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-command-group > .fbls-resource-catalog-launcher { margin-bottom: var(--fbls-gap-sm); }
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-command-group > .compact-danger { margin-top: var(--fbls-gap-sm); }
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-command-group .fbls-button { max-width: 100%; white-space: normal; height: auto; min-height: var(--fbls-control-height); }
-
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-dashboard {
-  display: block;
-  column-count: 3;
-  column-gap: 0.65rem;
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-toolbar {
+  padding: 0 0 0.45rem;
+  border-bottom: 1px solid var(--fbls-border);
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-dashboard > .fbls-card,
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-dashboard > .fbls-gm-card {
-  display: inline-block;
-  width: 100%;
-  margin: 0 0 0.65rem;
-  vertical-align: top;
-  break-inside: avoid;
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-toolbar > .fbls-chip {
+  margin-left: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-card,
-.fbl-skyhold.fbl-skyhold-app .fbls-generator-card.compact-generator,
-.fbl-skyhold.fbl-skyhold-app .fbls-resource-catalog-launcher,
-.fbl-skyhold.fbl-skyhold-app .fbls-card.compact-danger {
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-tabs .fbls-subnav-tab {
+  width: auto;
+  flex: none;
+  font-size: var(--fbls-type-compact-md);
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel > [data-gm-section] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-card-wide {
+  grid-column: 1 / -1;
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel .fbls-card {
+  min-width: 0;
+  margin: 0;
   padding: 0.72rem;
   border: 1px solid var(--fbls-border);
   border-radius: 0.75rem;
-  background: var(--fbls-info-soft);
-  box-shadow: inset 0 1px 0 var(--fbls-surface-soft);
+  background: var(--fbls-surface-2);
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-defense-card {
-  border-color: var(--fbls-info);
-  background: linear-gradient(135deg, var(--fbls-info-soft), var(--fbls-overlay-soft));
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-card,
+.fbl-skyhold.fbl-skyhold-app .fbls-transfer-grid {
+  display: grid;
+  align-content: start;
+  gap: var(--fbls-gap-sm);
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-card h2,
-.fbl-skyhold.fbl-skyhold-app .fbls-generator-card.compact-generator h2,
-.fbl-skyhold.fbl-skyhold-app .fbls-resource-catalog-launcher h2,
-.fbl-skyhold.fbl-skyhold-app .fbls-card.compact-danger h2 {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0 0 0.45rem;
+.fbl-skyhold.fbl-skyhold-app .fbls-transfer-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-transfer-grid button { grid-column: 1 / -1; }
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel :is(h2, h3) {
+  margin: 0;
   font-size: 1.02rem;
-  line-height: 1.1;
+  line-height: 1.25;
+  color: var(--fbls-text-strong);
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-gm-card textarea,
-.fbl-skyhold.fbl-skyhold-app .fbls-generator-card.compact-generator input,
-.fbl-skyhold.fbl-skyhold-app .fbls-generator-card.compact-generator select,
-.fbl-skyhold.fbl-skyhold-app .fbls-generator-card.compact-generator textarea {
-  min-width: 0;
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel :is(h2, h3) i { color: var(--fbls-accent); }
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-card h3 {
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--fbls-border);
+  font-size: var(--fbls-type-compact-md);
 }
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel .fbls-button {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: var(--fbls-control-height);
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel input,
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel select,
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel textarea,
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel label { min-width: 0; }
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel .fbls-gm-scope {
+  border-color: var(--fbls-accent-border);
+  background: var(--fbls-accent-soft);
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel .compact-danger {
+  border-color: var(--fbls-danger-border);
+  background: var(--fbls-danger-soft);
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel .compact-danger h2 i { color: var(--fbls-danger); }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-gm-toggle-grid {
   display: flex;
@@ -109,13 +147,18 @@
 
 .fbl-skyhold.fbl-skyhold-app .fbls-gm-sound-grid {
   display: grid;
-  gap: 0.45rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
 }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-gm-mod-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.45rem;
+}
+
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-mod-grid.limits {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-gm-mod-grid label,
@@ -123,6 +166,7 @@
 .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-card label {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 0.18rem;
   min-width: 0;
 }
@@ -132,7 +176,7 @@
 .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-card label span {
   color: var(--fbls-muted);
   font-size: var(--fbls-type-compact-xs);
-  line-height: 1;
+  line-height: 1.25;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -147,8 +191,9 @@
   padding: 0.32rem 0.45rem;
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-muted-text.compact {
-  margin: 0.4rem 0 0;
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-panel p {
+  color: var(--fbls-muted);
+  margin: 0.25rem 0 0;
   font-size: var(--fbls-type-compact-sm);
 }
 
@@ -204,10 +249,6 @@
 
 .fbl-skyhold.fbl-skyhold-app .fbls-event-schedule-row small {
   color: var(--fbls-muted);
-}
-
-.fbl-skyhold.fbl-skyhold-app .fbls-operations-timeline-card {
-  margin-top: 0.65rem;
 }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-operations-timeline {
@@ -294,19 +335,19 @@
   display: block;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--fbls-info);
+  border: 1px solid var(--fbls-border);
   border-radius: 9px;
-  background: var(--fbls-info-soft);
+  background: var(--fbls-surface-1);
 }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-card.selective.muted {
-  opacity: 0.58;
-  filter: saturate(0.75);
+  border-style: dashed;
+  background: var(--fbls-surface-soft);
 }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-card.selective.editing {
-  border-color: var(--fbls-info);
-  background: var(--fbls-info-soft);
+  border-color: var(--fbls-accent-border);
+  background: var(--fbls-surface-1);
 }
 
 .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-card .pick {
@@ -344,7 +385,7 @@
 
 .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary .identity {
   display: grid;
-  grid-template-columns: minmax(8rem, 0.8fr) minmax(12rem, 1fr);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
   align-items: baseline;
   gap: 0.35rem;
   min-width: 0;
@@ -396,67 +437,36 @@
   letter-spacing: 0.04em;
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-resource-catalog-launcher {
-  display: flex;
+.fbl-skyhold.fbl-skyhold-app .fbls-gm-launcher,
+.fbl-skyhold.fbl-skyhold-app .fbls-card.compact-danger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.75rem;
   align-items: center;
-  justify-content: space-between;
 }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-card.compact-danger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.7rem;
-}
+@container fbls-gm (max-width: 860px) {
+  .fbl-skyhold.fbl-skyhold-app .fbls-gm-grid,
+  .fbl-skyhold.fbl-skyhold-app .fbls-gm-sound-grid { grid-template-columns: 1fr; }
 
-@container fbls-gm (max-width: 1180px) {
-  .fbl-skyhold.fbl-skyhold-app .fbls-gm-dashboard {
-    column-count: 2;
-  }
-}
-
-@container fbls-gm (max-width: 900px) {
-  .fbl-skyhold.fbl-skyhold-app .fbls-card-headline.compact-headline,
-  .fbl-skyhold.fbl-skyhold-app .fbls-card.compact-danger {
+  .fbl-skyhold.fbl-skyhold-app .fbls-card-headline.compact-headline {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .fbl-skyhold.fbl-skyhold-app .fbls-generator-actions.compact-actions {
-    justify-content: flex-start;
-  }
-
+  .fbl-skyhold.fbl-skyhold-app .fbls-generator-actions.compact-actions { justify-content: flex-start; }
+  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary .identity { grid-template-columns: 1fr; }
+  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-editor { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-@container fbls-gm (max-width: 760px) {
-  .fbl-skyhold.fbl-skyhold-app .fbls-gm-dashboard {
-    column-count: 1;
-  }
-}
+@container fbls-gm (max-width: 620px) {
+  .fbl-skyhold.fbl-skyhold-app .fbls-gm-launcher,
+  .fbl-skyhold.fbl-skyhold-app .fbls-card.compact-danger { grid-template-columns: 1fr; }
 
-.fbl-skyhold.fbl-skyhold-app .fbls-generator-card {
-  container: fbls-gm-generator / inline-size;
-}
+  .fbl-skyhold.fbl-skyhold-app .fbls-gm-mod-grid,
+  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-editor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-@container fbls-gm-generator (max-width: 620px) {
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary {
-    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  }
-
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary .identity,
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-editor {
-    grid-template-columns: 1fr;
-  }
-
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-editor label.name,
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-editor label.background,
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-editor label.traits {
-    grid-column: 1 / -1;
-  }
-
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary .fbls-worker-badge,
-  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary em {
-    display: none;
-  }
+  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary { grid-template-columns: 1.6rem minmax(0, 1fr) auto; }
+  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary .fbls-worker-badge { grid-column: 2; }
+  .fbl-skyhold.fbl-skyhold-app .fbls-generated-person-summary button { grid-area: 1 / 3; }
 }

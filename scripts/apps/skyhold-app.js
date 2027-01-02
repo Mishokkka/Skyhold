@@ -18,6 +18,7 @@ import { BuildingDomain } from "./domains/building-domain.js";
 import { AssignmentDomain } from "./domains/assignment-domain.js";
 import { FinanceDomain } from "./domains/finance-domain.js";
 import { UiDomain } from "./domains/ui-domain.js";
+import { normalizeGmTab } from "./domains/events/navigation-events.js";
 import { EventActionDefinitions, EventDomain } from "./domains/event-domain.js";
 import { ChildWindowDomain } from "./domains/child-window-domain.js";
 import { buildSkyholdActionRegistry, dispatchSkyholdAction } from "./events/action-router.js";
@@ -89,6 +90,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     this.storageRoomRailCollapsed = false;
     this.activePeopleTab = "living";
     this.activeSpecialTab = "records";
+    this.activeGmTab = "management";
     this.storageBatchSelection = new Map();
     this.storageSearchQuery = "";
     this._pendingStorageSearchTarget = null;
@@ -380,6 +382,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     if (this.activeStorageTab === "market") { this.activeStorageTab = "resources"; this.activeTab = "external-market"; }
     if (this.activeSpecialTab === "ships") { this.activeSpecialTab = "records"; this.activeTab = "external-market"; }
     if (this.activePeopleTab === "cemetery") this.activePeopleTab = "living";
+    this.activeGmTab = normalizeGmTab(this.activeGmTab);
     if (!this.activeSpecialTab) this.activeSpecialTab = "records";
 
     const active = {
@@ -390,7 +393,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       special: this.activeTab === "special",
       storage: this.activeTab === "storage",
       externalMarket: this.activeTab === "external-market",
-      gm: this.activeTab === "gm"
+      gm: canEdit && this.activeTab === "gm"
     };
     const activeStorage = {
       resources: this.activeStorageTab === "resources",
@@ -413,6 +416,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       storageRoomId: this.activeStorageRoomId,
       peopleTab: this.activePeopleTab,
       specialTab: this.activeSpecialTab,
+      gmTab: this.activeGmTab,
       residentFilters: {
         type: this.residentFilters?.type ?? "all",
         work: this.residentFilters?.work ?? "all",
@@ -498,6 +502,17 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       active,
       activeStorage,
       storageRoomRailCollapsed: Boolean(this.storageRoomRailCollapsed),
+      activeGm: {
+        management: active.gm && this.activeGmTab === "management",
+        settlement: active.gm && this.activeGmTab === "settlement",
+        world: active.gm && this.activeGmTab === "world",
+        maintenance: active.gm && this.activeGmTab === "maintenance"
+      },
+      gmTabBadges: active.gm ? {
+        scheduledEventsCount: activeHolding?.gm?.eventSchedule?.length ?? 0,
+        operationsCount: activeTabContext.operationsTimeline?.length ?? 0,
+        generatorPreviewCount: activeTabContext.generator?.preview?.length ?? 0
+      } : null,
       activeSpecial: {
         records: this.activeSpecialTab === "records" || !["records", "cemetery", "defense"].includes(this.activeSpecialTab),
         cemetery: this.activeSpecialTab === "cemetery",
