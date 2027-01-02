@@ -1,3 +1,4 @@
+import { constructionCrewEligibility } from "../../engines/economy/construction-stages.js";
 import { financeObligationBlockers } from "../../engines/economy/finance-obligations.js";
 import { financePeriodIdentity } from "../../engines/economy/finance-period.js";
 import { constructionMoraleModifier } from "../../engines/settlement/morale-scale.js";
@@ -321,7 +322,7 @@ _prepareConstructionCrew(holding, crew) {
   const leaderPerson = leaderSource ? {
     ...leaderSource,
     type: this._workerType(leaderSource),
-    attributes: this._attributeSummary(leaderSource),
+    attributeSummary: this._attributeSummary(leaderSource),
     qualification: leaderQualification,
     contribution: leaderContribution.dice,
     contributionReasons: leaderContribution.reasons.join("; ")
@@ -333,7 +334,7 @@ _prepareConstructionCrew(holding, crew) {
   const rawDice = prepared.reduce((sum, person) => sum + person.contribution, 0) + leaderContribution.dice + leaderBonus + gmCrewMod;
   const moraleMod = this._constructionMoraleModifier(holding, rawDice);
   const dice = Math.max(0, moraleMod.overrideDice !== undefined ? moraleMod.overrideDice : rawDice + moraleMod.value);
-  return {
+  const preparedCrew = {
     ...crew,
     members: prepared,
     leader: leaderPerson,
@@ -349,6 +350,19 @@ _prepareConstructionCrew(holding, crew) {
     suitableLine: splitList(crew?.suitableWorkerTypes).join(", ") || "—",
     names: [leaderPerson ? `${leaderPerson.name} (руководитель)` : "руководитель не назначен", ...prepared.map((person) => `${person.name} (${person.contribution})`)].join(", ")
   };
+  const gate = crew ? constructionCrewEligibility({ holding, crewId: crew.id, crew: preparedCrew })
+    : { ok: false, code: "missing-crew", message: "Стройбригада не найдена." };
+  const canRoll = Boolean(crew && gate.ok && preparedCrew.leaderReady && prepared.length >= 2 && dice > 0);
+  let rollBlockedReason = "";
+  if (!canRoll) {
+    if (!crew) rollBlockedReason = gate.message;
+    else if (prepared.length < 2) rollBlockedReason = "Для строительства нужны минимум 2 живых доступных рабочих и отдельный руководитель.";
+    else if (!leaderId) rollBlockedReason = "Для строительства назначь отдельного подходящего руководителя бригады.";
+    else if (!preparedCrew.leaderReady) rollBlockedReason = (!gate.ok && gate.message) || "Руководитель бригады сейчас недоступен для работы.";
+    else if (dice <= 0) rollBlockedReason = "Пул костей бригады равен 0 — бросок недоступен.";
+    else rollBlockedReason = gate.message || "Для броска нужны доступный руководитель и положительный пул костей.";
+  }
+  return { ...preparedCrew, canRoll, rollBlockedReason };
 },
 
 _constructionContributionDetail(person, suitableTypes = [], rules = {}) {

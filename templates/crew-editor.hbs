@@ -95,7 +95,9 @@
             {{#if distributed}}<span class="distributed"><i class="fa-solid fa-building-circle-arrow-right" aria-hidden="true"></i><b>Распущена</b><small>временно</small></span>{{/if}}
           </div>
           <div class="fbls-crew-actions fbls-action-group">
-            {{#if ../canEdit}}<button type="button" class="fbls-button compact" data-action="roll-construction-crew" data-crew-id="{{id}}" title="Бросить кубы бригады" data-fbls-tooltip="Бросить {{dice}}к6"><i class="fa-solid fa-dice-six"></i><span>Бросок</span></button>{{/if}}
+            {{#if ../canEdit}}<button type="button" class="fbls-button compact" data-action="roll-construction-crew" data-crew-id="{{id}}"
+              {{#if canRoll}}title="Бросить кубы бригады" data-fbls-tooltip="Бросить {{dice}}к6" aria-label="Бросить {{dice}}к6"
+              {{else}}disabled aria-disabled="true" title="{{rollBlockedReason}}" data-fbls-tooltip="{{rollBlockedReason}}" aria-label="Бросок недоступен: {{rollBlockedReason}}"{{/if}}><i class="fa-solid fa-dice-six"></i><span>Бросок</span></button>{{/if}}
             {{#if distributed}}
               {{#if ../canEdit}}<button type="button" class="fbls-button compact" data-action="return-crew" data-crew-id="{{id}}"><i class="fa-solid fa-rotate-left"></i><span>Собрать</span></button>{{/if}}
             {{else}}
@@ -108,7 +110,8 @@
         <div class="fbls-crew-editor-body">
           <aside class="fbls-crew-config-panel">
             <label class="fbls-crew-leader"><span data-fbls-tooltip="Отдельная должность: руководитель не входит в рабочие слоты, но даёт собственные рабочие кубы по общим правилам строителей. Ставка 18 ММ/день. Черта Лидер даёт {{../rules.coordination}}к6 координации при двух рабочих; Builder позволяет месячный переброс."><i class="fa-solid fa-star"></i> Руководитель</span>{{#if ../canEdit}}<select data-field="{{leaderPath}}" data-crew-id="{{id}}">{{#each leaderOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}} {{#if disabled}}disabled{{/if}}>{{name}}{{#if hint}} · {{hint}}{{/if}}</option>{{/each}}</select>{{else}}<strong>{{#if leader}}{{leader.name}}{{else}}Не назначен{{/if}}</strong>{{/if}}</label>
-            {{#if leader}}<p class="fbls-muted-text">{{leader.name}} · {{leader.type}} · {{leader.attributes}} · {{leaderReason}} · <span data-fbls-tooltip="{{leader.contributionReasons}}">{{leader.contribution}}к6 труда</span></p>{{else}}<p class="fbls-muted-text">Без отдельного руководителя строительный бросок недоступен.</p>{{/if}}
+            {{#if leader}}<p class="fbls-muted-text">{{leader.name}} · {{leader.type}} · {{leader.attributeSummary}} · {{leaderReason}} · <span data-fbls-tooltip="{{leader.contributionReasons}}">{{leader.contribution}}к6 труда</span></p>{{/if}}
+            {{#unless canRoll}}<p class="fbls-muted-text" role="status">{{rollBlockedReason}}</p>{{/unless}}
             <div class="fbls-suitable-editor {{#unless ../canEdit}}is-readonly{{/unless}}">
               <div class="fbls-field"><span class="fbls-field-title" data-fbls-tooltip="Подходящие типы работников">Типы</span>
               <details class="fbls-selection-field" data-fbls-disclosure="crew-types-{{id}}">

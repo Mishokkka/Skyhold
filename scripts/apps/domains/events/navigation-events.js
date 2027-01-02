@@ -1,4 +1,5 @@
 // Extracted SkyholdApp domain methods. These functions are mixed into SkyholdApp.prototype.
+import { raiseApplicationWindow } from "../../common/window-focus-keeper.js";
 import { createHolding } from "../../../data/holding-factory.js";
 import { prepareOverviewJump } from "../../common/overview-links.js";
 import { SkyholdData } from "../../../data/store.js";
@@ -110,11 +111,12 @@ async _onOpenBanks(event) {
   await openBankApp({ holdingId: this.activeHoldingId });
 },
 
-_onOpenCrewEditor(event) {
+async _onOpenCrewEditor(event) {
   event.preventDefault();
   event.stopPropagation();
   const editor = new SkyholdCrewEditor({ holdingId: this.activeHoldingId });
-  editor.render({ force: true, focus: true });
+  await editor.render({ force: true, focus: true });
+  if (editor.rendered) await raiseApplicationWindow(editor);
 },
 
 async _onRollHoldingStat(event) {

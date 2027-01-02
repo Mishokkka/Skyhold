@@ -108,7 +108,18 @@ export function bringWindowFrameToFront(frame = null) {
   return true;
 }
 
+export function markApplicationLayerActivated(app = null) {
+  if (!app || (app._suppressBackgroundBringToFrontDepth ?? 0) <= 0) return false;
+  app._backgroundUserActivated = true;
+  for (const callback of [...(app._backgroundLayerActivationCallbacks ?? [])]) {
+    try { callback(); } catch (_error) {}
+  }
+  return true;
+}
+
 export async function raiseApplicationWindow(app) {
+  if (!app) return;
+  markApplicationLayerActivated(app);
   if (app.minimized) await app.maximize?.();
   const frame = app._getWindowFrameElement?.() ?? windowFrameForElement(app.element) ?? app.element;
   app.bringToFront?.();
@@ -122,6 +133,7 @@ export function focusApplicationContent(app, {
   preferredSelector = ""
 } = {}) {
   if (options?.focus !== true || !root?.querySelector) return false;
+  markApplicationLayerActivated(app);
   const frame = app?._getWindowFrameElement?.(root) ?? windowFrameForElement(root);
   bringWindowFrameToFront(frame);
   const apply = () => {
@@ -185,7 +197,7 @@ export function installSkyholdWindowFocusKeeper() {
   const trackFocus = (event) => {
     if (protectedWindowForElement(event.target)) {
       rememberProtectedSkyholdWindow(event.target);
-    } else if (managerWindowForElement(event.target)) {
+    } else if (managerWindowForElement(event.target) || windowFrameForElement(event.target)) {
       forgetProtectedSkyholdWindow();
     }
   };

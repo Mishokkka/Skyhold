@@ -12,7 +12,7 @@ import { formatCopperCurrencyCompact as money } from "../core/currency.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
 import { RenderSchedulerMixin, rerenderOpenApplications } from "./common/render-scheduler.js";
-import { restoreApplicationFocus } from "./common/window-focus-keeper.js";
+import { forgetProtectedSkyholdWindow, raiseApplicationWindow, restoreApplicationFocus } from "./common/window-focus-keeper.js";
 import { requestSkyholdAppRender } from "./registry.js";
 import { saveStatusContext, syncSaveStatus } from "./common/save-status.js";
 import { FloatingTooltipsMixin } from "./common/floating-tooltip.js";
@@ -35,7 +35,10 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
     const id = String(holdingId ?? "");
     let app = this.instances.get(id);
     if (!app) { app = new this({ holdingId: id }); this.instances.set(id, app); }
-    app.render({ force: true, focus: true }); return app;
+    Promise.resolve(app.render({ force: true, focus: true }))
+      .then(() => app.rendered && raiseApplicationWindow(app))
+      .catch((error) => console.error("FBL Skyhold | Failed to raise bank window", error));
+    return app;
   }
   static rerenderOpen({ skipFocused = false } = {}) {
     rerenderOpenApplications(this.instances.values(), { skipFocused });
@@ -297,6 +300,10 @@ export class SkyholdBankApp extends FloatingTooltipsMixin(HeldActionRenderMixin(
       if (action === "bank-save") this._editorError = error.message;
       globalThis.ui?.notifications?.warn?.(error.message || "Операция не выполнена.");
     } finally { this._busy = false; this.requestRender({ focus: false }); }
+  }
+  async _onClose(options) {
+    if (this.element) forgetProtectedSkyholdWindow(this.element);
+    return super._onClose(options);
   }
   async close(options) {
     this._listeners?.abort(); this._disclosures.close();

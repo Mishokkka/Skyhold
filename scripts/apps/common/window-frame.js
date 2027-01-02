@@ -1,3 +1,4 @@
+import { withBackgroundLayerGuard } from "./render-scheduler.js";
 import { forgetProtectedSkyholdWindow } from "./window-focus-keeper.js";
 
 const FRAME_KEYS = ["left", "top", "width", "height"];
@@ -23,6 +24,11 @@ function shouldPreserveMovingSize(app, position, frame, key) {
 
 export function WindowFrameMixin(Base) {
   return class WindowFrameApplication extends Base {
+    bringToFront(...args) {
+      if ((this._suppressBackgroundBringToFrontDepth ?? 0) > 0 && !this._backgroundUserActivated) return this;
+      return super.bringToFront?.(...args);
+    }
+
     async _renderInitialFrame({ position, afterPosition } = {}) {
       this._initialFramePending = true;
       try {
@@ -200,7 +206,7 @@ export function WindowFrameMixin(Base) {
         const numeric = frameValue(frame[key], { requirePositive: key === "width" || key === "height" });
         if (numeric !== null) position[key] = numeric;
       }
-      if (Object.keys(position).length) super.setPosition(position);
+      if (Object.keys(position).length) return withBackgroundLayerGuard(this, () => super.setPosition(position));
     }
   };
 }

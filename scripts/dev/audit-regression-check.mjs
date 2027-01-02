@@ -247,13 +247,18 @@ export async function checkAuditRegressions() {
       rememberProtectedSkyholdWindow,
       getActiveProtectedSkyholdWindow,
       hasActiveProtectedSkyholdWindow,
-      forgetProtectedSkyholdWindow
+      forgetProtectedSkyholdWindow,
+      installSkyholdWindowFocusKeeper
     } = await import("../apps/common/window-focus-keeper.js");
     const secondaryFrame = { isConnected: true, closest: (sel) => sel.includes(".window-app") ? secondaryFrame : null };
     const secondaryWindow = {
       isConnected: true,
       closest: (sel) => sel.includes(".fbl-skyhold:not(.fbl-skyhold-app)") ? secondaryWindow
         : sel.includes(".window-app") ? secondaryFrame : null
+    };
+    const externalFrame = { isConnected: true, closest: (sel) => sel.includes(".application") ? externalFrame : null };
+    const externalButton = {
+      closest: (sel) => sel.includes(".application") ? externalFrame : null
     };
     const managerWindow = {
       isConnected: true,
@@ -263,14 +268,25 @@ export async function checkAuditRegressions() {
       closest: (sel) => sel.includes(".fbl-skyhold-app") && !sel.includes(":not(.fbl-skyhold-app)") ? managerWindow : null
     };
     const body = { closest: () => null };
+    const docListeners = new Map();
     const prevDoc = globalThis.document;
     const prevDateNow = Date.now;
     try {
       Date.now = () => 1_700_000_000_000;
-      globalThis.document = { body, documentElement: body, activeElement: body };
+      globalThis.document = {
+        body,
+        documentElement: body,
+        activeElement: body,
+        addEventListener: (type, handler) => docListeners.set(type, handler)
+      };
+      installSkyholdWindowFocusKeeper();
       rememberProtectedSkyholdWindow(secondaryWindow);
       assert.equal(hasActiveProtectedSkyholdWindow({ recentMs: 5000 }), true,
         "temporary body focus after secondary window interaction keeps protection active");
+      docListeners.get("pointerdown")?.({ target: externalButton });
+      assert.equal(hasActiveProtectedSkyholdWindow({ recentMs: 5000 }), false,
+        "clicking an external window like Calendaria must clear stale Skyhold child-window protection even if focus drops to body");
+      rememberProtectedSkyholdWindow(secondaryWindow);
       globalThis.document.activeElement = searchInput;
       assert.equal(getActiveProtectedSkyholdWindow({ recentMs: 5000 }), null,
         "active focus inside the manager clears stale secondary-window protection immediately");

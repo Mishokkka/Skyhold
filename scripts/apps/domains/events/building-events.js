@@ -107,7 +107,7 @@ async _onRollConstructionCrew(event) {
     const crew = this._constructionCrew(holding, crewId);
     const gate = constructionCrewEligibility({ holding, crewId: crew.id, crew });
     if (!gate.ok || !crew.leaderReady || !(crew.count >= 2 && crew.dice > 0)) {
-      return SkyholdData.skipTransaction({ ok: false, message: gate.message || "Для броска нужны доступный руководитель и положительный пул костей." });
+      return SkyholdData.skipTransaction({ ok: false, message: crew.rollBlockedReason || gate.message || "Для броска нужны доступный руководитель и положительный пул костей." });
     }
     const player = { isGM: false };
     const gmOnly = !canReadConstructionCrew(holding, crew, player)
