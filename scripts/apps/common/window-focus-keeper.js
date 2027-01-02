@@ -185,7 +185,7 @@ export function installSkyholdWindowFocusKeeper() {
   const trackFocus = (event) => {
     if (protectedWindowForElement(event.target)) {
       rememberProtectedSkyholdWindow(event.target);
-    } else if (managerWindowForElement(event.target)) {
+    } else if (managerWindowForElement(event.target) || windowFrameForElement(event.target)) {
       forgetProtectedSkyholdWindow();
     }
   };

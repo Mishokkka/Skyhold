@@ -24,7 +24,7 @@ import { buildSkyholdActionRegistry, dispatchSkyholdAction } from "./events/acti
 import { getCalendariaSeasonSnapshot, getCalendariaSnapshot, formatCalendariaDateTime, calendariaDateTimeToInput } from "../integrations/calendaria-bridge.js";
 import { assignDomainGroup } from "./domains/compose-domain.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
-import { isEditableFocusTarget, requestApplicationRender } from "./common/render-scheduler.js";
+import { isEditableFocusTarget, requestApplicationRender, withBackgroundLayerGuard } from "./common/render-scheduler.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
 import { overviewAlerts } from "./common/overview-links.js";
 import { DisclosureState } from "./common/disclosure-state.js";
@@ -195,7 +195,11 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
 
     let result;
     try {
-      result = super.render(options);
+      const background = this.rendered && options && typeof options === "object" && options.focus === false;
+      if (background) options = { ...options, force: false };
+      result = background && !this._suppressBackgroundBringToFrontDepth
+        ? withBackgroundLayerGuard(this, () => super.render(options))
+        : super.render(options);
     } catch (error) {
       if (this._renderToken === token) this._clearLoadingOverlay();
       throw error;

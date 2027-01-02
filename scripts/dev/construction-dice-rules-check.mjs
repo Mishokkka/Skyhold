@@ -92,6 +92,44 @@ export async function checkConstructionDiceRules() {
   const handlebars = Handlebars.create();
   handlebars.registerHelper("count", () => 0);
   const renderCrew = handlebars.compile(crewTemplate);
+  const renderBuildings = handlebars.compile(readFileSync(new URL("../../templates/parts/skyhold-tab-buildings.hbs", import.meta.url), "utf8"));
+  const wageDebt = (recipientId) => ({ obligations: [{ id: "debt", kind: "wage", recipientId, dueCopper: 5 }] });
+  for (const [label, change, reason] of [
+    ["ready", () => {}, null],
+    ["missing crew", (h) => { h.constructionCrews = []; }, /^Стройбригада не найдена\.$/],
+    ["no leader", (h) => { h.constructionCrews[0].leaderId = ""; }, /^Для строительства назначь отдельного подходящего руководителя бригады\.$/],
+    ["absent leader", (h) => { h.people.list[0].absent = true; }, /Руководитель бригады сейчас недоступен/],
+    ["leader at sea", (h) => { h.people.list[0].shipAssignment = { shipId: "ship", away: true }; }, /вне поселения/],
+    ["unqualified leader", (h) => { h.people.list[0] = { id: "leader" }; }, /нужны Builder/],
+    ["unpaid leader", (h) => { h.finance = wageDebt("leader"); }, /Руководитель бригады сейчас недоступен/],
+    ["one worker", (h) => { h.constructionCrews[0].memberIds.pop(); }, /минимум 2/],
+    ["absent worker", (h) => { h.people.list[1].absent = true; }, /минимум 2/],
+    ["unpaid worker", (h) => { h.finance = wageDebt("two"); }, /минимум 2/],
+    ["zero dice", (h) => { h.gm.efficiencyModifiers.constructionCrew = -100; }, /Пул костей бригады равен 0/]
+  ]) {
+    const sample = structuredClone(holding);
+    change(sample);
+    const row = manager._prepareConstructionCrew(sample, sample.constructionCrews[0]);
+    assert.equal(row.canRoll, !reason, label);
+    if (reason) assert.match(row.rollBlockedReason, reason, label);
+    else assert.equal(row.rollBlockedReason, "");
+    for (const html of [
+      renderCrew({ hasHolding: true, hasCrews: true, canEdit: true, crews: [row] }),
+      renderBuildings({ active: { buildings: true }, canEditBuildings: true, constructionCrew: row })
+    ]) {
+      const button = html.match(/<button[^>]*data-action="roll-construction-crew"[^>]*>/)?.[0];
+      assert.ok(button, label);
+      if (reason) {
+        const message = handlebars.escapeExpression(row.rollBlockedReason);
+        assert.match(button, /\sdisabled\s+aria-disabled="true"/, label);
+        assert.ok(button.includes(`title="${message}" data-fbls-tooltip="${message}" aria-label="Бросок недоступен: ${message}"`), label);
+        assert.equal(html.split(`role="status">${message}</p>`).length, 2, label);
+      } else {
+        assert.doesNotMatch(button, /disabled/);
+        assert.ok(button.includes(`aria-label="Бросить ${row.dice}к6"`));
+      }
+    }
+  }
   for (const canEdit of [true, false]) {
     const html = renderCrew({ hasHolding: true, hasCrews: true, canEdit, crews: [{ ...prepared, dice: 0 }] });
     assert.match(html, /<b>Рабочих: 2<\/b><small>без руководителя<\/small>/,

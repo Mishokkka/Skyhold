@@ -38,7 +38,15 @@ function node() {
 globalThis.document = { createElement: node };
 globalThis.foundry = {
   applications: { api: {
-    ApplicationV2: class { render(options) { return this.baseRender(options); } },
+    ApplicationV2: class {
+      render(options) { return this.baseRender(options); }
+      bringToFront() { this.raises++; return this; }
+      setPosition(position) {
+        this.bringToFront();
+        Object.assign(this.position, position, { zIndex: 125 });
+        this.element.style.zIndex = "125";
+      }
+    },
     HandlebarsApplicationMixin: (Base) => Base
   } },
   utils: { deepClone: (value) => structuredClone(value), getProperty() {}, setProperty() {} }
@@ -149,4 +157,112 @@ syncFailure.app.baseRender = () => { throw new Error("render failed"); };
 assert.throws(() => syncFailure.app.render(), /render failed/);
 assertClear(syncFailure);
 assert.equal(timers.size, 0);
+const { requestApplicationRender, RenderSchedulerMixin } = await import("../apps/common/render-scheduler.js");
+const { requestSkyholdAppRender } = await import("../apps/registry.js");
+const { app } = fixture();
+SkyholdApp.instance = app;
+const frame = app.element;
+const events = new globalThis.EventTarget();
+Object.assign(frame, {
+  style: { zIndex: "101" }, isConnected: true,
+  addEventListener: events.addEventListener.bind(events),
+  removeEventListener: events.removeEventListener.bind(events)
+});
+const foreground = { style: { zIndex: "118" }, isConnected: true };
+document.activeElement = { closest: () => foreground, isConnected: true };
+document.querySelectorAll = () => [frame, foreground];
+app.position = { zIndex: 101 };
+app.raises = 0;
+function simulateRaise(options) {
+  assert.equal(options.force, false);
+  assert.equal(options.focus, false);
+  app.bringToFront();
+  app.position.zIndex = 119;
+  frame.style.zIndex = "119";
+  return app;
+}
+function assertBehind() {
+  assert.equal(app.raises, 0);
+  assert.equal(frame.style.zIndex, "101");
+  assert.equal(app.position.zIndex, 101);
+  assert.equal(foreground.style.zIndex, "118");
+  assert.equal(app._suppressBackgroundBringToFrontDepth, 0);
+}
+app.baseRender = simulateRaise;
+assert.equal(app.render({ force: true, focus: false }), app);
+assertBehind();
+app._restoreWindowFrame({ width: 800 });
+assert.equal(app.position.width, 800);
+assertBehind();
+app.baseRender = async (options) => simulateRaise(options);
+const queued = requestApplicationRender(app, { focus: true });
+assert.equal(requestApplicationRender(app, { focus: false, force: true }), queued);
+flushFrames();
+assert.equal(await queued, app);
+assertBehind();
+const registered = requestSkyholdAppRender({ deferForActiveWindow: false });
+flushFrames();
+assert.equal(await registered, app);
+assertBehind();
+const pendingClick = deferred();
+app.baseRender = (options) => { simulateRaise(options); return pendingClick.promise; };
+const clicked = requestApplicationRender(app);
+flushFrames();
+events.dispatchEvent(new Event("pointerdown"));
+app.bringToFront();
+pendingClick.resolve();
+await clicked;
+assert.equal(app.raises, 1);
+assert.equal(frame.style.zIndex, "119");
+assert.equal(app.position.zIndex, 119);
+assert.equal(foreground.style.zIndex, "118");
+events.dispatchEvent(new Event("pointerdown"));
+assert.equal(app._backgroundUserActivated, false, "temporary pointer listener was removed");
+const docEvents = new globalThis.EventTarget();
+const insideButton = {};
+const calendariaButton = {};
+frame.ownerDocument = {
+  addEventListener: docEvents.addEventListener.bind(docEvents),
+  removeEventListener: docEvents.removeEventListener.bind(docEvents)
+};
+frame.contains = (target) => target === insideButton || target === frame;
+const externalClick = deferred();
+app.raises = 0;
+app.position.zIndex = 101;
+frame.style.zIndex = "101";
+app.baseRender = (options) => { simulateRaise(options); return externalClick.promise; };
+const duringExternal = requestApplicationRender(app);
+flushFrames();
+const externalEvent = new Event("pointerdown");
+Object.defineProperty(externalEvent, "target", { value: calendariaButton });
+docEvents.dispatchEvent(externalEvent);
+externalClick.resolve();
+await duringExternal;
+assertBehind();
+const insideClick = deferred();
+app.baseRender = (options) => { simulateRaise(options); return insideClick.promise; };
+const duringInside = requestApplicationRender(app);
+flushFrames();
+const insideEvent = new Event("pointerdown");
+Object.defineProperty(insideEvent, "target", { value: insideButton });
+docEvents.dispatchEvent(insideEvent);
+app.bringToFront();
+insideClick.resolve();
+await duringInside;
+assert.equal(app.raises, 1);
+assert.equal(frame.style.zIndex, "119");
+assert.equal(app.position.zIndex, 119);
+delete frame.ownerDocument;
+delete frame.contains;
+
+const Secondary = RenderSchedulerMixin(foundry.applications.api.ApplicationV2);
+const secondary = new Secondary();
+Object.assign(secondary, { rendered: true, raises: 0, baseRender() { return this.bringToFront(); } });
+const refresh = secondary.requestRender();
+flushFrames();
+await refresh;
+assert.equal(secondary.raises, 0);
+secondary.bringToFront();
+assert.equal(secondary.raises, 1);
+
 console.log("Skyhold loading overlay passed: success, failures, embedded cleanup, late frames and overlapping renders.");

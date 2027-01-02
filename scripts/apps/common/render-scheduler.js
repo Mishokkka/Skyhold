@@ -1,5 +1,55 @@
 import { bringWindowFrameToFront, focusReturnSelector, windowFrameForElement } from "./window-focus-keeper.js";
 
+function frameZIndex(frame) {
+  if (!frame) return 0;
+  return Number(globalThis.getComputedStyle?.(frame)?.zIndex ?? frame.style?.zIndex) || 0;
+}
+
+// Foundry may raise a window during render or subsequent position restoration.
+// Preserve synchronous return values for setPosition and synchronous renderers.
+export function withBackgroundLayerGuard(app, fn, onActivate) {
+  const frame = app._getWindowFrameElement?.() ?? windowFrameForElement(app.element);
+  const styleZ = frame?.style?.zIndex ?? "";
+  const computedZ = frameZIndex(frame);
+  const positionZ = app.position?.zIndex;
+  const pointerTarget = frame?.ownerDocument?.addEventListener
+    ? frame.ownerDocument
+    : (globalThis.document?.addEventListener ? globalThis.document : frame);
+  app._suppressBackgroundBringToFrontDepth = (app._suppressBackgroundBringToFrontDepth ?? 0) + 1;
+  const activate = (event) => {
+    if (pointerTarget !== frame && !frame?.contains?.(event?.target)) return;
+    app._backgroundUserActivated = true;
+    onActivate?.();
+  };
+  pointerTarget?.addEventListener?.("pointerdown", activate, { capture: true });
+  const finish = () => {
+    pointerTarget?.removeEventListener?.("pointerdown", activate, { capture: true });
+    const activated = app._backgroundUserActivated;
+    app._suppressBackgroundBringToFrontDepth = Math.max(0, app._suppressBackgroundBringToFrontDepth - 1);
+    if (!app._suppressBackgroundBringToFrontDepth) app._backgroundUserActivated = false;
+    if (activated || app._renderSchedulerClosed || !frame?.isConnected) return;
+    if (styleZ !== "" ? frame.style.zIndex !== styleZ : frameZIndex(frame) > computedZ) {
+      frame.style.zIndex = styleZ;
+    }
+    if (positionZ !== undefined && app.position && app.position.zIndex !== positionZ) app.position.zIndex = positionZ;
+  };
+  let result;
+  try {
+    result = fn();
+  } catch (error) {
+    finish();
+    throw error;
+  }
+  if (result?.then) return Promise.resolve(result).finally(finish);
+  finish();
+  return result;
+}
+
+function renderOptionsFor(app, options, previous) {
+  const focus = Object.hasOwn(options ?? {}, "focus") ? options.focus : false;
+  return { ...previous, ...options, focus, force: focus !== false || !app.rendered };
+}
+
 function captureFocusState(app = null, options = {}) {
   if (options?.focus !== false) return null;
   const doc = globalThis.document;
@@ -31,7 +81,7 @@ function restoreFocusState(state, app) {
   const current = doc?.activeElement;
   if (current && current !== activeElement && current !== doc.body && current !== doc.documentElement) return;
 
-  if (activeFrame?.isConnected && activeFrame !== appFrame) {
+  if (activeFrame?.isConnected && activeFrame !== appFrame && frameZIndex(appFrame) >= frameZIndex(activeFrame)) {
     bringWindowFrameToFront(activeFrame);
   }
 
@@ -73,20 +123,12 @@ function restoreScrollState(app = null, rows = []) {
 export function requestApplicationRender(app, options = {}) {
   if (!app || typeof app.render !== "function" || app._renderSchedulerClosed) return null;
   if (app._renderSchedulerClosing) {
-    const nextOptions = { force: true, ...(app._renderAfterAbortedClose ?? {}), ...options };
-    nextOptions.focus = Object.hasOwn(options ?? {}, "focus") ? options.focus : false;
-    app._renderAfterAbortedClose = nextOptions;
+    app._renderAfterAbortedClose = renderOptionsFor(app, options, app._renderAfterAbortedClose);
     return null;
   }
   const generation = app._renderSchedulerGeneration ?? 0;
 
-  const nextOptions = {
-    force: true,
-    ...(app._queuedRenderOptions ?? {}),
-    ...options
-  };
-  nextOptions.focus = Object.hasOwn(options ?? {}, "focus") ? options.focus : false;
-  app._queuedRenderOptions = nextOptions;
+  app._queuedRenderOptions = renderOptionsFor(app, options, app._queuedRenderOptions);
   app._renderRequestedDuringQueue = true;
 
   if (app._queuedRenderPromise) return app._queuedRenderPromise;
@@ -101,11 +143,13 @@ export function requestApplicationRender(app, options = {}) {
         do {
           if (app._renderSchedulerClosed || (app._renderSchedulerGeneration ?? 0) !== generation) break;
           app._renderRequestedDuringQueue = false;
-          const renderOptions = app._queuedRenderOptions ?? { force: true, focus: false };
+          const renderOptions = renderOptionsFor(app, app._queuedRenderOptions);
           app._queuedRenderOptions = null;
-          const focusState = captureFocusState(app, renderOptions);
+          let focusState = captureFocusState(app, renderOptions);
           const scrollState = captureScrollState(app, renderOptions);
-          result = await app.render(renderOptions);
+          result = renderOptions.focus === false && app.rendered
+            ? await withBackgroundLayerGuard(app, () => app.render(renderOptions), () => { focusState = null; })
+            : await app.render(renderOptions);
           if (!app._renderSchedulerClosed && (app._renderSchedulerGeneration ?? 0) === generation) {
             restoreScrollState(app, scrollState);
             restoreFocusState(focusState, app);
@@ -185,7 +229,10 @@ export function requestFocusAwareRender(app, {
     if (app._renderSchedulerClosed) return null;
     if (typeof render === "function") return render(app);
     if (typeof app.requestRender === "function") return app.requestRender({ focus: false });
-    if (typeof app.render === "function") return app.render({ force: true, focus: false });
+    if (typeof app.render === "function") {
+      const refresh = () => app.render({ force: !app.rendered, focus: false });
+      return app.rendered ? withBackgroundLayerGuard(app, refresh) : refresh();
+    }
     return null;
   };
 
@@ -217,6 +264,11 @@ export function rerenderOpenApplications(instances, options = {}) {
 
 export function RenderSchedulerMixin(Base) {
   return class RenderScheduledApplication extends Base {
+    bringToFront(...args) {
+      if ((this._suppressBackgroundBringToFrontDepth ?? 0) > 0 && !this._backgroundUserActivated) return this;
+      return super.bringToFront?.(...args);
+    }
+
     render(...args) {
       this._renderSchedulerClosed = false;
       this._renderSchedulerClosing = false;
@@ -238,11 +290,11 @@ export function RenderSchedulerMixin(Base) {
 
     async close(options = {}) {
       const queuedOptions = this._queuedRenderOptions
-        ?? (this._renderRequestedDuringQueue ? { force: true, focus: false } : null);
+        ?? (this._renderRequestedDuringQueue ? renderOptionsFor(this) : null);
       this._renderSchedulerCloseDepth = (this._renderSchedulerCloseDepth ?? 0) + 1;
       this._renderSchedulerClosing = true;
       if (queuedOptions) {
-        this._renderAfterAbortedClose = { force: true, ...(this._renderAfterAbortedClose ?? {}), ...queuedOptions };
+        this._renderAfterAbortedClose = renderOptionsFor(this, queuedOptions, this._renderAfterAbortedClose);
       }
       this._cancelScheduledRenders();
       try {

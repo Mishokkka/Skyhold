@@ -40,6 +40,6 @@ export function requestSkyholdAppRender(options = {}) {
     app._pendingExternalRerender = true;
     return null;
   }
-  const renderOptions = { force: true, focus: false, ...options };
+  const renderOptions = { force: false, focus: false, ...options };
   return requestApplicationRender(app, renderOptions);
 }

@@ -11,16 +11,17 @@
               <h3>Стройбригада</h3>
               <p title="Рабочие без руководителя">Рабочих: <strong>{{constructionCrew.count}}</strong> · <strong>{{constructionCrew.dice}}</strong>к6</p>
             </div>
-            {{#if constructionCrew.busyLines}}
-              <div class="fbls-crew-card-status">
+            <div class="fbls-crew-card-status">
+                {{#if canEditBuildings}}{{#unless constructionCrew.canRoll}}<p class="fbls-muted-text" role="status">{{constructionCrew.rollBlockedReason}}</p>{{/unless}}{{/if}}
                 {{#each constructionCrew.busyLines}}
                   <span class="{{#if busy}}busy{{else}}free{{/if}}" title="{{title}}" data-fbls-tooltip="{{title}}"><b>{{name}}</b><em>{{label}}</em></span>
                 {{/each}}
-              </div>
-            {{/if}}
+            </div>
             <div class="fbls-crew-card-actions">
               {{#if canEditBuildings}}
-                <button type="button" class="fbls-button compact fbls-crew-action" data-action="roll-construction-crew" title="Бросок" data-fbls-tooltip="Бросок стройбригады" aria-label="Бросить кубы стройбригады"><i class="fa-solid fa-dice-six"></i></button>
+                <button type="button" class="fbls-button compact fbls-crew-action" data-action="roll-construction-crew"
+                  {{#if constructionCrew.canRoll}}title="Бросить кубы бригады" data-fbls-tooltip="Бросить {{constructionCrew.dice}}к6" aria-label="Бросить {{constructionCrew.dice}}к6"
+                  {{else}}disabled aria-disabled="true" title="{{constructionCrew.rollBlockedReason}}" data-fbls-tooltip="{{constructionCrew.rollBlockedReason}}" aria-label="Бросок недоступен: {{constructionCrew.rollBlockedReason}}"{{/if}}><i class="fa-solid fa-dice-six"></i></button>
                 <button type="button" class="fbls-button compact fbls-crew-action" data-action="open-crew-editor" title="Состав" data-fbls-tooltip="Состав стройбригады" aria-label="Открыть состав стройбригады"><i class="fa-solid fa-users-gear"></i></button>
               {{/if}}
             </div>

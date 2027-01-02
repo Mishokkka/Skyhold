@@ -14,7 +14,7 @@ import { getSkyholdManager, requestSkyholdAppRender } from "../registry.js";
 import { bindDelegatedActions, dispatchDelegatedAction, unbindDelegatedActions } from "../common/delegated-events.js";
 import { RenderSchedulerMixin } from "../common/render-scheduler.js";
 import { CONSTRUCTION_DICE_FIELDS, CONSTRUCTION_TRAIT_KEYS, normalizeConstructionDiceRules } from "../../engines/workers/construction-dice.js";
-import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
+import { forgetProtectedSkyholdWindow, rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 
 import { traitOptions } from "../../generators/trait-definitions.js";
 
@@ -138,6 +138,7 @@ export class SkyholdCrewEditor extends FloatingTooltipsMixin(PendingFieldSavesMi
   }
 
   async _onClose(options) {
+    if (this.element) forgetProtectedSkyholdWindow(this.element);
     this._selectionDisclosures?.close();
     await super._onClose(options);
     unbindDelegatedActions(this);

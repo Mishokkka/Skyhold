@@ -53,6 +53,12 @@
   gap: 2px;
 }
 
+.fbl-skyhold .fbls-crew-card-status p {
+  margin: 0;
+  font-size: var(--fbls-type-compact-xs);
+  line-height: 1.2;
+}
+
 .fbl-skyhold .fbls-crew-card-status span {
   display: grid;
   grid-template-columns: minmax(4.2rem, max-content) minmax(0, 1fr);
