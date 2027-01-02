@@ -1,4 +1,9 @@
-import { bringWindowFrameToFront, focusReturnSelector, windowFrameForElement } from "./window-focus-keeper.js";
+import {
+  bringWindowFrameToFront,
+  focusReturnSelector,
+  markApplicationLayerActivated,
+  windowFrameForElement
+} from "./window-focus-keeper.js";
 
 function frameZIndex(frame) {
   if (!frame) return 0;
@@ -16,14 +21,18 @@ export function withBackgroundLayerGuard(app, fn, onActivate) {
     ? frame.ownerDocument
     : (globalThis.document?.addEventListener ? globalThis.document : frame);
   app._suppressBackgroundBringToFrontDepth = (app._suppressBackgroundBringToFrontDepth ?? 0) + 1;
+  if (typeof onActivate === "function") {
+    app._backgroundLayerActivationCallbacks ??= new Set();
+    app._backgroundLayerActivationCallbacks.add(onActivate);
+  }
   const activate = (event) => {
     if (pointerTarget !== frame && !frame?.contains?.(event?.target)) return;
-    app._backgroundUserActivated = true;
-    onActivate?.();
+    markApplicationLayerActivated(app);
   };
   pointerTarget?.addEventListener?.("pointerdown", activate, { capture: true });
   const finish = () => {
     pointerTarget?.removeEventListener?.("pointerdown", activate, { capture: true });
+    if (typeof onActivate === "function") app._backgroundLayerActivationCallbacks?.delete?.(onActivate);
     const activated = app._backgroundUserActivated;
     app._suppressBackgroundBringToFrontDepth = Math.max(0, app._suppressBackgroundBringToFrontDepth - 1);
     if (!app._suppressBackgroundBringToFrontDepth) app._backgroundUserActivated = false;
@@ -128,6 +137,7 @@ export function requestApplicationRender(app, options = {}) {
   }
   const generation = app._renderSchedulerGeneration ?? 0;
 
+  if (options?.focus === true) markApplicationLayerActivated(app);
   app._queuedRenderOptions = renderOptionsFor(app, options, app._queuedRenderOptions);
   app._renderRequestedDuringQueue = true;
 
@@ -270,6 +280,9 @@ export function RenderSchedulerMixin(Base) {
     }
 
     render(...args) {
+      if (args.some((arg) => arg && typeof arg === "object" && arg.focus === true)) {
+        markApplicationLayerActivated(this);
+      }
       this._renderSchedulerClosed = false;
       this._renderSchedulerClosing = false;
       this._renderSchedulerCloseDepth = 0;

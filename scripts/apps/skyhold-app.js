@@ -29,7 +29,7 @@ import { bindTabNavigation } from "./common/tab-navigation.js";
 import { overviewAlerts } from "./common/overview-links.js";
 import { DisclosureState } from "./common/disclosure-state.js";
 import { fitResidentTraitChips } from "./common/resident-trait-chips.js";
-import { hasActiveProtectedSkyholdWindow } from "./common/window-focus-keeper.js";
+import { hasActiveProtectedSkyholdWindow, markApplicationLayerActivated } from "./common/window-focus-keeper.js";
 import { createDerivedContextCache, derivedContextKey } from "./common/derived-context-cache.js";
 import { bindImageFallbacks, capturePersistentImages, restorePersistentImages } from "./common/image-fallback.js";
 import { buildHoldingOperationTimeline } from "../data/operation-timeline.js";
@@ -196,6 +196,7 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     let result;
     try {
       const background = this.rendered && options && typeof options === "object" && options.focus === false;
+      if (options && typeof options === "object" && options.focus === true) markApplicationLayerActivated(this);
       if (background) options = { ...options, force: false };
       result = background && !this._suppressBackgroundBringToFrontDepth
         ? withBackgroundLayerGuard(this, () => super.render(options))

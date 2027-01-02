@@ -158,6 +158,7 @@ assert.throws(() => syncFailure.app.render(), /render failed/);
 assertClear(syncFailure);
 assert.equal(timers.size, 0);
 const { requestApplicationRender, RenderSchedulerMixin } = await import("../apps/common/render-scheduler.js");
+const { focusApplicationContent, raiseApplicationWindow } = await import("../apps/common/window-focus-keeper.js");
 const { requestSkyholdAppRender } = await import("../apps/registry.js");
 const { app } = fixture();
 SkyholdApp.instance = app;
@@ -257,12 +258,56 @@ delete frame.contains;
 
 const Secondary = RenderSchedulerMixin(foundry.applications.api.ApplicationV2);
 const secondary = new Secondary();
-Object.assign(secondary, { rendered: true, raises: 0, baseRender() { return this.bringToFront(); } });
+const secondaryFrame = {
+  style: { zIndex: "101" },
+  isConnected: true,
+  closest: () => secondaryFrame,
+  querySelector: () => ({ focus() {} })
+};
+document.querySelectorAll = () => [secondaryFrame, foreground];
+Object.assign(secondary, {
+  rendered: true,
+  element: secondaryFrame,
+  position: { zIndex: 101 },
+  raises: 0,
+  baseRender() { return this.bringToFront(); }
+});
 const refresh = secondary.requestRender();
 flushFrames();
 await refresh;
 assert.equal(secondary.raises, 0);
 secondary.bringToFront();
 assert.equal(secondary.raises, 1);
+
+// Explicit focusApplicationContent during an in-flight background render must not be reverted on finish.
+secondary.raises = 0;
+secondaryFrame.style.zIndex = "101";
+secondary.position.zIndex = 101;
+const pendingFocus = deferred();
+secondary.baseRender = () => pendingFocus.promise;
+const bgFocus = secondary.requestRender({ focus: false });
+flushFrames();
+assert.equal(focusApplicationContent(secondary, { root: secondaryFrame, options: { focus: true } }), true);
+assert.equal(secondaryFrame.style.zIndex, "119");
+secondary.bringToFront();
+assert.equal(secondary.raises, 1);
+pendingFocus.resolve();
+await bgFocus;
+assert.equal(secondaryFrame.style.zIndex, "119", "finishing background render must preserve explicit focusApplicationContent raise");
+
+// Explicit raiseApplicationWindow and focus:true render during an in-flight background render must also stick.
+secondary.raises = 0;
+secondaryFrame.style.zIndex = "101";
+secondary.position.zIndex = 101;
+const pendingRaise = deferred();
+secondary.baseRender = () => pendingRaise.promise;
+const bgRaise = secondary.requestRender({ focus: false });
+flushFrames();
+await raiseApplicationWindow(secondary);
+assert.equal(secondary.raises, 1);
+assert.equal(secondaryFrame.style.zIndex, "119");
+pendingRaise.resolve();
+await bgRaise;
+assert.equal(secondaryFrame.style.zIndex, "119", "finishing background render must preserve explicit raiseApplicationWindow raise");
 
 console.log("Skyhold loading overlay passed: success, failures, embedded cleanup, late frames and overlapping renders.");
