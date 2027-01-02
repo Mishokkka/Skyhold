@@ -129,7 +129,8 @@ assert.ok(StorageEventActions.publicClick.includes("toggle-storage-room-rail"));
     const building = { id: "shop", templateId: "fasti-shop", name: "Редкости", visibility, special: { kind: "fasti-shop", data: { unlockCostCopper: 100 } } };
     owner.buildings.list = [building];
     owner.storage.moneyCopper = 100;
-    owner.storage.log = [{ kind: "expense", resourceId: "money", qty: -1, source: "Лавка Фасти ди Ото" }];
+    building.special.data.contributionLog = [{ id: "legacy", operationId: "legacy" }];
+    owner.storage.log = [{ operationId: "legacy", kind: "expense", resourceId: "money", qty: -1, source: "Лавка Фасти ди Ото" }];
     const contribute = createStorageOperationExecutor({ getUser: () => game.user, updateHolding: (_id, update) => update(owner, data) });
     await contribute({ type: "contributeUniqueBuilding", holdingId: owner.id, buildingId: building.id,
       operationId: `contribute-${visibility}`, qty: 5 }, { userId: game.user.id });
@@ -165,6 +166,18 @@ assert.ok(StorageEventActions.publicClick.includes("toggle-storage-room-rail"));
   assert.deepEqual(sources(), []);
   game.user.isGM = true;
   assert.equal(sources().length, 2);
+
+  // The storage journal can retain contributions after the shop's shorter history rolls over.
+  owner.storage.log = [{ ...legacy, operationId: "expired-contribution" }];
+  const contributionLog = Array.from({ length: 100 }, (_, index) => ({ operationId: `newer-${index}` }));
+  const hidden = { id: "hidden", visibility: "gm", special: { kind: "fasti-shop", data: { contributionLog } } };
+  for (const buildings of [[first, hidden], [first]]) {
+    owner.buildings.list = buildings;
+    game.user.isGM = false;
+    assert.deepEqual(sources(), [], "truncation or demolition cannot transfer a hidden contribution to the public shop");
+    game.user.isGM = true;
+    assert.deepEqual(sources(), [legacy.source]);
+  }
 }
 
 const qtyChange = (value, defaultValue) => manager._onFieldChange({

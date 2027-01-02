@@ -34,12 +34,21 @@ assert.equal(typeof hooks.get("fblSkyholdDataChanged"), "function", "ready must 
     rendered: true, element: root, requestRender: options => renders.push(options)
   });
   app._bindDelegatedEvents(root);
-  const external = { closest: () => null, matches: () => true };
-  globalThis.document = { activeElement: external };
+  const { rememberProtectedSkyholdWindow, hasActiveProtectedSkyholdWindow } = await import("../apps/common/window-focus-keeper.js");
+  const child = { isConnected: true, closest: selector => selector.includes(":not(.fbl-skyhold-app)") || selector.includes(".application") ? child : null };
+  const external = { tagName: "BUTTON", closest: () => null };
+  const body = {};
+  globalThis.document = { body, documentElement: {}, activeElement: child };
+  rememberProtectedSkyholdWindow(child);
+  document.activeElement = body;
+  assert.equal(hasActiveProtectedSkyholdWindow(), true);
+  document.activeElement = external;
   const changed = hooks.get("fblSkyholdCalendariaChanged");
   changed();
   assert.deepEqual(renders, [{ focus: false }]);
   assert.equal(document.activeElement, external);
+  document.activeElement = body;
+  assert.equal(hasActiveProtectedSkyholdWindow(), false);
   const field = { inside: true, closest: selector => selector === ".fbl-skyhold-app" ? root : null,
     matches: selector => selector.includes("input") };
   document.activeElement = field;

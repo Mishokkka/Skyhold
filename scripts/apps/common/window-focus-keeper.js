@@ -69,13 +69,14 @@ export function forgetProtectedSkyholdWindow(element = null) {
 }
 
 export function getActiveProtectedSkyholdWindow({ recentMs = 5000 } = {}) {
-  const active = globalThis.document?.activeElement;
+  const doc = globalThis.document;
+  const active = doc?.activeElement;
   const activeProtected = protectedWindowForElement(active);
   if (activeProtected) {
     const frame = windowFrameForElement(activeProtected);
     if (frame) return { protectedWindow: activeProtected, frame, target: active, time: now(), active: true };
   }
-  if (managerWindowForElement(active)) {
+  if (active && active !== doc.body && active !== doc.documentElement) {
     lastProtectedWindow = null;
     return null;
   }
