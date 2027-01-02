@@ -145,6 +145,44 @@ assert.equal(list.scrollTop, 0, "resetting current table must reset DOM list scr
 assert.equal(app._listScrollByTable.general, 0);
 assert.ok(row._renderSchedulerClosed);
 assert.deepEqual([...app._rowEditors.keys()], ["external:two"]);
+
+// Narrow layout (<= 760px): shell is the scroll container while .fbls-event-list has overflow: visible.
+const shell = { scrollTop: 215, scrollHeight: 1120 };
+nodes[".fbls-random-event-editor-shell"] = shell;
+const originalComputedStyle = globalThis.getComputedStyle;
+globalThis.getComputedStyle = (el) => {
+  if (el === list) return { overflowY: "visible" };
+  if (el === shell) return { overflowY: "auto" };
+  return { overflowY: "visible" };
+};
+try {
+  app.activeTable = "general";
+  list.dataset.eventListKind = "general";
+  list.scrollTop = 0;
+  app._captureListScroll();
+  assert.equal(app._listScrollByTable.general, 215, "narrow layout must capture shell scrollTop");
+  shell.scrollTop = 0;
+  app._restoreListScroll();
+  assert.equal(shell.scrollTop, 215, "narrow layout must restore shell scrollTop after rerender");
+  app._onSwitchTable(event("external"));
+  list.dataset.eventListKind = "external";
+  app._restoreListScroll();
+  assert.equal(shell.scrollTop, 61, "switching table in narrow layout restores external table saved scroll");
+  shell.scrollTop = 95;
+  app._onSwitchTable(event("general"));
+  list.dataset.eventListKind = "general";
+  app._restoreListScroll();
+  assert.equal(shell.scrollTop, 215, "returning to table in narrow layout restores saved shell scroll");
+  app._onAddRow(event("general"));
+  app._restoreListScroll();
+  assert.equal(shell.scrollTop, 1120, "adding row in narrow layout scrolls shell to reveal added card");
+  await app._onResetTable(event("general"));
+  assert.equal(shell.scrollTop, 0, "resetting table in narrow layout resets shell scrollTop to 0");
+} finally {
+  globalThis.getComputedStyle = originalComputedStyle;
+  delete nodes[".fbls-random-event-editor-shell"];
+}
+
 const beforeClose = renders;
 await app._onClose();
 assert.ok(app._closing);

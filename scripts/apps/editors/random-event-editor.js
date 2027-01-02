@@ -260,21 +260,34 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     this.requestRender({ focus: false, ...options });
   }
 
+  _scrollContainer() {
+    const list = this.element?.querySelector?.(".fbls-event-list") ?? null;
+    const shell = this.element?.querySelector?.(".fbls-random-event-editor-shell") ?? null;
+    if (shell && list) {
+      const listOverflow = globalThis.getComputedStyle?.(list)?.overflowY;
+      const shellOverflow = globalThis.getComputedStyle?.(shell)?.overflowY;
+      if (listOverflow === "visible" && (shellOverflow === "auto" || shellOverflow === "scroll")) return shell;
+      if (!listOverflow && Number(shell.scrollTop) > 0 && Number(list.scrollTop) === 0) return shell;
+    }
+    return list ?? shell;
+  }
+
   _captureListScroll() {
     const list = this.element?.querySelector?.(".fbls-event-list");
+    const scroller = this._scrollContainer();
     const kind = list?.dataset?.eventListKind;
-    if (list && kind && Object.hasOwn(this._listScrollByTable, kind)) {
-      this._listScrollByTable[kind] = Number(list.scrollTop) || 0;
+    if (scroller && kind && Object.hasOwn(this._listScrollByTable, kind)) {
+      this._listScrollByTable[kind] = Number(scroller.scrollTop) || 0;
     }
   }
 
   _restoreListScroll() {
-    const list = this.element?.querySelector?.(".fbls-event-list");
-    if (!list) return;
+    const scroller = this._scrollContainer();
+    if (!scroller) return;
     const revealAdded = this._revealAddedIn === this.activeTable;
     this._revealAddedIn = null;
     const top = this._listScrollByTable[this.activeTable];
-    const restore = () => { list.scrollTop = revealAdded ? list.scrollHeight : top; };
+    const restore = () => { scroller.scrollTop = revealAdded ? scroller.scrollHeight : top; };
     restore();
     if (globalThis.requestAnimationFrame) requestAnimationFrame(restore);
   }
@@ -615,7 +628,11 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     }
     this._listScrollByTable[kind] = 0;
     const list = this.element?.querySelector?.(".fbls-event-list");
-    if (list && list.dataset?.eventListKind === kind) list.scrollTop = 0;
+    if (list && list.dataset?.eventListKind === kind) {
+      list.scrollTop = 0;
+      const scroller = this._scrollContainer();
+      if (scroller) scroller.scrollTop = 0;
+    }
     this._updateDraftTables((tables) => {
       const defaults = cloneDefaultRandomEventTables();
       tables[kind] = defaults[kind];
