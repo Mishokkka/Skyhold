@@ -1,5 +1,5 @@
 import { openCountryHubApp, openRacesEditorApp, openMarketCatalogEditor } from "../lazy-apps.js";
-import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
+import { raiseApplicationWindow, rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { HoldingService } from "../../data/holding-service.js";
 import { ensureSkyholdStylesheet } from "../lazy-styles.js";
 
@@ -46,7 +46,9 @@ async _onOpenRandomEventEditor(event) {
   if (!holdingId) return;
   await ensureSkyholdStylesheet("secondary");
   const { SkyholdRandomEventEditor } = await import("../editors/random-event-editor.js");
-  new SkyholdRandomEventEditor({ holdingId }).render({ force: true, focus: true });
+  const app = new SkyholdRandomEventEditor({ holdingId });
+  await Promise.resolve(app.render({ force: true, focus: true }));
+  await raiseApplicationWindow(app);
 },
 
 async _onOpenCountryHub(event) {

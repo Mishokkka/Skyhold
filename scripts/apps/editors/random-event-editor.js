@@ -1,3 +1,5 @@
+import { bindTabNavigation } from "../common/tab-navigation.js";
+import { forgetProtectedSkyholdWindow, raiseApplicationWindow, rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { MODULE_ID } from "../../data/constants.js";
 import { SkyholdData } from "../../data/store.js";
 import { clone } from "../../data/utils.js";
@@ -51,7 +53,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     super(options);
     this.holdingId = String(holdingId ?? "");
     this.activeTable = ["general", "external"].includes(String(activeTable ?? "")) ? String(activeTable) : "general";
-    this.search = "";
+    this._resetFilters();
     this._buildingTemplates = [];
     this._draftTables = null;
     this._draftSourceHash = "";
@@ -59,7 +61,8 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     this._dirty = false;
     this._saveStatus = new SaveStatus({ mode: "manual", onChange: () => this._syncSaveStatus() });
     this._lastPosition = null;
-    this._listScrollTop = 0;
+    this._listScrollByTable = { general: 0, external: 0 };
+    this._closing = false;
     this._eventFacts = null;
     this._previewHolding = null;
     this._regionOptions = [];
@@ -69,6 +72,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    if (!game.user?.isGM) return { canEdit: false };
     const holding = this._refreshDataCaches();
     const storedTables = normalizeRandomEventTables(holding?.gm?.eventTables);
     if (!this._draftTables || this._draftHoldingId !== this.holdingId) {
@@ -83,7 +87,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
 
     return {
       ...context,
-      canEdit: Boolean(game.user?.isGM && holding),
+      canEdit: true,
       holdingId: this.holdingId,
       holdingName: holding?.name ?? "Владение",
       tables: preparedTables,
@@ -158,10 +162,11 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     const root = this.element;
     if (!root) return;
     this._restorePosition();
+    restoreApplicationFocus(this, { root });
     bindInputGuards(root);
     bindGlobalInputGuard(this, root);
     this._bindEvents(root);
-    this._filterRows(this.search);
+    this._filterRows();
     this._restoreListScroll();
     syncEventContextHeaderButton(this, root);
     bindFloatingTooltips(this, root);
@@ -172,7 +177,11 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();
     this._delegatedAbortController = controller;
+    bindTabNavigation(this, root, { signal: controller.signal });
     const actions = {
+      "event-editor-context": "_onOpenContextEditor",
+      "event-editor-filter": "_onFilter",
+      "event-editor-clear-filters": "_onClearFilters",
       "event-editor-table": "_onSwitchTable",
       "event-editor-add": "_onAddRow",
       "event-editor-edit-row": "_onToggleRowEditor",
@@ -193,7 +202,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
       const search = target.closest?.("[data-event-search]");
       if (search && root.contains(search)) {
         this.search = String(search.value ?? "");
-        this._filterRows(this.search);
+        this._filterRows();
       }
     }, { signal: controller.signal });
 
@@ -202,14 +211,16 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
       const search = target?.closest?.("[data-event-search]");
       if (search && root.contains(search)) {
         this.search = String(search.value ?? "");
-        this._filterRows(this.search);
+        this._filterRows();
         return;
       }
     }, { signal: controller.signal });
   }
 
   async _onClose(options) {
+    this._closing = true;
     this._commitOpenEditors();
+    forgetProtectedSkyholdWindow(this.element);
     await super._onClose(options);
     this._delegatedAbortController?.abort?.();
     this._delegatedAbortController = null;
@@ -244,19 +255,26 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
   _requestRenderPreservingPosition(options = {}) {
     this._capturePosition();
     this._captureListScroll();
+    const active = this.element?.ownerDocument?.activeElement;
+    if (!this._revealAddedIn && active && this.element.contains(active)) rememberApplicationFocusReturn(this, active);
     this.requestRender({ focus: false, ...options });
   }
 
   _captureListScroll() {
     const list = this.element?.querySelector?.(".fbls-event-list");
-    if (list) this._listScrollTop = Number(list.scrollTop) || 0;
+    const kind = list?.dataset?.eventListKind;
+    if (list && kind && Object.hasOwn(this._listScrollByTable, kind)) {
+      this._listScrollByTable[kind] = Number(list.scrollTop) || 0;
+    }
   }
 
   _restoreListScroll() {
     const list = this.element?.querySelector?.(".fbls-event-list");
     if (!list) return;
-    const top = Number(this._listScrollTop) || 0;
-    const restore = () => { list.scrollTop = top; };
+    const revealAdded = this._revealAddedIn === this.activeTable;
+    this._revealAddedIn = null;
+    const top = this._listScrollByTable[this.activeTable];
+    const restore = () => { list.scrollTop = revealAdded ? list.scrollHeight : top; };
     restore();
     if (globalThis.requestAnimationFrame) requestAnimationFrame(restore);
   }
@@ -281,25 +299,21 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
 
   _onOpenContextEditor() {
     if (!game.user?.isGM || !this.holdingId) return;
-    if (this._contextEditor?.rendered) {
-      this._contextEditor.render({ force: true, focus: true });
-      return;
-    }
-    this._contextEditor = new SkyholdRandomEventContextEditor({ holdingId: this.holdingId, owner: this });
-    this._contextEditor.render({ force: true, focus: true });
+    this._contextEditor ??= new SkyholdRandomEventContextEditor({ holdingId: this.holdingId, owner: this });
+    return this._showEditor(this._contextEditor);
   }
 
   _openRowEditor(kind = this.activeTable, rowId = "") {
     if (!game.user?.isGM || !rowId || !["general", "external"].includes(kind)) return;
     const key = `${kind}:${rowId}`;
-    const existing = this._rowEditors.get(key);
-    if (existing?.rendered) {
-      existing.render({ force: true, focus: true });
-      return;
-    }
-    const editor = new SkyholdRandomEventRowEditor({ owner: this, holdingId: this.holdingId, tableKind: kind, rowId });
+    const editor = this._rowEditors.get(key) ?? new SkyholdRandomEventRowEditor({ owner: this, holdingId: this.holdingId, tableKind: kind, rowId });
     this._rowEditors.set(key, editor);
-    editor.render({ force: true, focus: true });
+    return this._showEditor(editor);
+  }
+
+  async _showEditor(editor) {
+    await Promise.resolve(editor.render({ force: true, focus: true }));
+    if (!this._closing && editor.rendered) await raiseApplicationWindow(editor);
   }
 
   _ensureDraftTables() {
@@ -518,6 +532,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
   }
 
   _onSwitchTable(event) {
+    if (!game.user?.isGM) return;
     event.preventDefault();
     event.stopPropagation();
     this._commitOpenEditors();
@@ -528,6 +543,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
   }
 
   _onToggleRowEditor(event) {
+    if (!game.user?.isGM) return;
     event.preventDefault();
     event.stopPropagation();
     this._commitOpenEditors();
@@ -535,7 +551,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     const rowId = String(event.currentTarget?.dataset?.eventRowId ?? "");
     if (!rowId || !["general", "external"].includes(kind)) return;
     this.activeTable = kind;
-    this._openRowEditor(kind, rowId);
+    return this._openRowEditor(kind, rowId);
   }
 
   _onAddRow(event) {
@@ -545,6 +561,8 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     this._commitOpenEditors();
     const kind = String(event.currentTarget?.dataset?.eventTableKind ?? this.activeTable);
     if (!["general", "external"].includes(kind)) return;
+    this._resetFilters();
+    this._revealAddedIn = kind;
     const row = newEventRow(kind);
     this._updateDraftTables((tables) => {
       tables[kind].rows.push(row);
@@ -552,7 +570,7 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     });
     this.activeTable = kind;
     this._requestRenderPreservingPosition();
-    this._openRowEditor(kind, String(row.id ?? ""));
+    return this._openRowEditor(kind, String(row.id ?? ""));
   }
 
   async _onDeleteRow(event) {
@@ -590,6 +608,14 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     });
     if (!confirmed) return;
     this._commitOpenEditors();
+    for (const [key, editor] of [...this._rowEditors.entries()]) {
+      if (editor.tableKind !== kind) continue;
+      this._rowEditors.delete(key);
+      await editor.close({ force: true });
+    }
+    this._listScrollByTable[kind] = 0;
+    const list = this.element?.querySelector?.(".fbls-event-list");
+    if (list && list.dataset?.eventListKind === kind) list.scrollTop = 0;
     this._updateDraftTables((tables) => {
       const defaults = cloneDefaultRandomEventTables();
       tables[kind] = defaults[kind];
@@ -653,11 +679,60 @@ export class SkyholdRandomEventEditor extends FloatingTooltipsMixin(RenderSchedu
     await this._saveDraftTables();
   }
 
-  _filterRows(query = "") {
-    const needle = String(query ?? "").trim().toLowerCase();
-    this.element?.querySelectorAll?.("[data-event-search-text]").forEach((row) => {
-      row.hidden = Boolean(needle && !String(row.dataset.eventSearchText ?? "").includes(needle));
-    });
+  _resetFilters() {
+    this.search = "";
+    this.statusFilter = "all";
+    this.featureFilter = "all";
+  }
+
+  _onFilter(event) {
+    event?.preventDefault?.();
+    if (!game.user?.isGM) return;
+    const button = event.currentTarget;
+    const { eventFilter, eventFilterValue } = button.dataset;
+    if (eventFilter === "status") this.statusFilter = eventFilterValue;
+    else if (eventFilter === "feature") this.featureFilter = eventFilterValue;
+    rememberApplicationFocusReturn(this, button);
+    this._filterRows();
+    restoreApplicationFocus(this, { root: this.element });
+  }
+
+  _onClearFilters(event) {
+    event?.preventDefault?.();
+    if (!game.user?.isGM) return;
+    this._resetFilters();
+    const search = this.element?.querySelector?.("[data-event-search]");
+    if (search) search.value = "";
+    this._filterRows();
+    search?.focus?.({ preventScroll: true });
+  }
+
+  _filterRows() {
+    const root = this.element;
+    if (!root) return;
+    const needle = this.search.trim().toLocaleLowerCase("ru");
+    const active = Boolean(needle || this.statusFilter !== "all" || this.featureFilter !== "all");
+    const rows = root.querySelectorAll("[data-event-search-text]");
+    let visible = 0;
+    for (const row of rows) {
+      const data = row.dataset;
+      const status = data.eventEligible === "true" ? "eligible" : "blocked";
+      row.hidden = !String(data.eventSearchText ?? "").includes(needle)
+        || (this.statusFilter !== "all" && this.statusFilter !== status)
+        || (this.featureFilter === "rules" && data.eventHasRules !== "true")
+        || (this.featureFilter === "effects" && data.eventHasEffects !== "true");
+      if (!row.hidden) visible++;
+    }
+    for (const button of root.querySelectorAll("[data-event-filter]")) {
+      const selected = button.dataset.eventFilter === "status" ? this.statusFilter : this.featureFilter;
+      button.setAttribute("aria-pressed", String(selected === button.dataset.eventFilterValue));
+    }
+    const count = root.querySelector("[data-event-visible-count]");
+    if (count) count.textContent = active ? `Показано ${visible} из ${rows.length}` : `${rows.length} событий`;
+    const clear = root.querySelector("[data-event-clear]");
+    if (clear) clear.hidden = !active;
+    const empty = root.querySelector("[data-event-filter-empty]");
+    if (empty) empty.hidden = !rows.length || visible > 0;
   }
 
   async _confirm({ title = "Подтвердить", content = "" } = {}) {
@@ -687,8 +762,8 @@ SkyholdRandomEventEditor.DEFAULT_OPTIONS = {
     resizable: true
   },
   position: {
-    width: 1180,
-    height: 720
+    width: 1140,
+    height: 680
   }
 };
 

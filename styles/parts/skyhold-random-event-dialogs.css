@@ -165,7 +165,7 @@
   padding: var(--fbls-padding-regular);
   border: 1px solid var(--fbls-border);
   border-radius: var(--fbls-radius-sm);
-  background: var(--fbls-info-soft);
+  background: var(--fbls-surface-1);
 }
 .fbl-skyhold.fbl-skyhold-random-event-context-editor .fbls-event-context-card h3 {
   display: flex;
@@ -301,7 +301,6 @@
 }
 .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card {
   display: grid;
-  grid-template-columns: minmax(8rem, 0.8fr) minmax(8rem, 1fr) minmax(7rem, 0.75fr) 5.5rem minmax(9rem, 1fr) 2rem;
   gap: 0.35rem;
   align-items: end;
   padding: 0.4rem;
@@ -309,7 +308,18 @@
   border-radius: var(--fbls-radius-sm);
   background: var(--fbls-overlay-soft);
 }
-.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card .effect-note {
+.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card.is-resource {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 5.5rem minmax(0, 1fr) 2rem;
+}
+.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card.is-money {
+  grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 2fr) 2rem;
+}
+.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card.is-metric {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 6rem minmax(0, 1fr) 2rem;
+}
+.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card > label,
+.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card .fbls-control,
+.fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card .fbls-event-resource-picker {
   min-width: 0;
 }
 .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-resource-picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.36rem; min-height: 2rem; padding: 0.3rem 0.42rem; border: 1px solid var(--fbls-border); border-radius: var(--fbls-radius-sm); color: var(--fbls-text); background: var(--fbls-overlay); text-align: left; }
@@ -365,8 +375,7 @@
   .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-list-body,
   .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-row-main-grid,
   .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-row-text-grid,
-  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-rule-columns,
-  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card {
+  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-rule-columns {
     grid-template-columns: 1fr;
   }
   .fbl-skyhold.fbl-skyhold-random-event-context-editor .fbls-event-threshold-grid {
@@ -374,11 +383,28 @@
   }
 }
 @container fbls-events (max-width: 760px) {
-  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-card-head,
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-card-head {
+    grid-template-columns: 2rem auto auto minmax(0, 1fr) auto;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-list-title {
+    grid-column: 2 / 5;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card:is(.is-resource, .is-money, .is-metric) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 2rem;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card > button {
+    grid-area: 1 / 3 / 3;
+    align-self: start;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card.is-resource > button {
+    grid-row-end: 4;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card.is-money > .effect-note {
+    grid-column: 1 / 3;
+  }
   .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-row-chain-grid,
   .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-requirement-grid,
-  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-requirement-add,
-  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-effect-card {
+  .fbl-skyhold.fbl-skyhold-random-event-row-editor .fbls-event-requirement-add {
     grid-template-columns: 1fr;
   }
 }

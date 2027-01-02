@@ -180,7 +180,7 @@
   gap: 0.35rem;
   min-width: 0;
 }
-.fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-search-field { width: min(100%, 18rem); }
+.fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-search-field { width: min(100%, 22rem); }
 .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-count {
   color: var(--fbls-muted);
   font-size: var(--fbls-type-compact-sm);
@@ -205,7 +205,7 @@
   padding: 0.5rem;
   border: 1px solid var(--fbls-border);
   border-radius: 8px;
-  background: var(--fbls-info-soft);
+  background: var(--fbls-surface-1);
   box-shadow: inset 0 1px 0 var(--fbls-surface-soft);
   content-visibility: auto;
   contain-intrinsic-size: 230px;
@@ -287,8 +287,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.22rem;
-  max-height: 3.1rem;
-  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-rule-chips.boost span {
   border-color: var(--fbls-success);
@@ -302,6 +301,22 @@
   background: var(--fbls-surface-soft);
   color: var(--fbls-muted);
   text-align: center;
+}
+.fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-board [hidden] {
+  display: none;
+}
+.fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-filters .fbls-button {
+  width: auto;
+  color: var(--fbls-text);
+  background: var(--fbls-surface-2);
+}
+.fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-filters [aria-pressed="true"] {
+  border-color: var(--fbls-accent);
+  color: var(--fbls-accent);
+  background: var(--fbls-surface-1);
+}
+.fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-filters .fbls-action-group {
+  gap: 0.2rem;
 }
 @container fbls-events (max-width: 1160px) {
   .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-editor-header {
@@ -328,12 +343,32 @@
   .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-table-actions {
     justify-content: flex-start;
   }
-  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-search-field { width: min(100%, 18rem); }
-  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-index,
-  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-preview {
-    grid-column: auto;
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-editor-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-editor-actions {
+    grid-area: 3 / 1;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-board {
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-random-event-editor-shell {
+    overflow: auto;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-list {
+    min-height: 0;
+    overflow: visible;
   }
   .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-card-actions {
-    justify-content: flex-start;
+    grid-area: 1 / 5;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-index {
+    grid-row: 1 / 3;
+  }
+  .fbl-skyhold.fbl-skyhold-random-event-editor .fbls-event-preview {
+    grid-column: 4 / -1;
   }
 }

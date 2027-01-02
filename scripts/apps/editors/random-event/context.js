@@ -141,7 +141,7 @@ export function rowSearchText(row = {}, buildingTemplates = [], regionOptions = 
   const boostText = boosts.rules.map((rule) => describeEventRequirement(rule, { buildingTemplates, regionOptions })).join(" ");
   const effectText = normalizeRandomEventEffects(row.effects).map((effect) => [effect.type, effect.key, effect.resourceId, effect.name, effect.note, effect.amount].join(" ")).join(" ");
   return [row.title, row.text, row.gmText, row.chainId, row.nextEventId, row.combatPreset, requirementText, boostText, effectText]
-    .map((part) => String(part ?? "").toLowerCase())
+    .map((part) => String(part ?? "").toLocaleLowerCase("ru"))
     .join(" ");
 }
 

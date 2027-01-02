@@ -1,18 +1,19 @@
 <section class="fbls-body-text fbls-random-event-editor-shell">
+  {{#if canEdit}}
   {{#if hasHolding}}
     <header class="fbls-event-editor-header">
       <div class="fbls-event-editor-title">
-        <span class="fbls-event-editor-mark"><i class="fa-solid fa-table-list"></i></span>
+        <span class="fbls-event-editor-mark"><i aria-hidden="true" class="fa-solid fa-table-list"></i></span>
         <div>
           <h2 class="fbls-heading-title">Случайные события</h2>
           <p>{{holdingName}}</p>
         </div>
       </div>
 
-      <nav class="fbls-event-editor-tabs" aria-label="Таблицы событий">
+      <nav class="fbls-event-editor-tabs" data-fbls-tablist="event-table" aria-label="Таблицы событий">
         {{#each tables}}
-          <button type="button" class="fbls-event-tab fbls-subnav-tab {{#if active}}active{{/if}}" data-action="event-editor-table" data-event-table-kind="{{kind}}">
-            <i class="{{icon}}"></i>
+          <button type="button" class="fbls-event-tab fbls-subnav-tab {{#if active}}active{{/if}}" data-action="event-editor-table" data-fbls-tab-value="{{kind}}" data-focus-key="event-table-{{kind}}" aria-selected="{{active}}" data-event-table-kind="{{kind}}">
+            <i aria-hidden="true" class="{{icon}}"></i>
             <span>{{rollTitle}}</span>
             <strong>{{eventCount}}</strong>
           </button>
@@ -20,40 +21,64 @@
       </nav>
 
       <div class="fbls-event-editor-actions">
+        <button type="button" class="fbls-button fbls-button-role compact" data-action="event-editor-context">
+          <i aria-hidden="true" class="fa-solid fa-fingerprint"></i> Факты и пороги
+        </button>
         {{> "modules/fbl-skyhold/templates/parts/save-status.hbs"}}
         <button type="button" class="fbls-button fbls-button-role compact primary" data-action="event-editor-save" data-save-trigger>
-          <i class="fa-solid fa-floppy-disk"></i>
+          <i aria-hidden="true" class="fa-solid fa-floppy-disk"></i>
           Сохранить
         </button>
       </div>
     </header>
 
     {{#if currentTable}}
-      <section class="fbls-event-board {{currentTable.kind}}">
+      <section class="fbls-event-board {{currentTable.kind}}" data-fbls-tab-panel="event-table">
         <div class="fbls-event-table-head">
           <div class="fbls-event-table-title">
-            <h3 class="fbls-heading-section"><i class="{{currentTable.icon}}"></i> {{currentTable.title}}</h3>
+            <h3 class="fbls-heading-section"><i aria-hidden="true" class="{{currentTable.icon}}"></i> {{currentTable.title}}</h3>
             <p>{{currentTable.description}}</p>
           </div>
 
           <div class="fbls-event-table-actions">
             <label class="fbls-search fbls-event-search-field">
-              <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="search" data-event-search value="{{search}}" placeholder="поиск" />
+              <i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i>
+              <input type="search" data-event-search value="{{search}}" aria-label="Поиск событий" placeholder="Найти событие, условие или эффект…" autocomplete="off" />
             </label>
-            <span class="fbls-event-count">{{currentTable.eventCount}} событий</span>
+            <span class="fbls-event-count" data-event-visible-count aria-live="polite">{{currentTable.eventCount}} событий</span>
             <button type="button" class="fbls-icon-button" data-action="event-editor-add" data-event-table-kind="{{currentTable.kind}}" title="Добавить событие" aria-label="Добавить событие">
-              <i class="fa-solid fa-plus"></i>
+              <i aria-hidden="true" class="fa-solid fa-plus"></i>
             </button>
             <button type="button" class="fbls-icon-button danger" data-action="event-editor-reset" data-event-table-kind="{{currentTable.kind}}" title="Сбросить таблицу" aria-label="Сбросить таблицу">
-              <i class="fa-solid fa-rotate-left"></i>
+              <i aria-hidden="true" class="fa-solid fa-rotate-left"></i>
             </button>
           </div>
         </div>
 
-        <div class="fbls-event-list">
+        <div class="fbls-cluster fbls-event-filters">
+          <div class="fbls-action-group" role="group" aria-label="Доступность">
+            <button type="button" class="fbls-button compact" data-action="event-editor-filter" data-event-filter="status" data-event-filter-value="all" data-focus-key="event-status-all" aria-pressed="true">Все</button>
+            <button type="button" class="fbls-button compact" data-action="event-editor-filter" data-event-filter="status" data-event-filter-value="eligible" data-focus-key="event-status-eligible" aria-pressed="false">Доступны</button>
+            <button type="button" class="fbls-button compact" data-action="event-editor-filter" data-event-filter="status" data-event-filter-value="blocked" data-focus-key="event-status-blocked" aria-pressed="false">Закрыты</button>
+          </div>
+          <div class="fbls-action-group" role="group" aria-label="Наполнение">
+            <button type="button" class="fbls-button compact" data-action="event-editor-filter" data-event-filter="feature" data-event-filter-value="all" data-focus-key="event-feature-all" aria-pressed="true">Любые</button>
+            <button type="button" class="fbls-button compact" data-action="event-editor-filter" data-event-filter="feature" data-event-filter-value="rules" data-focus-key="event-feature-rules" aria-pressed="false">С условиями/шансом</button>
+            <button type="button" class="fbls-button compact" data-action="event-editor-filter" data-event-filter="feature" data-event-filter-value="effects" data-focus-key="event-feature-effects" aria-pressed="false">С эффектами</button>
+          </div>
+          <button type="button" class="fbls-button compact" data-action="event-editor-clear-filters" data-event-clear hidden>Сбросить фильтры</button>
+        </div>
+
+        <div class="fbls-event-list" data-event-list-kind="{{currentTable.kind}}">
+          <div class="fbls-empty" data-event-filter-empty hidden>
+            <p>По текущим фильтрам событий не найдено.</p>
+            <button type="button" class="fbls-button compact" data-action="event-editor-clear-filters">Сбросить фильтры</button>
+          </div>
           {{#each currentTable.rows}}
-            <article class="fbls-event-card" data-event-search-text="{{searchText}}">
+            <article class="fbls-event-card" data-event-search-text="{{searchText}}"
+              data-event-eligible="{{#if preview.eligible}}true{{else}}false{{/if}}"
+              data-event-has-rules="{{#if hasRuleSummary}}true{{else}}false{{/if}}"
+              data-event-has-effects="{{#if hasEffects}}true{{else}}false{{/if}}">
               <header class="fbls-event-card-head">
                 <span class="fbls-event-index">{{displayIndex}}</span>
 
@@ -78,11 +103,11 @@
                 </div>
 
                 <div class="fbls-event-card-actions">
-                  <button type="button" class="fbls-icon-button" data-action="event-editor-edit-row" data-event-table-kind="{{../currentTable.kind}}" data-event-row-id="{{id}}" title="Редактировать событие" aria-label="Редактировать событие {{title}}">
-                    <i class="fa-solid fa-pen-to-square"></i>
+                  <button type="button" class="fbls-icon-button" data-action="event-editor-edit-row" data-focus-key="event-edit-{{id}}" data-event-table-kind="{{../currentTable.kind}}" data-event-row-id="{{id}}" title="Редактировать событие" aria-label="Редактировать событие {{title}}">
+                    <i aria-hidden="true" class="fa-solid fa-pen-to-square"></i>
                   </button>
                   <button type="button" class="fbls-icon-button danger" data-action="event-editor-delete" data-event-table-kind="{{../currentTable.kind}}" data-event-row-id="{{id}}" title="Удалить" aria-label="Удалить событие {{title}}">
-                    <i class="fa-solid fa-trash"></i>
+                    <i aria-hidden="true" class="fa-solid fa-trash"></i>
                   </button>
                 </div>
               </header>
@@ -123,5 +148,8 @@
     {{/if}}
   {{else}}
     <p class="fbls-empty">Нет выбранного владения для редактирования событий.</p>
+  {{/if}}
+  {{else}}
+    <p class="fbls-empty">Редактирование случайных событий доступно только ГМу.</p>
   {{/if}}
 </section>

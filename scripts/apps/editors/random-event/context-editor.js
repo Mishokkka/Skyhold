@@ -1,3 +1,4 @@
+import { forgetProtectedSkyholdWindow, rememberApplicationFocusReturn, restoreApplicationFocus } from "../../common/window-focus-keeper.js";
 import { fieldValue } from "../../../core/helpers.js";
 import { MODULE_ID } from "../../../data/constants.js";
 import {
@@ -26,6 +27,7 @@ export class SkyholdRandomEventContextEditor extends FloatingTooltipsMixin(Rende
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    if (!game.user?.isGM) return { canEdit: false };
     const data = SkyholdData.view();
     const holding = data.holdings.find((item) => String(item?.id ?? "") === this.holdingId) ?? data.holdings[0] ?? null;
     if (holding) this.holdingId = String(holding.id ?? "");
@@ -38,6 +40,7 @@ export class SkyholdRandomEventContextEditor extends FloatingTooltipsMixin(Rende
 
     return {
       ...context,
+      canEdit: true,
       hasHolding: Boolean(holding),
       holdingId: this.holdingId,
       holdingName: holding?.name ?? "Владение",
@@ -53,6 +56,7 @@ export class SkyholdRandomEventContextEditor extends FloatingTooltipsMixin(Rende
     bindInputGuards(root);
     bindGlobalInputGuard(this, root);
     this._bindEvents(root);
+    restoreApplicationFocus(this, { root });
   }
 
   _bindEvents(root) {
@@ -83,11 +87,14 @@ export class SkyholdRandomEventContextEditor extends FloatingTooltipsMixin(Rende
     }, { fallback: false, reason: `event-context-editor:threshold:${key}:${field}` });
     if (!saved) return;
     this.owner?._refreshDataCaches?.();
-    this.owner?._requestRenderPreservingPosition?.();
+    if (!this.owner?._closing) this.owner?._requestRenderPreservingPosition?.();
+    const active = this.element?.ownerDocument?.activeElement;
+    if (active && this.element.contains(active)) rememberApplicationFocusReturn(this, active);
     this.requestRender({ focus: false });
   }
 
   async _onClose(options) {
+    forgetProtectedSkyholdWindow(this.element);
     await super._onClose(options);
     this._delegatedAbortController?.abort?.();
     this._delegatedAbortController = null;
