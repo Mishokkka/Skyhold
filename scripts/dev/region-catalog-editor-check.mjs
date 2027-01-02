@@ -7,7 +7,7 @@ import { regionCatalogGroups, moveCatalogRegion, moveCatalogFolder, placeCatalog
 import { HeldActionRenderMixin } from "../apps/common/held-action-render.js";
 
 globalThis.foundry = { applications: { api: {
-  ApplicationV2: class { get state() { return 0; } async _prepareContext() { return {}; } async _preClose() {} async _onClose() {} }, HandlebarsApplicationMixin: (Base) => Base
+  ApplicationV2: class { get state() { return 0; } async _prepareContext() { return {}; } async _onRender() {} async _preClose() {} async _onClose() {} }, HandlebarsApplicationMixin: (Base) => Base
 } } };
 const { SkyholdCountryHubApp } = await import("../apps/editors/country-hub-app.js");
 const data = { catalog: { eventRegions: [{ value: "port", label: "Port", marketSpecialtyIds: [], marketLinks: [] }] } };
@@ -32,15 +32,175 @@ try {
   const badge = { lastChild: { textContent: "" } };
   app.element = { querySelector: () => badge, querySelectorAll: () => [] };
   const field = { dataset: { regionId: "port", regionSpecialtyId: "coastal-fishery" }, checked: true };
+  const highlights = [];
+  field.closest = (selector) => selector === "label" && { classList: { toggle: (...args) => highlights.push(args) } };
+  const requestRender = app.requestRender;
+  app.requestRender = () => assert.fail("specialty saves must update the existing controls");
   await app._onSpecialtyChange({ preventDefault() {} }, field);
   assert.deepEqual(data.catalog.eventRegions[0].marketSpecialtyIds, ["coastal-fishery"]);
   assert.equal(ownerRenders, 0, "specialty changes must not rebuild the parent window during editing");
   assert.match(badge.lastChild.textContent, /1 выбрано/);
+  field.checked = false;
+  await app._onSpecialtyChange({ preventDefault() {} }, field);
+  assert.deepEqual(highlights, [["is-selected", true], ["is-selected", false]]);
+  assert.match(badge.lastChild.textContent, /0 выбрано/);
+  app.requestRender = requestRender;
   await app._onClose({});
   assert.equal(ownerRenders, 1, "closing after edits refreshes the parent once");
   const template = readFileSync("templates/country-hub-app.hbs", "utf8");
   for (const key of ["region-list", "region-detail", "region-specialties"]) {
     assert.ok(template.includes('data-render-scroll-key="' + key + '"'), key + " scroll must survive renders");
+  }
+  {
+    const editor = new SkyholdCountryHubApp();
+    const row = { dataset: { regionId: "port", regionSearchText: "port порт страна город гавань" } };
+    const title = { textContent: "Порт" }, subtitle = { textContent: "Страна · Город" }, hero = {};
+    const card = {
+      dataset: { regionId: "port", id: "port", fblsTooltip: "Порт · Страна" },
+      matches: (selector) => selector === ".fbls-region-card",
+      closest: (selector) => selector === "[data-region-search-text]" && row,
+      querySelector: (selector) => ({ ".fbls-region-card-copy strong": title, ".fbls-region-card-copy small": subtitle })[selector]
+    };
+    const input = { dataset: { regionId: "port" } };
+    const nodes = [row, card, input];
+    editor.element = {
+      querySelectorAll: (selector) => selector === "[data-region-id]" ? nodes : [],
+      querySelector: (selector) => selector === ".fbls-region-detail-hero h3" ? hero : null
+    };
+    editor._syncEditedRegionUi({ key: "value", regionId: "port", nextRegionId: "bay" });
+    assert.equal(subtitle.textContent, "Страна · Город");
+    assert.ok(nodes.every((node) => node.dataset.regionId === "bay"));
+    assert.equal(card.dataset.id, "bay");
+    assert.equal(row.dataset.regionSearchText, "bay порт страна город гавань");
+    editor._syncEditedRegionUi({ key: "label", regionId: "bay", nextRegionId: "bay", value: "Бухта" });
+    assert.equal(title.textContent, "Бухта");
+    assert.equal(hero.textContent, "Бухта");
+    assert.equal(card.dataset.fblsTooltip, "Бухта · Страна");
+    assert.equal(row.dataset.regionSearchText, "bay бухта страна город гавань");
+
+    // Edge case: empty prior label and missing tooltip must not slice off next search token or throw.
+    title.textContent = "";
+    delete card.dataset.fblsTooltip;
+    row.dataset.regionSearchText = "bay страна город";
+    editor._syncEditedRegionUi({ key: "label", regionId: "bay", nextRegionId: "bay", value: "Гавань" });
+    assert.equal(row.dataset.regionSearchText, "bay гавань страна город");
+    assert.equal(card.dataset.fblsTooltip, "Гавань");
+
+    const keys = ["region-list", "region-detail", "region-specialties"];
+    const panes = keys.map(() => ({ scrollTop: 42 }));
+    const page = { scrollTop: 80 };
+    editor.element.querySelector = (selector) => selector === ".fbls-country-page" ? page
+      : panes[keys.findIndex((key) => selector === `[data-render-scroll-key="${key}"]`)];
+    const snapshots = [];
+    const renderOptions = [];
+    editor.requestRender = (opts) => {
+      renderOptions.push(opts);
+      snapshots.push(panes.map((pane) => pane.scrollTop));
+    };
+    const event = (dataset) => ({ currentTarget: { dataset }, preventDefault() {}, stopPropagation() {} });
+    editor._onSelectRegion(event({ regionId: "port" }));
+    panes[1].scrollTop = 90;
+    panes[2].scrollTop = 75;
+    editor._onSelectRegion(event({ regionId: "port" }));
+    editor._onSelectSection(event({ section: "economy" }));
+    assert.deepEqual(snapshots, [[42, 0, 0], [42, 90, 75], [42, 0, 0]]);
+    await editor._countryAction(event({ action: "country-tab", tab: "population" }));
+    assert.equal(page.scrollTop, 0);
+    assert.equal(panes[0].scrollTop, 42, "switching tab within same country keeps region-list scroll state");
+    page.scrollTop = 50;
+    await editor._countryAction(event({ action: "country-select", countryId: "home" }));
+    assert.equal(page.scrollTop, 0);
+    assert.equal(panes[0].scrollTop, 0, "switching country resets region-list scroll to top");
+    editor.rendered = true;
+    editor._renderAndRaise();
+    assert.deepEqual(renderOptions.at(-1), { focus: true }, "reopening rendered country hub must request focused render");
+    editor.rendered = false;
+
+    // Real RenderScheduler round-trip: leaving locations -> intermediate tabs -> returning to locations
+    // preserves region-list scrollTop for the same country, while switching country resets it to 0.
+    const originalWindow = globalThis.window;
+    globalThis.window = { addEventListener() {}, removeEventListener() {} };
+    const live = new SkyholdCountryHubApp();
+    try {
+      live.countryId = "home";
+      live.tab = "locations";
+      live.rendered = true;
+      const makeDom = (tabName) => {
+        const regionList = tabName === "locations" ? { dataset: { renderScrollKey: "region-list" }, scrollTop: 0, scrollLeft: 0 } : null;
+        const countryPage = tabName !== "locations" ? { dataset: { renderScrollKey: `country-${live.countryId}` }, scrollTop: 0, scrollLeft: 0 } : null;
+        const scrollNodes = [regionList, countryPage].filter(Boolean);
+        return {
+          regionList,
+          countryPage,
+          addEventListener() {},
+          contains: () => false,
+          querySelector: (selector) => {
+            if (selector === '[data-render-scroll-key="region-list"]') return regionList;
+            if (selector === ".fbls-country-page") return countryPage;
+            return null;
+          },
+          querySelectorAll: (selector) => selector === "[data-render-scroll-key]" ? scrollNodes : []
+        };
+      };
+      live.element = makeDom("locations");
+      live.render = async () => {
+        live.element = makeDom(live.tab);
+        await live._onRender({}, {});
+        return live;
+      };
+      live.element.regionList.scrollTop = 42;
+      await live._countryAction(event({ action: "country-tab", tab: "population" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList, null, "population tab must not contain region-list");
+      await live._countryAction(event({ action: "country-tab", tab: "economy" }));
+      await live._queuedRenderPromise;
+      await live._countryAction(event({ action: "country-tab", tab: "locations" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList.scrollTop, 42, "returning to locations tab of same country restores region-list scrollTop");
+      await live._countryAction(event({ action: "country-tab", tab: "population" }));
+      await live._queuedRenderPromise;
+      await live._countryAction(event({ action: "country-select", countryId: "other" }));
+      await live._queuedRenderPromise;
+      await live._countryAction(event({ action: "country-tab", tab: "locations" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList.scrollTop, 0, "switching country via intermediate tab clears saved region-list scrollTop");
+      live.element.regionList.scrollTop = 55;
+      await live._countryAction(event({ action: "country-select", countryId: "home" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList.scrollTop, 0, "switching country directly on locations tab resets region-list scrollTop");
+      await live._onClose({});
+    } finally {
+      globalThis.window = originalWindow;
+    }
+
+    editor.search = "no matches";
+    await editor._onAddRegionOption(event({}));
+    assert.equal(editor.search, "");
+    assert.equal(editor.regionId, data.catalog.eventRegions.at(-1).value);
+
+    // Concurrent label edit during async save must not overwrite the newer user draft in the input.
+    const addedId = editor.regionId;
+    const draftField = { dataset: { regionId: addedId, regionCatalogField: "label" }, type: "text", value: " Бухта " };
+    const savedTx = SkyholdData.transaction;
+    let releaseLabelSave;
+    SkyholdData.transaction = (cb) => new Promise((resolve) => {
+      releaseLabelSave = () => resolve(savedTx(cb));
+    });
+    try {
+      const pendingLabel = editor._onRegionCatalogFieldChange({ preventDefault() {} }, draftField);
+      draftField.value = "Новая бухта";
+      releaseLabelSave();
+      await pendingLabel;
+      assert.equal(draftField.value, "Новая бухта", "completed label save must preserve newer user draft");
+
+      const unchangedField = { dataset: { regionId: addedId, regionCatalogField: "label" }, type: "text", value: "  Тихая бухта  " };
+      const pendingTrim = editor._onRegionCatalogFieldChange({ preventDefault() {} }, unchangedField);
+      releaseLabelSave();
+      await pendingTrim;
+      assert.equal(unchangedField.value, "Тихая бухта", "completed label save normalizes field when user did not type again");
+    } finally {
+      SkyholdData.transaction = savedTx;
+    }
   }
   const rows = normalizeEventRegionOptions([
     { value: "a", label: "A", catalogFolder: " Гавани ", marketLinks: [{ regionId: "b", modes: ["caravan"] }] },
@@ -116,6 +276,21 @@ try {
     assert.ok(model.page[tab] && template.includes(`page.${tab}`));
     assert.equal(model.tabs.length, 5);
     assert.ok(renderHub(model).includes(tabMarkers[tab]), `missing ${tab} controls`);
+    if (tab === "locations") {
+      const markup = renderHub(model);
+      for (const group of ["country", "region-section"]) {
+        assert.ok(markup.includes(`data-fbls-tablist="${group}"`));
+        assert.ok(markup.includes(`data-fbls-tab-panel="${group}"`));
+      }
+      const buttons = markup.match(/<button[^>]+data-fbls-tab-value="[^"]+"[^>]*>/g);
+      assert.equal(buttons.length, 8);
+      const focusKeys = buttons.map((button) => button.match(/data-focus-key="([^"]+)"/)[1]);
+      assert.equal(new Set(focusKeys).size, 8);
+      assert.match(buttons.find((button) => button.includes('data-tab="locations"')), /aria-selected="true"/);
+      assert.match(markup, /data-region-search aria-label="Поиск локации или страны"/);
+      assert.match(template, /data-region-specialty-search aria-label="Поиск специализации рынка"/);
+      assert.ok(template.includes("data-region-specialty-count"));
+    }
     if (tab === "general") {
       assert.ok(model.selectedCountry.conditionOptions.length);
       assert.equal(model.selectedCountry.tradeRegime, "regulated-open", "custom tradeRegime must be preserved verbatim");
