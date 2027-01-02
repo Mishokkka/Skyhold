@@ -7,7 +7,7 @@ import { regionCatalogGroups, moveCatalogRegion, moveCatalogFolder, placeCatalog
 import { HeldActionRenderMixin } from "../apps/common/held-action-render.js";
 
 globalThis.foundry = { applications: { api: {
-  ApplicationV2: class { get state() { return 0; } async _prepareContext() { return {}; } async _preClose() {} async _onClose() {} }, HandlebarsApplicationMixin: (Base) => Base
+  ApplicationV2: class { get state() { return 0; } async _prepareContext() { return {}; } async _onRender() {} async _preClose() {} async _onClose() {} }, HandlebarsApplicationMixin: (Base) => Base
 } } };
 const { SkyholdCountryHubApp } = await import("../apps/editors/country-hub-app.js");
 const data = { catalog: { eventRegions: [{ value: "port", label: "Port", marketSpecialtyIds: [], marketLinks: [] }] } };
@@ -115,6 +115,64 @@ try {
     editor._renderAndRaise();
     assert.deepEqual(renderOptions.at(-1), { focus: true }, "reopening rendered country hub must request focused render");
     editor.rendered = false;
+
+    // Real RenderScheduler round-trip: leaving locations -> intermediate tabs -> returning to locations
+    // preserves region-list scrollTop for the same country, while switching country resets it to 0.
+    const originalWindow = globalThis.window;
+    globalThis.window = { addEventListener() {}, removeEventListener() {} };
+    const live = new SkyholdCountryHubApp();
+    try {
+      live.countryId = "home";
+      live.tab = "locations";
+      live.rendered = true;
+      const makeDom = (tabName) => {
+        const regionList = tabName === "locations" ? { dataset: { renderScrollKey: "region-list" }, scrollTop: 0, scrollLeft: 0 } : null;
+        const countryPage = tabName !== "locations" ? { dataset: { renderScrollKey: `country-${live.countryId}` }, scrollTop: 0, scrollLeft: 0 } : null;
+        const scrollNodes = [regionList, countryPage].filter(Boolean);
+        return {
+          regionList,
+          countryPage,
+          addEventListener() {},
+          contains: () => false,
+          querySelector: (selector) => {
+            if (selector === '[data-render-scroll-key="region-list"]') return regionList;
+            if (selector === ".fbls-country-page") return countryPage;
+            return null;
+          },
+          querySelectorAll: (selector) => selector === "[data-render-scroll-key]" ? scrollNodes : []
+        };
+      };
+      live.element = makeDom("locations");
+      live.render = async () => {
+        live.element = makeDom(live.tab);
+        await live._onRender({}, {});
+        return live;
+      };
+      live.element.regionList.scrollTop = 42;
+      await live._countryAction(event({ action: "country-tab", tab: "population" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList, null, "population tab must not contain region-list");
+      await live._countryAction(event({ action: "country-tab", tab: "economy" }));
+      await live._queuedRenderPromise;
+      await live._countryAction(event({ action: "country-tab", tab: "locations" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList.scrollTop, 42, "returning to locations tab of same country restores region-list scrollTop");
+      await live._countryAction(event({ action: "country-tab", tab: "population" }));
+      await live._queuedRenderPromise;
+      await live._countryAction(event({ action: "country-select", countryId: "other" }));
+      await live._queuedRenderPromise;
+      await live._countryAction(event({ action: "country-tab", tab: "locations" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList.scrollTop, 0, "switching country via intermediate tab clears saved region-list scrollTop");
+      live.element.regionList.scrollTop = 55;
+      await live._countryAction(event({ action: "country-select", countryId: "home" }));
+      await live._queuedRenderPromise;
+      assert.equal(live.element.regionList.scrollTop, 0, "switching country directly on locations tab resets region-list scrollTop");
+      await live._onClose({});
+    } finally {
+      globalThis.window = originalWindow;
+    }
+
     editor.search = "no matches";
     await editor._onAddRegionOption(event({}));
     assert.equal(editor.search, "");

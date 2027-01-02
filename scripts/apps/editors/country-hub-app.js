@@ -80,6 +80,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     this.search = "";
     this.specialtySearch = "";
     this._weightDrafts = {};
+    this._pendingRegionListScrollTop = null;
     this._disclosures = new DisclosureState();
   }
 
@@ -123,12 +124,15 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     const match = normalizeEventRegionOptions(SkyholdData.view()?.catalog?.eventRegions, { fallback: false })
       .find((row) => String(row.value) === id);
     if (!match) return false;
-    if (match.countryId) {
-      this.countryId = match.countryId;
-      this.allLocations = false;
-    } else {
-      this.allLocations = true;
+    const nextCountryId = match.countryId ? match.countryId : this.countryId;
+    const nextAllLocations = !match.countryId;
+    if (nextCountryId !== this.countryId || nextAllLocations !== this.allLocations) {
+      this._pendingRegionListScrollTop = null;
+      const list = this.element?.querySelector?.('[data-render-scroll-key="region-list"]');
+      if (list) list.scrollTop = 0;
     }
+    this.countryId = nextCountryId;
+    this.allLocations = nextAllLocations;
     this._selectDetail(id, "overview");
     this._renderAndRaise();
     return true;
@@ -168,6 +172,11 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     if (action === "country-tab" || action === "country-select") {
       rememberApplicationFocusReturn(this, element);
       if (action === "country-tab" ? this.tab !== tab : this.countryId !== countryId || this.allLocations) {
+        if (action === "country-tab" && this.tab === "locations") {
+          const list = this.element?.querySelector?.('[data-render-scroll-key="region-list"]');
+          if (list) this._pendingRegionListScrollTop = Number(list.scrollTop) || 0;
+        }
+        if (action === "country-select") this._pendingRegionListScrollTop = null;
         const selectors = action === "country-select"
           ? [".fbls-country-page", ".fbls-country-hub-shell", '[data-render-scroll-key="region-list"]']
           : [".fbls-country-page", ".fbls-country-hub-shell"];
@@ -194,6 +203,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       this.countryId = id;
       this.tab = "general";
       this.countrySearch = "";
+      this._pendingRegionListScrollTop = null;
       this._refreshOwner();
     }
     if (action === "weight-add" || action === "weight-remove") {
@@ -249,6 +259,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
         }, rowId);
         if (deleted && this.countryId === rowId) {
           this.countryId = "";
+          this._pendingRegionListScrollTop = null;
           this.requestRender({ focus: false });
         }
         return;
@@ -266,6 +277,11 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     const { viewField, economyField, scope, ownerId, rowId, arrival, archetype } = field.dataset;
     if (viewField) {
       this[viewField] = fieldValue(field);
+      if (viewField === "allLocations") {
+        this._pendingRegionListScrollTop = null;
+        const list = this.element?.querySelector?.('[data-render-scroll-key="region-list"]');
+        if (list) list.scrollTop = 0;
+      }
       return this.requestRender({ focus: false });
     }
     if (field.hasAttribute("data-weight-name")) {
@@ -302,6 +318,13 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     this._bindEvents(root);
     bindInputGuards(root);
     bindGlobalInputGuard(this, root);
+    if (this._pendingRegionListScrollTop !== null) {
+      const regionList = root.querySelector?.('[data-render-scroll-key="region-list"]');
+      if (regionList) {
+        regionList.scrollTop = this._pendingRegionListScrollTop;
+        this._pendingRegionListScrollTop = null;
+      }
+    }
     restoreApplicationFocus(this, { root });
   }
 
@@ -698,6 +721,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
 
   async _onClose(options) {
     forgetProtectedSkyholdWindow(this.element);
+    this._pendingRegionListScrollTop = null;
     unwatchCatalog(this);
     await super._onClose(options);
     this._delegatedAbortController?.abort?.();
