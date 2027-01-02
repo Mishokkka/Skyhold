@@ -1,3 +1,4 @@
+import { forgetProtectedSkyholdWindow, rememberApplicationFocusReturn, restoreApplicationFocus } from "../../common/window-focus-keeper.js";
 import { MODULE_ID } from "../../../data/constants.js";
 import { bindGlobalInputGuard, bindInputGuards, unbindGlobalInputGuard } from "../../../utils/input-guards.js";
 import { dispatchDelegatedAction } from "../../common/delegated-events.js";
@@ -20,10 +21,12 @@ export class SkyholdRandomEventRowEditor extends FloatingTooltipsMixin(RenderSch
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    if (!game.user?.isGM) return { canEdit: false };
     const prepared = this.owner?._prepareRowEditorContext?.(this.tableKind, this.rowId) ?? {};
     const row = prepared.rowContext ?? null;
     return {
       ...context,
+      canEdit: true,
       hasRow: Boolean(row),
       holdingId: this.holdingId,
       tableKind: this.tableKind,
@@ -44,6 +47,10 @@ export class SkyholdRandomEventRowEditor extends FloatingTooltipsMixin(RenderSch
     bindGlobalInputGuard(this, root);
     this._bindEvents(root);
     this.owner?._syncRequirementEditors?.(root);
+    const selector = this._applicationFocusReturn?.selector;
+    const rule = selector && root.querySelector?.(selector)?.closest?.("details");
+    if (rule) rule.open = true;
+    restoreApplicationFocus(this, { root });
     this.owner?._autoGrowTextareas?.(root);
     this.owner?._syncSaveStatus?.();
   }
@@ -123,6 +130,8 @@ export class SkyholdRandomEventRowEditor extends FloatingTooltipsMixin(RenderSch
 
   _requestRenderPreservingPosition(options = {}) {
     this._capturePosition();
+    const active = this.element?.ownerDocument?.activeElement;
+    if (active && this.element.contains(active)) rememberApplicationFocusReturn(this, active);
     this.requestRender({ focus: false, ...options });
   }
 
@@ -171,7 +180,9 @@ export class SkyholdRandomEventRowEditor extends FloatingTooltipsMixin(RenderSch
     if (!game.user?.isGM) return;
     this._commitVisibleInputsToDraft();
     const saved = await this.owner?._saveDraftTables?.({ render: false });
-    if (saved) this._requestRenderPreservingPosition();
+    if (!saved) return;
+    if (this.owner?.rendered && !this.owner?._closing) this.owner._requestRenderPreservingPosition?.();
+    this._requestRenderPreservingPosition();
   }
 
   _onAddRequirement(event) {
@@ -262,12 +273,13 @@ export class SkyholdRandomEventRowEditor extends FloatingTooltipsMixin(RenderSch
 
   async _onClose(options) {
     this._commitVisibleInputsToDraft();
+    forgetProtectedSkyholdWindow(this.element);
     await super._onClose(options);
     this._delegatedAbortController?.abort?.();
     this._delegatedAbortController = null;
     unbindGlobalInputGuard(this);
     this.owner?._forgetRowEditor?.(`${this.tableKind}:${this.rowId}`);
-    if (this.owner?.rendered) this.owner._requestRenderPreservingPosition?.();
+    if (this.owner?.rendered && !this.owner?._closing) this.owner._requestRenderPreservingPosition?.();
   }
 }
 
@@ -281,7 +293,7 @@ SkyholdRandomEventRowEditor.DEFAULT_OPTIONS = {
   },
   position: {
     width: 820,
-    height: 720
+    height: 660
   }
 };
 

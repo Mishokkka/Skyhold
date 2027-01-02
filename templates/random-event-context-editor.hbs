@@ -1,4 +1,5 @@
 <section class="fbls-body-text fbls-event-context-editor-shell">
+  {{#if canEdit}}
   {{#if hasHolding}}
     <header class="fbls-event-context-editor-head">
       <div>
@@ -8,23 +9,24 @@
     </header>
 
     <section class="fbls-event-context-card">
-      <h3 class="fbls-heading-section"><i class="fa-solid fa-sliders"></i> Пороги low/high</h3>
+      <h3 class="fbls-heading-section"><i aria-hidden="true" class="fa-solid fa-sliders"></i> Пороги признаков (низкий / высокий)</h3>
+      <p>Пороги действуют только для текущего поселения.</p>
       <div class="fbls-event-threshold-grid">
         {{#each thresholdRows}}
           <label class="fbls-field">
-            <span>{{label}} low</span>
-            <input class="fbls-control" type="number" step="1" data-type="number" data-event-threshold-key="{{key}}" data-event-threshold-field="lowMax" value="{{lowMax}}" />
+            <span>{{label}} · Низкий (≤)</span>
+            <input class="fbls-control" type="number" step="1" data-type="number" data-event-threshold-key="{{key}}" data-event-threshold-field="lowMax" data-focus-key="event-{{key}}-lowMax" value="{{lowMax}}" />
           </label>
           <label class="fbls-field">
-            <span>{{label}} high</span>
-            <input class="fbls-control" type="number" step="1" data-type="number" data-event-threshold-key="{{key}}" data-event-threshold-field="highMin" value="{{highMin}}" />
+            <span>{{label}} · Высокий (≥)</span>
+            <input class="fbls-control" type="number" step="1" data-type="number" data-event-threshold-key="{{key}}" data-event-threshold-field="highMin" data-focus-key="event-{{key}}-highMin" value="{{highMin}}" />
           </label>
         {{/each}}
       </div>
     </section>
 
     <section class="fbls-event-context-card facts">
-      <h3 class="fbls-heading-section"><i class="fa-solid fa-fingerprint"></i> Активные признаки</h3>
+      <h3 class="fbls-heading-section"><i aria-hidden="true" class="fa-solid fa-fingerprint"></i> Активные признаки</h3>
       <div class="fbls-event-fact-list">
         {{#each factChips}}
           <span>{{tag}}</span>
@@ -35,5 +37,8 @@
     </section>
   {{else}}
     <p class="fbls-empty">Нет выбранного владения для просмотра фактов событий.</p>
+  {{/if}}
+  {{else}}
+    <p class="fbls-empty">Редактирование случайных событий доступно только ГМу.</p>
   {{/if}}
 </section>
