@@ -1,4 +1,4 @@
-<section class="fbls-body-text fbls-country-hub-shell">
+<section class="fbls-body-text fbls-country-hub-shell" data-render-scroll-key="country-hub">
 {{#if canEdit}}
   <aside class="fbls-country-sidebar">
     <header class="fbls-country-sidebar-head">
@@ -57,9 +57,9 @@
     </header>
 
     {{#if selectedCountry}}
-    <nav class="fbls-country-tabs" aria-label="Разделы государства">
+    <nav class="fbls-country-tabs" data-fbls-tablist="country" aria-label="Разделы государства">
       {{#each tabs}}
-      <button type="button" class="fbls-subnav-tab is-expanded {{#if selected}}is-active{{/if}}" data-action="country-tab" data-tab="{{key}}" aria-pressed="{{selected}}">
+      <button type="button" class="fbls-subnav-tab is-expanded {{#if selected}}is-active{{/if}}" data-action="country-tab" data-tab="{{key}}" data-fbls-tab-value="{{key}}" data-focus-key="country-tab-{{key}}" aria-selected="{{selected}}">
         <i class="{{icon}}" aria-hidden="true"></i>
         <span>{{label}}</span>
         <small>{{hint}}</small>
@@ -69,7 +69,7 @@
     {{/if}}
 
     {{#if page.locations}}
-    <div class="fbls-country-locations">
+    <div class="fbls-country-locations" data-fbls-tab-panel="country">
       <div class="fbls-country-locations-bar">
         <label class="fbls-checkbox-label fbls-choice-toggle"><input type="checkbox" data-view-field="allLocations" {{#if allLocations}}checked{{/if}} /><span>Показать все локации мира</span></label>
         <div class="fbls-action-group">
@@ -78,7 +78,7 @@
       </div>
       <div class="fbls-region-studio">
         <aside class="fbls-region-sidebar">
-          <label class="fbls-search fbls-region-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-region-search value="{{search}}" placeholder="Найти локацию, страну…" autocomplete="off" /></label>
+          <label class="fbls-search fbls-region-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-region-search aria-label="Поиск локации или страны" value="{{search}}" placeholder="Найти локацию, страну…" autocomplete="off" /></label>
           <div class="fbls-region-sidebar-meta"><span>Рынки-локации</span><strong data-region-visible-count>{{rows.length}}</strong></div>
           <nav class="fbls-region-card-list" data-render-scroll-key="region-list" aria-label="Рыночные локации мира">
             {{#each groups}}
@@ -108,13 +108,13 @@
               {{#if canEdit}}<button type="button" class="fbls-icon-button danger" data-action="region-catalog-delete" data-region-id="{{selectedRegion.value}}" title="Удалить локацию" aria-label="Удалить локацию {{selectedRegion.label}}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>{{/if}}
             </header>
 
-            <nav class="fbls-region-detail-tabs" aria-label="Разделы редактора локации">
-              <button type="button" class="{{#if section.overview}}active{{/if}}" data-action="region-editor-section" data-id="overview" data-section="overview"><i class="fa-solid fa-address-card" aria-hidden="true"></i> Основное</button>
-              <button type="button" class="{{#if section.economy}}active{{/if}}" data-action="region-editor-section" data-id="economy" data-section="economy"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Локальные коэффициенты</button>
-              <button type="button" class="{{#if section.logistics}}active{{/if}}" data-action="region-editor-section" data-id="logistics" data-section="logistics"><i class="fa-solid fa-route" aria-hidden="true"></i> Логистика</button>
+            <nav class="fbls-region-detail-tabs" data-fbls-tablist="region-section" aria-label="Разделы редактора локации">
+              <button type="button" class="{{#if section.overview}}active{{/if}}" data-action="region-editor-section" data-id="overview" data-section="overview" data-fbls-tab-value="overview" data-focus-key="region-section-overview"><i class="fa-solid fa-address-card" aria-hidden="true"></i> Основное</button>
+              <button type="button" class="{{#if section.economy}}active{{/if}}" data-action="region-editor-section" data-id="economy" data-section="economy" data-fbls-tab-value="economy" data-focus-key="region-section-economy"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Локальные коэффициенты</button>
+              <button type="button" class="{{#if section.logistics}}active{{/if}}" data-action="region-editor-section" data-id="logistics" data-section="logistics" data-fbls-tab-value="logistics" data-focus-key="region-section-logistics"><i class="fa-solid fa-route" aria-hidden="true"></i> Логистика</button>
             </nav>
 
-            <div class="fbls-region-detail-scroll" data-render-scroll-key="region-detail">
+            <div class="fbls-region-detail-scroll" data-fbls-tab-panel="region-section" data-render-scroll-key="region-detail">
               {{#if section.overview}}
                 <section class="fbls-region-panel">
                   <header><div><h4 class="fbls-heading-section">Идентификация точки</h4><p>ID используется поселениями и связями карты; название можно менять свободно.</p></div></header>
@@ -142,8 +142,8 @@
                 </section>
 
                 <section class="fbls-region-panel">
-                  <header><div><h4>Специализации рынка</h4><p>Можно сочетать несколько модификаторов: например «рыболовный порт», «коптильни» и «военно-морская база».</p></div><span class="fbls-region-link-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> {{selectedRegion.marketSpecialtyCount}} выбрано</span></header>
-                  <label class="fbls-search fbls-region-specialty-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-region-specialty-search value="{{specialtySearch}}" placeholder="Найти специализацию…" /><small>Показано: <b data-region-specialty-visible-count>{{selectedRegion.marketSpecialtyOptions.length}}</b></small></label>
+                  <header><div><h4>Специализации рынка</h4><p>Можно сочетать несколько модификаторов: например «рыболовный порт», «коптильни» и «военно-морская база».</p></div><span class="fbls-region-link-badge" data-region-specialty-count><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> {{selectedRegion.marketSpecialtyCount}} выбрано</span></header>
+                  <label class="fbls-search fbls-region-specialty-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="fbls-control" type="search" data-region-specialty-search aria-label="Поиск специализации рынка" value="{{specialtySearch}}" placeholder="Найти специализацию…" /><small>Показано: <b data-region-specialty-visible-count>{{selectedRegion.marketSpecialtyOptions.length}}</b></small></label>
                   <div class="fbls-region-specialties" data-render-scroll-key="region-specialties">
                     {{#each selectedRegion.marketSpecialtyGroups}}
                     <section class="fbls-region-specialty-group" data-region-specialty-group><h5>{{label}} <span class="fbls-chip is-compact">{{rows.length}}</span></h5><div class="fbls-region-specialty-grid">
@@ -189,7 +189,7 @@
       </div>
     </div>
     {{else}}
-    <div class="fbls-country-page" data-render-scroll-key="country-{{countryId}}">
+    <div class="fbls-country-page" data-fbls-tab-panel="country" data-render-scroll-key="country-{{countryId}}">
       {{#if page.general}}
         <section class="fbls-economy-card">
           <header><div><h4>Карточка государства</h4><p>Долговременный профиль страны; временный кризис задаётся состоянием.</p></div></header>

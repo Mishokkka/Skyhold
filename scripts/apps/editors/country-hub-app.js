@@ -19,7 +19,8 @@ import { RenderSchedulerMixin } from "../common/render-scheduler.js";
 import { bindGlobalInputGuard, bindInputGuards, unbindGlobalInputGuard } from "../../utils/input-guards.js";
 import { openRouteGraphApp, openMarketCatalogEditor, openRacesEditorApp } from "../lazy-apps.js";
 import { HeldActionRenderMixin } from "../common/held-action-render.js";
-import { rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
+import { bindTabNavigation } from "../common/tab-navigation.js";
+import { forgetProtectedSkyholdWindow, raiseApplicationWindow, rememberApplicationFocusReturn, restoreApplicationFocus } from "../common/window-focus-keeper.js";
 import { DisclosureState } from "../common/disclosure-state.js";
 import { regionFolderName, moveCatalogRegion, moveCatalogFolder, placeCatalogRegion } from "../domains/region-catalog-order.js";
 
@@ -84,21 +85,34 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
 
   static open({ owner, regionId, countryId, tab } = {}) {
     if (!game.user?.isGM) return;
-    const existing = foundry.applications?.instances?.get?.(this.DEFAULT_OPTIONS.id);
-    if (existing) {
-      if (owner) existing.owner = owner;
-      if (countryId) existing.countryId = countryId;
-      if (tab) existing.tab = tab;
-      if (regionId && existing.openRegion(regionId)) return existing;
-      existing.render({ force: true, focus: true });
-      existing.bringToFront?.();
-      return existing;
-    }
-    const app = new this({ owner });
+    const app = foundry.applications?.instances?.get?.(this.DEFAULT_OPTIONS.id) ?? new this({ owner });
+    if (owner) app.owner = owner;
     if (countryId) app.countryId = countryId;
     if (tab) app.tab = tab;
-    if (!regionId || !app.openRegion(regionId)) app.render({ force: true, focus: true });
+    if (!regionId || !app.openRegion(regionId)) app._renderAndRaise();
     return app;
+  }
+
+  _renderAndRaise() {
+    const rendering = this.rendered ? this.requestRender({ focus: true }) : this.render({ force: true, focus: true });
+    Promise.resolve(rendering)
+      .then(() => this.rendered && raiseApplicationWindow(this))
+      .catch((error) => console.error("FBL Skyhold | Страны и локации", error));
+  }
+
+  _selectDetail(regionId, section) {
+    if (this.regionId === regionId && this.activeSection === section) return;
+    this.regionId = regionId;
+    this.activeSection = section;
+    for (const key of ["region-detail", "region-specialties"]) {
+      const pane = this.element?.querySelector?.(`[data-render-scroll-key="${key}"]`);
+      if (pane) pane.scrollTop = 0;
+    }
+    const shell = this.element?.querySelector?.(".fbls-country-hub-shell");
+    const detail = this.element?.querySelector?.(".fbls-region-detail");
+    if (shell?.scrollTop && detail?.getBoundingClientRect) {
+      shell.scrollTop += Math.min(0, detail.getBoundingClientRect().top - shell.getBoundingClientRect().top);
+    }
   }
 
   openRegion(regionId = "") {
@@ -115,12 +129,8 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     } else {
       this.allLocations = true;
     }
-    this.regionId = id;
-    this.activeSection = "overview";
-    if (this.rendered) {
-      this.requestRender({ focus: true });
-      this.bringToFront?.();
-    } else this.render({ force: true, focus: true });
+    this._selectDetail(id, "overview");
+    this._renderAndRaise();
     return true;
   }
 
@@ -155,9 +165,21 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     const { action, countryId, tab, kind, rowId, ownerId, preset, organizationId } = element.dataset;
     if (action === "open-races-editor") return openRacesEditorApp({ countryId: this.countryId });
     if (action === "open-market-catalog") return openMarketCatalogEditor({ organizationId });
+    if (action === "country-tab" || action === "country-select") {
+      rememberApplicationFocusReturn(this, element);
+      if (action === "country-tab" ? this.tab !== tab : this.countryId !== countryId || this.allLocations) {
+        const selectors = action === "country-select"
+          ? [".fbls-country-page", ".fbls-country-hub-shell", '[data-render-scroll-key="region-list"]']
+          : [".fbls-country-page", ".fbls-country-hub-shell"];
+        for (const selector of selectors) {
+          const pane = this.element?.querySelector?.(selector);
+          if (pane) pane.scrollTop = 0;
+        }
+        if (action === "country-select") this._selectDetail("", this.activeSection);
+      }
+    }
     if (action === "country-tab") this.tab = tab;
     if (action === "country-select") {
-      rememberApplicationFocusReturn(this, element);
       this.countryId = countryId;
       this.allLocations = false;
       this.search = this.previewSearch = "";
@@ -287,6 +309,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     this._delegatedAbortController?.abort?.();
     const controller = new AbortController();
     this._delegatedAbortController = controller;
+    bindTabNavigation(this, root, { signal: controller.signal });
     const actions = {
       "region-catalog-add": "_onAddRegionOption",
       "region-catalog-delete": "_onDeleteRegionOption",
@@ -453,7 +476,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
   _onSelectRegion(event) {
     event.preventDefault();
     rememberApplicationFocusReturn(this, event.currentTarget);
-    this.regionId = String(event.currentTarget?.dataset?.regionId ?? "");
+    this._selectDetail(String(event.currentTarget?.dataset?.regionId ?? ""), this.activeSection);
     this.requestRender({ focus: false });
   }
 
@@ -461,7 +484,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     event.preventDefault();
     rememberApplicationFocusReturn(this, event.currentTarget);
     const section = String(event.currentTarget?.dataset?.section ?? "overview");
-    this.activeSection = ["overview", "economy", "logistics"].includes(section) ? section : "overview";
+    this._selectDetail(this.regionId, ["overview", "economy", "logistics"].includes(section) ? section : "overview");
     this.requestRender({ focus: false });
   }
 
@@ -500,8 +523,8 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       return value;
     }, { reason: "region-catalog:add", scope: "catalog" });
     if (!saved) return;
-    this.regionId = String(saved);
-    this.activeSection = "overview";
+    this.search = "";
+    this._selectDetail(String(saved), "overview");
     this._refreshOwner();
     this.requestRender({ focus: false });
   }
@@ -537,7 +560,7 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       return sameCountry?.value ?? nextRows[0]?.value ?? "";
     }, { reason: "region-catalog:delete", scope: "both" });
     if (saved === false) return;
-    this.regionId = String(saved ?? "");
+    this._selectDetail(String(saved ?? ""), this.activeSection);
     this._refreshOwner();
     this.requestRender({ focus: false });
   }
@@ -564,7 +587,9 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
       const nextRows = normalizeEventRegionOptions(rows, { fallback: false });
       data.catalog.eventRegions = nextRows;
       if (key === "value") rewriteRegionReferences(data, previousValue, nextRows[index]?.value ?? "");
-      return key === "value" ? nextRows[index]?.value ?? previousValue : true;
+      if (key === "value") return nextRows[index]?.value ?? previousValue;
+      if (key === "label") return nextRows[index]?.label ?? previousValue;
+      return true;
     }, { reason: `region-catalog:${key}`, scope: key === "value" ? "both" : "catalog" }).catch((error) => {
       if (error.code !== "conflict") throw error;
       if (key === "value") field.value = regionId;
@@ -573,7 +598,9 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     });
     if (!saved) return;
     const nextRegionId = key === "value" ? String(saved) : regionId;
-    this._syncEditedRegionUi({ key, value, regionId, nextRegionId });
+    const nextValue = key === "label" ? String(saved) : value;
+    if (key === "label" && "value" in field && field.value !== nextValue) field.value = nextValue;
+    this._syncEditedRegionUi({ key, value: nextValue, regionId, nextRegionId });
     if (key === "value") this.regionId = nextRegionId;
     this._refreshOwner();
     if (["catalogFolder", "countryId", "marketSizeId", "marketConditionId"].includes(key)) this.requestRender({ focus: false });
@@ -583,18 +610,37 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     const root = this.element;
     if (!root) return;
     const card = Array.from(root.querySelectorAll("[data-region-id]")).find((row) => row.matches?.(".fbls-region-card") && String(row.dataset.regionId) === regionId);
-    if (key === "label") {
-      const label = String(value ?? "");
+    if (key === "label" || key === "value") {
+      const row = card?.closest?.("[data-region-search-text]");
       const cardLabel = card?.querySelector?.(".fbls-region-card-copy strong");
-      const heroLabel = root.querySelector(".fbls-region-detail-hero h3");
-      if (cardLabel) cardLabel.textContent = label;
-      if (heroLabel) heroLabel.textContent = label;
-    } else if (key === "value") {
-      for (const element of root.querySelectorAll("[data-region-id]")) {
-        if (String(element.dataset.regionId) === regionId) element.dataset.regionId = nextRegionId;
+      const oldLabel = cardLabel?.textContent ?? "";
+      const label = key === "label" ? String(value ?? "") : oldLabel;
+      if (row) {
+        // The catalogue index starts with ID and label. Keep folder, aliases and market terms intact.
+        const currentSearch = String(row.dataset.regionSearchText ?? "");
+        const oldPrefix = [regionId, oldLabel].filter(Boolean).join(" ").toLocaleLowerCase("ru");
+        const nextPrefix = [nextRegionId, label].filter(Boolean).join(" ").toLocaleLowerCase("ru");
+        const hasPrefix = oldPrefix && (currentSearch === oldPrefix || currentSearch.startsWith(`${oldPrefix} `));
+        const suffix = hasPrefix ? currentSearch.slice(oldPrefix.length) : (currentSearch ? ` ${currentSearch}` : "");
+        row.dataset.regionSearchText = nextPrefix + suffix;
       }
-      const cardId = card?.querySelector?.(".fbls-region-card-copy small");
-      if (cardId) cardId.textContent = nextRegionId;
+      if (key === "label") {
+        const heroLabel = root.querySelector(".fbls-region-detail-hero h3");
+        if (cardLabel) cardLabel.textContent = label;
+        if (heroLabel) heroLabel.textContent = label;
+        if (card) {
+          const currentTip = String(card.dataset.fblsTooltip ?? "");
+          card.dataset.fblsTooltip = oldLabel && currentTip.startsWith(oldLabel)
+            ? label + currentTip.slice(oldLabel.length)
+            : label;
+        }
+      } else {
+        for (const element of root.querySelectorAll("[data-region-id]")) {
+          if (String(element.dataset.regionId) === regionId) element.dataset.regionId = nextRegionId;
+        }
+        if (card) card.dataset.id = nextRegionId;
+      }
+      if (this.search) this._applySearch(root, this.search);
     } else if (key === "marketEnabled" && card) {
       card.classList.toggle("is-disabled", !Boolean(value));
       const icon = card.querySelector(".fbls-region-card-state i");
@@ -643,12 +689,14 @@ export class SkyholdCountryHubApp extends FloatingTooltipsMixin(PendingFieldSave
     }, { reason: `region-catalog:specialty:${specialtyId}`, scope: "catalog" });
     if (saved) {
       this._refreshOwner();
-      const badge = this.element?.querySelector?.(".fbls-region-link-badge");
+      field.closest?.("label")?.classList?.toggle?.("is-selected", checked);
+      const badge = this.element?.querySelector?.("[data-region-specialty-count], .fbls-region-link-badge");
       if (badge?.lastChild) badge.lastChild.textContent = ` ${saved.count} выбрано`;
     }
   }
 
   async _onClose(options) {
+    forgetProtectedSkyholdWindow(this.element);
     unwatchCatalog(this);
     await super._onClose(options);
     this._delegatedAbortController?.abort?.();
@@ -669,8 +717,8 @@ SkyholdCountryHubApp.DEFAULT_OPTIONS = {
     resizable: true
   },
   position: {
-    width: 1320,
-    height: 760
+    width: 1240,
+    height: 700
   }
 };
 

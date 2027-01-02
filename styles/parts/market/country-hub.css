@@ -19,7 +19,7 @@
 }
 
 /* Left country sidebar */
-.fbls-country-sidebar { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 0.45rem; min-height: 0; padding: 0.62rem; border-right: 1px solid var(--fbls-border); background: var(--fbls-info-soft); }
+.fbls-country-sidebar { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 0.45rem; min-height: 0; padding: 0.62rem; border-right: 1px solid var(--fbls-border); background: var(--fbls-surface-1); }
 .fbls-country-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; }
 .fbls-country-sidebar-head > div { display: flex; align-items: center; gap: 0.4rem; }
 .fbls-country-sidebar-head strong { color: var(--fbls-text); font-size: var(--fbls-type-compact-sm); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -46,7 +46,7 @@
 
 /* Right workspace */
 .fbls-country-work { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
-.fbls-country-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.68rem 0.85rem; border-bottom: 1px solid var(--fbls-border); background: var(--fbls-info-soft); }
+.fbls-country-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.68rem 0.85rem; border-bottom: 1px solid var(--fbls-border); background: var(--fbls-surface-2); }
 .fbls-country-hero-title { display: grid; gap: 0.14rem; min-width: 0; }
 .fbls-country-kicker { color: var(--fbls-accent); font-size: var(--fbls-type-compact-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
 .fbls-country-hero-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
@@ -220,7 +220,16 @@
 }
 
 @container country-hub (max-width: 860px) {
-  .fbl-skyhold.fbl-skyhold-country-hub .fbls-country-hub-shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .fbl-skyhold.fbl-skyhold-country-hub .fbls-country-hub-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; overflow: auto; }
+  .fbls-country-locations { --fbls-region-detail-row: auto; }
+  .fbls-country-work,
+  .fbls-country-locations,
+  .fbl-skyhold-country-hub .fbls-region-detail { grid-template-rows: auto; overflow: visible; }
+  .fbls-country-page,
+  .fbl-skyhold-country-hub .fbls-region-studio,
+  .fbl-skyhold-country-hub .fbls-region-detail-scroll,
+  .fbl-skyhold-country-hub .fbls-region-specialties { max-height: none; overflow: visible; }
+  .fbl-skyhold-country-hub .fbls-region-sidebar { max-height: 16rem; }
   .fbls-country-sidebar { max-height: 12rem; border-right: 0; border-bottom: 1px solid var(--fbls-border); }
   .fbls-country-tabs { grid-template-columns: repeat(5, auto); overflow-x: auto; }
   .fbls-country-preview-tools { grid-template-columns: 1fr; }
@@ -236,7 +245,7 @@
 }
 
 @container fbls-region (max-width: 680px) {
-  .fbl-skyhold-country-hub .fbls-region-studio { grid-template-columns: 1fr; grid-template-rows: auto minmax(18rem, 1fr); overflow: auto; }
+  .fbl-skyhold-country-hub .fbls-region-studio { grid-template-columns: 1fr; grid-template-rows: auto var(--fbls-region-detail-row, minmax(0, 1fr)); }
   .fbl-skyhold-country-hub .fbls-region-sidebar { max-height: 13rem; border-right: 0; border-bottom: 1px solid var(--fbls-border); }
   .fbl-skyhold-country-hub .fbls-region-card-meta { display: none; }
   .fbl-skyhold-country-hub .fbls-region-form-grid.two,
