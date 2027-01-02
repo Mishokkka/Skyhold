@@ -1,4 +1,3 @@
-import { inferBuildingSpecialKind } from "../../core/building-specials.js";
 import { isStorageMoneyResource, resourceLabel } from "../../core/resources.js";
 import { canReadHolding, canReadWorkTarget, canReadResident } from "../../data/access-guard.js";
 import { BUILDING_DEMOLITION_LOG_SOURCE } from "../../data/storage-log.js";
@@ -118,11 +117,15 @@ export function projectStorageLogV74(holding, user) {
     .filter((row) => row?.source === BUILDING_DEMOLITION_LOG_SOURCE && row?.operationId && !canReadRow(holding, row, user))
     .map((row) => String(row.operationId)));
   const legacyShop = (row) => row?.source === "Лавка Фасти ди Ото" && !row.sourceId && !row.visibility;
-  const shop = rows.some(legacyShop) && holding.buildings?.list?.find((building) =>
-    building.visibility !== "gm" && (inferBuildingSpecialKind(building) === "fasti-shop"
-      || building.templateId === "fasti-shop" || building.uniqueBuildingId === "fasti-shop"));
+  const buildings = holding.buildings?.list ?? [];
+  const shops = rows.some(legacyShop) ? buildings.filter((building) => building.uniqueBuildingId === "fasti-shop"
+    || ["fasti-shop", "laputa-fasti-shop"].includes(building.templateId)) : [];
   const projected = rows.flatMap((row) => {
     if (!legacyShop(row)) return [row];
+    const matches = String(row.operationId ?? "").trim() ? buildings.filter((building) =>
+      building.special?.data?.contributionLog?.some((entry) => entry.operationId === row.operationId || entry.id === row.operationId)) : [];
+    const candidates = matches.length ? matches : shops;
+    const shop = candidates.length === 1 && candidates[0].visibility !== "gm" ? candidates[0] : null;
     return shop ? [{ ...row, sourceId: String(shop.id), source: shop.name || row.source }] : [];
   });
   return structuredClone(projected.filter((row) => canReadRow(holding, row, user)

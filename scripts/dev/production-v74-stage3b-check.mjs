@@ -280,6 +280,25 @@ const initialHolding = { id: "holding", name: "Двор", visibility: "public", 
   assert.match(service.idleReason, /состав специалистов/);
 }
 
+{
+  const { runProductionCycleV74 } = await import("../engines/production/cycle.js");
+  const { storeProductionOutput } = await import("../engines/production/storage.js");
+  const pens = ["A", "B"].map((id) => shell(id, {}, [structuredClone(visibleOps[2])]));
+  const care = (sourceId, normalQd) => ({ sourceId, functionId: "livestock:herd", normalQd, overtimeQd: 0, scheduleMode: "daily-4qd" });
+  const workers = [{ id: "one", assignments: [care("A", 5)] }, { id: "two", assignments: [care("B", 5)] },
+    { id: "child", normalQdPerDay: 1, ageGroup: "Ре", assignments: [care("B", 4), care("A", 5)] }];
+  const owner = { ...structuredClone(initialHolding), buildings: { list: pens }, people: { list: workers } };
+  owner.storage.resources = [{ id: "feed", resourceId: "animal-feed", qty: 100, roomId: "outdoors",
+    batches: [{ id: "lot", qty: 100, ageQd: 0 }] }];
+  const card = describeBuildingCardV74(owner, pens[0], gm, { labor: { workers } });
+  const targets = pens.map(({ id }) => ({ sourceId: id, buildingId: id, operationId: "herd", functionId: "livestock:herd",
+    kind: "livestock", label: id, available: true, visibility: "public", minQd: 0, thresholdMode: "calendar" }));
+  const cycle = runProductionCycleV74(owner, { startQd: 0, periodKey: "tenday:1", targets, workers, funded: () => true },
+    { seasonAtQd: () => ({ seasonId: "summer", seasonKey: "y1:summer" }), storeOutput: storeProductionOutput });
+  assert.equal(cycle.operations[0].caredDays, 6);
+  assert.equal(card.targets[0].missingQd, 4);
+}
+
 function harness(user = player, holding = initialHolding) {
   let state = structuredClone({ holdings: [holding], meta: { revision: 10 }, catalog: { buildings: [visiblePlan, hiddenPlan, shell("closed", { unlocked: false })] } });
   let writes = 0;
@@ -705,6 +724,41 @@ globalThis.foundry = { applications: { api: { ApplicationV2: FixtureApplication,
 const { BuildingWindowV74 } = await import("../apps/buildings/building-window.js");
 const { TemplateBrowserV74 } = await import("../apps/buildings/template-browser-v74.js");
 const { bindBuildingsTabV74 } = await import("../apps/buildings/tab-v74.js");
+
+{
+  const { openTemplateBrowser } = await import("../apps/building-routes.js");
+  const calls = [];
+  const holdingId = initialHolding.id;
+  const catalog = new TemplateBrowserV74({ holdingId, ports: harness(), returnTo: () => calls.push("parent") });
+  catalog.render = async () => {};
+  TemplateBrowserV74.instances.add(catalog);
+  await openTemplateBrowser({ holdingId, returnTo: async () => { calls.push("manager"); } });
+  await catalog._onClose({});
+  assert.deepEqual(calls, ["manager"], "a void manager return callback must not also invoke the previous parent");
+}
+
+for (const closeBuildingFirst of [false, true]) {
+  const { openTemplateBrowser } = await import("../apps/building-routes.js");
+  const calls = [];
+  const holdingId = initialHolding.id;
+  const catalog = new TemplateBrowserV74({ holdingId, ports: harness(), returnTo: () => calls.push("manager") });
+  const target = { dataset: { id: visiblePlan.id }, closest() {}, getAttribute() {} };
+  const building = new BuildingWindowV74({ holdingId, buildingId: shop.id, ports: { ...harness(), openTemplateBrowser },
+    returnTo: catalog.returnAfter(target) });
+  catalog.rendered = building.rendered = true;
+  catalog.render = async () => { calls.push("catalog"); };
+  building.render = async () => { calls.push("building"); };
+  TemplateBrowserV74.instances.add(catalog);
+  assert.equal(await building.onPassport({ currentTarget: target }), catalog);
+  const close = async (window) => { window.rendered = false; await window._onClose({}); };
+  if (closeBuildingFirst) await close(building);
+  calls.length = 0;
+  await close(catalog);
+  assert.equal(catalog.returnToCaller, null);
+  if (!closeBuildingFirst) await close(building);
+  assert.deepEqual(calls, [closeBuildingFirst ? "manager" : "building"]);
+}
+
 
 {
   const label = {};

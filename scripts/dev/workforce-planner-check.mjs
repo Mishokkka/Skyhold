@@ -64,6 +64,17 @@ export function checkEffectiveWorkforce() {
 
 export async function checkWorkforcePlanner() {
 checkEffectiveWorkforce();
+{
+  const assignments = [["A", 0, 1], ["B", 8, 3]].map(([sourceId, normalQd, overtimeQd]) =>
+    ({ sourceId, functionId: "livestock:herd", scheduleMode: "daily-4qd", normalQd, overtimeQd }));
+  const schedule = buildProductionWorkSchedule([{ id: "worker", assignments }]);
+  const slots = buildPlannedWorkSlots(assignments);
+  assert.equal(slots.get(2).sourceId, "A");
+  schedule.forEach((step, index) => {
+    const row = slots.get(index);
+    assert.deepEqual([...step.keys()], row ? [`${row.sourceId}::${row.functionId}`] : []);
+  });
+}
 for (const budgets of [[[9, 1]], [[9, 1], [6, 3], [4, 2]]]) {
   const workers = budgets.map(([normalQd, overtimeQd], index) => ({ id: String(index),
     assignments: [{ sourceId: "pen", functionId: "livestock:goats", scheduleMode: "daily-4qd", normalQd, overtimeQd }] }));

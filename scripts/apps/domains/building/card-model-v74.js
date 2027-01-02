@@ -180,12 +180,22 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
   const rawTargets = (workTargets ?? describeBuildingWorkTargets(holding, building, { baseNormalQd: holdingNormalLaborQd(holding) }))
     .filter(visible);
   const personById = new Map((holding.people?.list ?? []).map((person) => [String(person?.id ?? ""), person]));
+  const hasLivestock = [...operations.values()].some((operation) => operation.kind === "livestock");
   const coverage = new Map(), care = new Map();
   const allocated = new Map(), effective = new Map(), assignedPeople = new Map();
   for (const worker of (labor ?? buildingCardLabor(holding)).workers) {
     const person = personById.get(String(worker.id ?? ""));
     if (!person || !canReadResident(person, user ?? {})) continue;
-    let slots;
+    if (hasLivestock) {
+      // Earlier workers in other pens influence which days a shared worker can cover here.
+      const slots = buildPlannedWorkSlots(worker.assignments.filter((entry) => canReadWorkTarget(holding, entry, user)),
+        40, { coverage, normalQdPerDay: worker.normalQdPerDay, workingDays: holdingNormalLaborQd(holding) / 2 });
+      for (const [step, slot] of slots) {
+        if (slot.sourceId !== buildingId || operations.get(slot.functionId)?.kind !== "livestock") continue;
+        if (!care.has(slot.functionId)) care.set(slot.functionId, Array(10).fill(0));
+        care.get(slot.functionId)[Math.floor(step / 4)] += 1;
+      }
+    }
     for (const row of worker.assignments) {
       if (!visible(row)) continue;
       const id = row.functionId;
@@ -193,15 +203,6 @@ export function describeBuildingCardV74(holding, building, user, { workTargets, 
       if (qd > 0) {
         if (!assignedPeople.has(id)) assignedPeople.set(id, new Set());
         assignedPeople.get(id).add(person);
-      }
-      if (operations.get(id)?.kind === "livestock") {
-        const daily = care.get(id) ?? Array(10).fill(0);
-        slots ??= buildPlannedWorkSlots(worker.assignments.filter((entry) => canReadWorkTarget(holding, entry, user)),
-          40, { coverage, normalQdPerDay: worker.normalQdPerDay, workingDays: holdingNormalLaborQd(holding) / 2 });
-        for (const [step, slot] of slots) {
-          if (slot.sourceId === buildingId && slot.functionId === id) daily[Math.floor(step / 4)] += 1;
-        }
-        care.set(id, daily);
       }
       allocated.set(id, (allocated.get(id) ?? 0) + qd);
       effective.set(id, (effective.get(id) ?? 0) + qd * row.workUnitsPerQd);

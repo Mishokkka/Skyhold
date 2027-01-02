@@ -24,7 +24,7 @@ import { buildSkyholdActionRegistry, dispatchSkyholdAction } from "./events/acti
 import { getCalendariaSeasonSnapshot, getCalendariaSnapshot, formatCalendariaDateTime, calendariaDateTimeToInput } from "../integrations/calendaria-bridge.js";
 import { assignDomainGroup } from "./domains/compose-domain.js";
 import { WindowFrameMixin } from "./common/window-frame.js";
-import { requestApplicationRender } from "./common/render-scheduler.js";
+import { isEditableFocusTarget, requestApplicationRender } from "./common/render-scheduler.js";
 import { bindTabNavigation } from "./common/tab-navigation.js";
 import { overviewAlerts } from "./common/overview-links.js";
 import { DisclosureState } from "./common/disclosure-state.js";
@@ -130,13 +130,10 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
     const doc = globalThis.document;
     const active = doc?.activeElement;
     const activeManager = active?.closest?.(".fbl-skyhold-app");
-    const activeControl = activeManager && active?.matches?.("input, textarea, select, [contenteditable='true']");
+    const activeControl = activeManager && isEditableFocusTarget(active);
     const isBuildingsFilter = Boolean(activeManager && active?.matches?.("[data-v74-query], [data-v74-filter]"));
-    const focusedOtherWindow = Boolean(active && active !== doc?.body && active !== doc?.documentElement && activeManager !== app.element);
-
-    // External writes must never raise the large manager above another Foundry
-    // window, nor tear down a control in which the user is currently editing.
-    if (hasActiveProtectedSkyholdWindow({ recentMs: 5000 }) || focusedOtherWindow || (activeControl && !isBuildingsFilter)) {
+    // Background renders preserve external Foundry focus through the render scheduler.
+    if (hasActiveProtectedSkyholdWindow({ recentMs: 5000 }) || (activeControl && !isBuildingsFilter)) {
       app._pendingExternalRerender = true;
       return;
     }
@@ -948,7 +945,17 @@ export class SkyholdApp extends WindowFrameMixin(HandlebarsApplicationMixin(Appl
       }, 0);
     }, listenerOptions);
 
+    const editable = (target) => isEditableFocusTarget(target) && root.contains(target);
+    const flushPending = (next) => {
+      if (!this._pendingExternalRerender || !this.rendered || editable(next) || hasActiveProtectedSkyholdWindow({ recentMs: 5000 })) return;
+      this._pendingExternalRerender = false;
+      this.requestRender({ focus: false });
+    };
+    root.addEventListener("focusout", (event) => {
+      if (editable(event.target)) flushPending(event.relatedTarget);
+    }, listenerOptions);
     root.addEventListener("focusin", (event) => {
+      flushPending(event.target);
       const residentWorkSelect = event.target?.closest?.("select[data-resident-work-select-lazy]");
       if (residentWorkSelect && root.contains(residentWorkSelect)) this._hydrateResidentWorkSelect(residentWorkSelect, root);
     }, listenerOptions);

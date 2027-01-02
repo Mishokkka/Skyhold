@@ -1090,8 +1090,10 @@ async function checkExternalRerenderCharacterization() {
   assert.match(uniqueBuildingSource, /manager\?\._pendingExternalRerender/, "unique building close must refresh the manager only when an update was deferred");
   assert.match(uniqueBuildingSource, /requestSkyholdAppRender\(\{\s*deferForActiveWindow:\s*false\s*\}\)/, "unique building close must flush deferred manager rerenders");
   assert.match(buildingEventsSource, /rememberApplicationFocusReturn\(this,\s*event\.currentTarget\)/, "building cards must register their focus-return target before opening an editor");
-  assert.match(appSource, /focusedOtherWindow\s*=\s*Boolean\([^)]*activeManager !== app\.element\)/, "external manager rerenders must detect focus in another window");
-  assert.match(appSource, /focusedOtherWindow\s*\|\|\s*\(activeControl && !isBuildingsFilter\)/, "external manager rerenders must defer while another window or an editable control is active");
+  assert.match(appSource, /hasActiveProtectedSkyholdWindow\(\{ recentMs: 5000 \}\) \|\| \(activeControl && !isBuildingsFilter\)/,
+    "manager must protect child windows and active edits while allowing external background refresh");
+  assert.match(appSource, /addEventListener\("focusout"[\s\S]*?flushPending\(event.relatedTarget\)/,
+    "manager must flush deferred updates when leaving an editable field");
   const appAst = parseModuleAst(appSource, "scripts/apps/skyhold-app.js");
   const delegatedBinder = findClassMethodAst(appAst, "SkyholdApp", "_bindDelegatedEvents", "SkyholdApp._bindDelegatedEvents");
   const pointerdownCall = astCalls(delegatedBinder.value).find(({ node }) => isMemberProperty(node.callee, "addEventListener")

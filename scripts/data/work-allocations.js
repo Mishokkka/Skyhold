@@ -478,22 +478,24 @@ export function buildPlannedWorkSlots(assignments = [], periodQd = 40, { normalQ
     if (withinDay < normalDaily) normalSteps.push(step);
     else if (withinDay < normalDaily + overtimeDaily) overtimeSteps.push(step);
   }
+  const isDailyLivestock = (row) => row.functionId === "livestock" || row.functionId.startsWith("livestock:");
+  const herds = new Map();
   const normalQueue = [];
   const overtimeQueue = [];
   for (const raw of Array.isArray(assignments) ? assignments : []) {
     const row = normalizeWorkAllocation(raw);
     const base = { sourceId: row.sourceId, functionId: row.functionId };
+    if (isDailyLivestock(row) && (row.normalQd || row.overtimeQd)) {
+      herds.set(workAllocationTargetKey(row.sourceId, row.functionId), []);
+    }
     for (let index = 0; index < row.normalQd; index += 1) normalQueue.push({ ...base, overtime: false });
     for (let index = 0; index < row.overtimeQd; index += 1) overtimeQueue.push({ ...base, overtime: true });
   }
   const slots = new Map();
   const queued = normalQueue.slice(0, normalSteps.length);
-  const isDailyLivestock = (row) => row.functionId === "livestock" || row.functionId.startsWith("livestock:");
   const overtime = overtimeQueue.slice(0, overtimeSteps.length);
-  const herds = new Map();
   for (const row of [...queued, ...overtime].filter(isDailyLivestock)) {
     const key = workAllocationTargetKey(row.sourceId, row.functionId);
-    if (!herds.has(key)) herds.set(key, []);
     herds.get(key).push(row);
   }
   for (const [key, rows] of herds) {

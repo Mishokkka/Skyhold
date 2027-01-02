@@ -126,7 +126,7 @@ assert.ok(StorageEventActions.publicClick.includes("toggle-storage-room-rail"));
     for (const row of rows) assert.deepEqual([row.kindLabel, row.source, row.name, row.roomLabel], ["Банк", "Банк", bank.name, ""]);
   }
   for (const visibility of ["public", "gm"]) {
-    const building = { id: "shop", name: "Редкости", visibility, special: { kind: "fasti-shop", data: { unlockCostCopper: 100 } } };
+    const building = { id: "shop", templateId: "fasti-shop", name: "Редкости", visibility, special: { kind: "fasti-shop", data: { unlockCostCopper: 100 } } };
     owner.buildings.list = [building];
     owner.storage.moneyCopper = 100;
     owner.storage.log = [{ kind: "expense", resourceId: "money", qty: -1, source: "Лавка Фасти ди Ото" }];
@@ -144,6 +144,27 @@ assert.ok(StorageEventActions.publicClick.includes("toggle-storage-room-rail"));
       assert.deepEqual(owner.storage.log, snapshot);
     }
   }
+}
+
+{
+  const owner = structuredClone(data.holdings[0]);
+  const legacy = { source: "Лавка Фасти ди Ото", kind: "expense", resourceId: "money", qty: -1 };
+  owner.storage.log = [{ ...legacy, operationId: "b" }, { ...legacy, operationId: "unknown" }];
+  const first = { id: "a", templateId: "fasti-shop", name: "Первая" };
+  const second = { id: "b", templateId: "laputa-fasti-shop", name: "Вторая",
+    special: { data: { contributionLog: [{ operationId: "b" }] } } };
+  owner.buildings.list = [first, second];
+  game.user.isGM = false;
+  const sources = () => manager._storageLogRows(owner, []).map((row) => row.source);
+  assert.deepEqual(sources(), ["Вторая"]);
+  second.special.data.contributionLog = [{ id: "b" }];
+  assert.deepEqual(sources(), ["Вторая"]);
+  second.visibility = "gm";
+  assert.deepEqual(sources(), []);
+  owner.buildings.list = [second, { id: "hall", name: "Зал", notes: "Фасти" }];
+  assert.deepEqual(sources(), []);
+  game.user.isGM = true;
+  assert.equal(sources().length, 2);
 }
 
 const qtyChange = (value, defaultValue) => manager._onFieldChange({
